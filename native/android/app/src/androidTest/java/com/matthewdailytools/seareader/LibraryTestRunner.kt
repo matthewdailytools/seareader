@@ -4312,7 +4312,12 @@ class LibraryTestRunner : Instrumentation() {
                         "EPUB/chapter-2.xhtml" -> targetText
                         else -> return@uniqueEpubFixture contents
                     }
-                    contents.decodeToString().replaceFirst("</h1>", "</h1><p>$marker</p>").encodeToByteArray()
+                    contents.decodeToString().replaceFirst("</h1>", "</h1><p>$marker</p>")
+                        .let { chapter ->
+                            if (marker != targetText) chapter else chapter.replace("</body>",
+                                "<section role=\"doc-glossary\"><dl><dt>$term</dt>" +
+                                    "<dd>Authored harbor definition.</dd></dl></section></body>")
+                        }.encodeToByteArray()
                 }
             }
             lateinit var book: Book
@@ -4385,6 +4390,13 @@ class LibraryTestRunner : Instrumentation() {
                     clickMultilingualControl(activity, R.string.return_to_origin)
                     check(multilingualFolio(activity, folio.first) == folio && position() == origin) {
                         "$format changed the original source location: $origin → ${position()}"
+                    }
+                    if (format == "EPUB" || vertical) {
+                        activateNativeTextAction(activity, term, activity.getString(R.string.glossary_definition), vertical)
+                        waitForAccessibilityNode("Authored harbor definition.") { it.isVisibleToUser }
+                        control(R.string.close)
+                        check(multilingualFolio(activity, folio.first) == folio && position() == origin)
+                        sendStatus(1, Bundle().apply { putString("stream", "\nSELECTED GLOSSARY PASS $format\n") })
                     }
                     sendStatus(1, Bundle().apply {
                         putString("stream", "\nSELECTED TEXT FIND PASS $format literal=$term hit=$destination origin=$origin\n")

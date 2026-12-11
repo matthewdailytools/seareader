@@ -433,6 +433,7 @@
     <string name="study_definition">定義</string>
     <string name="study_show_term">用語を表示</string>
     <string name="study_show_definition">定義を表示</string>
+    <string name="glossary_definition">用語の定義</string>
     <string name="glossary_title">用語集</string>
     <string name="glossary_search">用語や定義を検索</string>
     <string name="glossary_no_matches">一致する用語はありません</string>

@@ -5118,3 +5118,9 @@ iPhone 16 Pro（iOS 18.1）Release 可执行文件 `7f6a6b53d8263dc37466bf5109c1
 iPad Pro 11 英寸 M4（iPadOS 18.1）Release 可执行文件 `ae56c676fa705530258a290a1008282ff4d4e7aad26e902044ef878c6cc33543` 的横排、竖排释义均通过触控、定义核对与原页恢复。综合套件为 5／6。原有 PDF 查找用例的长按选到了 SeaReader，预期 Lighthouse，该项待复验。
 
 PDF 用例的夹具改为每页仅含 Lighthouse，避免测试长按选到夹具页脚。使用 `--device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --selection-find-only` 在 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 串行复跑，同一 Release 可执行文件 `30876a25982befedff2c59d4827a57ce8fa1e9b226614f8848bb6b105c0e6ba8`。两端各通过 **6／6**：横排和竖排 EPUB 术语释义，以及 TXT、横排 EPUB、竖排 EPUB 和 PDF 的选字查找、跳转与返回。整轮退出码为 0。
+
+### RD-04 Android 从选字打开 EPUB 书内术语释义（2026-12-12）
+
+横排与竖排 EPUB 的原生选区菜单在书内含术语表时提供「术语释义」。选中文字唯一匹配同名词条时直接显示作者编写的释义，其余查询进入预填选中文字的术语列表。关闭释义后留在原文位置。
+
+Pixel 6、Android 15（API 35）arm64 模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。横排 EPUB 的 002 和竖排 EPUB 的 VerticalFindCode 都经原生长按打开对应释义，关闭后核对原页与源偏移。TXT、横排 EPUB、竖排 EPUB 和 PDF 的选字查找、跳转与返回亦通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --selected-text-find-only`。

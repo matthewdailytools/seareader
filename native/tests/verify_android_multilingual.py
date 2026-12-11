@@ -1804,6 +1804,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 completed = set(re.findall(r"^SELECTED TEXT FIND PASS (\S+) ", output, re.MULTILINE))
                 if completed != {"TXT", "EPUB", "VERTICAL", "PDF"}:
                     raise RuntimeError(f"{key} did not verify all selected text Find formats")
+                glossary = set(re.findall(r"^SELECTED GLOSSARY PASS (\S+)$", output, re.MULTILINE))
+                if glossary != {"EPUB", "VERTICAL"}:
+                    raise RuntimeError(f"{key} did not verify selected glossary definitions in both EPUB layouts")
                 return
             if selection_copy_with_source_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "selection-copy-with-source")

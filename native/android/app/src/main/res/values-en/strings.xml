@@ -437,6 +437,7 @@
     <string name="study_definition">Definition</string>
     <string name="study_show_term">Show Term</string>
     <string name="study_show_definition">Show Definition</string>
+    <string name="glossary_definition">Glossary Definition</string>
     <string name="glossary_title">Glossary</string>
     <string name="glossary_search">Search terms or definitions</string>
     <string name="glossary_no_matches">No matching terms</string>

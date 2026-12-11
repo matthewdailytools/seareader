@@ -5189,6 +5189,7 @@ class MainActivity : Activity() {
         var onAddNote: ((Int, Int) -> Unit)? = null
         var onTranslate: ((Int, Int) -> Unit)? = null
         var onFind: ((Int, Int) -> Unit)? = null
+        var onGlossary: ((Int, Int) -> Unit)? = null
         var onCopyWithSource: ((Int, Int) -> Unit)? = null
 
         fun canPanColumns(direction: Int): Boolean {
@@ -5206,7 +5207,7 @@ class MainActivity : Activity() {
         override fun startActionMode(callback: ActionMode.Callback, type: Int): ActionMode? {
             if (measuredUpdatePending) return null
             if (type != ActionMode.TYPE_FLOATING ||
-                (onHighlight == null && onAddNote == null && onTranslate == null && onFind == null && onCopyWithSource == null)) {
+                (onHighlight == null && onAddNote == null && onTranslate == null && onFind == null && onGlossary == null && onCopyWithSource == null)) {
                 return super.startActionMode(callback, type)
             }
             val wrapper = object : ActionMode.Callback2() {
@@ -5223,6 +5224,7 @@ class MainActivity : Activity() {
                             .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                     }
                     if (onFind != null) menu.add(Menu.NONE, FIND_SELECTION, Menu.NONE, R.string.find_in_book)
+                    if (onGlossary != null) menu.add(Menu.NONE, GLOSSARY_SELECTION, Menu.NONE, R.string.glossary_definition)
                     if (onCopyWithSource != null) addCopyWithSourceAction(menu)
                     selectionActionMode = mode
                     return true
@@ -5263,6 +5265,11 @@ class MainActivity : Activity() {
                         FIND_SELECTION -> {
                             val find = onFind ?: return false
                             val show: (Int, Int) -> Unit = { start, end -> if (find === onFind) find(start, end) }
+                            show
+                        }
+                        GLOSSARY_SELECTION -> {
+                            val glossary = onGlossary ?: return false
+                            val show: (Int, Int) -> Unit = { start, end -> if (glossary === onGlossary) glossary(start, end) }
                             show
                         }
                         COPY_SELECTION_WITH_SOURCE -> {
@@ -5757,6 +5764,10 @@ class MainActivity : Activity() {
                 if (document !== book || lower !in content.text.indices || upper <= lower || upper > content.text.length) return@find
                 submitReaderFind(book, content.text.substring(lower, upper))
             }
+            onGlossary = if (book.glossary.isEmpty()) null else glossary@ { start, end ->
+                if (document !== book || start !in content.text.indices || end <= start || end > content.text.length) return@glossary
+                showGlossary(book, content.text.substring(start, end))
+            }
             if (localBook != null) onCopyWithSource = copy@ { lower, upper ->
                 if (document !== book || lower !in content.text.indices || upper <= lower || upper > content.text.length) return@copy
                 copySelectionWithSource(book, localBook, source.highlights(start + lower, start + upper))
@@ -5820,6 +5831,10 @@ class MainActivity : Activity() {
             onFind = find@ { start, end ->
                 if (document !== book || start !in text.indices || end <= start || end > text.length) return@find
                 submitReaderFind(book, text.substring(start, end))
+            }
+            onGlossary = if (book.glossary.isEmpty()) null else glossary@ { start, end ->
+                if (document !== book || start !in text.indices || end <= start || end > text.length) return@glossary
+                showGlossary(book, text.substring(start, end))
             }
             onSourceOffset = saveOffset@ { raw ->
                 if (document !== book || page != index || raw !in text.indices) return@saveOffset
@@ -6022,6 +6037,9 @@ class MainActivity : Activity() {
                     if (book != null && supportsTextSelectionCitation(doc)) addCopyWithSourceAction(menu)
                     menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
                     menu.add(Menu.NONE, FIND_SELECTION, Menu.NONE, R.string.find_in_book)
+                    if (doc is Epub && doc.glossary.isNotEmpty() && doc.fixedSheets.isEmpty()) {
+                        menu.add(Menu.NONE, GLOSSARY_SELECTION, Menu.NONE, R.string.glossary_definition)
+                    }
                     readerTextSelection = mode
                     return true
                 }
@@ -6144,6 +6162,9 @@ class MainActivity : Activity() {
                         }
                         menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
                         menu.add(Menu.NONE, FIND_SELECTION, Menu.NONE, R.string.find_in_book)
+                        if (doc is Epub && doc.glossary.isNotEmpty() && doc.fixedSheets.isEmpty()) {
+                            menu.add(Menu.NONE, GLOSSARY_SELECTION, Menu.NONE, R.string.glossary_definition)
+                        }
                         readerTextSelection = mode
                         return true
                     }
@@ -6977,7 +6998,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showGlossary(doc: Epub) {
+    private fun showGlossary(doc: Epub, selected: String = "") {
+        if (document !== doc) return
+        val query = selected.trim()
+        if (query.isNotEmpty()) {
+            val exact = doc.glossary.singleOrNull { it.term.equals(query, ignoreCase = true) }
+            if (exact != null) {
+                showGlossaryDefinition(exact) { jumpToGlossaryTerm(doc, exact) }
+                return
+            }
+        }
         val filter = EditText(this).apply {
             setHint(R.string.glossary_search)
             isSingleLine = true
@@ -7018,7 +7048,12 @@ class MainActivity : Activity() {
             override fun onTextChanged(value: CharSequence?, start: Int, before: Int, count: Int) = refresh(value.toString().trim())
             override fun afterTextChanged(value: Editable?) {}
         })
-        refresh("")
+        if (query.isEmpty()) refresh(query)
+        else {
+            filter.setText(query)
+            list.isFocusableInTouchMode = true
+            list.requestFocus()
+        }
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         dialog.show()
     }
@@ -7631,9 +7666,14 @@ class MainActivity : Activity() {
 
     private fun isReaderSelectionAction(id: Int): Boolean =
         id == HIGHLIGHT_SELECTION || id == HIGHLIGHT_STYLE_SELECTION || id == ADD_SELECTION_NOTE ||
-            id == TRANSLATE_SELECTION || id == FIND_SELECTION || id == COPY_SELECTION_WITH_SOURCE
+            id == TRANSLATE_SELECTION || id == FIND_SELECTION || id == GLOSSARY_SELECTION || id == COPY_SELECTION_WITH_SOURCE
 
     private fun openSelectedTextTool(doc: NativeDocument, mode: ActionMode, action: Int, selection: String): Boolean {
+        if (action == GLOSSARY_SELECTION && doc is Epub) {
+            mode.finish()
+            showGlossary(doc, selection)
+            return true
+        }
         if (action != TRANSLATE_SELECTION && action != FIND_SELECTION) return false
         mode.finish()
         if (action == FIND_SELECTION) submitReaderFind(doc, selection)
@@ -9449,6 +9489,7 @@ class MainActivity : Activity() {
         private const val ADD_SELECTION_NOTE = 0x00ABC128
         private const val FIND_SELECTION = 0x00ABC129
         private const val COPY_SELECTION_WITH_SOURCE = 0x00ABC130
+        private const val GLOSSARY_SELECTION = 0x00ABC131
         private const val TOOLS_ID = 0x00ABC123
         private const val TOOLS_TOGGLE_ID = 0x00ABC126
     }

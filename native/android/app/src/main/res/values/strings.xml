@@ -439,6 +439,7 @@
     <string name="study_definition">释义</string>
     <string name="study_show_term">显示术语</string>
     <string name="study_show_definition">显示释义</string>
+    <string name="glossary_definition">术语释义</string>
     <string name="glossary_title">术语表</string>
     <string name="glossary_search">搜索术语或释义</string>
     <string name="glossary_no_matches">没有匹配的术语</string>
