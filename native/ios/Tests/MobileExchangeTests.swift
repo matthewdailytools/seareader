@@ -367,7 +367,11 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertNil(library.books.first?.pdfHighlights)
         try library.editFixedEPUBHighlight(bookID: book.id, markID: saved.id, note: "Revised note", style: .underline)
         try library.applyExchange(plan.changes)
-        library.update(book.id) { $0.sourcePosition = ReadingPosition(chapter: 1, offset: 5) }
+        let fragmentBookmark = MobileMark(chapter: 1, offset: 5, note: "Bookmark at the original fragment")
+        library.update(book.id) {
+            $0.sourcePosition = ReadingPosition(chapter: 1, offset: 5)
+            $0.marks = [fragmentBookmark]
+        }
 
         let persisted = try XCTUnwrap(MobileLibrary(directory: directory).books.first)
         XCTAssertEqual(persisted.highlights?.map(\.id), [local.id])
@@ -376,14 +380,61 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(exported.omitted, 1)
         let decoded = try WindowsReadingData.decode(exported.data)
         XCTAssertEqual(decoded.readingPositions.map(\.position), ["2"])
+        XCTAssertEqual(decoded.bookmarks.map(\.position), ["2"])
         let rows = Dictionary(uniqueKeysWithValues: decoded.annotations.map { ($0.position, $0) })
-        XCTAssertEqual(Set(rows.keys), [mint, none, alternate])
+        XCTAssertEqual(Set(rows.keys), ["2", mint, none, alternate])
+        XCTAssertEqual(rows["2"]?.note, fragmentBookmark.note)
         XCTAssertEqual(rows[mint]?.note, "Revised note")
         XCTAssertEqual(rows[mint]?.highlight, "underline")
         XCTAssertEqual(rows[none]?.note, noteOnly.note)
         XCTAssertEqual(rows[none]?.highlight, "none")
         XCTAssertEqual(rows[alternate]?.note, "Imported note 2")
+        let reimported = try MobileExchange.prepare(decoded, books: [persisted], directory: directory)
+        try library.applyExchange(reimported.changes)
+        XCTAssertEqual(library.books.first?.marks?.map(\.id), [fragmentBookmark.id])
+        XCTAssertEqual(library.books.first?.marks?.first?.offset, fragmentBookmark.offset)
         XCTAssertEqual(try Data(contentsOf: library.url(for: book)), try Data(contentsOf: source))
+    }
+
+    func testFixedEPUBPageExchangeKeepsDistinctLocalBookmarkNotes() async throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let source = fixtures.appendingPathComponent("mobile-fixed-epub.epub")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = MobileLibrary(directory: directory)
+        let book = try await library.importFile(source)
+        let fragment = MobileMark(chapter: 1, offset: 5, note: "Local fragment note")
+        let duplicate = MobileMark(chapter: 1, offset: 9, note: fragment.note)
+        let page = MobileMark(chapter: 1, offset: 0)
+        library.update(book.id) { $0.marks = [fragment, duplicate, page] }
+
+        let exported = try MobileExchange.makeExport(books: library.books, directory: directory)
+        XCTAssertEqual(exported.omitted, 0)
+        var input = try WindowsReadingData.decode(exported.data)
+        XCTAssertEqual(input.bookmarks.map(\.position), ["2"])
+        XCTAssertEqual(input.annotations.map(\.note), [fragment.note])
+        let incomingNote = "Portable page note"
+        input.annotations = [.init(id: 1, bookId: book.id, position: "2", quotation: "", note: incomingNote,
+                                   updatedAt: 0, highlight: "none")]
+        let plan = try MobileExchange.prepare(WindowsReadingData.decode(input.encoded()),
+                                             books: library.books, directory: directory)
+        try library.applyExchange(plan.changes)
+        let merged = try XCTUnwrap(library.books.first?.marks)
+        XCTAssertEqual(merged.map(\.id), [fragment.id, duplicate.id, page.id])
+        XCTAssertEqual(merged.map(\.offset), [5, 9, 0])
+        XCTAssertEqual(merged.map(\.note), [fragment.note, duplicate.note, incomingNote])
+
+        let reexported = try MobileExchange.makeExport(books: library.books, directory: directory)
+        XCTAssertEqual(reexported.omitted, 1)
+        XCTAssertEqual(try WindowsReadingData.decode(reexported.data).annotations.map(\.note), [incomingNote])
+
+        library.update(book.id) { $0.marks = [fragment] }
+        try library.applyExchange(plan.changes)
+        try library.applyExchange(plan.changes)
+        let distinct = try XCTUnwrap(library.books.first?.marks)
+        XCTAssertEqual(distinct.first, fragment)
+        XCTAssertEqual(distinct.map(\.offset), [5, 0])
+        XCTAssertEqual(distinct.map(\.note), [fragment.note, incomingNote])
     }
 
     func testRotatedPDFSelectionNoteRetainsItsCroppedPageRegions() async throws {

@@ -282,6 +282,7 @@ enum MobileExchange {
         var favorite = false
         var wantToRead = false
         var hideFromContinue = false
+        var usesFixedEPUBPageBookmarks = false
         var marks: [MobileMark] = []
         var highlights: [MobileTextHighlight] = []
         var pdfHighlights: [MobilePDFHighlight] = []
@@ -393,6 +394,7 @@ enum MobileExchange {
             let pages = MobilePages(document)
             let pdf = document.makePDFDocument()
             let fixedEPUB = document.format == .epub && document.fixedLayout
+            change.usesFixedEPUBPageBookmarks = fixedEPUB
             func resolve(_ raw: String) -> ReadingPosition? {
                 if fixedEPUB {
                     guard raw.utf8.allSatisfy({ (48...57).contains($0) }), let page = Int(raw), page > 0,
@@ -547,10 +549,11 @@ enum MobileExchange {
                 try? DocumentLoader.load(url: directory.appendingPathComponent(book.filename),
                                                           textEncoding: book.textEncodingOverride ?? .automatic,
                                                           preferLegacyKindle: book.format == .mobi) : nil
-            func encode(_ anchor: ReadingPosition, fixedResume: Bool = false) -> String? {
+            let fixedEPUB = source?.format == .epub && source?.fixedLayout == true
+            func encode(_ anchor: ReadingPosition) -> String? {
                 guard let source, source.chapters.indices.contains(anchor.chapter) else { return nil }
-                if source.format == .epub, source.fixedLayout {
-                    guard (fixedResume || anchor.offset == 0), source.fixedPages.indices.contains(anchor.chapter) else { return nil }
+                if fixedEPUB {
+                    guard source.fixedPages.indices.contains(anchor.chapter) else { return nil }
                     return String(anchor.chapter + 1)
                 }
                 if source.format == .epub && !source.epubSharesDesktopChapterOrder { return nil }
@@ -564,14 +567,19 @@ enum MobileExchange {
                     position = ReadingPosition(chapter: entry.chapter, offset: entry.range.location)
                 }
             }
-            if let position, let raw = encode(position, fixedResume: true) {
+            if let position, let raw = encode(position) {
                 let row = WindowsReadingData.Position(bookId: book.id, position: raw)
                 if raw.hasPrefix("native-epub:") { data.nativeEpubPositions.append(row) }
                 else { data.readingPositions.append(row) }
             } else if book.location != nil { omitted += 1 }
+            let marks = book.marks ?? []
+            // Windows v1 has one note per page key. Keep any note already anchored at the page start.
+            let pageStartNotes = fixedEPUB ? Dictionary(marks.filter { $0.offset == 0 && !$0.note.isEmpty }
+                .map { ($0.chapter, $0.note) }, uniquingKeysWith: { first, _ in first }) : [:]
             var bookmarkKeys = Set<String>()
             var annotationKeys = Set<String>()
-            for mark in book.marks ?? [] {
+            var seenFixedPageNotes: [Int: Set<String>] = [:]
+            for mark in marks {
                 guard let raw = encode(ReadingPosition(chapter: mark.chapter, offset: mark.offset)) else {
                     omitted += 1
                     continue
@@ -580,11 +588,19 @@ enum MobileExchange {
                     data.bookmarks.append(.init(id: Int64(data.bookmarks.count) + 1, bookId: book.id,
                                                 position: raw, createdAt: timestamp))
                 }
-                if !mark.note.isEmpty, annotationKeys.insert(raw).inserted {
-                    data.annotations.append(.init(id: Int64(data.annotations.count) + 1, bookId: book.id,
-                                                  position: raw, quotation: "", note: mark.note,
-                                                  updatedAt: timestamp, highlight: "none"))
+                guard !mark.note.isEmpty else { continue }
+                if fixedEPUB, !seenFixedPageNotes[mark.chapter, default: []].insert(mark.note).inserted { continue }
+                if let pageNote = pageStartNotes[mark.chapter], pageNote != mark.note {
+                    omitted += 1
+                    continue
                 }
+                guard annotationKeys.insert(raw).inserted else {
+                    if fixedEPUB { omitted += 1 }
+                    continue
+                }
+                data.annotations.append(.init(id: Int64(data.annotations.count) + 1, bookId: book.id,
+                                              position: raw, quotation: "", note: mark.note,
+                                              updatedAt: timestamp, highlight: "none"))
             }
             for highlight in book.highlights ?? [] {
                 guard let source, source.format == .txt || source.format == .epub,

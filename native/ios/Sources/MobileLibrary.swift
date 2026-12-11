@@ -1043,7 +1043,13 @@ final class MobileLibrary: ObservableObject {
             if !rounds.isEmpty { updated[index].rereads = rounds }
             var marks = updated[index].marks ?? []
             for mark in change.marks {
-                if let existing = marks.firstIndex(where: { $0.chapter == mark.chapter && $0.offset == mark.offset }) {
+                var existing = marks.firstIndex { $0.chapter == mark.chapter && $0.offset == mark.offset }
+                if existing == nil, change.usesFixedEPUBPageBookmarks {
+                    // A portable page bookmark can match a local fragment without replacing a distinct note.
+                    existing = marks.firstIndex { $0.chapter == mark.chapter && (mark.note.isEmpty || $0.note == mark.note) }
+                        ?? marks.firstIndex { $0.chapter == mark.chapter && $0.note.isEmpty }
+                }
+                if let existing {
                     if marks[existing].note.isEmpty { marks[existing].note = mark.note }
                 } else {
                     marks.append(mark)
