@@ -10,6 +10,7 @@ final class ReaderApplicationDelegate: NSObject, NSApplicationDelegate {
     let library = LibraryStore()
     #endif
     lazy var sources = SourceLibrary(library: library)
+    lazy var cloudSync = MacCloudSync(store: library)
     let narration = ReadingNarration()
     private var pendingFiles: [URL] = []
     private var pendingImportPanel = false
@@ -66,6 +67,7 @@ struct SeaReaderApp: App {
 
     @AppStorage("interfaceLanguage") private var language = "zh-Hans"
     @AppStorage("libraryTheme") private var theme = "system"
+    @Environment(\.openWindow) private var openWindow
 
     init() {
         let defaults = UserDefaults.standard
@@ -93,6 +95,9 @@ struct SeaReaderApp: App {
                 }
                 .keyboardShortcut("o", modifiers: .command)
             }
+            CommandGroup(after: .appSettings) {
+                Button(cloudWindowTitle) { openWindow(id: "cloud-sync") }
+            }
         }
 
         WindowGroup(id: "reader", for: UUID.self) { id in
@@ -107,11 +112,23 @@ struct SeaReaderApp: App {
         }
         .defaultSize(width: 1000, height: 750)
 
+        Window(cloudWindowTitle, id: "cloud-sync") {
+            MacCloudSyncView(model: app.cloudSync)
+                .environment(\.locale, Locale(identifier: language))
+                .preferredColorScheme(LibraryTheme(rawValue: theme)?.scheme)
+                .frame(minWidth: 470, minHeight: 350)
+        }
+        .defaultSize(width: 620, height: 560)
+
         Settings {
             ReaderSettings(store: app.library, narration: app.narration)
                 .environment(\.locale, Locale(identifier: language))
                 .preferredColorScheme(LibraryTheme(rawValue: theme)?.scheme)
         }
+    }
+
+    private var cloudWindowTitle: String {
+        InterfaceText.value("账户与同步", locale: Locale(identifier: language))
     }
 }
 
@@ -189,6 +206,8 @@ struct BookWindow: View {
             }, close: { detailsVisible = false })
         }
         .background(WindowPlacement(identifier: "reader-" + book.id.uuidString))
+        .onAppear { store.setCloudReaderOpen(true, for: book.id) }
+        .onDisappear { store.setCloudReaderOpen(false, for: book.id) }
         .task(id: encoding) {
             error = nil
             do {
@@ -485,6 +504,12 @@ struct LibraryView: View {
                 Menu { LibraryThemePicker().pickerStyle(.inline) } label: {
                     Label("外观", systemImage: "paintpalette")
                 }.accessibilityLabel("外观").help("外观")
+            }
+            ToolbarItem {
+                Button { openWindow(id: "cloud-sync") } label: {
+                    Label(localized("账户与同步"), systemImage: "icloud")
+                }
+                .accessibilityIdentifier("library-cloud-sync")
             }
             ToolbarItem {
                 Button { openSettings() } label: { Label("设置", systemImage: "gearshape") }

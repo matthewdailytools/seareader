@@ -19,6 +19,7 @@ struct LibraryBook: Identifiable, Codable, Hashable {
     var status: ReadingStatus = .unread
     var hiddenFromContinue = false
     var epubSeries: EPUBSeriesMetadata?
+    var cloudOriginalAccount: String?
 
     var newImportExpiration: Date { imported.addingTimeInterval(24 * 60 * 60) }
 
@@ -120,6 +121,9 @@ struct ReadingMark: Codable, Identifiable {
     var bounds: [CGRect]? = nil
     var created: Date? = nil
     var windowsAnchor: String? = nil
+    var cloudBookmarkAccount: String? = nil
+    var cloudBookmarkID: String? = nil
+    var cloudBookmarkIDAccount: String? = nil
 }
 
 struct BookCollection: Codable, Identifiable {
@@ -141,6 +145,7 @@ struct BookReadingData: Codable {
     var mappedWindowsAnchor: String?
     var unplacedWindowsBookmarks: [WindowsReadingData.Bookmark]?
     var unplacedWindowsAnnotations: [WindowsReadingData.Annotation]?
+    var cloudProgressAccount: String?
 }
 
 enum LibraryError: LocalizedError {
@@ -328,6 +333,7 @@ final class LibraryStore: ObservableObject {
     }
 
     private var positionMetrics: [UUID: PositionMetrics] = [:]
+    private var openReaderCounts: [UUID: Int] = [:]
     let directory: URL
     private var bookDirectory: URL { directory.appendingPathComponent("Books", isDirectory: true) }
     private var coverDirectory: URL { directory.appendingPathComponent("Covers", isDirectory: true) }
@@ -365,7 +371,8 @@ final class LibraryStore: ObservableObject {
         try connection().write(value, namespace: "settings", key: key)
     }
 
-    func importBook(_ url: URL, originalName: String? = nil, expectedDigest: String? = nil, preferredTitle: String? = nil) async throws -> LibraryBook {
+    func importBook(_ url: URL, originalName: String? = nil, expectedDigest: String? = nil, preferredTitle: String? = nil,
+                    cloudAccount: String? = nil) async throws -> LibraryBook {
         let database = try connection()
         let destination = bookDirectory
         let id = UUID()
@@ -400,7 +407,8 @@ final class LibraryStore: ObservableObject {
         let title = preferredTitle.flatMap { $0.isEmpty ? nil : $0 } ?? metadataTitle
         let book = LibraryBook(id: id, digest: digest, title: title, author: document.author,
                                originalName: originalName ?? url.lastPathComponent, filename: filename, format: document.format,
-                               imported: .now, opened: nil, epubSeries: document.epubSeries)
+                               imported: .now, opened: nil, epubSeries: document.epubSeries,
+                               cloudOriginalAccount: cloudAccount)
         do { try database.write(book, namespace: "books", key: id.uuidString) }
         catch {
             try? FileManager.default.removeItem(at: copy)
@@ -720,6 +728,42 @@ final class LibraryStore: ObservableObject {
             records[id] = data
             readingRevision += 1
         } catch { errorMessage = error.localizedDescription }
+    }
+
+    func setCloudReaderOpen(_ open: Bool, for id: UUID) {
+        let count = max(0, (openReaderCounts[id] ?? 0) + (open ? 1 : -1))
+        openReaderCounts[id] = count == 0 ? nil : count
+    }
+
+    func hasOpenCloudReader(for id: UUID) -> Bool { openReaderCounts[id] != nil }
+
+    func applyCloudReading(_ id: UUID, change: (inout BookReadingData) -> Bool) throws {
+        guard books.contains(where: { $0.id == id }) else { return }
+        let db = try connection()
+        var data = try db.read(BookReadingData.self, namespace: "reading", key: id.uuidString).first
+            ?? BookReadingData()
+        guard change(&data) else { return }
+        try db.write(data, namespace: "reading", key: id.uuidString)
+        records[id] = data
+        readingRevision += 1
+    }
+
+    func updateCloudProgress(_ position: ReadingPosition, percent: Double?, for id: UUID,
+                             account: String, in data: inout BookReadingData) {
+        data.position = position
+        data.cloudProgressAccount = account
+        data.fixedViewport = nil
+        data.progressFraction = percent.map { $0 / 100 }
+        data.locationLabel = nil
+        if let display = positionMetrics[id]?.display(position) {
+            data.progressFraction = data.progressFraction ?? display.0
+            data.locationLabel = publicLocationLabel(display.1, for: id)
+        }
+        if let mapped = data.mappedWindowsAnchor {
+            if data.genericWindowsPosition?.position == mapped { data.genericWindowsPosition = nil }
+            if data.nativeWindowsPosition?.position == mapped { data.nativeWindowsPosition = nil }
+            data.mappedWindowsAnchor = nil
+        }
     }
 
     func hasProgress(for id: UUID) -> Bool { readingData(id).position != nil }
