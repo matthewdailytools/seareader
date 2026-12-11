@@ -14,7 +14,7 @@ from threading import Thread
 import verify_apple_multilingual as qa
 
 
-def verify(device, label, test_plan, data, work):
+def verify(device, label, app, test_plan, data, work):
     command = [
         "xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
         "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
@@ -30,13 +30,16 @@ def verify(device, label, test_plan, data, work):
                if path.read_bytes() == data]
     if len(matches) != 1:
         raise RuntimeError(f"{label} expected one surviving TXT copy, found {matches}")
+    print(f"{label} release executable SHA-256 {qa.installed_executable_hash(device, app)}", flush=True)
     print(f"{label} managed TXT SHA-256 {hashlib.sha256(data).hexdigest()}", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1",
-                        help="Simulator runtime ID for both devices")
+                        help="Simulator runtime ID for the selected devices")
+    parser.add_argument("--device", choices=tuple(qa.DEVICES), action="append",
+                        help="Test only the selected device profile. Repeat to choose several profiles.")
     parser.add_argument("--html-endpoint", action="store_true",
                         help="Serve the TXT at an HTML path with a generic binary response")
     args = parser.parse_args()
@@ -51,12 +54,12 @@ def main():
             def do_GET(self):
                 if self.path == "/feed.xml":
                     payload = (
-                        '<rss version="2.0"><channel><title>Encoding QA Catalog</title>'
-                        '<item><title>Traditional Chinese QA</title>'
+                        '<rss version="2.0"><channel><title>舊藏目錄</title>'
+                        '<item><title>潮汐筆記</title>'
                         f'<enclosure url="http://127.0.0.1:{self.server.server_port}{book_path}"'
                         f' type="text/plain" length="{len(data)}"/></item></channel></rss>'
-                    ).encode()
-                    media_type = "application/rss+xml"
+                    ).encode("big5")
+                    media_type = r'application/rss+xml; comment="shelf; charset=utf-8"; charset="Bi\g5"'
                 elif self.path == book_path:
                     payload, media_type = data, response_type
                 else:
@@ -68,7 +71,7 @@ def main():
                 self.end_headers()
                 self.wfile.write(payload)
 
-        _, test_plan = qa.build_for_testing(ios, work, "rss-big5")
+        app, test_plan = qa.build_for_testing(ios, work, "rss-big5")
         with ThreadingHTTPServer(("127.0.0.1", 0), FixtureServer) as server:
             settings = plistlib.loads(test_plan.read_bytes())
             environment = settings["SeaReaderMultilingualUITests"].setdefault("EnvironmentVariables", {})
@@ -77,9 +80,10 @@ def main():
             thread = Thread(target=server.serve_forever)
             thread.start()
             try:
-                for label, device_type in qa.DEVICES.values():
+                for device in args.device or qa.DEVICES:
+                    label, device_type = qa.DEVICES[device]
                     with qa.booted_simulator(f"SeaReader Big5 RSS QA {label}", device_type, args.runtime) as device:
-                        verify(device, label, test_plan, data, work)
+                        verify(device, label, app, test_plan, data, work)
             finally:
                 server.shutdown()
                 thread.join()

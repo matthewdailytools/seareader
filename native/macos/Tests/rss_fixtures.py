@@ -207,9 +207,34 @@ ET.ElementTree(series_rss).write(root / "series.xml", encoding="utf-8", xml_decl
 
 (root / "opds2.xml").write_text('<feed xmlns="http://www.w3.org/2005/Atom"><title>第二页</title><entry><title>目录</title><link type="application/atom+xml" href="opds.xml"/></entry></feed>', encoding="utf-8")
 
+catalog_title = "舊藏目錄"
+catalog_book = "潮汐筆記"
+wire_catalog = (
+    '<rss version="2.0"><channel><title>' + catalog_title + '</title><item><title>' + catalog_book
+    + '</title><enclosure url="big5-catalog.txt" type="text/plain"/></item></channel></rss>'
+)
+(root / "big5-catalog.txt").write_bytes("潮汐筆記\n\n船繫在渡口，繁體中文舊編碼。\n".encode("big5"))
+encoded_catalogs = {
+    "/big5-catalog.xml": (wire_catalog.encode("big5"), r'application/rss+xml; comment="shelf; charset=utf-8"; charset="Bi\g5"'),
+    "/http-charset.xml": (('<?xml version="1.0" encoding="UTF-8"?>' + wire_catalog).encode("big5"),
+                          "application/rss+xml; charset=big5"),
+    "/utf8-bom.xml": (b"\xef\xbb\xbf" + ('<?xml version="1.0" encoding="Big5"?>' + wire_catalog).encode(),
+                      "application/rss+xml; charset=big5"),
+    "/unknown-charset.xml": (('<?xml version="1.0" encoding="UTF-8"?>' + wire_catalog).encode(),
+                             "application/rss+xml; charset=unknown-charset"),
+}
+
 
 class FixtureHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
+        if self.path in encoded_catalogs:
+            body, content_type = encoded_catalogs[self.path]
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         sizes = {"/oversize.txt": 512 * 1024 * 1024 + 1, "/interrupted.txt": 4096, "/slow.txt": 4096}
         if self.path not in sizes:
             return super().do_GET()

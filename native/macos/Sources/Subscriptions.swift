@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 #if os(macOS)
 import Network
 import SwiftUI
@@ -69,6 +70,11 @@ enum SourceError: LocalizedError {
 }
 
 enum BookSources {
+    private static let catalogBOMs: [([UInt8], String.Encoding)] = [
+        ([0, 0, 0xfe, 0xff], .utf32BigEndian), ([0xff, 0xfe, 0, 0], .utf32LittleEndian),
+        ([0xfe, 0xff], .utf16BigEndian), ([0xff, 0xfe], .utf16LittleEndian), ([0xef, 0xbb, 0xbf], .utf8)
+    ]
+
     static func address(_ input: String, base: URL? = nil, ftp: Bool = false) throws -> URL {
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let protocols = ftp ? ["http", "https", "ftp"] : ["http", "https"]
@@ -97,7 +103,33 @@ enum BookSources {
             guard data.count < limit else { throw SourceError.responseTooLarge }
             data.append(byte)
         }
-        return try parse(data, address: location)
+        return try parse(catalogXML(data, contentType: http.value(forHTTPHeaderField: "Content-Type")), address: location)
+    }
+
+    private static func catalogXML(_ data: Data, contentType: String?) throws -> Data {
+        // XML gives the BOM priority over the transport charset, then falls back to its own declaration.
+        let match = catalogBOMs.first { data.starts(with: $0.0) }
+        guard let encoding = match?.1 ?? catalogCharset(contentType) else { return data }
+        guard var xml = String(data: data.dropFirst(match?.0.count ?? 0), encoding: encoding) else {
+            throw SourceError.invalidCatalog
+        }
+        // The XML parser would otherwise reinterpret the UTF-8 bytes using the original declaration.
+        if let declaration = xml.firstMatch(of: #/\A<\?xml[ \t\r\n]+version\s*=\s*["']1\.[0-9]+["']\s+encoding\s*=\s*["']([A-Za-z][A-Za-z0-9._-]*)["']/#) {
+            xml.replaceSubrange(declaration.1.startIndex..<declaration.1.endIndex, with: "UTF-8")
+        }
+        return Data(xml.utf8)
+    }
+
+    private static func catalogCharset(_ contentType: String?) -> String.Encoding? {
+        guard let contentType,
+              let parameter = contentType.matches(of: #/;\s*([^=;\s]+)\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^";\s]+))/#)
+                .first(where: { $0.1.lowercased() == "charset" })
+        else { return nil }
+        let quotedName = parameter.2.map { String($0).replacing(#/\\(.)/#) { String($0.1) } }
+        guard let name = quotedName ?? parameter.3.map(String.init) else { return nil }
+        let encoding = CFStringConvertIANACharSetNameToEncoding(name.trimmingCharacters(in: .whitespaces) as CFString)
+        guard encoding != kCFStringEncodingInvalidId else { return nil }
+        return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(encoding))
     }
 
     static func parse(_ data: Data, address: URL) throws -> BookCatalog {

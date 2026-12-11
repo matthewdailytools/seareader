@@ -27,7 +27,7 @@ final class Big5SourceAcceptance: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 20), .completed, app.debugDescription)
         }
         func book() -> XCUIElement {
-            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Traditional Chinese QA")).firstMatch
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "潮汐筆記")).firstMatch
         }
         let progress = app.buttons["阅读进度"].firstMatch
         app.launch()
@@ -36,7 +36,8 @@ final class Big5SourceAcceptance: XCTestCase {
         tap(field)
         field.typeText(feed)
         tap(app.buttons["添加书源"].firstMatch)
-        tap(app.buttons["Encoding QA Catalog"].firstMatch)
+        tap(app.buttons["舊藏目錄"].firstMatch)
+        marker("潮汐筆記")
         tap(app.buttons["下载 TXT"].firstMatch)
         tap(app.navigationBars.buttons["书源"].firstMatch)
         tap(app.buttons["下载"].firstMatch)

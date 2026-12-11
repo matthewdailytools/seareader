@@ -4990,3 +4990,11 @@ Windows Server 2025 实测 x64 Release 便携包 `27e940ae5b178cfdef1a9eeffa4099
 | 阿拉伯文 RTL | 18／18 | 14／14 |
 
 发布 APK `518940f98328da7c30974e4506362ae21aa643780ae13e887d582e8ae3e350dc` 在另一台 Android 15 隔离模拟器通过账户恢复、离线退出、跨账号隔离与书签冲突实测。两份发布包、8 份原生库与回退包对照、APK 对齐及 Release lint 均已校验。构建、模拟器、临时 SDK 和测试签名已清理。通用清理回收过期候选 `a68bc72d1000-b00a51088bd5` 约 202 MiB，当前及回退候选均通过 SHA-256 清单校验。
+
+<a id="apple-catalog-http-big5"></a>
+
+### SRC-01 Apple 书源目录读取 HTTP 声明的 Big5（2026-12-11）
+
+旧版 macOS 共用加载器收到真实 HTTP 200 的 Big5 RSS 后，XML 解析器按 UTF-8 读取并停止。修订版按 BOM、可识别的 HTTP 字符集和 XML 声明的顺序处理，支持带引号及转义字符的 HTTP 参数。转码时同步更新声明。macOS 的原生冒烟通过 Big5 目录及条目、下载和重开后正文与原件字节，还覆盖 HTTP 编码与内嵌声明冲突、UTF-8 BOM 更高优先级及未知字符集回退。[编码优先级](https://www.rfc-editor.org/rfc/rfc7303.html#section-3.2)
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4（18.1）用同一 Release 可执行文件 `744eb0f55a02996917c3ea4fb84ce1b4867efe8c779a1463a2af6faade7c7be6` 实际订阅 Big5 RSS。原生目录和书架显示「舊藏目錄」及「潮汐筆記」。两端从返回通用二进制类型的 `.html` 地址下载 Big5 TXT，加入书库后清除已完成下载。冷启动读回原末段及末页，iPhone 为第 16／16 页、iPad 为第 8／8 页。两端各保留一份原件，SHA-256 同为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`。复跑用 `python3 -B native/tests/verify_apple_big5_rss.py --device iphone --device ipad --html-endpoint`。临时服务、构建、书库、测试模拟器及日志已清理。

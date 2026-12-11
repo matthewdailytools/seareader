@@ -130,6 +130,29 @@ enum RSSFixtureTests {
         try require(!document.chapters.isEmpty && !FileManager.default.fileExists(atPath: sources.file(job).path),
                     "Removing temporary file preserves library copy")
         print("PASS Repeated import and download cleanup preserve the readable library copy")
+
+        let encodedCatalog = try await BookSources.load(base.appendingPathComponent("big5-catalog.xml"))
+        try require(encodedCatalog.title == "舊藏目錄" && encodedCatalog.entries.first?.title == "潮汐筆記",
+                    "HTTP Big5 catalog and entry titles")
+        guard let attachment = encodedCatalog.entries.first?.links.first else { throw Failure(detail: "Missing Big5 enclosure") }
+        sources.enqueue(attachment, name: "潮汐筆記")
+        let encodedJob = try await completedDownload(for: attachment.url, from: sources)
+        let imported = try await library.importBook(sources.file(encodedJob), preferredTitle: attachment.bookTitle)
+        sources.remove(encodedJob.id)
+        let reopenedLibrary = LibraryStore(directory: location)
+        let openedBig5 = try await reopenedLibrary.document(for: imported)
+        let storedBig5 = try Data(contentsOf: reopenedLibrary.url(for: imported))
+        let expectedBig5 = try Data(contentsOf: fixtures.appendingPathComponent("big5-catalog.txt"))
+        try require(imported.title == "潮汐筆記" && storedBig5 == expectedBig5 &&
+                    openedBig5.chapters.contains { $0.text.contains("繁體中文舊編碼。") }, "Big5 download and reopened original")
+        print("PASS HTTP Big5 RSS titles and cold-imported TXT bytes")
+
+        for filename in ["http-charset.xml", "utf8-bom.xml", "unknown-charset.xml"] {
+            let feed = try await BookSources.load(base.appendingPathComponent(filename))
+            try require(feed.title == "舊藏目錄" && feed.entries.first?.links.first?.bookTitle == "潮汐筆記",
+                        "RSS encoding precedence for \(filename)")
+            print("PASS RSS encoding precedence \(filename)")
+        }
     }
 
     private static func require(_ condition: @autoclosure () -> Bool, _ detail: String) throws {
