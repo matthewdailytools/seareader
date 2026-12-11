@@ -333,13 +333,9 @@ final class MacCloudSync: ObservableObject {
                 signInURL = nil
             }
             await perform {
-                if !checked {
-                    if let restored = try await client.restoreSession() {
-                        try activate(restored)
-                        checked = true
-                        return
-                    }
-                    checked = true
+                if try await restoreAccount() {
+                    message = .signedIn
+                    return
                 }
                 let host = Host.current().localizedName?.components(separatedBy: .controlCharacters).joined() ?? ""
                 let name = macCloudLabel(host, fallback: "SeaReader for Mac", limit: 100)
@@ -380,10 +376,14 @@ final class MacCloudSync: ObservableObject {
 
     func prepare() async {
         guard !checked else { return }
-        await perform {
-            if let restored = try await client.restoreSession() { try activate(restored) }
-            checked = true
-        }
+        await perform { _ = try await restoreAccount() }
+    }
+
+    private func restoreAccount() async throws -> Bool {
+        let account = try await client.restoreSession()
+        if let account { try activate(account) }
+        checked = true
+        return account != nil
     }
 
     private func activate(_ account: SeaReaderCloudIdentity) throws {
@@ -540,7 +540,7 @@ final class MacCloudSync: ObservableObject {
                 else { message = .retry }
             default: message = .retry
             }
-        } catch is LibraryError {
+        } catch is LibraryError, is DecodingError {
             message = .storage
         } catch {
             message = .retry

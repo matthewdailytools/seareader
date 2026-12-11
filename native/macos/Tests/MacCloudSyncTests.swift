@@ -9,6 +9,7 @@ enum MacCloudSyncTests {
         try await verifyLocalSignOut(in: directory.appendingPathComponent("sign-out-offline"), offline: true)
         try await verifyReauthenticationDuringSignOut(in: directory.appendingPathComponent("sign-out-reauth"))
         try await verifyFailedCredentialClear(in: directory.appendingPathComponent("sign-out-storage"))
+        try await verifySignInAfterStorageRecovery(in: directory.appendingPathComponent("sign-in-storage"))
     }
 
     private static func verifyLocalSignOut(in directory: URL, offline: Bool) async throws {
@@ -79,6 +80,42 @@ enum MacCloudSyncTests {
         try check("Mac can retry a local credential failure before attempting to revoke its server session",
                   retained?.identity == fixture.server.identity && model.identity == fixture.server.identity
                     && revoked == nil && !model.busy && model.message == .signOutStorageFailed)
+    }
+
+    private static func verifySignInAfterStorageRecovery(in directory: URL) async throws {
+        struct EmptyLedger: Encodable {
+            let observed: [String: String] = [:]
+            let pending: [String] = []
+            let declinedBookmarks: [String] = []
+            let deletedBooks: [String] = []
+        }
+
+        let fixture = try await MacBookmarkFixture(directory: directory)
+        var browserOpens = 0
+        let model = MacCloudSync(store: fixture.store, client: fixture.client, openBrowser: { _ in
+            browserOpens += 1
+            return true
+        })
+        await model.prepare()
+        await model.signOut()
+        let replacement = fixture.server.replacementIdentity
+        let key = "cloud-v1-" + replacement.accountId
+        try fixture.store.writeValue("bad ledger", key: key)
+        model.startWorkOS(locale: "en")
+        try await waitForSignOutTest { !model.signingIn }
+        let credential = try fixture.credentials.load()
+        let recoveredValue = try fixture.store.readValue(String.self, key: key)
+        let failedMessage = model.message
+        try check("Mac keeps the device credential and leaves unreadable sync state in place",
+                  credential?.identity == replacement && model.identity == nil && recoveredValue == "bad ledger")
+
+        try fixture.store.writeValue(EmptyLedger(), key: key)
+        model.startWorkOS(locale: "en")
+        try await waitForSignOutTest { !model.signingIn }
+        let restored = try fixture.credentials.load()
+        try check("Mac retries the same WorkOS session when local sync state is readable again",
+                  model.identity == replacement && model.message == .signedIn && restored == credential && browserOpens == 1)
+        try check("Mac gives a storage message when the account ledger cannot be decoded", failedMessage == .storage)
     }
 
     private static func waitForSignOutTest(_ condition: () async -> Bool) async throws {
@@ -334,7 +371,9 @@ private actor MacBookmarkServer {
         let device = request.value(forHTTPHeaderField: "X-SeaReader-Device")
         let token = request.value(forHTTPHeaderField: "Cookie")
         let unauthorizedPaths = ["/api/v1/auth/native/start", "/api/v1/auth/native/redeem"]
-        guard unauthorizedPaths.contains(url.path) || (device == identity.deviceId &&
+        let checkingReplacement = url.path == "/api/v1/me" && device == replacementIdentity.deviceId &&
+            token == "__Host-seareader=" + String(repeating: "b", count: 64)
+        guard unauthorizedPaths.contains(url.path) || checkingReplacement || (device == identity.deviceId &&
              token == "__Host-seareader=" + String(repeating: "a", count: 64)) else {
             throw MacBookmarkFixtureError.invalidRequest
         }
@@ -344,7 +383,7 @@ private actor MacBookmarkServer {
         switch url.path {
         case "/api/v1/me":
             identityRequests += 1
-            data = try encoder.encode(identity)
+            data = try encoder.encode(checkingReplacement ? replacementIdentity : identity)
         case "/api/v1/auth/logout":
             revokingDevice = device
             try await logout()
