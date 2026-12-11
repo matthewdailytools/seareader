@@ -6,6 +6,7 @@ from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import base64
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -821,6 +822,46 @@ def verify_catalog_downloads(adb, work, assets):
                             print(main[0], file=sys.stderr)
                         break
             raise
+        finally:
+            try:
+                subprocess.run([*adb, "reverse", "--remove", port], timeout=10, check=False)
+            finally:
+                server.shutdown()
+                thread.join()
+
+
+def verify_fixed_epub_preview_translation(adb, fixture):
+    book = io.BytesIO()
+    with zipfile.ZipFile(fixture) as original, zipfile.ZipFile(book, "w") as amended:
+        for entry in original.infolist():
+            data = original.read(entry)
+            if entry.filename == "EPUB/chapter-2.xhtml":
+                data = data.replace(b"</body>", b'<script>document.querySelector(".fixed-square").style.background="white";'
+                                    b"</script></body>")
+            amended.writestr(entry, data)
+    payload = book.getvalue()
+
+    class PreviewHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/fixed.epub":
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/epub+zip")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), PreviewHandler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        port = f"tcp:{server.server_port}"
+        try:
+            run(*adb, "reverse", port, port)
+            output = instrument(adb, "-e", "multilingual_reader_mode", "fixed-epub-preview-translation",
+                                "-e", "fixed_preview_translation_fixture", f"http://127.0.0.1:{server.server_port}/fixed.epub")
+            if "PASS: fixed EPUB download preview translated only the selected word" not in output:
+                raise RuntimeError("Fixed EPUB download preview selection did not reach the native translation dialog")
         finally:
             try:
                 subprocess.run([*adb, "reverse", "--remove", port], timeout=10, check=False)
@@ -1733,7 +1774,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 instrument(adb, "-e", "multilingual_reader_mode", "fixed-svg-viewport")
                 return
             if fixed_svg_selection_note_only:
-                instrument(adb, "-e", "multilingual_reader_mode", "fixed-svg-selection-note")
+                output = instrument(adb, "-e", "multilingual_reader_mode", "fixed-svg-selection-note")
+                if "FIXED EPUB SELECTION TRANSLATION PASS" not in output:
+                    raise RuntimeError(f"{key} did not verify standalone SVG selection translation")
                 return
             if fixed_svg_vertical_decoration_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "fixed-svg-vertical-decorations")
@@ -1789,9 +1832,13 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     result = re.search(rf"^FIXED EPUB SELECTION NOTE PASS {phase} pid=(\d+)$", output, re.MULTILINE)
                     if result is None:
                         raise RuntimeError(f"{key} did not verify the {phase} fixed EPUB selection note")
+                    if phase == "live" and "FIXED EPUB SELECTION TRANSLATION PASS" not in output:
+                        raise RuntimeError(f"{key} did not verify XHTML selection translation")
                     pids.append(result[1])
                 if pids[0] == pids[1]:
                     raise RuntimeError(f"{key} reused the fixed EPUB reader process")
+                run(*adb, "shell", "am", "force-stop", APP)
+                verify_fixed_epub_preview_translation(adb, work / "native/android/app/src/androidTest/assets/mobile-fixed-epub.epub")
                 return
             if pdf_selection_note_only:
                 pids = []
@@ -2278,7 +2325,7 @@ def main():
     modes.add_argument("--fixed-epub-geometry-note-only", action="store_true",
                        help="Verify imported Windows fixed EPUB notes, original page geometry, editing and export")
     modes.add_argument("--fixed-epub-selection-note-only", action="store_true",
-                       help="Verify native fixed EPUB long press, geometry, cold note opening and retained author links")
+                       help="Verify native fixed EPUB selection and translation, cold note opening and author links")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--cold-failure-evidence-dir", type=Path,
                         help="Keep a screenshot and the last accessibility dump only if a cold reopen check fails")

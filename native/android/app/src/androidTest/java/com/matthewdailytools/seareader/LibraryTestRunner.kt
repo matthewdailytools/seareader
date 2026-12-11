@@ -109,6 +109,7 @@ class LibraryTestRunner : Instrumentation() {
     private var wifiQueueFixture: String? = null
     private var expectedOcrClipboard: String? = null
     private var resumableQueueFixture: String? = null
+    private var fixedPreviewTranslationFixture: String? = null
     private var networkChangeQueueFixture: String? = null
     private var hybridFixture: String? = null
     private var keepExchangeFixture = false
@@ -160,6 +161,7 @@ class LibraryTestRunner : Instrumentation() {
         wifiQueueFixture = arguments?.getString("wifi_queue_fixture")
         expectedOcrClipboard = arguments?.getString("expected_ocr_clipboard")
         resumableQueueFixture = arguments?.getString("resumable_queue_fixture")
+        fixedPreviewTranslationFixture = arguments?.getString("fixed_preview_translation_fixture")
         networkChangeQueueFixture = arguments?.getString("network_change_queue_fixture")
         hybridFixture = arguments?.getString("hybrid_fixture")
         expectedPdfExchangeNote = arguments?.getString("expected_pdf_exchange_note")
@@ -311,6 +313,7 @@ class LibraryTestRunner : Instrumentation() {
                     "fixed-epub-geometry-note" -> verifyFixedEpubGeometryNotes()
                     "fixed-epub-selection-note" -> verifyFixedEpubSelectionNote(cold = false)
                     "fixed-epub-selection-note-cold" -> verifyFixedEpubSelectionNote(cold = true)
+                    "fixed-epub-preview-translation" -> verifyFixedEpubPreviewTranslation(checkNotNull(fixedPreviewTranslationFixture))
                     "fixed-svg-viewport" -> verifyFixedSvgViewport()
                     "fixed-svg-selection-note" -> verifyFixedSvgViewport(createNote = true)
                     "fixed-svg-vertical-decorations" -> verifyVerticalFixedSvgDecorations()
@@ -5647,6 +5650,10 @@ class LibraryTestRunner : Instrumentation() {
                 }
                 check(multilingualFolio(activity, 2).first == 2 && position() == before)
             }
+            verifyFixedSelectionTranslation(activity, quote, activate)
+            check(position() == before && library.pdfHighlights(bookId) == marks) {
+                "Opening fixed EPUB translation changed the saved page or annotations"
+            }
             activate(activity.getString(R.string.copy_selection_with_source))
             verifyClipboard("$title\n\nAuthor: $author\n\nPage 2\n\n$quote")
             activate(activity.getString(android.R.string.copy))
@@ -5667,6 +5674,90 @@ class LibraryTestRunner : Instrumentation() {
                 putString("stream", "\nFIXED EPUB SELECTION TOOLS $title quote=$quote citation=Page 2 search=2→1→2\n")
             })
         }
+    }
+
+    private fun verifyFixedSelectionTranslation(activity: Activity, quote: String, activate: (String) -> Unit) {
+        val opening = multilingualFolio(activity, 2)
+        activate(activity.getString(R.string.translate))
+        waitForAccessibilityNode(quote) {
+            it.isVisibleToUser && it.className == "android.widget.EditText" && it.text?.toString() == quote
+        }
+        clickAccessibilityNode(activity.getString(R.string.close))
+        waitForReaderView(activity, "fixed EPUB reader focus after closing translation") { view ->
+            Unit.takeIf { activity.hasWindowFocus() && view is FixedPublicationWebView && view.isShown }
+        }
+        check(multilingualFolio(activity, 2) == opening) { "Closing translation moved the fixed publication" }
+        sendStatus(1, Bundle().apply {
+            putString("stream", "\nFIXED EPUB SELECTION TRANSLATION PASS quote=$quote folio=$opening\n")
+        })
+    }
+
+    private fun verifyFixedEpubPreviewTranslation(fixture: String): String {
+        val quote = "Ledger"
+        val queue = SourceDownloads(targetContext)
+        val job = queue.enqueue(BookSources.address(fixture), "Fixed translation preview.epub")
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val resume = settings.getBoolean(ShelfDisplaySettings.RESUME_KEY, false)
+        check(settings.edit().putBoolean(ShelfDisplaySettings.RESUME_KEY, false).commit())
+        try {
+            awaitDownload(queue, job, DownloadManager.STATUS_SUCCESSFUL)
+            Library(targetContext).use { library ->
+                val original = library.books().map(Book::id).toSet()
+                val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                try {
+                    clickMultilingualControl(activity, R.string.sources)
+                    clickMultilingualControl(activity, R.string.downloads)
+                    clickMultilingualControl(activity, R.string.preview)
+                    multilingualFolio(activity, 1)
+                    clickMultilingualControl(activity, R.string.next_page)
+                    multilingualFolio(activity, 2)
+                    waitForRenderedMarker(0xFFA33754.toInt())
+                    val web = waitForReaderView(activity, "downloaded fixed EPUB page") { view ->
+                        (view as? FixedPublicationWebView)?.takeIf {
+                            it.width > 0 && activity.hasWindowFocus() && (it.parent as? FixedPublicationView)?.originalPage == 1
+                        }
+                    }
+                    val coordinates = JSONArray(evaluateNoteJavascript(web, """
+                        (() => {
+                            const node = document.querySelector('h1').firstChild;
+                            const start = node.data.lastIndexOf('Ledger');
+                            const range = document.createRange();
+                            range.setStart(node, start);
+                            range.setEnd(node, start + 6);
+                            const box = range.getBoundingClientRect(), viewport = window.visualViewport;
+                            return [(box.left + box.width / 2 - viewport.offsetLeft) / viewport.width,
+                                (box.top + box.height / 2 - viewport.offsetTop) / viewport.height];
+                        })()
+                    """.trimIndent()))
+                    verifyFixedSelectionTranslation(activity, quote) { action ->
+                        dispatchNativeSelectionAction(activity, action, selectionMode = { null }, requireVisibleToolbar = true) {
+                            val location = IntArray(2)
+                            runOnMainSync {
+                                web.getLocationOnScreen(location)
+                                location[0] += (coordinates.getDouble(0) * web.width * web.scaleX).roundToInt()
+                                location[1] += (coordinates.getDouble(1) * web.height * web.scaleY).roundToInt()
+                            }
+                            val (x, y) = location
+                            val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 850")
+                            android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use {
+                                check(it.bufferedReader().readText().isBlank())
+                            }
+                            check(evaluateNoteJavascript(web, "window.getSelection().toString()") == JSONObject.quote(quote))
+                        }
+                    }
+                    check(library.books().map(Book::id).toSet() == original)
+                    check(queue.records().single { it.id == job }.libraryBookId == null)
+                } finally {
+                    runOnMainSync { activity.finish() }
+                    waitForIdleSync()
+                }
+            }
+        } finally {
+            settings.edit().putBoolean(ShelfDisplaySettings.RESUME_KEY, resume).commit()
+            queue.remove(job)
+        }
+        return "PASS: fixed EPUB download preview translated only the selected word from page 2 without importing"
     }
 
     private fun verifyFixedSamePageSearch(activity: Activity, quote: String, secondElement: String) {
@@ -5869,15 +5960,17 @@ class LibraryTestRunner : Instrumentation() {
                     waitForAccessibilityNode(text) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$text" }
                 }
                 fun activateSelection(action: String, id: String = "selected-copy", word: String = quote,
+                                      requireVisibleToolbar: Boolean = false,
                                       inspect: (android.webkit.WebView) -> Unit) {
-                    val web = sourceWeb()
+                    var web = sourceWeb()
                     dispatchNativeSelectionAction(activity, action, selectionMode = {
                         runCatching { web.javaClass.getDeclaredField("selectionMode").apply { isAccessible = true }.get(web)
                             as? android.view.ActionMode }.getOrNull()
-                    }) {
+                    }, requireVisibleToolbar = requireVisibleToolbar) {
                         val (x, y) = glyph(id, word).let { point(it.x, it.y) }
                         val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 800")
                         android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
+                        web = sourceWeb()
                         inspect(web)
                     }
                 }
@@ -5937,7 +6030,7 @@ class LibraryTestRunner : Instrumentation() {
 
                 if (!cold) {
                     verifyFixedSelectionTools(activity, book.id, title, author, quote, cover, "selected-copy") { action ->
-                        activateSelection(action) { web ->
+                        activateSelection(action, requireVisibleToolbar = action == activity.getString(R.string.translate)) { web ->
                             check(evaluateNoteJavascript(web, "window.getSelection().toString()") == JSONObject.quote(quote))
                         }
                     }
@@ -7599,12 +7692,18 @@ class LibraryTestRunner : Instrumentation() {
         automation.serviceInfo = automation.serviceInfo.apply {
             flags = previousFlags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
+        // A reader toolbar button can have the same label as the floating selection command.
+        var readerWindow = -1
+        if (requireVisibleToolbar) runOnMainSync {
+            readerWindow = activity.window.decorView.createAccessibilityNodeInfo().windowId
+        }
         val more = android.content.res.Resources.getSystem().getIdentifier("floating_toolbar_open_overflow_description",
             "string", "android")
         check(more != 0)
         val overflow = activity.getString(more)
 
-        fun action(name: String): AccessibilityNodeInfo? = automation.windows.asSequence().mapNotNull { it.root }
+        fun action(name: String): AccessibilityNodeInfo? = automation.windows.asSequence()
+            .filter { !requireVisibleToolbar || it.id != readerWindow }.mapNotNull { it.root }
             .flatMap { it.findAccessibilityNodeInfosByText(name).asSequence() }
             .filter { it.text?.toString() == name || it.contentDescription?.toString() == name }
             .flatMap { generateSequence(it) { node -> node.parent } }

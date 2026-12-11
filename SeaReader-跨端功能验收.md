@@ -5000,3 +5000,11 @@ Windows Server 2025 实测 x64 Release 便携包 `27e940ae5b178cfdef1a9eeffa4099
 旧版 macOS 共用加载器收到真实 HTTP 200 的 Big5 RSS 后，XML 解析器按 UTF-8 读取并停止。修订版按 BOM、可识别的 HTTP 字符集和 XML 声明的顺序处理，支持带引号及转义字符的 HTTP 参数。转码时同步更新声明。macOS 的原生冒烟通过 Big5 目录及条目、下载和重开后正文与原件字节，还覆盖 HTTP 编码与内嵌声明冲突、UTF-8 BOM 更高优先级及未知字符集回退。[编码优先级](https://www.rfc-editor.org/rfc/rfc7303.html#section-3.2)
 
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4（18.1）用同一 Release 可执行文件 `744eb0f55a02996917c3ea4fb84ce1b4867efe8c779a1463a2af6faade7c7be6` 实际订阅 Big5 RSS。原生目录和书架显示「舊藏目錄」及「潮汐筆記」。两端从返回通用二进制类型的 `.html` 地址下载 Big5 TXT，加入书库后清除已完成下载。冷启动读回原末段及末页，iPhone 为第 16／16 页、iPad 为第 8／8 页。两端各保留一份原件，SHA-256 同为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`。复跑用 `python3 -B native/tests/verify_apple_big5_rss.py --device iphone --device ipad --html-endpoint`。临时服务、构建、书库、测试模拟器及日志已清理。
+
+<a id="android-fixed-epub-translation-selection"></a>
+
+### RD-04 Android 固定版 EPUB 选词翻译与下载预览（2026-12-11）
+
+旧版 Android 15 Pixel 6 在固定版 EPUB 的原稿页可选字和复制，系统浮动选区菜单缺少翻译。修订 Release APK `042ffff86a3ea70ec5bc9ac40305413160ef5e1bd9ee5a21a4cf592a753893d2` 用同一套选区取词逻辑接入原生翻译面板。固定 XHTML 和独立 SVG 的第 2 页均实测从系统浮动选区菜单打开翻译，输入框只含选中的 `HarborArchive`，关闭后仍在第 2／2 页。复制与出处、相邻查找、标注、原书链接和片段回跳均通过，XHTML 在另一进程冷启动后恢复原标注。
+
+同一 APK 用系统 DownloadManager 从回环 HTTP 实际下载固定 EPUB。从「下载」打开预览，在第 2 页选中 `Ledger` 进入原生翻译面板，关闭后仍回到第 2／2 页，书库没有新增记录。原稿测试脚本未改变页内颜色标记，验证预览执行应用自身的选区查询时仍限制出版物脚本。测试覆盖选中文字到界面的交接，译文及模型下载待验。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone`，分别追加 `--fixed-epub-selection-note-only` 和 `--fixed-svg-selection-note-only`。Release lint 通过，临时服务、样书、模拟器和构建已清理。

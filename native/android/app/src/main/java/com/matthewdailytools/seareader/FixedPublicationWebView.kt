@@ -31,6 +31,7 @@ internal class FixedPublicationWebView(
     var onHighlightSelection: ((PdfHighlight) -> Unit)? = null
     var onCopyWithSource: ((String) -> Unit)? = null
     var onFindSelection: ((String) -> Unit)? = null
+    var onTranslateSelection: ((String) -> Unit)? = null
     private var selectionMode: ActionMode? = null
     val selectionActive: Boolean get() = selectionMode != null
 
@@ -114,8 +115,9 @@ internal class FixedPublicationWebView(
         val highlight = onHighlightSelection
         val copyWithSource = onCopyWithSource
         val findSelection = onFindSelection
+        val translateSelection = onTranslateSelection
         if (type != ActionMode.TYPE_FLOATING || !showingPage() ||
-            (addNote == null && highlight == null && copyWithSource == null && findSelection == null)) {
+            (addNote == null && highlight == null && copyWithSource == null && findSelection == null && translateSelection == null)) {
             return super.startActionMode(callback, type)
         }
         val wrapper = object : ActionMode.Callback2() {
@@ -125,6 +127,7 @@ internal class FixedPublicationWebView(
                 if (highlight != null) menu.add(Menu.NONE, HIGHLIGHT, Menu.NONE, R.string.highlight_selection)
                 if (copyWithSource != null) menu.add(Menu.NONE, COPY_WITH_SOURCE, Menu.NONE, R.string.copy_selection_with_source)
                 if (findSelection != null) menu.add(Menu.NONE, FIND_SELECTION, Menu.NONE, R.string.find_in_book)
+                if (translateSelection != null) menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
                 selectionMode = mode
                 return true
             }
@@ -145,9 +148,12 @@ internal class FixedPublicationWebView(
                             action(mark)
                         }
                     }
-                    COPY_WITH_SOURCE, FIND_SELECTION -> evaluateSelection(mode, quoteScript) { result ->
-                        val action = if (item.itemId == COPY_WITH_SOURCE) copyWithSource else findSelection
-                        val currentAction = if (item.itemId == COPY_WITH_SOURCE) onCopyWithSource else onFindSelection
+                    COPY_WITH_SOURCE, FIND_SELECTION, TRANSLATE_SELECTION -> evaluateSelection(mode, quoteScript) { result ->
+                        val (action, currentAction) = when (item.itemId) {
+                            COPY_WITH_SOURCE -> copyWithSource to onCopyWithSource
+                            FIND_SELECTION -> findSelection to onFindSelection
+                            else -> translateSelection to onTranslateSelection
+                        }
                         if (action == null || currentAction !== action) return@evaluateSelection
                         val quote = result?.optString("quote")?.takeUnless(String::isBlank) ?: return@evaluateSelection
                         mode.finish()
@@ -340,6 +346,7 @@ internal class FixedPublicationWebView(
 
     private companion object {
         const val HIGHLIGHT = 0x00ABC124
+        const val TRANSLATE_SELECTION = 0x00ABC125
         const val ADD_NOTE = 0x00ABC128
         const val FIND_SELECTION = 0x00ABC129
         const val COPY_WITH_SOURCE = 0x00ABC12A

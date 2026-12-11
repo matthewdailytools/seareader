@@ -4893,10 +4893,11 @@ class MainActivity : Activity() {
             url.appendPath(part)
         }.build()
         val owner = current?.takeUnless { thumbnail }
+        val canTranslate = !thumbnail && (owner != null || previewFile != null)
         val searchMatch = if (thumbnail) null else textSearchMatch.singleOrNull { it.page == index }
         val web = FixedPublicationWebView(this, sheet, index, address.toString()).apply {
             // Only app-owned fixed-page queries run here. Archive responses block all scripts.
-            settings.javaScriptEnabled = owner != null || searchMatch != null
+            settings.javaScriptEnabled = canTranslate || searchMatch != null
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.useWideViewPort = true
@@ -4959,6 +4960,9 @@ class MainActivity : Activity() {
                 publication.exposePageAccessibility(getString(R.string.physical_page, index + 1),
                     book.isStandaloneFixedSvg(sheet.path))
                 fun active() = publication.isAttachedToWindow && document === book && current?.id == owner?.id
+                if (canTranslate) web.onTranslateSelection = { quote ->
+                    if (active()) showTranslation(quote)
+                }
                 fun showAnnotations() {
                     val marks = owner?.let { library.pdfHighlights(it.id, index) }.orEmpty()
                     publication.showAnnotations(marks, palette.ink)
