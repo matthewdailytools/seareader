@@ -4773,7 +4773,7 @@ Android 15 ARM64 Pixel 6 隔离模拟器（`AE3A.240806.043`，页大小 16,384 
 | 日文（EPUB 右起竖排） | 15／15 | 14／14 |
 | 阿拉伯文 RTL | 18／18 | 14／14 |
 
-复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <待测 AAB> --bundletool <可执行文件>`。验收退出码为 0。临时 SDK、系统镜像、签名、拆分包、样书、模拟器和辅助进程已清理，发布 APK 与 AAB 再次通过清单校验。验收后的通用清理移除了过期候选。发布后续固定版 EPUB 修订时，又回收约 202 MiB 的 `cb2d185edfc2-2195c4d6ca67` 归档。本节 16 KB 验收使用的 `264e98c426b1-7dc134c6ea70` 保留为回退包，和新候选均通过清单校验。
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <待测 AAB> --bundletool <可执行文件>`。验收退出码为 0。临时 SDK、系统镜像、签名、拆分包、样书、模拟器和辅助进程已清理，发布 APK 与 AAB 再次通过清单校验。验收后的通用清理移除了过期候选。发布后续固定版 EPUB 修订时，分别回收了约 202 MiB 的 `cb2d185edfc2-2195c4d6ca67` 和本节使用的 `264e98c426b1-7dc134c6ea70`。第二次清理前核对当前包 `bfea38400991-1482d4401835` 及回退包 `4b652c6f0a07-327ba26628ad` 的清单，两份 APK 和两份 AAB 均通过；再次预览没有可清理候选。
 
 <a id="macos-authored-epub-rtl-paragraphs"></a>
 
