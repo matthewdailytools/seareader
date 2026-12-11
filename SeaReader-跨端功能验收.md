@@ -5271,3 +5271,14 @@ Android 15 Pixel 6 安装当前 Release APK `eee8e6bebac2…`。取消编辑和�
 ### FMT-03／RD-04 iPadOS 26.4 的 OCR 保存与原稿页查找（2026-12-12）
 
 当前生产源码的 Release `MobileOCRTests` 在 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器 **3／3**。Apple Vision 实际识别纯图像 PDF，保存后重开书库，按物理页找回识别结果。验证 CBZ 和 AZW4 识别文字按原稿页保存及交换。单图同时覆盖可识别、空白和损坏输入。复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileOCRTests` 指定 iPadOS 26.4 模拟器，本轮退出码为 0。
+
+### FMT-01a Android 当前候选的大 TXT 首屏与续读（2026-12-12）
+
+Android 15 Pixel 6 隔离模拟器安装 Release APK `eee8e6bebac2…`。通过系统文件入口导入两份约 14 MiB 的中英混排 TXT。分行样书从目录跳到末章，单行样书按页码跳到末页，均核对返回第 1 页和冷启动续读。两份均通过，整轮退出码为 0。
+
+| 样书 | 从点按书目到观察到正文绘制 | 到观察到完整页数 | 冷启动恢复 |
+| --- | ---: | ---: | ---: |
+| 分行 | 4,252 ms | 10,244 ms | 18,397／18,397 |
+| 单行 | 2,991 ms | 5,017 ms | 18,396／18,396 |
+
+时间含 ADB、界面查询及像素采样，每份采样一次。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --large-txt-import-only --apk <当前 APK>`。
