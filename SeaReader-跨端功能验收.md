@@ -5037,3 +5037,5 @@ iPad Pro 11 英寸 M4 在 iPadOS 18.1 用 Release 可执行文件 `27fd7a85c512a
 重新安装应用并仅放入原书，从系统「文件」导入同一份备份并合并。原生阅读器恢复第 2 页，书签可跳回该页。再次查看薄荷色批注时核对原区域和相邻未着色纸面。两条批注位置、矩形、引文、笔记和样式均从库中核对，原书 SHA-256 `cf8aa04a4c21f6a008b04c4b5eae1203fb375b82c3b9276671513e845e4b0882` 一致。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --fixed-epub-geometry-roundtrip-only`。
 
 iPhone 的 iOS 26.4 复跑曾停在旧 Windows 夹具的系统文件选择，未收到文件 URL。iPad 另一次在原阅读进程返回设置后没有显示系统导出界面。该入口仍需复验，本次往返记录采用冷启动后导出。测试构建、备份副本、模拟器和主机设备日志均已清理。
+
+**iPhone 26.4 系统文件往返。** 提交 `de2284c8` 的 iPhone 16 Pro（iOS 26.4，23E244）Release 可执行文件 `bdfbf91570f621461832960d512bf0be7c7f47ebd41123ac5bfdf85e2145d47a` 通过同一专项的 **2／2** 项界面测试及 **7／7** 个阶段。实际点按系统「文件」中的保存按钮，校验导出的 Windows v1 备份 SHA-256 `b62a81863957c6453caf932ff96f6d95c1bc99eac62b60d5413e6fe75968de6c`，进度和书签均为物理第 2 页。重新安装后仅放入同一份原书，实际从系统「文件」选择这份备份并合并。原生续读、书签跳转与返回、薄荷色原稿像素，以及两条批注的原矩形、样式和笔记均通过。原书 SHA-256 与 iPad 验收一致。复跑时将设备和系统参数改为 `--device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。
