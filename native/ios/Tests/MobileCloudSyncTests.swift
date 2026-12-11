@@ -77,6 +77,18 @@ final class MobileCloudSyncTests: XCTestCase {
         let didPoll = await relay.didPollBeforeAuthorization
         XCTAssertTrue(didPoll)
 
+        await mobile.loadDevices()
+        let current = try XCTUnwrap(mobile.devices?.first(where: \.isCurrent))
+        let other = try XCTUnwrap(mobile.devices?.first(where: { !$0.isCurrent }))
+        await mobile.revokeDevice(current)
+        XCTAssertEqual(mobile.devices?.map(\.id), [current.id, other.id])
+        await mobile.revokeDevice(other)
+        XCTAssertEqual(mobile.devices?.map(\.id), [current.id])
+        XCTAssertEqual(mobile.identity, account)
+        XCTAssertEqual(mobile.message, .deviceRevoked)
+        await mobile.loadDevices()
+        XCTAssertEqual(mobile.devices?.map(\.id), [current.id])
+
         await mobile.synchronize()
         XCTAssertEqual(mobile.message, .complete)
         let uploaded = await relay.snapshot
@@ -100,10 +112,13 @@ final class MobileCloudSyncTests: XCTestCase {
         await mobile.signOut()
         XCTAssertNil(try credentials.load())
         XCTAssertTrue(mobile.shelf.isEmpty)
+        XCTAssertNil(mobile.devices)
         await relay.switchAccount()
         mobile.signIn(locale: "en")
         await waitForSignIn(mobile)
         XCTAssertNotEqual(mobile.identity?.accountId, account.accountId)
+        await mobile.revokeDevice(other)
+        XCTAssertNil(mobile.devices)
         await mobile.synchronize()
         let second = await relay.snapshot
         XCTAssertEqual(second.books.map(\.id), [id])
@@ -126,6 +141,7 @@ private actor MockMobileCloud {
     let origin: URL
     private let flowID = String(repeating: "a", count: 32)
     private let deviceID = UUID().uuidString.lowercased()
+    private var otherDeviceID: String? = UUID().uuidString.lowercased()
     private var accountID = UUID().uuidString.lowercased()
     private let token = String(repeating: "b", count: 64)
     private var challenge: String?
@@ -146,6 +162,7 @@ private actor MockMobileCloud {
 
     func switchAccount() {
         accountID = UUID().uuidString.lowercased()
+        otherDeviceID = UUID().uuidString.lowercased()
         books = [:]
         progress = [:]
         bookmarks = [:]
@@ -196,6 +213,18 @@ private actor MockMobileCloud {
             return try encoded(.init(accountId: accountID, deviceId: deviceID, email: "fixture@example.invalid")
                                as SeaReaderCloudIdentity, request)
         case "/api/v1/auth/logout":
+            return try reply([:], request)
+        case "/api/v1/devices":
+            struct Devices: Encodable { let devices: [SeaReaderCloudDevice] }
+            XCTAssertEqual(request.httpMethod, "GET")
+            var devices = [SeaReaderCloudDevice(id: deviceID, name: "This iPhone", createdAt: 0, lastSeenAt: 0, isCurrent: true)]
+            if let otherDeviceID {
+                devices.append(.init(id: otherDeviceID, name: "Other device", createdAt: 0, lastSeenAt: 0, isCurrent: false))
+            }
+            return try encoded(Devices(devices: devices), request)
+        case let path where path == otherDeviceID.map({ "/api/v1/devices/\($0)" }):
+            XCTAssertEqual(request.httpMethod, "DELETE")
+            otherDeviceID = nil
             return try reply([:], request)
         case "/api/v1/sync/snapshot":
             return try encoded(snapshot, request)

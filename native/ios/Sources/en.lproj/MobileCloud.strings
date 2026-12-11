@@ -29,3 +29,11 @@
 "上传原书" = "Upload Original";
 "下载原书" = "Download Original";
 "等待原书上传" = "Waiting for the original file";
+"已登录设备" = "Signed-In Devices";
+"此设备" = "This Device";
+"上次活动：%@" = "Last active %@";
+"刷新设备" = "Refresh Devices";
+"撤销登录" = "Revoke Access";
+"撤销 %@ 的登录" = "Revoke Access for %@";
+"撤销后，%@ 需要重新登录。" = "After access is revoked, %@ will need to sign in again.";
+"已撤销设备登录。" = "Device access revoked.";

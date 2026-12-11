@@ -183,7 +183,7 @@ private struct MobileCloudFiles {
 final class MobileCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
-        case browserUnavailable, originalTooLarge, originalMismatch, storage
+        case browserUnavailable, originalTooLarge, originalMismatch, storage, deviceRevoked
 
         var title: String {
             switch self {
@@ -199,6 +199,7 @@ final class MobileCloudSync: ObservableObject {
             case .originalTooLarge: String(localized: "原书超过 25 MB，无法上传。", table: "MobileCloud")
             case .originalMismatch: String(localized: "原书校验失败。", table: "MobileCloud")
             case .storage: String(localized: "无法保存同步状态，请检查书库和磁盘空间。", table: "MobileCloud")
+            case .deviceRevoked: String(localized: "已撤销设备登录。", table: "MobileCloud")
             }
         }
     }
@@ -222,6 +223,7 @@ final class MobileCloudSync: ObservableObject {
     @Published private(set) var shelf: [SeaReaderCloudBook] = []
     @Published private(set) var conflicts: [SeaReaderCloudConflict] = []
     @Published private(set) var unavailable: [String] = []
+    @Published private(set) var devices: [SeaReaderCloudDevice]?
 
     private let library: MobileLibrary
     private let client: SeaReaderCloudClient
@@ -328,6 +330,21 @@ final class MobileCloudSync: ObservableObject {
         }
     }
 
+    func loadDevices() async {
+        guard identity != nil else { return }
+        await perform { devices = try await client.devices() }
+    }
+
+    func revokeDevice(_ device: SeaReaderCloudDevice) async {
+        guard let identity, device.id != identity.deviceId, !device.isCurrent,
+              devices?.contains(where: { $0.id == device.id }) == true else { return }
+        await perform {
+            try await client.revokeDevice(device.id)
+            devices?.removeAll { $0.id == device.id }
+            message = .deviceRevoked
+        }
+    }
+
     func localBook(for cloudBook: SeaReaderCloudBook) -> MobileBook? {
         guard let account = identity?.accountId else { return nil }
         return library.books.first {
@@ -391,6 +408,7 @@ final class MobileCloudSync: ObservableObject {
 
     private func clearAccount() {
         identity = nil
+        devices = nil
         show(nil)
         unavailable = []
     }

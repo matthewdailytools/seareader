@@ -20,6 +20,17 @@ struct MobileCloudAccountView: View {
                         Text("退出登录", tableName: "MobileCloud")
                     }
                     .disabled(cloud.busy)
+                    NavigationLink {
+                        MobileCloudDevicesView()
+                    } label: {
+                        Label {
+                            Text("已登录设备", tableName: "MobileCloud")
+                        } icon: {
+                            Image(systemName: "laptopcomputer.and.iphone")
+                        }
+                    }
+                    .disabled(cloud.busy)
+                    .accessibilityIdentifier("cloud-signed-in-devices")
                 } else if cloud.signingIn {
                     ProgressView {
                         Text("等待 WorkOS 登录", tableName: "MobileCloud")
@@ -166,6 +177,64 @@ struct MobileCloudAccountView: View {
             }
         } header: {
             Text("云端书架", tableName: "MobileCloud")
+        }
+    }
+}
+
+private struct MobileCloudDevicesView: View {
+    @EnvironmentObject private var cloud: MobileCloudSync
+    @State private var revocation: SeaReaderCloudDevice?
+
+    var body: some View {
+        List {
+            if let message = cloud.message {
+                Text(message.title).foregroundStyle(.secondary)
+            }
+            if let devices = cloud.devices {
+                ForEach(devices) { device in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: device.name)
+                        let lastSeen = Date(timeIntervalSince1970: Double(device.lastSeenAt) / 1000)
+                        Text("上次活动：\(lastSeen.formatted(date: .abbreviated, time: .shortened))", tableName: "MobileCloud")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        if device.isCurrent || device.id == cloud.identity?.deviceId {
+                            Text("此设备", tableName: "MobileCloud").foregroundStyle(.secondary)
+                        } else {
+                            Button(role: .destructive) { revocation = device } label: {
+                                Text("撤销登录", tableName: "MobileCloud")
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(Text("撤销 \(device.name) 的登录", tableName: "MobileCloud"))
+                            .buttonStyle(.borderless)
+                            .disabled(cloud.busy)
+                        }
+                    }
+                }
+            } else if cloud.busy {
+                ProgressView()
+            }
+            if cloud.identity != nil {
+                Button {
+                    Task { await cloud.loadDevices() }
+                } label: {
+                    Text("刷新设备", tableName: "MobileCloud")
+                }
+                .disabled(cloud.busy)
+            }
+        }
+        .navigationTitle(Text("已登录设备", tableName: "MobileCloud"))
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await cloud.loadDevices() }
+        .refreshable { await cloud.loadDevices() }
+        .alert(item: $revocation) { device in
+            Alert(title: Text("撤销登录", tableName: "MobileCloud"),
+                  message: Text("撤销后，\(device.name) 需要重新登录。", tableName: "MobileCloud"),
+                  primaryButton: .destructive(Text("撤销登录", tableName: "MobileCloud")) {
+                      Task { await cloud.revokeDevice(device) }
+                  },
+                  secondaryButton: .cancel(Text("取消")))
         }
     }
 }

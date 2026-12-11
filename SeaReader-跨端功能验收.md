@@ -4416,6 +4416,14 @@ iPhone 在阅读器跳至样书第二个标题，保存书签并从账户面板�
 
 同一修订在 iPhone SE 第三代 iOS 26.4（23E244）的 Release 模拟器再次通过 **6／6**。从标准和最大辅助字号的实际截图读回三个完整标题，原生返回、重新进入和三语登录或注册按钮均通过。已安装可执行文件 SHA-256 为 `4ede40006da3213d31785a6a33a38d3521a7dcdae1b04069083ea4e02d7fec6e`。
 
+<a id="apple-cloud-signed-in-devices"></a>
+
+**iPhone 与 iPad 原生设备管理（2026-12-11）** 在「设置 → 账户与云同步 → 已登录设备」可查看设备名称和最近活动。列表标明当前设备，可刷新并确认撤销其他设备的登录。
+
+iPhone SE 第三代 iOS 26.4（最大辅助字号）与 iPad Pro 11 英寸 M4 iPadOS 18.1 使用同一签名模拟器构建，可执行文件 SHA-256 为 `128605a9b323d7ff3e3d10f4b39719e459011f6a2882ed84d68f0dce66c42dcd`。本轮原生界面接入回环地址上的隔离 Worker 与 D1，用测试会话写入各自的系统 Keychain。[四端实际线上 WorkOS 授权](#workos-public-all-four-native)
+
+三个原生界面阶段均通过。iPad 先读到同账号两台设备，识别本机。iPhone 在最大辅助字号下确认撤销按钮至少 44 pt 高，点取消并刷新后，仍可看到 iPad。确认撤销后，只移除了 iPad 的列表项。实际 Worker 的 `/me` 对 iPhone、iPad、另一账号分别返回 HTTP 200、401、200。被撤销的 iPad 冷启动两次均回到 WorkOS 登录入口。`MobileCloudSyncTests` 两项通过，官网认证与 WorkOS 协议共十二项通过。隔离 Worker、会话、构建、报告和模拟器随运行清理。
+
 以 `5ea9ea21` 重建本地未签名 arm64 设备候选。主应用和分享扩展最低 iOS 18.0，支持 iPhone 和 iPad，三个界面语言及十种系统文档类型通过打包校验。IPA 和应用 ZIP 各含 20 个逐字节一致的文件，两份归档均通过独立完整性检查。
 
 | 本地设备归档 | SHA-256 |
