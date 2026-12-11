@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 固定版 EPUB 精确查找候选同源构建 `8640574f…`。[本轮 26.4 回归](#apple-fixed-search-multilingual-fe0035a0) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 与 iPhone 安装同一可执行文件 `8640574f…`。[本轮 26.4 回归](#apple-fixed-search-multilingual-fe0035a0) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 固定 EPUB 翻译修订版 AAB 在 Pixel 6 的 16 KB 环境通过十二份样书的系统文件导入和冷启动续读。Android 15 平板此前通过系统分屏 4／4。 | [本轮 16 KB AAB 验收](#android-fixed-translation-release-16k) · [此前多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [系统分屏](#android-15-tablet-system-split) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 固定 EPUB 翻译修订版 AAB 在 Pixel 6 的 16 KB 环境通过十二份样书的系统文件导入和冷启动续读。同一候选的 APK 在 Android 15 平板通过系统分屏 4／4。 | [本轮 16 KB AAB 验收](#android-fixed-translation-release-16k) · [此前多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [当前 APK 系统分屏](#android-fixed-translation-tablet-system-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 多语言回归 APK 通过 12／12 和 RTL 固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [冷启动复验](#android-vertical-accessibility-candidate) |
 
@@ -5025,6 +5025,14 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4（18.1）用同一 Release 可执行文�
 | 阿拉伯文 RTL | 18／18 | 14／14 |
 
 本地 APK 和 AAB 已通过归档校验，内含八份原生库，与上一候选逐份 SHA-256 相同。APK 通过 16 KB ZIP 对齐。模拟器、SDK 临时副本、样书、构建和测试签名已清理。通用清理回收过期候选 `6cd4d1fa60b2-9bb8842466d8` 约 202 MiB，当前候选及回退候选的 SHA-256 清单均已验证。
+
+<a id="android-fixed-translation-tablet-system-split"></a>
+
+### SYS-01 Android 选词翻译候选的平板系统分屏（2026-12-12）
+
+Android 15 Pixel Tablet（API 35，arm64，4 KB 运行时页）从系统「文件」导入四本样书。发布候选 APK SHA-256 为 `042ffff86a3ea70ec5bc9ac40305413160ef5e1bd9ee5a21a4cf592a753893d2`，测试签名版的安装文件与主机副本一致。在系统最近任务与「设置」配对分屏，再实际拖动系统分隔条，SeaReader 可用宽度由 2560 px 变为 1270 px，最后回到 2560 px。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 与 EPUB 均保留第二章锚点，**4／4** 通过。日文另核对原书页标 23，以及尺寸变化前后可见原段的重叠。
+
+首轮在阿拉伯文 TXT 进入分屏前未等到「设置」成为配对窗口。用独立模拟器和同一候选复跑，四本均通过，退出码为 0。本轮覆盖系统分屏与窗口宽度往返。冷启动续读见[分发验收](#android-fixed-translation-release-16k)。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --apk <当前 APK>`。两个隔离模拟器、测试签名、临时样书及构建均已清理。
 
 <a id="apple-fixed-epub-fragment-bookmark-exchange"></a>
 
