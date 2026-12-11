@@ -6,7 +6,8 @@ param(
     [switch]$VerifyMultilingual,
     [switch]$VerifyReadingData,
     [switch]$VerifyCloudAccount,
-    [switch]$VerifyCloudWorker
+    [switch]$VerifyCloudWorker,
+    [switch]$VerifyCloudHostedStart
 )
 
 $ErrorActionPreference = 'Stop'
@@ -119,7 +120,9 @@ console.log("PASS Bundled Node loaded Transformers and the native ONNX runtime."
         $project = Join-Path $PSScriptRoot "$Name.csproj"
         $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
         $buildIsolation = @()
-        if ($VerifyCloudWorker) { $buildIsolation = @('--disable-build-servers', '-p:UseSharedCompilation=false') }
+        if ($VerifyCloudWorker -or $VerifyCloudHostedStart) {
+            $buildIsolation = @('--disable-build-servers', '-p:UseSharedCompilation=false')
+        }
         & $dotnet build $project -c Release -o $probe "-p:BaseIntermediateOutputPath=$probe/obj/" "-p:SeaReaderPackage=$package" @buildIsolation
         $log = Join-Path $scratch $LogName
         try {
@@ -147,6 +150,12 @@ console.log("PASS Bundled Node loaded Transformers and the native ONNX runtime."
         . (Join-Path $PSScriptRoot 'WindowsCloudWorker.ps1')
         Invoke-WindowsCloudWorkerProbe $scratch {
             Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'windows-cloud-worker.log' 'Native account and local Worker sync' 'windows-cloud-worker'
+        }
+    }
+    if ($VerifyCloudHostedStart) {
+        . (Join-Path $PSScriptRoot 'WindowsCloudHostedStart.ps1')
+        Invoke-WindowsCloudHostedStartProbe $scratch {
+            Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'windows-cloud-hosted-start.log' 'Native account and hosted WorkOS start' 'windows-cloud-hosted-start'
         }
     }
     if ($VerifyReadingData) {

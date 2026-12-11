@@ -63,9 +63,10 @@ public static class SeaReaderPackageSmoke
         var job = IntPtr.Zero;
         try
         {
-            bool cloudWorker = arguments.Length == 3 && arguments[2] == "windows-cloud-worker";
+            var mode = arguments.Length == 3 ? arguments[2] : null;
+            bool cloudProbe = mode == "windows-cloud-worker" || mode == "windows-cloud-hosted-start";
             // Login uses ShellExecute. Own its browser descendants before the probe begins.
-            if (cloudWorker) job = CreateProbeJob();
+            if (cloudProbe) job = CreateProbeJob();
             var process = StartOnDesktop(executable, name, job, new[] { probe }.Concat(arguments).ToArray());
             try
             {
@@ -74,7 +75,7 @@ public static class SeaReaderPackageSmoke
                 uint seconds = Path.GetFileNameWithoutExtension(probe) == "ReaderStartupSpreadSmoke" &&
                     arguments.Length == 2 ? 420u :
                     arguments.Length == 3 && arguments[2] == "multilingual-reader" ? 260u :
-                    cloudWorker ? 150u : 90u;
+                    cloudProbe ? 150u : 90u;
                 if (WaitForSingleObject(process.Handle, seconds * 1000) != 0)
                     throw new TimeoutException($"The managed reader probe did not exit within {seconds} seconds.");
                 if (!GetExitCodeProcess(process.Handle, out var code)) throw new Win32Exception();

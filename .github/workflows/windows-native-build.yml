@@ -12,6 +12,11 @@ on:
       - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:
+    inputs:
+      verify_hosted_cloud_start:
+        description: Open the real staging WorkOS login page without signing in
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -105,6 +110,12 @@ jobs:
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
           ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyCloudAccount -VerifyCloudWorker
+      - name: Verify Windows opens the real staging WorkOS sign-in page
+        if: startsWith(github.ref_name, 'codex/windows-native-preview.cloud-hosted-') && (github.event_name == 'push' || inputs.verify_hosted_cloud_start)
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
+          ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyCloudHostedStart
       - name: Verify shared multilingual books on a private Windows desktop
         if: startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-')
         shell: pwsh

@@ -25,6 +25,7 @@
     <Compile Include="LibraryReadingDataSmoke.cs" />
     <Compile Include="LibraryCloudAccountSmoke.cs" />
     <Compile Include="WindowsCloudWorkerSmoke.cs" />
+    <Compile Include="WindowsCloudHostedStartSmoke.cs" />
     <Compile Include="ReaderLibraryRecentFocusSmoke.cs" />
     <Compile Include="ReaderMixedFlowRtlSmoke.cs" />
     <Compile Include="ReaderNovelContentsSmoke.cs" />
