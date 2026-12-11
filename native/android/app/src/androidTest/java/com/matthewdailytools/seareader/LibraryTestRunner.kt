@@ -279,6 +279,7 @@ class LibraryTestRunner : Instrumentation() {
                     "localized-preview" -> verifyLocalizedPreviewRecovery()
                     "pending-reader-back" -> verifyPendingReaderBack()
                     "cloud-account-switch" -> verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns)
+                    "cloud-offline-sign-out" -> verifyCloudOfflineSignOut()
                     "series-overview-viewport" -> verifySeriesOverviewViewport()
                     "shelf-batch-actions" -> verifyShelfBatchActions()
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
@@ -1390,6 +1391,52 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun clickAccessibilityNode(label: String) {
         check(waitForAccessibilityNode(label) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    private fun verifyCloudOfflineSignOut(): String {
+        val store = CloudSessionStore(targetContext)
+        val previous = store.load()
+        val fixture = CloudSession(
+            CloudIdentity("offline-account", "offline-device", "offline@example.test", null),
+            "a".repeat(64), System.currentTimeMillis() + 120_000,
+        )
+        val remoteStarted = CountDownLatch(1)
+        val failRemote = CountDownLatch(1)
+        var clearedBeforeRemote = false
+        val offline = CloudApiClient(connect = { request ->
+            check(request.path == "/api/v1/auth/logout")
+            clearedBeforeRemote = store.load() == null
+            remoteStarted.countDown()
+            check(failRemote.await(10, TimeUnit.SECONDS))
+            throw java.io.IOException("Cloud sign-out transport unavailable")
+        })
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            store.save(fixture)
+            Library(targetContext).use { library ->
+                val panel = CloudAccountPanel(activity, library, offline) {}
+                try {
+                    runOnMainSync(panel::show)
+                    clickAccessibilityNode(activity.getString(R.string.cloud_sign_out))
+                    check(remoteStarted.await(5, TimeUnit.SECONDS))
+                    check(clearedBeforeRemote) { "Expected encrypted credentials to be cleared before remote sign-out" }
+                    waitForAccessibilityNode(activity.getString(R.string.cloud_signed_out)) { it.isVisibleToUser }
+                    waitForAccessibilityNode(activity.getString(R.string.cloud_sign_in)) { it.isEnabled && it.isClickable }
+                    failRemote.countDown()
+                    waitForAccessibilityNode(activity.getString(R.string.cloud_sign_out_unconfirmed)) { it.isVisibleToUser }
+                    check(CloudSessionStore(targetContext).load() == null)
+                } finally {
+                    failRemote.countDown()
+                    runOnMainSync(panel::close)
+                }
+            }
+        } finally {
+            store.clear(fixture)
+            if (previous != null) store.save(previous)
+            runOnMainSync(activity::finish)
+        }
+        return "Device sign-out preceded networking and persisted after network failure"
     }
 
     private fun verifyLocalizedPreviewRecovery(): String {
@@ -4373,7 +4420,7 @@ class LibraryTestRunner : Instrumentation() {
                 db.version = 29
             }
             Library(targetContext, name, folder).use { library ->
-                check(library.readableDatabase.version == 31 && library.marks(id) == pageMarks)
+                check(library.readableDatabase.version == 32 && library.marks(id) == pageMarks)
                 check(!library.toggleBookmark(id, 0, 0, 0))
                 check(library.marks(id) == listOf(pageMarks[0].copy(bookmarked = false), pageMarks[1]))
             }
@@ -7001,7 +7048,7 @@ class LibraryTestRunner : Instrumentation() {
                 db.version = 28
             }
             Library(targetContext, name, folder).use { library ->
-                check(library.readableDatabase.version == 31 && library.highlightEntries(id) == original &&
+                check(library.readableDatabase.version == 32 && library.highlightEntries(id) == original &&
                     original.flatMap { it.segments }.all { it.style == PdfMarkStyle.AMBER })
             }
             sendStatus(1, Bundle().apply { putString("stream", "\nANNOTATION STYLE PASS migration v28\n") })
@@ -9688,7 +9735,8 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun restoreLegacyCloudColumns(db: android.database.sqlite.SQLiteDatabase) {
-        restoreLegacyTable(db, "page_marks", mapOf("cloud_bookmark_owner" to "cloud_bookmark_owner TEXT"))
+        restoreLegacyTable(db, "page_marks", mapOf("cloud_bookmark_owner" to "cloud_bookmark_owner TEXT",
+            "bookmark_label" to "bookmark_label TEXT NOT NULL DEFAULT ''"))
         restoreLegacyTable(db, "books", mapOf("cloud_original_owner" to "cloud_original_owner TEXT",
             "cloud_progress_owner" to "cloud_progress_owner TEXT"))
     }

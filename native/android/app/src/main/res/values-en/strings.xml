@@ -478,6 +478,9 @@
     <string name="cloud_sync_result">Sent %1$d, received %2$d, conflicts %3$d, pending %4$d, rejected %5$d, unmapped %6$d.</string>
     <string name="cloud_sign_out">Sign out</string>
     <string name="cloud_signing_out">Signing out…</string>
+    <string name="cloud_signed_out">Signed out on this device.</string>
+    <string name="cloud_sign_out_unconfirmed">Signed out on this device. SeaReader couldn’t confirm that the online session ended.</string>
+    <string name="cloud_sign_out_local_failed">The sign-in credentials couldn’t be cleared on this device. Try signing out again.</string>
     <string name="cloud_devices">Signed-in devices</string>
     <string name="cloud_current_device">%1$s (this device)</string>
     <string name="cloud_revoke_device">Sign out device</string>

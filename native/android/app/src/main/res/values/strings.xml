@@ -480,6 +480,9 @@
     <string name="cloud_sync_result">已提交 %1$d 项，已接收 %2$d 项。冲突 %3$d 项，待重试 %4$d 项，已拒绝 %5$d 项，无法定位 %6$d 项。</string>
     <string name="cloud_sign_out">退出登录</string>
     <string name="cloud_signing_out">正在退出登录…</string>
+    <string name="cloud_signed_out">已在此设备退出登录。</string>
+    <string name="cloud_sign_out_unconfirmed">已在此设备退出登录。暂时无法确认在线会话已结束。</string>
+    <string name="cloud_sign_out_local_failed">无法清除此设备的登录凭据，请重试退出登录。</string>
     <string name="cloud_devices">已登录的设备</string>
     <string name="cloud_current_device">%1$s（本设备）</string>
     <string name="cloud_revoke_device">退出该设备</string>

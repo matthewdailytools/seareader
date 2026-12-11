@@ -1647,6 +1647,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False, epub_footnote_styles_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False,
                    cold_failure_evidence=None, pending_reader_back_only=False, cloud_account_switch_only=False,
+                   cloud_offline_sign_out_only=False,
                    catalog_refresh_position_only=False,
                    catalog_return_focus_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
@@ -1710,6 +1711,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if cloud_account_switch_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "cloud-account-switch")
+                return
+            if cloud_offline_sign_out_only:
+                instrument(adb, "-e", "multilingual_reader_mode", "cloud-offline-sign-out")
                 return
             if fixed_svg_viewport_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "fixed-svg-viewport")
@@ -2179,6 +2183,8 @@ def main():
                        help="Verify Back cancels async Home and Library opens on Android 8 and 15")
     modes.add_argument("--cloud-account-switch-only", action="store_true",
                        help="Verify account-owned originals, progress and bookmarks across a native Android account switch")
+    modes.add_argument("--cloud-offline-sign-out-only", action="store_true",
+                       help="Verify Android removes device credentials before attempting online sign-out")
     modes.add_argument("--fixed-svg-viewport-only", action="store_true",
                        help="Verify standalone fixed EPUB SVG viewport, annotation geometry and authored links")
     modes.add_argument("--fixed-svg-selection-note-only", action="store_true",
@@ -2417,6 +2423,7 @@ def main():
                            cold_failure_evidence=args.cold_failure_evidence_dir,
                            pending_reader_back_only=args.pending_reader_back_only,
                            cloud_account_switch_only=args.cloud_account_switch_only,
+                           cloud_offline_sign_out_only=args.cloud_offline_sign_out_only,
                            fixed_svg_viewport_only=args.fixed_svg_viewport_only,
                            fixed_svg_selection_note_only=args.fixed_svg_selection_note_only,
                            talkback_fixed_note_actions_only=args.talkback_fixed_note_actions_only,

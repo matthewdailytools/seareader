@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import kotlin.math.roundToInt
@@ -19,9 +20,9 @@ import kotlin.math.roundToInt
 internal class CloudAccountPanel(
     private val activity: Activity,
     private val library: Library,
+    private val api: CloudApiClient = CloudApiClient(),
     private val libraryChanged: () -> Unit,
 ) {
-    private val api = CloudApiClient()
     private val sessionStore = CloudSessionStore(activity.applicationContext)
     private val sync = CloudLibrarySync(activity.applicationContext, library, api)
     private val worker = Executors.newSingleThreadExecutor()
@@ -242,19 +243,42 @@ internal class CloudAccountPanel(
     }
 
     private fun signOut(current: CloudSession) {
-        status = R.string.cloud_signing_out
-        runTask({
-            try {
-                api.signOut(current)
-            } catch (error: CloudApiFailure) {
-                if (error.status != 401 && error.code != "session_changed") throw error
+        val request = generation
+        fun updatePanel(update: () -> Unit) {
+            handler.post {
+                if (generation == request && dialog?.isShowing == true && !activity.isDestroyed) update()
             }
-            sessionStore.clear(current)
-        }) {
-            session = null
-            automation = null
-            status = 0
-            render()
+        }
+        busy = true
+        setStatus(R.string.cloud_signing_out)
+        // Closing the panel must not cancel the requested removal of device credentials.
+        worker.execute {
+            val retained = try {
+                if (sessionStore.clear(current)) null else sessionStore.load()
+            } catch (_: Exception) {
+                updatePanel {
+                    busy = false
+                    setStatus(R.string.cloud_sign_out_local_failed)
+                }
+                return@execute
+            }
+            updatePanel {
+                session = retained
+                automation = null
+                busy = false
+                status = if (retained == null) R.string.cloud_signed_out else 0
+                render()
+            }
+            if (retained != null) return@execute
+            val revoked = try {
+                api.signOut(current)
+                true
+            } catch (error: IOException) {
+                error is CloudApiFailure && (error.status == 401 || error.code == "session_changed")
+            }
+            if (!revoked) updatePanel {
+                if (status == R.string.cloud_signed_out) setStatus(R.string.cloud_sign_out_unconfirmed)
+            }
         }
     }
 

@@ -474,6 +474,9 @@
     <string name="cloud_sync_result">送信 %1$d 件、受信 %2$d 件、競合 %3$d 件、保留 %4$d 件、拒否 %5$d 件、位置不明 %6$d 件。</string>
     <string name="cloud_sign_out">サインアウト</string>
     <string name="cloud_signing_out">サインアウトしています…</string>
+    <string name="cloud_signed_out">この端末からサインアウトしました。</string>
+    <string name="cloud_sign_out_unconfirmed">この端末からサインアウトしました。オンラインセッションの終了は確認できませんでした。</string>
+    <string name="cloud_sign_out_local_failed">この端末のサインイン情報を消去できませんでした。もう一度サインアウトしてください。</string>
     <string name="cloud_devices">サインイン中の端末</string>
     <string name="cloud_current_device">%1$s（この端末）</string>
     <string name="cloud_revoke_device">端末をサインアウト</string>

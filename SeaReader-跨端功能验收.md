@@ -4216,6 +4216,8 @@ Apple 共享同步代码统一 UTF-32LE 的线上编码名。macOS 读取含图�
 
 Android 8 和 Android 15 使用同一隔离 Release 候选 `89c275a27470c6565c02ddca653009d786d68140c794b710073085b7535551fd` 复验 SQLite v30→v31 与两个测试账号来回切换。重开后仍只向当前账号上传可用的本地记录，另一账号的进度、书签和私有原书不会被误同步。允许上传的本地原书仍可手动上传，切回来源账号可继续更新进度。复跑用 `python3 -B native/tests/verify_android_multilingual.py --cloud-account-switch-only`。
 
+Android 15 Pixel 6 的真实 WorkOS 会话在断开模拟器到本地 Worker 的通道后复现了旧版退出失败，结束进程后仍能重新加载旧会话。在同一隔离设备升级到修订版 Release 测试候选 `fd3f5b2316ba8be1482188c095f606dd05d2b3b11f6ef93fff38fca58115f6d7`，断网退出清除本机凭据并提示无法确认在线会话结束，结束进程后只显示登录入口。另用原生仪器让撤销请求保持等待，核对 Keystore 会话清除和账号面板更新，再模拟连接失败。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-offline-sign-out-only`。
+
 **iOS／iPadOS** 在原生设置中打开「账户与云同步」。iOS 18.1 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 均实测 WorkOS 入口，Release 界面候选 SHA-256 `b35e7623dd39d0f6a7ddbf757099a0c071c8f85ffbbfa42f4ade4a9064f1568e`。后续签名 XCTest 实际读写及清除模拟器 Keychain，用合成 WorkOS 响应验证设备会话和退出。真实本机书库通过 TXT、EPUB、PDF 锚点、原书及书签操作、阅读中延迟覆盖和同机切换账号隔离。测试模拟器和构建目录已清理。
 
 原生账户面板的入口明确显示「使用 WorkOS 登录或注册」。同一 Release 界面候选 `37035e57270d386ab6f0e2c3f1583489ddd38b908ad0af4b1bb5e3fc64ae3107` 在 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 模拟器分别打开「设置」和「账户与云同步」，各检查简体中文、英文和日文的原生按钮名称、可用状态及登录前的面板。打包检查同步校验英文和日文资源。[托管注册实测](website/README.md#本地-workos-登录)
