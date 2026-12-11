@@ -22,9 +22,11 @@ Windows 可使用 `python -B scripts/with-scratch.py node website/workflow.mjs p
 
 原生端复用同一个 WorkOS 回调地址，通过系统浏览器登录，再使用应用持有的验证器兑换自己的设备会话。接口见[账号与设备](SYNC-API.md#账号与设备)。
 
-2026-12-11 本地验收使用真实 WorkOS 测试配置，从官网和原生交接入口打开托管登录页，均返回 HTTP 200。原生交接验证了有效请求等待授权（202）、错误验证器拒绝（410）、浏览器跳转和同源回调。Worker 的 22 项自动测试使用合成身份验证回调、并发一次兑换、过期、取消、跨账号隔离及同步。桌面和移动 Chrome 分别打开 15 个本地页面，再通过两份模拟设备会话验证 EPUB 书目、进度、书签、原书 SHA-256、离线重试及撤销。真实账户注册与设备会话兑换待单独实测。
+2026-12-11 为 SeaReader 建立独立 WorkOS Staging 项目。两个登记地址为 `https://localhost:8787/auth/callback` 和 `https://seareader-staging.onlinefreetools.org/auth/callback`，后者是默认回调。本地预览使用新项目，托管注册和登录入口均返回 HTTP 200。用保留示例域名的一次性身份实测 WorkOS API 注册、验证邮箱和再次登录，随后确认该测试身份已清理。[WorkOS 测试邮箱文档](https://workos.com/docs/email#testing-with-example-domains)
 
-用上述 `preview` 命令启动后，在浏览器打开 `https://localhost:8787/account/`。Wrangler 的本地证书可能需要在浏览器中接受。登录页会跳转至 WorkOS AuthKit，完成登录后返回 SeaReader。设置 `ALLOWED_EMAILS` 可限制测试邮箱，省略时，使用临时数据库的本地 HTTPS 预览允许已验证的 WorkOS 邮箱。WorkOS 登录使用网站会话，客户端仍可使用文件迁移。
+本地原生交接验证了有效请求等待授权（202）、错误验证器拒绝（410）、浏览器跳转和同源回调。Worker 的 22 项自动测试使用合成身份验证回调、并发一次兑换、过期、取消、跨账号隔离及同步。桌面和移动 Chrome 分别打开 15 个本地页面，再通过两份模拟设备会话验证 EPUB 书目、进度、书签、原书 SHA-256、离线重试及撤销。四端用同一真实 WorkOS 账号完成浏览器授权、设备会话兑换及数据同步待线上内测。
+
+用上述 `preview` 命令启动后，从信任本地开发证书的浏览器打开 `https://localhost:8787/account/`。登录页会跳转至 WorkOS AuthKit，完成登录后返回 SeaReader。设置 `ALLOWED_EMAILS` 可限制测试邮箱，省略时，使用临时数据库的本地 HTTPS 预览允许已验证的 WorkOS 邮箱。WorkOS 登录使用网站会话，客户端仍可使用文件迁移。
 
 本机安装 Chrome 后，可验证三语页面和登录后的体验。测试在临时 D1 中建立独立的桌面和移动浏览器会话，经过真实的本地同步 Worker 和 R2 接口。覆盖离线重试、账号隔离、设备撤销、原书重新加入和阅读数据清除。邮箱验证码留到线上验收。
 
