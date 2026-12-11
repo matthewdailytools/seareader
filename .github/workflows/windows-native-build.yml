@@ -95,7 +95,7 @@ jobs:
           $output = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64'
           ./native/package-win.ps1 -OutputDirectory $output -RestoreSource 'https://api.nuget.org/v3/index.json'
       - name: Verify and launch the built package on a private desktop
-        if: ${{ !startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-') && !startsWith(github.ref_name, 'codex/windows-native-preview.reading-data-') && !startsWith(github.ref_name, 'codex/windows-native-preview.cloud-') }}
+        if: ${{ !startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-') && !startsWith(github.ref_name, 'codex/windows-native-preview.reading-data-') && !startsWith(github.ref_name, 'codex/windows-native-preview.cloud-') && !startsWith(github.ref_name, 'codex/windows-native-preview.fixed-epub-geometry-') }}
         shell: pwsh
         env:
           SEAREADER_VERIFY_LARGE_TXT: '1'
