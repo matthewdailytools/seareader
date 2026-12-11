@@ -4189,7 +4189,7 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4（18.1，22B81）经系统文件入口�
 
 在 Android 15 ARM64 Pixel 6 模拟器用上一版 APK `264e98c4…` 实际长按独立 SVG 的第二个 `HarborArchive`。系统选字菜单有添加笔记和普通复制，缺少带出处复制与查找。修订版从当前原稿选区读取文字，复制时带上书名、作者和物理页码，查找时把原文交给现有的全书搜索。
 
-Release APK SHA-256 为 `4b652c6f0a070abc736b74322879f1857decb401b51e84594950dd05d813a645`。同一 Android 15 模拟器（4 KB 内存页，WebView 124.0.6367.219）上，固定 XHTML 和独立 SVG 两种样书均核对引用中的书名、作者「李 海」、原书物理第 2 页和选区 `HarborArchive`，普通复制仍只包含选中文字。书内查找实际打开第 1 页的结果，从历史回到原第 2 页。SVG 实际触点依次点按工具条与溢出菜单。XHTML 通过可见的原生无障碍控件执行两项操作，并覆盖冷重开、原文标注、230% 缩放和作者链接。查找证据覆盖物理页，逐字命中着色仍待验证。
+Release APK SHA-256 为 `4b652c6f0a070abc736b74322879f1857decb401b51e84594950dd05d813a645`。同一 Android 15 模拟器（4 KB 内存页，WebView 124.0.6367.219）上，固定 XHTML 和独立 SVG 两种样书均核对引用中的书名、作者「李 海」、原书物理第 2 页和选区 `HarborArchive`，普通复制仍只包含选中文字。书内查找实际打开第 1 页的结果，从历史回到原第 2 页。SVG 实际触点依次点按工具条与溢出菜单。XHTML 通过可见的原生无障碍控件执行两项操作，并覆盖冷重开、原文标注、230% 缩放和作者链接。[同页精确命中复验](#android-fixed-epub-exact-search)
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --fixed-svg-selection-note-only` 和 `--fixed-epub-selection-note-only`。Release 编译、Lint 和原生测试通过，临时构建、样书和模拟器已清理。
 
@@ -4198,6 +4198,16 @@ Release APK SHA-256 为 `4b652c6f0a070abc736b74322879f1857decb401b51e84594950dd0
 从当前 AAB `327ba26628adfc32d62785eb9e4014a2144234a13f6c99f85639d14b8988cf2d` 用 Bundletool 1.17.2 拆分安装。在两台独立 Android 15 ARM64 Pixel 6 模拟器（`AE3A.240806.043`，内存页 4,096 字节）分别复验固定 SVG 和固定 XHTML 的选字、复制出处、搜索往返和原文笔记。XHTML 另在冷启动后核对同一标注。三个仪器阶段均通过，运行前后 AAB 哈希一致。
 
 两轮的基础、arm64-v8a 和 xxhdpi 分包逐个通过 16 KB ZIP 对齐，设备读回 SHA-256 与各轮安装输入一致。独立测试签名使两轮分包哈希不同。临时 Bundletool、测试签名、样书、构建和模拟器均已清理。
+
+<a id="android-fixed-epub-exact-search"></a>
+
+### RD-02 Android 固定版 EPUB 同页精确查找
+
+在旧 APK `4b652c6f…` 上从实际 SVG 选字菜单查找，同页点选第一处命中后只显示原稿页，未绘出该处文字的临时框线。修订版以原稿文本在渲染页面上的实际坐标定位各次命中，包含跨多个行内标签的词。只有索引文字与渲染原文核对一致时才绘框。坐标无法确认时仍可按物理页定位。
+
+Release APK SHA-256 为 `bfea3840099111111986a6d9b4505f80e0c3f751c1266f0c3afe3d1a96bc47f6`。Android 15 Pixel 6（WebView 124.0.6367.219）通过 XHTML 和独立 SVG，Android 8.0（WebView 58.0.3029.125）通过 XHTML。实际点击结果并从原稿画面对照第一处跨标签文字及同页第二处文字的独立框线。两次返回依次恢复第一处的框线并清除。230% 放大后移动视口、重选同一命中可回到该处，返回历史仍只有原先的定位记录。另核对普通复制、引用、作者链接、原有笔记和冷启动。
+
+Android 8 的旧 WebView 在几何尚未就绪时曾返回空值。修订会在绘制回调后读取，空值时在当前原稿页做有限重试。五个仪器测试阶段均通过。复跑用 `--device phone --fixed-svg-selection-note-only`、`--device phone --fixed-epub-selection-note-only` 和 `--device api26 --fixed-epub-selection-note-only`。临时构建、样书、签名和模拟器均已清理。
 
 <a id="apple-fixed-epub-original-text-note"></a>
 

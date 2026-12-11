@@ -71,6 +71,7 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlin.math.roundToInt
 
 class LibraryTestRunner : Instrumentation() {
     private var readingDisplayOnly = false
@@ -4861,7 +4862,7 @@ class LibraryTestRunner : Instrumentation() {
                    width="100%" height="100%" viewBox="10, 20, 1200, 600">
                   <title>Standalone fixed SVG plate</title>
                   <rect x="10" y="20" width="1200" height="600" fill="#f8ebbe"/>
-                  <text id="other-copy" x="240" y="145" font-family="monospace" font-size="62" fill="#1d2330">$quote introduction</text>
+                  <text id="other-copy" x="240" y="145" font-family="monospace" font-size="62" fill="#1d2330">${quote.take(6)}<tspan>${quote.drop(6)}</tspan> introduction</text>
                   <text id="glyphs" x="240" y="260" font-family="monospace" font-size="62" fill="#1d2330">$quote archive</text>
                   <rect id="script-marker" x="1060" y="70" width="80" height="80" fill="#1c7095"
                     onclick="this.setAttribute('fill','#ffffff')"/>
@@ -5299,7 +5300,7 @@ class LibraryTestRunner : Instrumentation() {
                         check(selected.getString(0) == quote && selected.getBoolean(3)) { "Wrong native SVG selection: $selected" }
                     }
                 }
-                verifyFixedSelectionTools(activity, bookId, title, author, quote, cover, ::activate)
+                verifyFixedSelectionTools(activity, bookId, title, author, quote, cover, "glyphs", ::activate)
                 waitForRenderedMarker(scriptColor)
                 activate(selectionAction)
                 waitForAccessibilityNode(quote) { it.isVisibleToUser && it.text?.toString() == quote }
@@ -5389,15 +5390,15 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun verifyFixedSelectionTools(activity: Activity, bookId: String, title: String, author: String,
-                                          quote: String, cover: String, activate: (String) -> Unit) {
+                                          quote: String, cover: String, secondElement: String, activate: (String) -> Unit) {
         Library(targetContext).use { library ->
             fun position() = library.books().single { it.id == bookId }.let { it.page to it.sourceOffset }
             val before = position()
             val marks = library.pdfHighlights(bookId)
-            val clipboard = activity.getSystemService(ClipboardManager::class.java)
             fun verifyClipboard(expected: String) {
                 waitForReaderView(activity, "$title foreground clipboard '$expected'") {
-                    Unit.takeIf { activity.hasWindowFocus() && clipboard.primaryClip?.getItemAt(0)?.text == expected }
+                    val clipboard = activity.getSystemService(ClipboardManager::class.java)
+                    Unit.takeIf { activity.hasWindowFocus() && clipboard.primaryClip?.getItemAt(0)?.text?.toString() == expected }
                 }
                 check(multilingualFolio(activity, 2).first == 2 && position() == before)
             }
@@ -5415,11 +5416,92 @@ class LibraryTestRunner : Instrumentation() {
             clickAccessibilityNode(activity.getString(R.string.return_to_origin))
             multilingualFolio(activity, 2)
             check(position() == before) { "Returning from fixed EPUB search did not restore the original page" }
+            verifyFixedSamePageSearch(activity, quote, secondElement)
             check(library.pdfHighlights(bookId) == marks) { "Copying or searching changed the underlying annotations" }
             sendStatus(1, Bundle().apply {
                 putString("stream", "\nFIXED EPUB SELECTION TOOLS $title quote=$quote citation=Page 2 search=2→1→2\n")
             })
         }
+    }
+
+    private fun verifyFixedSamePageSearch(activity: Activity, quote: String, secondElement: String) {
+        val targetField = FixedPublicationView::class.java.getDeclaredField("annotationTarget").apply { isAccessible = true }
+        fun target(view: FixedPublicationView): List<RectF> = (targetField.get(view) as List<*>).filterIsInstance<RectF>()
+        fun select(number: Int) {
+            openMultilingualSearch(activity)
+            clickAccessibilityNode(activity.getString(R.string.search_results))
+            val caption = "${activity.getString(R.string.physical_page, 2)} · ${activity.getString(R.string.search_match, number)}"
+            val entry = waitForAccessibilityNode(caption) { it.isVisibleToUser && it.text?.toString() == caption }
+            val row = generateSequence(entry) { it.parent }.first { it.isClickable }
+            check(row.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            multilingualFolio(activity, 2)
+        }
+        fun checkPaint(element: String): RectF {
+            val (leaf, bounds) = waitForReaderView(activity, "painted fixed search occurrence $element", attempts = 60) {
+                val page = it as? FixedPublicationView ?: return@waitForReaderView null
+                if (page.originalPage != 1 || !activity.hasWindowFocus()) return@waitForReaderView null
+                target(page).takeIf(List<RectF>::isNotEmpty)?.let { regions -> page to regions }
+            }
+            val web = (0 until leaf.childCount).map(leaf::getChildAt).filterIsInstance<FixedPublicationWebView>().single()
+            val union = RectF().apply { bounds.forEach(::union) }
+            val dom = JSONArray(evaluateNoteJavascript(web, """
+                (() => {
+                    const element = document.getElementById(${JSONObject.quote(element)});
+                    const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+                    const range = document.createRange();
+                    let node = nodes.nextNode(), remaining = ${quote.length};
+                    range.setStart(node, 0);
+                    while (remaining > node.length) { remaining -= node.length; node = nodes.nextNode(); }
+                    range.setEnd(node, remaining);
+                    const box = range.getBoundingClientRect();
+                    const viewport = window.visualViewport || { width: window.innerWidth, height: window.innerHeight };
+                    return [range.toString(), (box.left + scrollX) / viewport.width, (box.top + scrollY) / viewport.height,
+                        (box.right + scrollX) / viewport.width, (box.bottom + scrollY) / viewport.height];
+                })()
+            """.trimIndent()))
+            check(dom.getString(0) == quote && listOf(union.left, union.top, union.right, union.bottom).withIndex().all {
+                kotlin.math.abs(it.value - dom.getDouble(it.index + 1)) < .006
+            }) { "The fixed search region $union did not match the authored occurrence $element: $dom" }
+            val point = IntArray(2)
+            runOnMainSync {
+                web.getLocationOnScreen(point)
+                point[0] += ((bounds.first().centerX() * web.width - web.scrollX) * web.scaleX).roundToInt()
+                point[1] += ((bounds.first().top * web.height - web.scrollY) * web.scaleY).roundToInt()
+            }
+            check((0 until 20).any {
+                val bitmap = checkNotNull(uiAutomation.takeScreenshot())
+                val painted = try {
+                    (-2..2).any { delta -> bitmap.getPixel(point[0], point[1] + delta) == PdfMarkStyle.UNDERLINE.pageHighlightColor }
+                } finally { bitmap.recycle() }
+                if (!painted) SystemClock.sleep(100)
+                painted
+            }) { "The fixed search target was not painted for $element" }
+            return union
+        }
+        select(2)
+        val first = checkPaint("other-copy")
+        select(3)
+        val second = checkPaint(secondElement)
+        check(!RectF.intersects(first, second)) { "Selecting a different occurrence reused the first range" }
+        clickAccessibilityNode(activity.getString(R.string.return_to_origin))
+        check(checkPaint("other-copy") == first)
+        clickAccessibilityNode(activity.getString(R.string.return_to_origin))
+        fun checkCleared() {
+            waitForReaderView(activity, "original fixed leaf without paint") { view ->
+                Unit.takeIf { view is FixedPublicationView && view.originalPage == 1 && activity.hasWindowFocus() && target(view).isEmpty() }
+            }
+        }
+        checkCleared()
+        select(3)
+        applyAccessibleReaderZoom(activity)
+        select(3)
+        check(checkPaint(secondElement) == second)
+        clickAccessibilityNode(activity.getString(R.string.return_to_origin))
+        checkCleared()
+        waitForAccessibilityNode(activity.getString(R.string.zoom_value, "100%")) { it.isClickable }
+        sendStatus(1, Bundle().apply {
+            putString("stream", "\nFIXED EPUB EXACT MATCHES first=$first second=$second history=2→1→none zoomReselect=230%\n")
+        })
     }
 
     private fun verifyFixedEpubSelectionNote(cold: Boolean): String {
@@ -5442,7 +5524,7 @@ class LibraryTestRunner : Instrumentation() {
                     if (path == "EPUB/chapter-1.xhtml") contents.decodeToString()
                         .replace("</body>", "<p>$cover</p></body>").encodeToByteArray()
                     else if (path != "EPUB/chapter-2.xhtml") contents else contents.decodeToString().replace("</body>", """
-                        <div id="other-copy" style="position:absolute;left:128px;top:480px;font:32px/42px monospace;">$quote heading!&#160;</div>
+                        <div id="other-copy" style="position:absolute;left:128px;top:480px;font:32px/42px monospace;">${quote.take(6)}<span>${quote.drop(6)}</span> heading!&#160;</div>
                         <div id="selected-copy" style="position:absolute;left:128px;top:540px;font:32px/42px monospace;">$quote passage</div>
                         <a href="chapter-1.xhtml" style="display:block;position:absolute;left:128px;top:640px;width:192px;height:40px;background:#d01572;">Source link</a>
                         <a href="#selected-copy" style="display:block;position:absolute;left:416px;top:640px;width:146px;height:40px;background:#b97631;">Same page link</a>
@@ -5482,10 +5564,13 @@ class LibraryTestRunner : Instrumentation() {
                 fun glyph(id: String = "selected-copy"): PointF {
                     val rectangle = JSONArray(evaluateNoteJavascript(sourceWeb(), """
                         (() => {
-                            const documentText = document.getElementById(${JSONObject.quote(id)}).firstChild;
+                            const element = document.getElementById(${JSONObject.quote(id)});
+                            const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
                             const range = document.createRange();
-                            range.setStart(documentText, 0);
-                            range.setEnd(documentText, ${quote.length});
+                            let node = nodes.nextNode(), remaining = ${quote.length};
+                            range.setStart(node, 0);
+                            while (remaining > node.length) { remaining -= node.length; node = nodes.nextNode(); }
+                            range.setEnd(node, remaining);
                             const box = range.getBoundingClientRect();
                             const viewport = window.visualViewport ||
                                 { offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight };
@@ -5557,7 +5642,7 @@ class LibraryTestRunner : Instrumentation() {
                 check(pixel(.78f, .638f) == baseBlue) { "The book's authored event handler ran" }
 
                 if (!cold) {
-                    verifyFixedSelectionTools(activity, book.id, title, author, quote, cover) { action ->
+                    verifyFixedSelectionTools(activity, book.id, title, author, quote, cover, "selected-copy") { action ->
                         activateSelection(action) { web ->
                             check(evaluateNoteJavascript(web, "window.getSelection().toString()") == JSONObject.quote(quote))
                         }

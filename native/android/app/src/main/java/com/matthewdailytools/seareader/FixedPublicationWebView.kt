@@ -41,6 +41,39 @@ internal class FixedPublicationWebView(
 
     private fun showingPage(): Boolean = isShown && attachedToPublicationPage()
 
+    // A null response means the renderer has not supplied validated geometry.
+    fun readSearchMatch(match: TextHighlight, accept: (List<RectF>?) -> Unit) {
+        val source = sheet.searchText?.takeIf(match::matches)
+        if (source == null || match.page != page || !settings.javaScriptEnabled) {
+            accept(emptyList())
+            return
+        }
+        if (!showingPage()) {
+            accept(null)
+            return
+        }
+        evaluateJavascript("""
+            (() => {
+                $fixedPageCoordinates
+                ${FixedEpubSearchText.geometryScript(match.start, match.end, source.length, source.hashCode())}
+            })()
+        """.trimIndent()) { result ->
+            val bounds = if (showingPage()) runCatching {
+                val rows = JSONArray(result)
+                require(rows.length() <= ReadingExchange.FIXED_PAGE_RECT_LIMIT)
+                List(rows.length()) { index ->
+                    val row = rows.getJSONArray(index)
+                    val rect = RectF(row.getDouble(0).toFloat(), row.getDouble(1).toFloat(),
+                        row.getDouble(2).toFloat(), row.getDouble(3).toFloat())
+                    require(!rect.isEmpty && rect.left in 0f..1f && rect.top in 0f..1f &&
+                        rect.right in 0f..1f && rect.bottom in 0f..1f)
+                    rect
+                }
+            }.getOrNull() else null
+            accept(bounds)
+        }
+    }
+
     fun readSvgDecorationLayout(accept: (List<FixedSvgTextBox>) -> Unit) {
         if (!attachedToPublicationPage() || !settings.javaScriptEnabled) {
             accept(emptyList())

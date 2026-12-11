@@ -47,7 +47,8 @@ internal data class EpubPrintedPage(
 )
 
 internal data class EpubFixedSheet(val path: String, val width: Double, val height: Double,
-                                   val side: String?, val allowsSpread: Boolean, val landscapeSpreadOnly: Boolean) {
+                                   val side: String?, val allowsSpread: Boolean, val landscapeSpreadOnly: Boolean,
+                                   val searchText: String? = null) {
     fun permitsSpread(landscape: Boolean): Boolean = allowsSpread && (!landscapeSpreadOnly || landscape)
 }
 
@@ -692,7 +693,8 @@ internal class Epub private constructor(
                 dimension("width", previous?.width ?: if (landscape) 900.0 else 600.0) to
                     dimension("height", previous?.height ?: if (landscape) 600.0 else 900.0))
             return EpubFixedSheet(path, width, height, side, spread != "none",
-                landscapeSpreadOnly = spread == "landscape")
+                landscapeSpreadOnly = spread == "landscape",
+                searchText = runCatching { FixedEpubSearchText.read(xml(bytes)) }.getOrNull())
         }
 
         private data class OutlineReference(val title: String, val href: String, val level: Int)
