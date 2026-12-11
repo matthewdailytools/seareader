@@ -30,7 +30,7 @@ Windows 可使用 `python -B scripts/with-scratch.py node website/workflow.mjs p
 
 通过本地 HTTPS 预览，用一个 WorkOS Staging 测试账号在四个独立 Chrome 会话完成 AuthKit 登录。分别以 Android、iOS、macOS 和 Windows 测试设备名发起原生协议，验证待授权 202、验证器错误 410、真实回调 303、并发兑换只有一次 200，同一账号获得四个设备 ID。四个设备会话接力同步六语种 TXT 的书目、进度和书签，核对快照、增量、私有原书字节及 SHA-256。未登录请求无法下载，撤销一个设备后其余设备可继续访问。测试账号已删除并确认不存在，临时数据库随预览清理。
 
-桌面和移动 Chrome 的独立回归分别打开 15 个本地页面，通过两份模拟设备会话验证 EPUB 书目、进度、书签、原书 SHA-256、离线重试及撤销。四个原生应用连接线上内测服务的真实 WorkOS 交接仍待验证。
+桌面和移动 Chrome 的独立回归分别打开 15 个本地页面，通过两份模拟设备会话验证 EPUB 书目、进度、书签、原书 SHA-256、离线重试及撤销。Windows、macOS、iPhone 和 Android 已各用同一个线上 WorkOS 内测账号完成原生登录与阅读同步。[四端线上验收](../SeaReader-跨端功能验收.md#workos-public-all-four-native)
 
 用上述 `preview` 命令启动后，从信任本地开发证书的浏览器打开 `https://localhost:8787/account/`。登录页会跳转至 WorkOS AuthKit，完成登录后返回 SeaReader。设置 `ALLOWED_EMAILS` 可限制测试邮箱，省略时，使用临时数据库的本地 HTTPS 预览允许已验证的 WorkOS 邮箱。WorkOS 登录使用网站会话，客户端仍可使用文件迁移。
 
