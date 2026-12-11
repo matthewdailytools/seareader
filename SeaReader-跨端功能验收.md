@@ -4208,6 +4208,14 @@ Windows 修订便携包 `ed640f47` 的原生账号探针验证了该问题的修
 
 Windows 退出登录现在先清除本机 DPAPI 会话、账号和云端列表，再请求服务器撤销设备。断网时页面显示已在本机退出，并提示无法确认在线会话结束。Windows Server 2025 在私有桌面运行 Release 便携包 `8512eb58`，实际点按退出按钮。以两组模拟 HTTP 响应分别覆盖等待撤销时凭据清除、断网以及成功撤销后界面。三组状态均通过，重开凭据存储无法恢复已退出的会话。[Windows 原生账号复验](https://github.com/matthewdailytools/seareader/actions/runs/48697805608/job/149689407718)
 
+<a id="windows-native-local-worker-sync"></a>
+
+Windows Server 2025 在私有桌面运行 `14d9dee7` 的 x64 便携包，SHA-256 为 `ab93b9eac519cba7fe09a62624983fbcb180cf2fc287ff535fc46970be7f6e9d`。两套独立书库从实际 WPF 账户按钮发起网页登录，验证等待授权、Worker 回调、设备兑换和同一账号下的两个 DPAPI 凭据。重开账户窗口可用原设备会话重新取书目。身份颁发使用合成测试服务，SeaReader 的 HTTPS Worker、D1 和私有 R2 运行在同一 CI 作业。真实 WorkOS 托管页和线上内测 Windows 回调仍待验收。
+
+发送端从界面确认上传多语言 TXT。接收端从空书库下载并打开，核对原书 SHA-256 `aba9ae29bd3dd54fcbf278dc5cb9b2aebbd8125970fd70f3f51fa7d27579db50`、UTF-16 阅读进度 24 和书签 46。第二端写入进度 86 和书签 118，第一端从账户窗口同步后保留书签 46、118，并恢复进度 86。两端均通过界面退出并确认凭据文件清除。
+
+首轮功能通过后，浏览器子进程持有临时文件导致清理失败。复跑将私有桌面的探针和子进程纳入本次 Windows Job，在结束时回收所归属的 31 个进程，验收和临时目录清理均通过。Windows 复跑使用 `python -B scripts/with-scratch.py pwsh -File native/tests/Test-PortablePackage.ps1 -Archive <便携包> -VerifyCloudAccount -VerifyCloudWorker`。[Windows 原生与本地 Worker 验收](https://github.com/matthewdailytools/seareader/actions/runs/48711177003/job/149734586661)
+
 **macOS** 在书库工具栏打开原生账号窗口。实际启动隔离 Debug 应用，用系统辅助功能核对窗口、WorkOS 按钮及未登录状态。使用本机模型与模拟协议验证 Keychain 会话恢复、重复重试、进度冲突与阅读中延迟覆盖、书签删除、账号隔离及私有原书 SHA-256；明确上传或移除原书时，其他本机图书不会随之上传。Xcode 构建、macOS 常规冒烟及本节点专项通过。
 
 Apple 共享同步代码统一 UTF-32LE 的线上编码名。macOS 读取含图形字符和繁体中文的 UTF-32LE TXT，实际校验 UTF-16 偏移、旧编码名、书签 ID 和拒绝半个代理对。UTF-32BE 保持独立。共享代码通过 iOS 18 模拟器目标类型检查。
