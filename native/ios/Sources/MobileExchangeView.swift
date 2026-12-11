@@ -407,11 +407,18 @@ struct MobileGlossary: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var searchFocused: Bool
     @State private var query: String
+    private let selectedDefinition: ReaderGlossaryItem?
 
     init(entries: [ReaderGlossaryItem], initialQuery: String = "", locate: @escaping (ReaderGlossaryItem) -> Void) {
         self.entries = entries
         self.locate = locate
         _query = State(initialValue: initialQuery)
+        let selection = initialQuery.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let exactMatches = selection.isEmpty ? [] : entries.filter {
+            $0.term.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                .caseInsensitiveCompare(selection) == .orderedSame
+        }
+        selectedDefinition = exactMatches.count == 1 ? exactMatches.first : nil
     }
 
     var body: some View {
@@ -421,27 +428,35 @@ struct MobileGlossary: View {
                 || entry.definition.localizedCaseInsensitiveContains(term)
         }
         List {
-            TextField("搜索术语或释义", text: $query)
-                .textInputAutocapitalization(.never)
-                .focused($searchFocused)
-                .submitLabel(.search)
-                .onSubmit { searchFocused = false }
-            if matches.isEmpty {
-                Text("没有匹配的术语").foregroundStyle(.secondary)
-            }
-            ForEach(matches, id: \.offset) { _, entry in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(entry.term).font(.headline).accessibilityAddTraits(.isHeader)
-                    let openOriginal = Button("前往原文") { locate(entry) }.buttonStyle(.borderless)
-                    if dynamicTypeSize.isAccessibilitySize { openOriginal }
-                    Text(entry.definition).textSelection(.enabled)
-                    if !dynamicTypeSize.isAccessibilitySize { openOriginal }
+            if let selectedDefinition {
+                definitionRow(selectedDefinition)
+            } else {
+                TextField("搜索术语或释义", text: $query)
+                    .textInputAutocapitalization(.never)
+                    .focused($searchFocused)
+                    .submitLabel(.search)
+                    .onSubmit { searchFocused = false }
+                if matches.isEmpty {
+                    Text("没有匹配的术语").foregroundStyle(.secondary)
+                }
+                ForEach(matches, id: \.offset) { _, entry in
+                    definitionRow(entry)
                 }
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("术语表")
+        .navigationTitle(selectedDefinition == nil ? LocalizedStringKey("术语表") : LocalizedStringKey("术语释义"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func definitionRow(_ entry: ReaderGlossaryItem) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(entry.term).font(.headline).accessibilityAddTraits(.isHeader)
+            let openOriginal = Button("前往原文") { locate(entry) }.buttonStyle(.borderless)
+            if dynamicTypeSize.isAccessibilitySize { openOriginal }
+            Text(entry.definition).textSelection(.enabled)
+            if !dynamicTypeSize.isAccessibilitySize { openOriginal }
+        }
     }
 }
 

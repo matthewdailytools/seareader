@@ -142,6 +142,10 @@ final class ReaderSelectionFindTests: XCTestCase {
             let definition = sample == .vertical ? "A definition for the vertical passage." : "An authored division of the book."
             XCTAssertTrue(app.staticTexts[definition].waitForExistence(timeout: 10),
                           app.debugDescription)
+            if sample == .epub {
+                XCTAssertTrue(app.navigationBars["Glossary Definition"].exists, app.debugDescription)
+                XCTAssertEqual(app.textFields.count, 0, "An exact glossary match should open its definition directly")
+            }
             tap(app.buttons["Close"].firstMatch)
             XCTAssertTrue(body(sample.opening).waitForExistence(timeout: 10))
             XCTAssertEqual(progress.value as? String, origin)
