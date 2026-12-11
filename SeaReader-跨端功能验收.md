@@ -36,7 +36,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | RD-02 | 从目录、缩略图、进度、页码及搜索结果跳转并返回；重新打开、改字号、旋转或改变窗口，续读锚点保持。 | 部分 | 部分 | 部分 | 部分 |
 | RD-03 | 默认收起阅读工具，唤出时正文不位移；测试排版、主题、实时缩放比例及连续手势。宽屏验证固定目录。 | 部分 | 部分 | 部分 | 部分 |
 | RD-04 | 选字复制、书签、高亮、笔记、定位原文、OCR 和按需下载翻译模型；验证断网可用范围。 | 部分 | 部分 | 部分 | 部分 |
-| SYS-01 | 中英日静态和动态文案、错误消息、键盘或触屏焦点、系统读屏。桌面测试全屏进出和窗口管理；移动端测试系统返回及平板分屏。 | 部分 | 部分 | 部分 | 部分 |
+| SYS-01 | 中英日静态和动态文案、错误消息、键盘或触屏焦点、系统读屏。桌面测试全屏进出和窗口管理；移动端测试系统返回及平板分屏。 | 部分 | 部分 | 部分 | 部分。[TalkBack 英文播报及触摸](#android-talkback-english-audio) |
 | SYS-02 | 设置持久化；阅读数据可导出和恢复，失败可提示且保护已有数据；重启后恢复书库与阅读位置。 | 部分 | 部分 | 部分 | 部分 |
 
 ### 四端十二份多语言样书验收汇总（2026-12-10）
@@ -4527,6 +4527,22 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1（22B81）隔离模拟器安装
 | 阿拉伯文 RTL EPUB | `1155074611f3aea5f1ee7836069bdf007ced30c7fdd2dd618fed30018b98dc27` |
 
 首次启动较慢，同一隔离模拟器继续运行并通过，未重启。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only`。模拟器、主机日志、样书和构建均已清理，测试退出码为 0。
+
+<a id="android-talkback-english-audio"></a>
+
+### SYS-01 Android TalkBack 英文播报与触摸激活（2026-12-11）
+
+在 Android 15 Google APIs ARM64 Pixel 6 隔离模拟器安装 Release APK `3bebe60f17f70eedf3a23a12eb8087fa34cc2616f13516e743b2f7d94806ff6e` 的测试签名副本 `c890c0802ac68c04b0e80ceb6e0e1c9e23de6357624783fd453f46d658fc0a59`。启用系统 TalkBack `15.0.0.639625893` 及触摸探索，语音引擎为 Google TTS `20240319.00_p0.617183227`。经系统文件选择器导入英语 TXT 和独立 SVG 书页组成的固定版 EPUB，两份样书分别为 `fecad16672ae823d35e12e7676f1393c2fc9d8d8d435f97c3781fd7a5705e569` 与 `dc7b1f619c89ccac101e9eb2c1c223a085c4a23d47c942821804df47fcb0d177`（SHA-256）。
+
+以模拟器触点执行探索、双击和滑动，独立观察程序保持 TalkBack 运行并核对系统焦点。同步使用模拟器音频流录制实际 48 kHz 单声道 PCM，以本机离线语音识别复核录音。静默对照收到 0 个音频包。
+
+| 场景 | 验收结果 |
+| --- | --- |
+| 英语 TXT 第 1 章 | 触摸探索将焦点从返回按钮移至实际正文。录音 9.892 秒，转录读到「English opening marker. The harbor master writes down the wind direction. Sailors read the notes before the fog reaches the pier.」。 |
+| 固定版 EPUB 第 2 页的阅读工具 | 触摸探索聚焦后，3.464 秒录音转录读到「Collapsed, reading tools, button, double-tap.」。系统把两次模拟器触点按压识别为双击，展开工具并显示标注按钮。3.425 秒录音转录读到「Expanded.」。 |
+| 固定版 EPUB 第 2 页的页标签 | 向右滑动将焦点移到该页，3.901 秒录音转录读到「Page 2.」。两条 SVG 原文在系统无障碍树中可读回，但触摸探索未聚焦到正文，单独请求正文焦点也未确认焦点转移或录到播报。 |
+
+本轮确认模拟器上的英文 TXT 正文、固定版页标签与工具的语音输出。固定 SVG 正文、其他语种的实际语音与实体设备仍待验收。仅保留验收摘要，模拟器、样书、音频、截图及测试签名随运行清理。[多语言样书生成脚本](native/tests/FormatFeed/multilingual_fixtures.py)
 
 <a id="macos-authored-epub-rtl-paragraphs"></a>
 
