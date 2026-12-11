@@ -5,6 +5,7 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
+import java.nio.charset.Charset
 
 internal data class Catalog(val title: String, val entries: List<CatalogEntry>, val next: URI?)
 internal data class CatalogEntry(val title: String, val links: List<CatalogLink>)
@@ -17,6 +18,14 @@ internal object BookSources {
     class HttpFailure(val status: Int) : IllegalStateException("HTTP $status")
 
     private const val CATALOG_LIMIT = 4 * 1024 * 1024
+    private val mediaParameters = Regex(""";\s*([^=;\s]+)\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^";\s]+))""")
+    private val quotedPair = Regex("""\\(.)""")
+    private val xmlByteOrderMarks = listOf(
+        byteArrayOf(0xef.toByte(), 0xbb.toByte(), 0xbf.toByte()),
+        byteArrayOf(0xfe.toByte(), 0xff.toByte()),
+        byteArrayOf(0xff.toByte(), 0xfe.toByte()), // Also prefixes the UTF-32LE mark.
+        byteArrayOf(0, 0, 0xfe.toByte(), 0xff.toByte())
+    )
     val bookExtensions = setOf(
         "epub", "pdf", "txt", "fb2", "zip", "html", "xhtml", "docx", "odt", "cbz",
         "mobi", "azw", "prc", "azw3", "azw4"
@@ -65,16 +74,30 @@ internal object BookSources {
                     require(output.size() + count <= CATALOG_LIMIT) { "书源超过容量上限" }
                     output.write(buffer, 0, count)
                 }
-                parse(output.toByteArray().inputStream(), address(connection.url.toString()))
+                val bytes = output.toByteArray()
+                parse(bytes.inputStream(), address(connection.url.toString()), catalogEncoding(connection.contentType, bytes))
             }
         } finally { connection.disconnect() }
     }
 
-    fun parse(input: InputStream, address: URI): Catalog {
+    private fun catalogEncoding(contentType: String?, bytes: ByteArray): String? {
+        if (contentType == null) return null
+        // A byte-order mark takes precedence over the HTTP charset for XML.
+        if (xmlByteOrderMarks.any { mark -> bytes.size >= mark.size && mark.indices.all { bytes[it] == mark[it] } })
+            return null
+        val parameter = mediaParameters.findAll(contentType)
+            .firstOrNull { it.groupValues[1].equals("charset", ignoreCase = true) } ?: return null
+        val encoding = parameter.groups[2]?.value?.let { quotedPair.replace(it) { pair -> pair.groupValues[1] } }
+            ?: parameter.groupValues[3]
+        return try { Charset.forName(encoding.trim()).name() }
+        catch (_: IllegalArgumentException) { null }
+    }
+
+    fun parse(input: InputStream, address: URI, encoding: String? = null): Catalog {
         val parser = Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
             setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
-            setInput(input, null)
+            setInput(input, encoding)
         }
         var root: Element? = null
         val stack = mutableListOf<Element>()

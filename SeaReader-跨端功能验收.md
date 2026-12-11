@@ -4941,3 +4941,11 @@ Android 15 Pixel 6 的 Release 仪器测试使用与本地未签名 APK 逐字�
 Android 15 从原生「阅读数据交换」和系统「文件」导出高亮数据。固定 XHTML 原书 SHA-256 为 `203b04985367aee8aa6f82d90d6cbf4bdbb8fd360cbeed6fc18b1f6b6f7c025b`。Windows 旧版成功识别原稿和导入标注，但 WebView2 在用隐藏窗口创建首次渲染控制器时返回 `0x80070578`。修订版使用实际 WPF 阅读窗的句柄创建离屏合成控制器，再将原稿位图交给原生阅读器。[Windows 首帧失败作业](https://github.com/matthewdailytools/seareader/actions/runs/48798120854/job/150028579986) · [Microsoft WebView2 合成控制器](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2environment.createcorewebview2compositioncontrollerasync?view=webview2-dotnet-1.0.4255-prerelease)
 
 Windows Server 2025 私有桌面实测 Release 便携包 SHA-256 `12f965360f2af485dbbe1968df3e99cf161503ac789670473299e75d7dc8df6b`。验收分支保留 Android 原始 JSON 的 LF 换行，逐字节校验 SHA-256 `32e2e2bd953688cf6f94a2deb303f96a8df1dce37baba43a752b527ae4363986`。实际从标注面板跳至第 2 页，核对 `BeaconMark` 字形与保存矩形重叠、矩形内薄荷色和无高亮的页边。两页的原稿像素也通过核对。返回第 1 页并关闭重开后，重复导入仍只有一条对应标注。重新导出保留原书哈希、矩形、引文、空笔记与样式。验收临时目录清理通过。[Windows 逐字节输入、绘制及往返验收](https://github.com/matthewdailytools/seareader/actions/runs/48801191788/job/150039357326)
+
+<a id="android-catalog-http-charset"></a>
+
+### SRC-01 Android 书源目录按 HTTP 声明读取 Big5（2026-12-11）
+
+旧候选 `6cd4d1fa…` 的原生书源页收到 HTTP 200 的 Big5 RSS，目录名、书名和下载按钮出现乱码。修订版先用 XML 文件的 BOM，其次使用 HTTP 声明中可识别的字符集，其余交给解析器自动识别。带引号的 Big5 声明可用于没有 XML 编码声明的目录。[XML 编码优先级](https://www.rfc-editor.org/rfc/rfc7303.html#section-3.2)
+
+Android 15 Pixel 6 的 Release APK `518940f98328da7c30974e4506362ae21aa643780ae13e887d582e8ae3e350dc` 在原生界面通过 **4／4**。Big5 目录、书名及下载按钮正确显示，实际下载 Big5 TXT 后预览、正式入库、移除队列副本并冷启动重开。库内原件 SHA-256 为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`。另通过 UTF-8 BOM 与 Big5 HTTP 声明冲突、普通 OPDS 及不可识别的 HTTP 字符集回退至 XML 声明三项对照。Release lint 通过，临时服务、构建、样书和模拟器已清理。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --catalog-download-formats-only`。

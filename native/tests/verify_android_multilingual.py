@@ -707,23 +707,35 @@ def verify_catalog_refresh_position(adb):
 
 def verify_catalog_downloads(adb, work, assets):
     cases = (
-        ("legacy", "/legacy", "Legacy Catalog", "harbor-legacy.mobi", "Legacy Fixture.mobi", "Download Legacy", "Café — AAA", "MOBI",
-         '<rss version="2.0"><channel><title>Legacy Catalog</title><item><title>Legacy Fixture</title>'
+        ("big5", "/big5", "港灣舊刊", "multilingual/zh-hant-big5.txt", "歸帆舊刊.txt", "下載歸帆", "繁體中文舊編碼起點。", "TXT",
+         '<rss version="2.0"><channel><title>港灣舊刊</title><item><title>歸帆舊刊</title>'
+         '<enclosure title="下載歸帆" url="/big5" type="text/plain"/></item></channel></rss>'),
+        ("legacy", "/legacy", "Café Legacy Catalog", "harbor-legacy.mobi", "Legacy Fixture.mobi", "Download Legacy", "Café — AAA", "MOBI",
+         '<rss version="2.0"><channel><title>Café Legacy Catalog</title><item><title>Legacy Fixture</title>'
          '<enclosure title="Download Legacy" url="/legacy" type="application/x-mobipocket-ebook"/>'
          '</item></channel></rss>'),
         ("kf8", "/kf8", "KF8 Catalog", "harbor-reflow.azw3", "kf8.azw3", "Download KF8", "Réadable KF8 fragment 1", "AZW3",
          '<feed xmlns="http://www.w3.org/2005/Atom"><title>KF8 Catalog</title><entry><title>KF8 Fixture</title>'
          '<link rel="http://opds-spec.org/acquisition" href="/kf8" title="Download KF8" '
          'type="application/vnd.amazon.ebook"/></entry></feed>'),
-        ("huffman", "/download.html?edition=legacy", "Huffman Catalog", "harbor-huff.mobi",
+        ("huffman", "/download.html?edition=legacy", "Hüffman Catalog", "harbor-huff.mobi",
          "Huffman Fixture.mobi", "Download Huffman", "Harbor Harbor", "MOBI",
-         '<rss version="2.0"><channel><title>Huffman Catalog</title><item><title>Huffman Fixture</title>'
+         '<?xml version="1.0" encoding="UTF-8"?>'
+         '<rss version="2.0"><channel><title>Hüffman Catalog</title><item><title>Huffman Fixture</title>'
          '<enclosure title="Download Huffman" url="/download.html?edition=legacy" '
          'type="application/x-mobipocket-ebook"/></item></channel></rss>'),
     )
     routes = {}
     for stem, path, _, filename, _, _, _, _, feed in cases:
-        routes[f"/{stem}-feed"] = ("application/xml", feed.encode())
+        if stem == "big5":
+            response = (r'application/rss+xml; title="Archive; charset=UTF-8"; Charset="Big\5"', feed.encode("big5"))
+        elif stem == "legacy":
+            response = ("application/rss+xml; charset=Big5", feed.encode("utf-8-sig"))
+        elif stem == "huffman":
+            response = ("application/rss+xml; charset=unknown-charset", feed.encode())
+        else:
+            response = ("application/xml", feed.encode())
+        routes[f"/{stem}-feed"] = response
         routes[path] = ("application/octet-stream", (assets / filename).read_bytes())
 
     class CatalogHandler(BaseHTTPRequestHandler):
@@ -2206,7 +2218,7 @@ def main():
                        help="Write cross-page TXT exchange fixtures from a single Android device profile")
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
     modes.add_argument("--catalog-download-formats-only", action="store_true",
-                       help="Verify Kindle downloads from RSS and OPDS with extensionless and HTML URLs")
+                       help="Verify RSS and OPDS catalog encodings, downloads and cold reopen")
     modes.add_argument("--catalog-refresh-position-only", action="store_true",
                        help="Verify refresh preserves the visible Android OPDS row after inserting new entries")
     modes.add_argument("--catalog-return-focus-only", action="store_true",
