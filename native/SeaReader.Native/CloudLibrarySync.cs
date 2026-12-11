@@ -32,8 +32,9 @@ internal sealed partial class CloudLibrarySync(LibraryStore library, CloudApiCli
                 return new(remote, sent, 0, journal.Pending.Count, rejected, Reviews(journal, local, remote, account));
 
             var selected = await ResolveBookmarkAsync(bookmarkChoice, journal, local, remote, account);
+            var selectedId = bookmarkChoice?.Review is { } review ? review.Cloud?.Id ?? review.Local?.CloudId ?? review.Id : null;
             List<CloudOperation> deferred = explicitOperation is null
-                ? ListChanges(journal, local, remote, bookmarkChoice?.Review.Id) : [explicitOperation];
+                ? ListChanges(journal, local, remote, selectedId) : [explicitOperation];
             if (selected.Operation is { } bookmarkOperation) deferred.Add(bookmarkOperation);
 
             journal.Pending.AddRange(deferred);
