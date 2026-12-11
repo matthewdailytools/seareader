@@ -175,14 +175,21 @@ internal static partial class ReaderStartupSpreadSmoke
         const string receivedPosition = "{\"encoding\":\"utf-8\",\"offset\":6}";
         const string movedPosition = "{\"encoding\":\"utf-8\",\"offset\":10}";
         const string receivedBookmark = "{\"encoding\":\"utf-8\",\"offset\":18}";
+        const string receivedLabel = "臺灣 · شاطئ";
         Require(await (Task<bool>)InvokeStore("ApplyCloudResumeAsync", local.Id, null, receivedPosition, 30, accountA),
             "A can apply a cloud position to a local book.");
-        var mark = await (Task<long?>)InvokeStore("AddCloudBookmarkAsync", local.Id, receivedBookmark, accountA);
+        var mark = await (Task<long?>)InvokeStore("AddCloudBookmarkAsync", local.Id, receivedBookmark, receivedLabel, accountA);
         Require(mark.HasValue, "A can apply a cloud bookmark.");
         await store.SavePositionAsync(local.Id, movedPosition);
         Require(!await (Task<bool>)InvokeStore("ApplyCloudResumeAsync", local.Id, movedPosition, receivedPosition, 30, accountB) &&
             !await (Task<bool>)InvokeStore("RemoveCloudBookmarkAsync", local.Id, mark!.Value, receivedBookmark, accountB),
             "B cannot overwrite A's position or delete the bookmark on the shared local book.");
+        Require(!await (Task<bool>)InvokeStore("UpdateCloudBookmarkLabelAsync", local.Id, mark!.Value,
+            receivedBookmark, receivedLabel, "B's label", accountB) &&
+            !await (Task<bool>)InvokeStore("UpdateCloudBookmarkLabelAsync", local.Id, mark.Value,
+                receivedBookmark, "outdated label", "New label", accountA) &&
+            (await store.ListBookmarksAsync(local.Id)).Single().Label == receivedLabel,
+            "A stale or foreign update cannot overwrite the original bookmark label.");
         await store.AddBookmarkAsync(local.Id, movedPosition);
 
         string privatePath = Path.Combine(scratch, "Account A original.txt");
@@ -200,9 +207,12 @@ internal static partial class ReaderStartupSpreadSmoke
         var stateB = await State(accountB);
         var bookId = $"txt:{local.Id}";
         Require(stateA.Contains($"txt:{hash}") && stateA[bookId] is { } owned && Read<object>(owned, "Progress") is not null &&
-            Read<Array>(owned, "Bookmarks").Length == 2, "A still syncs both owned books and its local reading changes.");
+            Read<Array>(owned, "Bookmarks").Cast<object>().Select(item => Read<string>(item, "Label"))
+                .Order(StringComparer.Ordinal).SequenceEqual(new[] { "", receivedLabel }),
+            "A still syncs both owned books, its named cloud bookmark and its local reading changes.");
         Require(!stateB.Contains($"txt:{hash}") && stateB[bookId] is { } shared && Read<object?>(shared, "Progress") is null &&
-            Read<Array>(shared, "Bookmarks").Length == 1, "B syncs only the independent local bookmark and local book metadata.");
+            Read<Array>(shared, "Bookmarks").Cast<object>().Select(item => Read<string>(item, "Label")).SequenceEqual(new[] { "" }),
+            "B syncs only the independent local bookmark and its own book metadata.");
         Console.WriteLine("PASS Account switching isolates pulled progress, bookmark rows and downloaded original ownership in the exact package.");
 
         object InvokeStore(string name, params object?[] arguments) =>
