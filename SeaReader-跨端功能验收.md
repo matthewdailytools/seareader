@@ -47,7 +47,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章、末段和重开续读，另通过 Big5 编码恢复、日文竖排双向翻页、阿拉伯文 RTL 及两组本地数字跳页。 | `fe0035a0` 同源码树 Release 便携包。[最新 Windows 回归](#windows-current-multilingual-fe0035a0) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
-| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 当前候选同生产源码的 Release 构建 `103e54f4…`。[当前 26.4 回归](#iphone-current-glossary-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 加入选字直达释义前的 Release 构建 `103e54f4…`。[当前 26.4 回归](#iphone-current-glossary-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 与 iPhone 安装同一 Release 可执行文件 `103e54f4…`。[当前 26.4 回归](#ipad-current-glossary-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过横排、竖排 EPUB 选字释义及四种版式的选字查找。当前 AAB 在 16 KB 环境通过十二份样书的系统导入与冷启动续读。当前 APK 在平板通过系统分屏 4／4。 | [选字验收](#android-selected-glossary-release) · [16 KB AAB 验收](#android-glossary-aab-16k) · [当前 APK 平板系统分屏](#android-glossary-tablet-system-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 当前 APK 覆盖安装续读 3／3、原生选字释义及查找 6／6。此前 APK 六语种冷启动续读 12／12。 | [当前 APK 最低版本验收](#android-glossary-api26-upgrade) · [此前多语言验收](#android-vertical-accessibility-candidate) |
@@ -91,14 +91,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
-当前 Apple 归档基于 `30f11376` 的生产源码，包含 EPUB 选字术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档基于 `908ee302` 的生产源码，包含 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 使用 `be4c2f12` 的生产源码，增加从横排和竖排 EPUB 选字直达书内术语释义。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。当前 AAB 在 Android 15 的 16 KB 环境通过全部十二份样书的冷启动续读。[当前 APK 选字实测](#android-selected-glossary-release) · [当前 AAB 的 16 KB 实测](#android-glossary-aab-16k)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `777bc15c6e6b98188f5c9801138c72c0680b31b10240a87bd0d4ea0a88b2a955` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `e655531944f8d8a2d9f98a3f07e8979d4e259fcb0363184e3dc20184e690ce84` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `f4a8115c14990714d0dab2ea14b914a4d84002b715750a96dc9c1c0b8bbfa263` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `f6f4ae0fd843dabb7e3817cde4090235eb4e9add832919a8301cafeda5c8b0e0` |
 | Android 直接安装候选 | `release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` | `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9` |
 | Android 分发候选 | `release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.aab` | `deb3d89471beacc0c45bfddede0dfd5969beb86b76f2a3d78399182913d8f5f6` |
 
@@ -5192,3 +5192,12 @@ Android 8.0 Pixel 2（API 26、arm64）隔离模拟器使用同一测试证书�
 ### Android 当前 APK 的通用原生仪器回归（2026-12-12）
 
 Android 15 Pixel 6 上以测试证书安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`，通用原生仪器回归通过。覆盖 TXT 导入去重与损坏件拒绝、EPUB 原书页标和脚注、旧 Kindle 解压和 KF8、FB2 插图、PDF 缩放与 PDF／CBZ／AZW4 OCR、注释持久化、RSS／OPDS 解析、TXT 编码切换后的标注重映射、跨端阅读数据交换、阅读目标及重读。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --native-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，退出码为 0。
+
+
+### RD-04 iPhone 与 iPad 选字直达原书释义（2026-12-12）
+
+唯一同名词条直接打开术语释义，折叠空白并忽略大小写匹配。其余选字仍可在预填查询的术语表里继续搜索。保留术语正文选择、前往原文和关闭后回读功能。
+
+同一 Release 可执行文件 `a7dbaf26a77decf06d2826194111e7e085628c089adcc82ac4fea923c330962d` 在 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器各通过 **6／6**。横排 EPUB 选中 Chapter 后直接出现释义标题和原书定义，界面没有搜索栏。竖排 EPUB 核对原书释义，横竖排关闭后均留在原页。TXT、横排 EPUB、竖排 EPUB 和 PDF 的原生选字查找、精确跳转和返回同轮通过，退出码为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --selection-find-only`。
+
+设备版 IPA 与应用 ZIP 已重建并比对 20 个文件，主应用和分享扩展均为 arm64、最低 iOS 18.0。两端真实签名安装待验收。
