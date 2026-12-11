@@ -184,9 +184,15 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require(Bookmark(await Snapshot(), secondBookmark).GetProperty("label").GetString() == restoredLabel &&
                     !ContainsBookmark(await Snapshot(), localOnlyOffset),
                     "A rejected old outbox add/removal cannot silently write into the restored generation.");
-                Require(receivingWire.BookmarkPushes.Skip(2).Select(row => row.GetRawText()).SequenceEqual(pending.Select(row => row.GetRawText())) &&
-                    receivingWire.BookmarkReceipts.Count(row => row.GetProperty("code").GetString() == "book_replaced") == 2,
-                    "Both exact old IDs and bodies were replayed once and rejected by the actual Worker generation fence.");
+                var replayed = receivingWire.BookmarkPushes.Skip(pending.Length).ToArray();
+                var finalStatus = Named<TextBlock>(receiving, "StatusLabel").Text;
+                Require(replayed.Length == pending.Length && replayed.Zip(pending).All(pair => JsonElement.DeepEquals(pair.First, pair.Second)),
+                    $"Both old IDs and operation fields were replayed once. Expected {pending.Length}, observed {replayed.Length}; native status '{finalStatus}'.");
+                var replayReceipts = pending.Select(operation => receivingWire.BookmarkReceipts.SingleOrDefault(receipt =>
+                    receipt.GetProperty("opId").GetString() == operation.GetProperty("opId").GetString())).ToArray();
+                static string Code(JsonElement row) => row.ValueKind == JsonValueKind.Undefined ? "missing" : row.GetProperty("code").GetString() ?? "missing";
+                Require(replayReceipts.All(receipt => Code(receipt) == "book_replaced"),
+                    $"The actual Worker rejected both old bookmark IDs at the book generation fence. Receipts: {string.Join(", ", replayReceipts.Select(Code))}.");
                 Console.WriteLine("PASS Windows guarded old bookmark outbox and retained bookmark across book restore");
 
                 receiving.Close();
