@@ -89,16 +89,16 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-epub-exact-search) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
-当前 Apple 归档以 `244a1409` 的生产源码重建，包含固定版 EPUB 的复制出处和同页精确查找修订。IPA 和应用 ZIP 均通过完整性检查。打包校验覆盖十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。[固定版 EPUB 实测](#apple-fixed-epub-exact-search) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档以 `49d6ce03` 的生产源码重建，包含阅读器相邻原文搜索命中操作。IPA 和应用 ZIP 均通过完整性检查。打包校验覆盖十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。[相邻命中实测](#apple-reader-adjacent-find-matches) · [固定 EPUB 精确查找](#apple-fixed-epub-exact-search) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 以 `35575837` 的生产源码重建。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。APK 与固定版 EPUB 直接高亮实测的未签名输入逐字节一致。AAB 在 Android 15 的 16 KB 环境实际安装分包并通过十二份样书冷启动续读。[直接高亮实测](#android-fixed-epub-direct-highlight) · [本轮 16 KB AAB 验收](#android-fixed-epub-direct-highlight-release)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `59cc574b3c95430f7484b1ff369c814b433241de4b5a1fec395ddad338b054e5` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `a86df661fae7705de0023f34ff8b26f93ad163eafd5047310151d4bb2e429003` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `135fd9b8a60202bed6454812f1499c2bc4ea9b50d87bd008405a1831d8dacf1e` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `ace83fe8f73cfada41882f208ad5bc17c7fe3f4e5803493653eeb7b8c8e6d2ab` |
 | Android 直接安装候选 | `release/android/a68bc72d1000-b00a51088bd5/SeaReader-Android-unsigned.apk` | `a68bc72d1000db1942ecd5a2bd054da5e5ac4f6d84d8f5d9019d6d08d8f7c396` |
 | Android 分发候选 | `release/android/a68bc72d1000-b00a51088bd5/SeaReader-Android-unsigned.aab` | `b00a51088bd5efc66a46383410340c14bb0ca42c0c2dcf585745b34a7673ac36` |
 
@@ -4272,6 +4272,8 @@ iPhone 16 Pro 的 iOS 26.4（23E244）用同一 Release 可执行文件通过同
 同一 Release 可执行文件 SHA-256 `c579c75ff4347fa76f7ba60e3bebc46fde8eb2b4053c39e4e952b7dc61587add` 在隔离 iPadOS 18.1（22B81）和 iPhone iOS 26.4（23E244）各通过两个原生用例。独立 SVG 核对同页两处实际着色、再跳物理第 2 页、首尾停住、连续三次返回及改查找词后清除状态。流式 EPUB 核对已加载批次间第 250↔251 项、重开查找后的选中项及返回原文。两份原书字节一致，临时着色未进入书库。一次复用旧模拟器时跨页框线没有出现在测试区域，改用新隔离设备后两种系统完整通过。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --epub-find-step-only`，以 `--device ipad` 或 `--device iphone` 指定设备并配合 `--runtime`。
 
 另在 iPadOS 18.1 通过两个模型与 UIKit 测试。验证了现有五类阅读响应者注册及分派 F3／Shift-F3，原有 Command-F、Escape 和前后翻页并行可用，并核对精确命中与 OCR 混排及纯 OCR 批次的边界行为。
+
+使用 `native/ios/build-ios.sh` 从通过触屏验收的 `49d6ce03` 生产源码构建 arm64 设备版。两份归档的 20 个应用文件逐字节一致，验证主应用和分享扩展的最低 iOS 18.0、十种系统文档类型和三种界面语言。发布后再次校验归档完整性和 SHA-256，打包暂存目录已清理。[当前设备候选包及 SHA-256](#真机验收所用的本地候选包)
 
 <a id="apple-fixed-epub-original-text-note"></a>
 
