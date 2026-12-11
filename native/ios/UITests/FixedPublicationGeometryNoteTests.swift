@@ -100,12 +100,18 @@ final class FixedPublicationGeometryNoteTests: XCTestCase {
         func noteButton(_ note: String) -> XCUIElement {
             app.buttons.matching(NSPredicate(format: "label CONTAINS %@", note)).firstMatch
         }
+        func revealNote(_ note: String) -> XCUIElement {
+            let button = noteButton(note)
+            for _ in 0..<4 where !button.isHittable { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(button.isHittable, app.debugDescription)
+            return button
+        }
         func hideReadingTools() {
             if tools.value as? String == "Expanded" { tap(tools) }
         }
         func showMarkedPassage(_ note: String) {
             annotationDrawer()
-            tap(noteButton(note))
+            tap(revealNote(note))
             awaitPage(2)
             hideReadingTools()
         }
@@ -142,7 +148,7 @@ final class FixedPublicationGeometryNoteTests: XCTestCase {
             waitFor("The restored rectangle should paint in the same original passage",
                     details: paintDetails) { paintedAndClear() }
             annotationDrawer()
-            XCTAssertEqual(noteButton(edited).value as? String, "Mint")
+            XCTAssertEqual(revealNote(edited).value as? String, "Mint")
             print("APPLE_MULTILINGUAL_FIXED_GEOMETRY_PASS restored-geometry")
             return
         }

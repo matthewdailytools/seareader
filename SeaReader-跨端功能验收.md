@@ -5225,3 +5225,9 @@ Android 15 Pixel 6 隔离模拟器以测试证书安装 Release APK `eee8e6bebac
 Android 15 Pixel 6 的 Release APK `eee8e6bebac2…` 用系统「文件」导入 Windows v1 JSON，验证纯文本声明和通用二进制声明的文件均能交付给应用。取消合并、截断件和超限件均保留原阅读数据；重复合并保留本机设置；冷启动恢复 EPUB 第 7 页及原文偏移 339。专项退出码为 0。
 
 Android 14 Pixel Tablet 安装同一 APK。原稿页批注专项验证 Windows 矩形的薄荷绿着色与无高亮留白，作者链接仍可点击，返回原位后可编辑并导出批注。专项退出码为 0。复跑入口分别为 `native/tests/verify_android_multilingual.py --device phone --epub-system-exchange-only --apk <当前 APK>` 和 `native/tests/verify_android_multilingual.py --device tablet --fixed-epub-geometry-note-only --apk <当前 APK>`。
+
+### SYS-02 iOS／iPadOS 26.4 固定版 EPUB 系统备份往返（2026-12-12）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 使用 Release，通过系统「文件」导出固定版 EPUB 的第 2 页进度、书签和两条原稿批注。随后重新安装应用，仅放入原书，从系统「文件」导入刚导出的备份。两端都恢复第 2 页，书签跳转和返回原位通过，两条批注的物理页、矩形、笔记和样式保持一致。通过阅读界面采样像素核对薄荷绿批注及相邻无填色区域。iPhone 备份 SHA-256 为 `b5298d41083b3f1f051cc5b8ddca89411eefebae3106a46b9f78b57655114f10`。
+
+iPad 首轮恢复进度和书签后，测试未滑动弹出的标注列表，停在查找可见批注。验收脚本现在实际滚动该列表，确认目标可点按后继续。iPad 同一生产源码复跑七个阶段通过、退出码为 0，备份 SHA-256 为 `811fb44cbe6b6bd32f52342dc4ee608e39fdf2b04450e520d6e90b4b9e1b3621`。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --fixed-epub-geometry-roundtrip-only`，iPhone 改为 `--device iphone`。
