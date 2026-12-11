@@ -282,10 +282,9 @@ def selection_find_fixtures(samples):
         '<dd>A definition for the vertical passage.</dd></dl></section></body>')
     vertical.write_bytes(archive(list(entries.items()), first_stored=True))
     pdf = directory / "find-selection-fixed.pdf"
-    pdf.write_bytes(pdf_book("Selection Find Fixed", [
-        ("Lighthouse", ("Starting signal on the shore.",)),
-        ("Lighthouse", ("Final signal at the dock.",)),
-    ]))
+    # Keep a single selectable word so PDFKit exposes its exact bounds on either screen size.
+    pdf.write_bytes(pdf_book("Selection Find Fixed", [("Lighthouse", ()), ("Lighthouse", ())],
+                             include_footer=False))
     manifest = json.loads((samples / "manifest.json").read_text())
     manifest.append({"name": sample.name, "title": sample.title})
     (directory / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")

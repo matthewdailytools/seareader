@@ -5116,3 +5116,5 @@ Android 15 Pixel 6 的旧 Release APK `042ffff8…` 从正文链接、本页链�
 iPhone 16 Pro（iOS 18.1）Release 可执行文件 `7f6a6b53d8263dc37466bf5109c18f372149b4b0ba6ac165046bc01434e76c29` 原生长按横排 EPUB 的 Chapter，点选术语释义、核对作者编写的定义并关闭，页码保持不变。同期 TXT、横排 EPUB、竖排 EPUB、PDF 的选字查找与返回均通过。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --selection-find-only`。
 
 iPad Pro 11 英寸 M4（iPadOS 18.1）Release 可执行文件 `ae56c676fa705530258a290a1008282ff4d4e7aad26e902044ef878c6cc33543` 的横排、竖排释义均通过触控、定义核对与原页恢复。综合套件为 5／6。原有 PDF 查找用例的长按选到了 SeaReader，预期 Lighthouse，该项待复验。
+
+PDF 用例的夹具改为每页仅含 Lighthouse，避免测试长按选到夹具页脚。使用 `--device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --selection-find-only` 在 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 串行复跑，同一 Release 可执行文件 `30876a25982befedff2c59d4827a57ce8fa1e9b226614f8848bb6b105c0e6ba8`。两端各通过 **6／6**：横排和竖排 EPUB 术语释义，以及 TXT、横排 EPUB、竖排 EPUB 和 PDF 的选字查找、跳转与返回。整轮退出码为 0。
