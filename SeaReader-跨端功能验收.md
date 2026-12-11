@@ -734,6 +734,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **SYS-01a iPadOS 首页续读键盘焦点验证缺口。** 在 iPad Pro 11 英寸（M4，18.1）与 iPad Pro 11 英寸（M5，26.4）的隔离应用副本中，开启「全键盘控制」并核对开关已开启。系统无障碍树能够读到续读卡的书名、格式、页码和续读动作。两端各通过 XCTest 发送 14 次 Tab，续读卡的焦点属性未变，也没有可见焦点高亮。18.1 另通过 Simulator 捕获主机键盘发送 Tab，界面同样没有焦点变化。18.1 的系统设置对照能收到按键并进入搜索输入框。此次无法验证从卡片按空格进入、返回和再次激活的焦点链路。已恢复两台模拟器的全键盘控制设置，实体键盘待验收。[Apple 全键盘控制说明](https://support.apple.com/guide/ipad/control-ipad-with-an-external-keyboard-ipad5f765d6f/ipados)
 
+**SYS-01a iPadOS 26.4 首页续读焦点复验。** 系统开启全键盘控制后，Tab 进入首页内容组，方向键可聚焦真实续读卡。三次空格分别打开英文 EPUB、从阅读器返回同一卡片，以及再次打开同一原文。核对焦点高亮和两次打开的页码。[全键盘控制复验](#ipad-26-4-full-keyboard-resume)
+
 **SYS-01a iOS/iPadOS 阅读工具返回焦点。** SwiftUI 记录阅读工具按钮与工具栏内各操作的键盘及无障碍焦点。关闭工具时，如果焦点来自工具栏，将焦点交回阅读工具按钮。iPhone 16 Pro 与 iPad Pro 11 英寸（M4）模拟器验证关闭排版面板、收起和重新展开阅读工具，正文和页码保持原位。独立模拟器开启全键盘控制后，XCTest 未观察到 Tab 将焦点移至排版按钮。全键盘控制及 VoiceOver 的实际焦点回退仍需真机验收。
 
 **SYS-01a iPadOS 无障碍退出顺序。** 阅读工具按钮上的 SwiftUI 无障碍退出动作现在优先关闭可见的固定目录，再收起阅读工具。固定目录也提供关闭自身的无障碍退出动作。iPad Pro 11 英寸的 iPadOS 18.1 模拟器通过 42 项原生阅读布局回归。VoiceOver 双指擦除手势和实际焦点路径待设备验收。
@@ -2506,6 +2508,16 @@ Release lint 和归档校验通过。临时 SDK、镜像、签名、样书和模
 确认模拟器的「连接硬件键盘」已开启，聚焦本轮隔离设备窗口后用 macOS 键盘事件发送按键。Page Down（HID 78）从第 1／6 页到第 2／6 页，Page Up（HID 75）返回第 1／6 页，Escape（HID 41）收起已展开的阅读工具并保留当前页。三个按键均记录到按下与释放，界面测试以退出码 0 结束。同一应用内，XCUITest 注入的 ⌘F 收到 Command 与 F 并打开查找；XCUITest 直接注入的 Page Down、Page Up 和 Escape 没有传入应用，页码和工具状态均未改变。
 
 续读卡的 Tab／空格复验停在系统「全键盘控制」设置。点按系统开关后仍读到关闭状态，未进入应用内焦点检查。实体 iPad 外接键盘仍待验收。临时探针、构建、样书及隔离模拟器已清理。[Apple 模拟器硬件键盘说明](https://developer.apple.com/library/archive/documentation/IDEs/Conceptual/simulator_help_topics/Chapter/Chapter.html)
+
+<a id="ipad-26-4-full-keyboard-resume"></a>
+
+### SYS-01a iPadOS 26.4 全键盘控制下的续读卡（2026-12-11）
+
+在 iPad Pro 11 英寸 M4（iPadOS 26.4，23E244）的隔离模拟器安装 `0920c091` Release 探针版，可执行文件 SHA-256 为 `8d7207511fa580d6c1b13f21a0c9f5eceb1e937b69a3de62481fc7e06d4f7d25`。点按系统设置中开关本身，核对绿色开关与列表中的启用状态。用连接硬件键盘的 Simulator 窗口发送 Tab 与空格，系统设置中焦点移到返回按钮并打开上一层。「文件」应用也显示 Tab 焦点高亮。
+
+通过系统文件入口导入 `Harbor Reading Log` 英文 EPUB，原件与书库副本的 SHA-256 均为 `35619a367e55d71a8a74f36b0eb44a06380e3822491955003ed279c9919d67ba`。首页按两次 Tab 进入主内容组，按两次左方向键，焦点从阅读目标经隐藏按钮移到续读卡。空格打开原书第 1–2／8 页并显示开篇。再次按空格在已聚焦的「返回」按钮执行返回，首页焦点回到同一续读卡。第三次空格重开同一页和同一原文。[Apple 焦点组与方向键说明](https://developer.apple.com/design/human-interface-guidelines/focus-and-selection/)
+
+同轮观察到，右方向键可将焦点移到「阅读工具」，空格展开后下方向键可聚焦「更多」。Escape 收起工具栏且保持页码，但焦点框停在原「更多」位置，随后按空格未重开工具。工具栏关闭后的焦点回退和实体 iPad 键盘仍待验收。
 
 ### RD-01 iOS／iPadOS 26.4 EPUB 与 TXT 格式默认布局（2026-12-09）
 
