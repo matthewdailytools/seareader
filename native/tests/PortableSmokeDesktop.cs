@@ -29,14 +29,44 @@ public static class SeaReaderPackageSmoke
         public int Id, ThreadId;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobLimits
+    {
+        public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
+        public uint LimitFlags;
+        public UIntPtr MinimumWorkingSetSize, MaximumWorkingSetSize;
+        public uint ActiveProcessLimit;
+        public UIntPtr Affinity;
+        public uint PriorityClass, SchedulingClass;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ExtendedJobLimits
+    {
+        public JobLimits Basic;
+        public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes;
+        public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobAccounting
+    {
+        public long TotalUserTime, TotalKernelTime, CurrentPeriodUserTime, CurrentPeriodKernelTime;
+        public uint TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses;
+    }
+
     private delegate bool WindowCallback(IntPtr window, IntPtr state);
 
     public static int RunManagedProbe(string executable, string probe, params string[] arguments)
     {
         var desktop = OpenPrivateDesktop(out var name);
+        var job = IntPtr.Zero;
         try
         {
-            var process = StartOnDesktop(executable, name, new[] { probe }.Concat(arguments).ToArray());
+            bool cloudWorker = arguments.Length == 3 && arguments[2] == "windows-cloud-worker";
+            // Login uses ShellExecute. Own its browser descendants before the probe begins.
+            if (cloudWorker) job = CreateProbeJob();
+            var process = StartOnDesktop(executable, name, job, new[] { probe }.Concat(arguments).ToArray());
             try
             {
                 // The combined run opens multiple windows and exercises the whole library return path.
@@ -44,7 +74,7 @@ public static class SeaReaderPackageSmoke
                 uint seconds = Path.GetFileNameWithoutExtension(probe) == "ReaderStartupSpreadSmoke" &&
                     arguments.Length == 2 ? 420u :
                     arguments.Length == 3 && arguments[2] == "multilingual-reader" ? 260u :
-                    arguments.Length == 3 && arguments[2] == "windows-cloud-worker" ? 150u : 90u;
+                    cloudWorker ? 150u : 90u;
                 if (WaitForSingleObject(process.Handle, seconds * 1000) != 0)
                     throw new TimeoutException($"The managed reader probe did not exit within {seconds} seconds.");
                 if (!GetExitCodeProcess(process.Handle, out var code)) throw new Win32Exception();
@@ -52,7 +82,11 @@ public static class SeaReaderPackageSmoke
             }
             finally { CloseProcess(process); }
         }
-        finally { CloseDesktop(desktop); }
+        finally
+        {
+            try { if (job != IntPtr.Zero) CloseProbeJob(job); }
+            finally { CloseDesktop(desktop); }
+        }
     }
 
     public static string Run(string executable, string data, string epub, string pdf)
@@ -200,8 +234,13 @@ public static class SeaReaderPackageSmoke
         return desktop;
     }
 
-    private static ProcessInfo StartOnDesktop(string executable, string desktop, params string[] arguments)
+    private static ProcessInfo StartOnDesktop(string executable, string desktop, params string[] arguments) =>
+        StartOnDesktop(executable, desktop, IntPtr.Zero, arguments);
+
+    private static ProcessInfo StartOnDesktop(string executable, string desktop, IntPtr job, params string[] arguments)
     {
+        const uint createNoWindow = 0x08000000;
+        const uint createSuspended = 0x00000004;
         var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = desktop };
         var command = new StringBuilder().Append('"').Append(executable).Append('"');
         foreach (var argument in arguments)
@@ -209,9 +248,52 @@ public static class SeaReaderPackageSmoke
             if (argument.Contains("\"")) throw new ArgumentException("Test path contains a quote.");
             command.Append(" \"").Append(argument).Append('"');
         }
-        if (!CreateProcess(executable, command, IntPtr.Zero, IntPtr.Zero, false, 0x08000000, IntPtr.Zero,
+        uint flags = job == IntPtr.Zero ? createNoWindow : createNoWindow | createSuspended;
+        if (!CreateProcess(executable, command, IntPtr.Zero, IntPtr.Zero, false, flags, IntPtr.Zero,
             Path.GetDirectoryName(executable), ref startup, out var process)) throw new Win32Exception();
+        if (job != IntPtr.Zero && (!AssignProcessToJobObject(job, process.Handle) || ResumeThread(process.Thread) == uint.MaxValue))
+        {
+            var error = new Win32Exception();
+            CloseProcess(process);
+            throw error;
+        }
         return process;
+    }
+
+    private static IntPtr CreateProbeJob()
+    {
+        const int extendedLimitInformation = 9;
+        const uint killOnJobClose = 0x00002000;
+        var job = CreateJobObject(IntPtr.Zero, null);
+        if (job == IntPtr.Zero) throw new Win32Exception();
+        var limits = new ExtendedJobLimits { Basic = new JobLimits { LimitFlags = killOnJobClose } };
+        if (SetInformationJobObject(job, extendedLimitInformation, ref limits, Marshal.SizeOf<ExtendedJobLimits>())) return job;
+        var error = new Win32Exception();
+        CloseHandle(job);
+        throw error;
+    }
+
+    private static void CloseProbeJob(IntPtr job)
+    {
+        const int basicAccountingInformation = 1;
+        try
+        {
+            if (!TerminateJobObject(job, 0)) throw new Win32Exception();
+            var timer = Stopwatch.StartNew();
+            while (timer.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                if (!QueryInformationJobObject(job, basicAccountingInformation, out var state,
+                    Marshal.SizeOf<JobAccounting>(), IntPtr.Zero)) throw new Win32Exception();
+                if (state.ActiveProcesses == 0)
+                {
+                    Console.WriteLine($"PASS Disposable cloud probe released its {state.TotalProcesses} job processes.");
+                    return;
+                }
+                Thread.Sleep(25);
+            }
+            throw new TimeoutException("The disposable cloud probe's process tree did not exit.");
+        }
+        finally { CloseHandle(job); }
     }
 
     private static void CloseProcess(ProcessInfo process)
@@ -246,6 +328,18 @@ public static class SeaReaderPackageSmoke
     private static extern bool CreateProcess(string application, StringBuilder command, IntPtr processAttributes,
         IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment, string directory,
         ref StartupInfo startup, out ProcessInfo process);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateJobObject(IntPtr attributes, string name);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetInformationJobObject(IntPtr job, int informationClass, ref ExtendedJobLimits limits, int length);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool QueryInformationJobObject(IntPtr job, int informationClass, out JobAccounting state, int length, IntPtr returnedLength);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool TerminateJobObject(IntPtr job, uint exitCode);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint ResumeThread(IntPtr thread);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32.dll")] private static extern bool TerminateProcess(IntPtr handle, uint code);
     [DllImport("kernel32.dll")] private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);

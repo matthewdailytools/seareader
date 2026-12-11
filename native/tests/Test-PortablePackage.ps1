@@ -118,7 +118,9 @@ console.log("PASS Bundled Node loaded Transformers and the native ONNX runtime."
         $probe = Join-Path $scratch $Name
         $project = Join-Path $PSScriptRoot "$Name.csproj"
         $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
-        & $dotnet build $project -c Release -o $probe "-p:BaseIntermediateOutputPath=$probe/obj/" "-p:SeaReaderPackage=$package"
+        $buildIsolation = @()
+        if ($VerifyCloudWorker) { $buildIsolation = @('--disable-build-servers', '-p:UseSharedCompilation=false') }
+        & $dotnet build $project -c Release -o $probe "-p:BaseIntermediateOutputPath=$probe/obj/" "-p:SeaReaderPackage=$package" @buildIsolation
         $log = Join-Path $scratch $LogName
         try {
             $probeArguments = @($package, $scratch)
