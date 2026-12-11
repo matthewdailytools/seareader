@@ -2106,17 +2106,17 @@ struct MobileReader: View {
     private func readingSurface(viewport: MobileReaderViewport) -> some View {
         let layout = viewport.layout
         let compactControls = viewport.readingWidth < 640 || dynamicType.isAccessibilitySize
-        let separateTitle = viewport.readingWidth < 640 && dynamicType.isAccessibilitySize
+        let compactAccessibilityLayout = viewport.readingWidth < 640 && dynamicType.isAccessibilitySize
         let readerTitle = Text(item.title)
             .font(.headline)
-            .lineLimit(separateTitle ? 2 : 1)
+            .lineLimit(compactAccessibilityLayout ? 2 : 1)
             .accessibilityAddTraits(.isHeader)
         return VStack(spacing: 0) {
             HStack {
                 readerControl("返回", symbol: "chevron.left", compact: dynamicType.isAccessibilitySize, action: closeReader)
                     .disabled(importingPreview || closingReader)
                 Spacer()
-                if !separateTitle {
+                if !compactAccessibilityLayout {
                     readerTitle
                     Spacer()
                 }
@@ -2149,7 +2149,7 @@ struct MobileReader: View {
                     .focused($toolsKeyboardFocus, equals: .toggle)
             }
             .modifier(MobileWindowHeaderMargins(horizontalPadding: 16))
-            if separateTitle {
+            if compactAccessibilityLayout {
                 readerTitle
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)
@@ -2332,7 +2332,11 @@ struct MobileReader: View {
                                 .lineLimit(1)
                             let detail = [original, chapter].compactMap { $0 }.joined(separator: " · ")
                             if !detail.isEmpty {
-                                Text(detail).font(.caption).lineLimit(1)
+                                Text(detail)
+                                    .font(.caption)
+                                    .lineLimit(compactAccessibilityLayout ? 3 : 1)
+                                    .multilineTextAlignment(.center)
+                                    .fixedSize(horizontal: false, vertical: compactAccessibilityLayout)
                             }
                         }
                         .frame(minWidth: 44, minHeight: 44)
