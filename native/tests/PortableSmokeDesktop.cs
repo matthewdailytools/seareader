@@ -108,7 +108,7 @@ public static class SeaReaderPackageSmoke
                 if (new FileInfo(ready).Length > 256) throw new InvalidOperationException("Unexpected hosted test locator.");
                 var locator = File.ReadAllText(ready);
                 if (!Regex.IsMatch(locator,
-                    @"\AWINDOWS_HOSTED_WORKOS_READY device=SeaReader · [A-Za-z0-9.-]{1,63} expires_from_ms=[0-9]{13} expires_to_ms=[0-9]{13} callback_by_ms=[0-9]{13}\z"))
+                    @"\AWINDOWS_HOSTED_WORKOS_READY device=SeaReader QA Windows [1-9][0-9]{0,19}\.[1-9][0-9]{0,8} expires_from_ms=[0-9]{13} expires_to_ms=[0-9]{13} callback_by_ms=[0-9]{13}\z"))
                     throw new InvalidOperationException("Unexpected hosted test locator.");
                 Console.WriteLine(locator);
                 Console.Out.Flush();

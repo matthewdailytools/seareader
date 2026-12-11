@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -31,7 +32,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted",
                 "Hosted WorkOS smoke runs in the disposable Windows job.");
             var fixture = verifySync ? ReadHostedFixture() : null;
-            using var transport = verifySync ? new HostedVersionTransport(ReadHostedVersion()) : null;
+            using var transport = verifySync ? new HostedVersionTransport(ReadHostedVersion(), ReadHostedDeviceName()) : null;
             string edgeProfile = Path.Combine(scratch, "hosted-workos-edge");
             var edge = new StringBuilder(1024);
             uint edgeLength = (uint)edge.Capacity;
@@ -143,7 +144,7 @@ internal static partial class ReaderStartupSpreadSmoke
                         await FindEdgeTab(devTools, url => ExactHttpsHost(url, HostedWorkOsHost)) is null ? browserTab : null,
                         TimeSpan.FromSeconds(6));
                     var sync = Named<Button>(account!, "Sync");
-                    WriteHostedReady(scratch, startTime);
+                    WriteHostedReady(scratch, startTime, transport.DeviceName);
                     phase = "waiting for the private WorkOS callback and native device redemption";
                     await Wait(() => !stop.IsVisible, "The browser callback completed the native account flow.", HostedCallbackSeconds);
                     Require(transport.Redeemed && sync is { IsEnabled: true, IsVisible: true } &&
@@ -162,6 +163,7 @@ internal static partial class ReaderStartupSpreadSmoke
                     try { await replay; }
                     catch when (transport.RevokedSessionRejected) { }
                     Require(transport.RevokedSessionRejected, "Staging rejected the revoked Windows device session with HTTP 401.");
+                    Console.WriteLine("PASS Windows hosted WorkOS sign-in, staged TXT download and reading anchors, and native sign-out with server revocation.");
                     return;
                 }
 
@@ -223,14 +225,21 @@ internal static partial class ReaderStartupSpreadSmoke
         return version;
     }
 
-    private static void WriteHostedReady(string scratch, DateTimeOffset started)
+    private static string ReadHostedDeviceName()
     {
-        string machine = Environment.MachineName;
-        if (!Regex.IsMatch(machine, @"\A[A-Za-z0-9.-]{1,63}\z")) throw new InvalidOperationException();
+        string run = Environment.GetEnvironmentVariable("GITHUB_RUN_ID") ?? "";
+        string attempt = Environment.GetEnvironmentVariable("GITHUB_RUN_ATTEMPT") ?? "";
+        if (!Regex.IsMatch(run, @"\A[1-9][0-9]{0,19}\z") || !Regex.IsMatch(attempt, @"\A[1-9][0-9]{0,8}\z"))
+            throw new InvalidOperationException("Expected validated GitHub workflow run and attempt identifiers.");
+        return $"SeaReader QA Windows {run}.{attempt}";
+    }
+
+    private static void WriteHostedReady(string scratch, DateTimeOffset started, string deviceName)
+    {
         var ready = DateTimeOffset.UtcNow;
         // D1 assigns a ten-minute deadline at start. Allow a short runner/Worker clock difference.
         string locator = FormattableString.Invariant(
-            $"WINDOWS_HOSTED_WORKOS_READY device=SeaReader · {machine} expires_from_ms={started.AddSeconds(580).ToUnixTimeMilliseconds()} expires_to_ms={ready.AddSeconds(620).ToUnixTimeMilliseconds()} callback_by_ms={ready.AddSeconds(HostedCallbackSeconds).ToUnixTimeMilliseconds()}");
+            $"WINDOWS_HOSTED_WORKOS_READY device={deviceName} expires_from_ms={started.AddSeconds(580).ToUnixTimeMilliseconds()} expires_to_ms={ready.AddSeconds(620).ToUnixTimeMilliseconds()} callback_by_ms={ready.AddSeconds(HostedCallbackSeconds).ToUnixTimeMilliseconds()}");
         string file = Path.Combine(scratch, "windows-cloud-hosted-ready");
         File.WriteAllText(file + ".tmp", locator);
         File.Move(file + ".tmp", file);
@@ -352,7 +361,7 @@ internal static partial class ReaderStartupSpreadSmoke
     private static extern int AssocQueryString(uint flags, uint value, string association, string verb,
         StringBuilder result, ref uint resultSize);
 
-    private sealed class HostedVersionTransport(Guid version) : DelegatingHandler(
+    private sealed class HostedVersionTransport(Guid version, string deviceName) : DelegatingHandler(
         new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false })
     {
         private volatile bool redeemed;
@@ -361,6 +370,7 @@ internal static partial class ReaderStartupSpreadSmoke
         public bool Redeemed => redeemed;
         public bool OutboundSignOut => outboundSignOut;
         public bool RevokedSessionRejected => revokedSessionRejected;
+        public string DeviceName { get; } = deviceName;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -368,6 +378,9 @@ internal static partial class ReaderStartupSpreadSmoke
                 !url.AbsolutePath.StartsWith("/api/v1/", StringComparison.Ordinal))
                 throw new InvalidOperationException();
             request.Headers.Add("Cloudflare-Workers-Version-Overrides", $"seareader-sync-staging=\"{version:D}\"");
+            if (request.Method == HttpMethod.Post && url.AbsolutePath == "/api/v1/auth/native/start" &&
+                url.Query.Length == 0 && url.Fragment.Length == 0)
+                await ReplaceStartDeviceName(request, DeviceName, cancellationToken);
             var response = await base.SendAsync(request, cancellationToken);
             if (request.Method == HttpMethod.Post)
             {
@@ -380,6 +393,22 @@ internal static partial class ReaderStartupSpreadSmoke
                      response.StatusCode == HttpStatusCode.Unauthorized)
                 revokedSessionRejected = true;
             return response;
+        }
+
+        private static async Task ReplaceStartDeviceName(HttpRequestMessage request, string deviceName, CancellationToken token)
+        {
+            using var original = request.Content ?? throw new InvalidOperationException();
+            var payload = JsonNode.Parse(await original.ReadAsByteArrayAsync(token)) as JsonObject
+                ?? throw new InvalidOperationException();
+            if (payload["deviceName"]?.GetValue<string>() is not { Length: > 0 }) throw new InvalidOperationException();
+            payload["deviceName"] = deviceName;
+            var body = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(payload));
+            foreach (var header in original.Headers)
+            {
+                if (!header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+                    body.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+            request.Content = body;
         }
     }
 
