@@ -10,6 +10,7 @@ internal sealed record CloudLocalProgress(string LocalPosition, CloudAnchor Anch
 internal sealed record CloudLocalBookmark(long LocalId, string LocalPosition, string CloudId, CloudAnchor Anchor)
 {
     public string Label { get; init; } = "";
+    public long? CreatedAt { get; init; }
 }
 
 internal static class CloudReaderState
@@ -38,7 +39,8 @@ internal static class CloudReaderState
                 if (!foreign.Bookmarks.Contains(bookmark.Id) && FromLocal(format, bookmark.Position) is { } location)
                     localBookmarks.Add(new CloudLocalBookmark(bookmark.Id, bookmark.Position, BookmarkId(id, location), location)
                     {
-                        Label = foreign.BookmarkLabels.GetValueOrDefault(bookmark.Id, "")
+                        Label = foreign.BookmarkLabels.GetValueOrDefault(bookmark.Id, ""),
+                        CreatedAt = bookmark.CreatedAt,
                     });
             supported.Add(id, new CloudLocalBook(book, progress, localBookmarks.ToArray()));
         }

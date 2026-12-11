@@ -4430,6 +4430,12 @@ Windows 退出登录现在先清除本机 DPAPI 会话、账号和云端列表�
 
 Windows Server 2025 的私有桌面运行源码 `6b6e20f4` 的 x64 Release 便携包，ZIP SHA-256 为 `02d79f57dc37180aa1a16570ebe523f34092ac1f4fc79363f6472ce36294b671`。两个 WPF 原生账户窗口用合成身份和隔离 HTTPS Worker 完成授权、下载、双向同步和退出。实际读取重开的 SQLite，并从原生书签列表核对日文、繁体中文、阿拉伯文和表情符号标签。下载原书字节、阅读位置和书签锚点均一致。作业通过，测试进程和临时书库已回收。[修订版实测](https://github.com/matthewdailytools/seareader/actions/runs/48762859299/job/149906977867)
 
+<a id="windows-cloud-bookmark-conflicts"></a>
+
+**Windows 云书签冲突和恢复保护。** 在 Windows Server 2025 私有桌面用实际 Worker 删除并恢复书目。旧版 `ffcb1e90` 把先前书签从快照消失当作删除，导致本机书签被移除。修订版按书目版本保存有明确来源的删除记录，保留服务器拒绝的本机变更，退出并重开原生账户窗口后仍可处理。确认前重新核对当前账号、书目版本、本机书签及云端记录。[旧版复现](https://github.com/matthewdailytools/seareader/actions/runs/48765563858/job/149916262062)
+
+修订版从 `8ae716e5` 构建。x64 Release 便携 ZIP SHA-256 为 `cc359872bfc30845f437dc753c20b9da077f30120118a4cfab15b6d8aa12d4f0`。离线队列中的一次添加和一次删除均以原操作 ID 和内容重试，隔离 Worker 对两项明确返回 `book_replaced`。普通同步保留本机书签和待确认记录。实际点按「上传书签」后用新 ID 和当前书目版本提交，保留原本机书签。云端改名后或本机重新添加书签后，过期的删除选择均未提交。再次核对后点按保留云端版本，原行 ID 保持；收到真实删除记录后点按接受删除，只移除所选书签。旧库名称迁移和账号隔离回归也通过。作业通过，测试进程和临时书库已回收。[修订版原生验收](https://github.com/matthewdailytools/seareader/actions/runs/48768313219/job/149925653153)
+
 <a id="windows-native-local-worker-sync"></a>
 
 Windows Server 2025 在私有桌面运行 `14d9dee7` 的 x64 便携包，SHA-256 为 `ab93b9eac519cba7fe09a62624983fbcb180cf2fc287ff535fc46970be7f6e9d`。两套独立书库从实际 WPF 账户按钮发起网页登录，验证等待授权、Worker 回调、设备兑换和同一账号下的两个 DPAPI 凭据。重开账户窗口可用原设备会话重新取书目。身份颁发使用合成测试服务，SeaReader 的 HTTPS Worker、D1 和私有 R2 运行在同一 CI 作业。真实 WorkOS 托管页和线上内测 Windows 回调仍待验收。

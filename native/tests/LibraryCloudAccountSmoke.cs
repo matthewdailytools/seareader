@@ -178,16 +178,18 @@ internal static partial class ReaderStartupSpreadSmoke
         const string receivedLabel = "臺灣 · شاطئ";
         Require(await (Task<bool>)InvokeStore("ApplyCloudResumeAsync", local.Id, null, receivedPosition, 30, accountA),
             "A can apply a cloud position to a local book.");
-        var mark = await (Task<long?>)InvokeStore("AddCloudBookmarkAsync", local.Id, receivedBookmark, receivedLabel, accountA);
-        Require(mark.HasValue, "A can apply a cloud bookmark.");
+        var mark = await (Task<(long Id, long CreatedAt)?>)InvokeStore("AddCloudBookmarkAsync", local.Id, receivedBookmark, receivedLabel, accountA);
+        Require(mark.HasValue && mark.Value.CreatedAt > 0, "A can apply a cloud bookmark with its exact local creation identity.");
+        var saved = mark!.Value;
         await store.SavePositionAsync(local.Id, movedPosition);
         Require(!await (Task<bool>)InvokeStore("ApplyCloudResumeAsync", local.Id, movedPosition, receivedPosition, 30, accountB) &&
-            !await (Task<bool>)InvokeStore("RemoveCloudBookmarkAsync", local.Id, mark!.Value, receivedBookmark, accountB),
-            "B cannot overwrite A's position or delete the bookmark on the shared local book.");
-        Require(!await (Task<bool>)InvokeStore("UpdateCloudBookmarkLabelAsync", local.Id, mark!.Value,
-            receivedBookmark, receivedLabel, "B's label", accountB) &&
-            !await (Task<bool>)InvokeStore("UpdateCloudBookmarkLabelAsync", local.Id, mark.Value,
-                receivedBookmark, "outdated label", "New label", accountA) &&
+            !await (Task<bool>)InvokeStore("RemoveCloudBookmarkAsync", local.Id, saved.Id, receivedBookmark, saved.CreatedAt, receivedLabel, accountB, true) &&
+            !await (Task<bool>)InvokeStore("RemoveCloudBookmarkAsync", local.Id, saved.Id, receivedBookmark, saved.CreatedAt - 1, receivedLabel, accountA, true),
+            "A different account or a stale selected bookmark cannot delete the current row on a shared local book.");
+        Require(!await (Task<bool>)InvokeStore("UpdateCloudBookmarkLabelAsync", local.Id, saved.Id,
+            receivedBookmark, saved.CreatedAt, receivedLabel, "B's label", accountB, true) &&
+            !await (Task<bool>)InvokeStore("UpdateCloudBookmarkLabelAsync", local.Id, saved.Id,
+                receivedBookmark, saved.CreatedAt, "outdated label", "New label", accountA, true) &&
             (await store.ListBookmarksAsync(local.Id)).Single().Label == receivedLabel,
             "A stale or foreign update cannot overwrite the original bookmark label.");
         await store.AddBookmarkAsync(local.Id, movedPosition);
