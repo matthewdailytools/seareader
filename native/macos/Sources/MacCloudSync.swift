@@ -236,10 +236,13 @@ final class MacCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired, browserUnavailable
         case originalUploaded, originalDownloaded, originalRemoved, originalTooLarge, originalMismatch, storage
+        case signOutUnconfirmed, signOutStorageFailed
         var title: String {
             switch self {
             case .signedIn: "已登录。选择“立即同步”以同步这台 Mac 的阅读数据。"
             case .signedOut: "已退出登录。"
+            case .signOutUnconfirmed: "已在此设备退出登录，暂无法确认服务器上的会话已结束。"
+            case .signOutStorageFailed: "无法清除本机登录凭据，请重试退出登录。"
             case .complete: "同步完成。"
             case .attention: "部分阅读数据需要处理。下面显示冲突或无法定位的记录。"
             case .retry: "连接失败。已保存待同步的改动，请稍后重试。"
@@ -309,6 +312,7 @@ final class MacCloudSync: ObservableObject {
     private let loadDocument: @MainActor (LibraryBook, ReaderTextEncoding) async throws -> ReaderDocument
     private var checked = false
     private var signInTask: Task<Void, Never>?
+    private var lastLocalSignOut: UUID?
 
     init(store: LibraryStore, client: SeaReaderCloudClient = SeaReaderCloudClient(),
          openBrowser: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) },
@@ -390,10 +394,26 @@ final class MacCloudSync: ObservableObject {
     }
 
     func signOut() async {
+        guard identity != nil else { return }
+        let attempt = UUID()
+        var revocation: SeaReaderCloudClient.SignOutRevocation?
         await perform {
-            defer { clearAccount() }
-            try await client.signOut()
-            message = .signedOut
+            do {
+                revocation = try await client.signOutLocally()
+                clearAccount()
+                lastLocalSignOut = attempt
+                message = .signedOut
+            } catch {
+                message = .signOutStorageFailed
+            }
+        }
+        guard let revocation else { return }
+        do {
+            try await client.revokeSignedOutSession(revocation)
+        } catch {
+            if lastLocalSignOut == attempt, identity == nil, !signingIn, message == .signedOut {
+                message = .signOutUnconfirmed
+            }
         }
     }
 

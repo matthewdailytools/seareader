@@ -570,13 +570,6 @@ actor SeaReaderCloudClient {
         return identity
     }
 
-    func signOut() async throws {
-        let credential = try session ?? credentials.load()
-        let local = Result { try clearSession() }
-        if let credential { _ = try await send("POST", path: ["auth", "logout"], credential: credential) }
-        try local.get()
-    }
-
     func signOutLocally() throws -> SignOutRevocation? {
         let credential = try session ?? credentials.load()
         try credentials.clear()

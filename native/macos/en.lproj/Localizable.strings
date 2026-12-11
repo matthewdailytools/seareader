@@ -393,6 +393,8 @@
 "账户与同步" = "Account & Sync";
 "已登录。选择“立即同步”以同步这台 Mac 的阅读数据。" = "Signed in. Select Sync Now to sync reading data on this Mac.";
 "已退出登录。" = "Signed out.";
+"已在此设备退出登录，暂无法确认服务器上的会话已结束。" = "Signed out on this device. Could not confirm that the server session ended.";
+"无法清除本机登录凭据，请重试退出登录。" = "Could not clear the sign-in credentials on this device. Try signing out again.";
 "同步完成。" = "Sync complete.";
 "部分阅读数据需要处理。下面显示冲突或无法定位的记录。" = "Some reading data needs your attention. Review the items below.";
 "连接失败。已保存待同步的改动，请稍后重试。" = "Connection failed. Pending changes are saved for your next sync.";

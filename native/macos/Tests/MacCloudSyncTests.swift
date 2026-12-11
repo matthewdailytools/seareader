@@ -5,6 +5,88 @@ enum MacCloudSyncTests {
     static func run(in directory: URL) async throws {
         try await retryBookmarkAfterBookRestore(in: directory)
         try await revalidateBookmarkReview(in: directory)
+        try await verifyLocalSignOut(in: directory.appendingPathComponent("sign-out-online"), offline: false)
+        try await verifyLocalSignOut(in: directory.appendingPathComponent("sign-out-offline"), offline: true)
+        try await verifyReauthenticationDuringSignOut(in: directory.appendingPathComponent("sign-out-reauth"))
+        try await verifyFailedCredentialClear(in: directory.appendingPathComponent("sign-out-storage"))
+    }
+
+    private static func verifyLocalSignOut(in directory: URL, offline: Bool) async throws {
+        let (release, completion) = AsyncStream<Void>.makeStream()
+        defer { completion.finish() }
+        let fixture = try await MacBookmarkFixture(directory: directory, logout: {
+            var barrier = release.makeAsyncIterator()
+            _ = await barrier.next()
+            if offline { throw URLError(.notConnectedToInternet) }
+        })
+        let model = fixture.model()
+        await model.prepare()
+        await model.synchronize()
+        let active = try fixture.credentials.load()
+        try check("Mac restores a signed-in account with its cloud shelf",
+                  active?.identity == model.identity && active != nil && model.shelf.count == 1)
+
+        let task = Task { await model.signOut() }
+        try await waitForSignOutTest { await fixture.server.revokingDevice != nil }
+        let cleared = try fixture.credentials.load()
+        try check("Mac clears local credentials and the account window during remote revocation",
+                  cleared == nil && model.identity == nil && model.shelf.isEmpty && model.bookmarkReviews.isEmpty
+                    && !model.busy && model.message == .signedOut)
+
+        completion.finish()
+        await task.value
+        let expected: MacCloudSync.Message = offline ? .signOutUnconfirmed : .signedOut
+        try check("Mac reports the result of server revocation after local sign-out", model.message == expected)
+        let requests = await fixture.server.identityRequests
+        let reopened = fixture.model()
+        await reopened.prepare()
+        let restoredRequests = await fixture.server.identityRequests
+        try check("Reopening a locally signed-out Mac account cannot restore the old session",
+                  reopened.identity == nil && requests == restoredRequests)
+    }
+
+    private static func verifyReauthenticationDuringSignOut(in directory: URL) async throws {
+        let (release, completion) = AsyncStream<Void>.makeStream()
+        defer { completion.finish() }
+        let fixture = try await MacBookmarkFixture(directory: directory, logout: {
+            var barrier = release.makeAsyncIterator()
+            _ = await barrier.next()
+            throw URLError(.notConnectedToInternet)
+        })
+        let model = fixture.model()
+        await model.prepare()
+        let task = Task { await model.signOut() }
+        try await waitForSignOutTest { await fixture.server.revokingDevice != nil }
+        model.startWorkOS(locale: "en")
+        try await waitForSignOutTest { model.identity == fixture.server.replacementIdentity }
+
+        completion.finish()
+        await task.value
+        let newest = try fixture.credentials.load()
+        let revoked = await fixture.server.revokingDevice
+        try check("A delayed logout uses the old Mac device and preserves the new login and its status",
+                  revoked == fixture.server.identity.deviceId && newest?.identity == fixture.server.replacementIdentity
+                    && model.identity == newest?.identity && model.message == .signedIn)
+    }
+
+    private static func verifyFailedCredentialClear(in directory: URL) async throws {
+        let fixture = try await MacBookmarkFixture(directory: directory, failClear: true)
+        let model = fixture.model()
+        await model.prepare()
+        await model.signOut()
+        let retained = try fixture.credentials.load()
+        let revoked = await fixture.server.revokingDevice
+        try check("Mac can retry a local credential failure before attempting to revoke its server session",
+                  retained?.identity == fixture.server.identity && model.identity == fixture.server.identity
+                    && revoked == nil && !model.busy && model.message == .signOutStorageFailed)
+    }
+
+    private static func waitForSignOutTest(_ condition: () async -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(8))
+        while !(await condition()) {
+            guard ContinuousClock.now < deadline else { throw MacBookmarkFixtureError.timeout }
+            try await Task.sleep(for: .milliseconds(20))
+        }
     }
 
     private static func retryBookmarkAfterBookRestore(in directory: URL) async throws {
@@ -129,24 +211,26 @@ enum MacCloudSyncTests {
 private struct MacBookmarkFixture {
     let store: LibraryStore
     let book: LibraryBook
-    let server = MacBookmarkServer()
+    let server: MacBookmarkServer
+    let credentials: FixtureCredentials
     let client: SeaReaderCloudClient
 
-    init(directory: URL) async throws {
+    init(directory: URL, failClear: Bool = false, logout: @escaping @Sendable () async throws -> Void = {}) async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let source = directory.appendingPathComponent("Harbor.txt")
         try Data("Harbor record starts here.\nAnother chapter of the fixture.".utf8).write(to: source)
         store = LibraryStore(directory: directory.appendingPathComponent("Library"))
         book = try await store.importBook(source)
-        let server = server
-        client = try SeaReaderCloudClient(testOrigin: URL(string: "https://127.0.0.1")!,
-                                          credentials: FixtureCredentials(identity: server.identity)) { request in
+        let server = MacBookmarkServer(logout: logout)
+        self.server = server
+        credentials = FixtureCredentials(identity: server.identity, failClear: failClear)
+        client = try SeaReaderCloudClient(testOrigin: URL(string: "https://127.0.0.1")!, credentials: credentials) { request in
             try await server.response(request)
         }
     }
 
     func model(loadDocument: (@MainActor (LibraryBook, ReaderTextEncoding) async throws -> ReaderDocument)? = nil) -> MacCloudSync {
-        MacCloudSync(store: store, client: client, loadDocument: loadDocument)
+        MacCloudSync(store: store, client: client, openBrowser: { _ in true }, loadDocument: loadDocument)
     }
 
     func mark(_ offset: Int, _ note: String) -> ReadingMark {
@@ -166,23 +250,36 @@ private struct MacBookmarkFixture {
 }
 
 private enum MacBookmarkFixtureError: Error {
-    case missingReview(String), invalidRequest, missingBook, missingBookmark
+    case missingReview(String), invalidRequest, missingBook, missingBookmark, timeout
 }
 
-private struct FixtureCredentials: SeaReaderCloudCredentialStore {
-    let identity: SeaReaderCloudIdentity
+private final class FixtureCredentials: SeaReaderCloudCredentialStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var credential: SeaReaderCloudCredential?
+    private let failClear: Bool
 
-    func load() throws -> SeaReaderCloudCredential? {
-        SeaReaderCloudCredential(identity: identity, token: String(repeating: "a", count: 64), expiresAt: .now.addingTimeInterval(300))
+    init(identity: SeaReaderCloudIdentity, failClear: Bool) {
+        self.failClear = failClear
+        credential = SeaReaderCloudCredential(identity: identity, token: String(repeating: "a", count: 64),
+                                               expiresAt: .now.addingTimeInterval(300))
     }
 
-    func save(_ credential: SeaReaderCloudCredential) throws { throw MacBookmarkFixtureError.invalidRequest }
-    func clear() throws { throw MacBookmarkFixtureError.invalidRequest }
+    func load() throws -> SeaReaderCloudCredential? { lock.withLock { credential } }
+    func save(_ credential: SeaReaderCloudCredential) throws { lock.withLock { self.credential = credential } }
+    func clear() throws {
+        if failClear { throw MacBookmarkFixtureError.invalidRequest }
+        lock.withLock { credential = nil }
+    }
 }
 
 private actor MacBookmarkServer {
     let identity = SeaReaderCloudIdentity(accountId: UUID().uuidString, deviceId: UUID().uuidString,
                                           email: "fixture@example.invalid")
+    let replacementIdentity = SeaReaderCloudIdentity(accountId: UUID().uuidString, deviceId: UUID().uuidString,
+                                                     email: "returning@example.invalid")
+    private let logout: @Sendable () async throws -> Void
+    private(set) var revokingDevice: String?
+    private(set) var identityRequests = 0
     private var book: SeaReaderCloudBook?
     private(set) var bookmarks: [String: SeaReaderCloudBookmark] = [:]
     private(set) var bookmarkPushes: [SeaReaderCloudOperation] = []
@@ -190,6 +287,8 @@ private actor MacBookmarkServer {
     private var deleted: [String: Int64] = [:]
     private var disconnect = false
     var cursor: Int64 { Int64(events.count) }
+
+    init(logout: @escaping @Sendable () async throws -> Void) { self.logout = logout }
 
     func disconnectNextPush() { disconnect = true }
 
@@ -223,19 +322,42 @@ private actor MacBookmarkServer {
         }
     }
 
-    func response(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
+    func response(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         struct Batch: Decodable { let operations: [SeaReaderCloudOperation] }
         struct Reply: Encodable { let results: [SeaReaderCloudPushResult] }
-        guard let url = request.url, request.value(forHTTPHeaderField: "X-SeaReader-Device") == identity.deviceId,
-              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
-                                             headerFields: ["Content-Type": "application/json"]) else {
+        struct WorkOSStart: Encodable { let flowId: String; let browserUrl: URL; let expiresIn: Int }
+        struct WorkOSRedemption: Encodable {
+            let account: [String: String]
+            let device: [String: String]
+        }
+        guard let url = request.url else { throw MacBookmarkFixtureError.invalidRequest }
+        let device = request.value(forHTTPHeaderField: "X-SeaReader-Device")
+        let token = request.value(forHTTPHeaderField: "Cookie")
+        let unauthorizedPaths = ["/api/v1/auth/native/start", "/api/v1/auth/native/redeem"]
+        guard unauthorizedPaths.contains(url.path) || (device == identity.deviceId &&
+             token == "__Host-seareader=" + String(repeating: "a", count: 64)) else {
             throw MacBookmarkFixtureError.invalidRequest
         }
+        var headers = ["Content-Type": "application/json"]
         let data: Data
         let encoder = JSONEncoder()
         switch url.path {
         case "/api/v1/me":
+            identityRequests += 1
             data = try encoder.encode(identity)
+        case "/api/v1/auth/logout":
+            revokingDevice = device
+            try await logout()
+            data = Data("{}".utf8)
+        case "/api/v1/auth/native/start":
+            let flow = String(repeating: "f", count: 48)
+            let browser = URL(string: "/auth/native?flow=\(flow)", relativeTo: url)!.absoluteURL
+            data = try encoder.encode(WorkOSStart(flowId: flow, browserUrl: browser, expiresIn: 60))
+        case "/api/v1/auth/native/redeem":
+            data = try encoder.encode(WorkOSRedemption(
+                account: ["id": replacementIdentity.accountId, "email": replacementIdentity.email],
+                device: ["id": replacementIdentity.deviceId]))
+            headers["Set-Cookie"] = "__Host-seareader=" + String(repeating: "b", count: 64) + "; Secure; HttpOnly; Path=/; Max-Age=300"
         case "/api/v1/sync/snapshot":
             data = try encoder.encode(SeaReaderCloudSnapshot(books: book.map { [$0] } ?? [], progress: [],
                                                             bookmarks: Array(bookmarks.values), conflicts: [], cursor: cursor))
@@ -253,6 +375,9 @@ private actor MacBookmarkServer {
             }
             data = try encoder.encode(Reply(results: batch.map(apply)))
         default:
+            throw MacBookmarkFixtureError.invalidRequest
+        }
+        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers) else {
             throw MacBookmarkFixtureError.invalidRequest
         }
         return (data, response)

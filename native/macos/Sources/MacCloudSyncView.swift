@@ -31,6 +31,7 @@ struct MacCloudSyncView: View {
                 }
                 if model.identity != nil {
                     Button(t("退出登录")) { Task { await model.signOut() } }
+                        .accessibilityIdentifier("cloud-sign-out")
                     Button(t("立即同步")) { Task { await model.synchronize() } }
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("cloud-sync-now")
