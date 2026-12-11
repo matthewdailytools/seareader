@@ -28,9 +28,11 @@ internal sealed interface CloudReadingAnchor {
         override fun key() = JSONArray().put(format).put(chapter).put(context?.takeIf(String::isNotEmpty) ?: offset)
         override fun resolve(document: NativeDocument): PageMark? {
             val epub = document as? Epub ?: return null
+            if (epub.fixedSheets.isNotEmpty()) {
+                return PageMark(chapter, "").takeIf { chapter in epub.fixedSheets.indices && offset == 0 && context.isNullOrEmpty() }
+            }
             val first = epub.pageAtChapterStart(chapter) ?: return null
             if (offset == 0 && context.isNullOrEmpty()) return PageMark(first, "")
-            if (epub.fixedSheets.isNotEmpty()) return null
             val end = epub.pageAtChapterStart(chapter + 1) ?: epub.pageCount
             if (!context.isNullOrEmpty()) {
                 val chapterText = (first until end).joinToString(separator = "", transform = epub::text)
@@ -84,12 +86,13 @@ internal sealed interface CloudReadingAnchor {
         fun from(document: NativeDocument, page: Int, sourceOffset: Int?): CloudReadingAnchor? {
             if (page !in 0 until document.pageCount) return null
             return when {
+                document is Epub && document.fixedSheets.isNotEmpty() -> {
+                    // Fixed sheets have no reflow chapters. Keep any source fragment on this device.
+                    Chapter(page, 0, null).takeIf { page in document.fixedSheets.indices && (sourceOffset ?: 0) >= 0 }
+                }
                 document is Epub -> {
                     val (chapter, first) = document.chapterAtPage(page) ?: return null
                     val localOffset = sourceOffset ?: 0
-                    if (document.fixedSheets.isNotEmpty()) {
-                        return Chapter(chapter, 0, null).takeIf { page == first && localOffset == 0 }
-                    }
                     val text = document.text(page)
                     if (localOffset !in 0..text.length || text.getOrNull(localOffset)?.isLowSurrogate() == true) return null
                     val offset = (first until page).sumOf { document.text(it).length } + localOffset

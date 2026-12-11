@@ -3,17 +3,23 @@ package com.matthewdailytools.seareader
 import android.content.Context
 import android.content.ContextWrapper
 import android.database.sqlite.SQLiteDatabase
+import android.graphics.PointF
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URL
+import java.security.MessageDigest
 import java.security.cert.Certificate
 import java.util.UUID
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import javax.net.ssl.HttpsURLConnection
 
 internal fun verifyCloudAccountSwitch(context: Context, removeCloudColumns: (SQLiteDatabase) -> Unit): String {
+    val fixedProof = verifyFixedEpubCloudAnchors(context)
     val name = "cloud-switch-${UUID.randomUUID()}"
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
     val scratch = object : ContextWrapper(context) {
@@ -142,11 +148,171 @@ internal fun verifyCloudAccountSwitch(context: Context, removeCloudColumns: (SQL
                 it.bookmarkLabel.isEmpty() && it.note == "Edited on this device"
             })
         }
-        return "PASS: Android SQLite v30 migration, bookmark labels round trip, and A → B → A reading data isolation"
+        return "$fixedProof\nPASS: Android SQLite v30 migration, bookmark labels round trip, and A → B → A reading data isolation"
     } finally {
         scratch.deleteDatabase(name)
         directory.deleteRecursively()
     }
+}
+
+private fun verifyFixedEpubCloudAnchors(context: Context): String {
+    val name = "cloud-fixed-epub-${UUID.randomUUID()}"
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val original = cloudEpub(fixed = true)
+    val expires = System.currentTimeMillis() + 120_000
+    val session = CloudSession(CloudIdentity("fixed-account", "fixed-device", "fixed@example.test", null),
+        "a".repeat(64), expires)
+    val other = CloudSession(CloudIdentity("other-account", "other-device", "other@example.test", null),
+        "b".repeat(64), expires)
+    val server = SwitchServer(session, other)
+    val cloud = server.accountA
+    cloud.seed(original)
+    val firstSheet = CloudReadingAnchor.Chapter(0, 0, null)
+    val secondSheet = CloudReadingAnchor.Chapter(1, 0, null)
+    val files = File(directory, "books")
+    val viewport = FixedReaderViewport(1.75f, mapOf(1 to PointF(.3f, .7f)), .375f)
+    try {
+        Library(scratch, name, files).use { library ->
+            val book = library.importBook("${original.title}.epub", original.bytes.inputStream())
+            check(book.id == original.sha256)
+            val fragmentOffset = NativeDocument.open(library.file(book), book).use { document ->
+                check(document is Epub && document.fixedSheets.size == 2)
+                check(document.chapterAtPage(1) == null && document.pageAtChapterStart(1) == null)
+                val destination = document.printedPages.single()
+                check(destination.page == 1 && destination.label == "27")
+                checkNotNull(destination.targetOffset).also { check(it > 0) }
+            }
+            library.setPosition(book.id, 1, fragmentOffset, reopened = true)
+            library.saveReaderViewport(book.id, ReaderOrigin(1, fragmentOffset, fixedViewport = viewport))
+            check(library.toggleBookmark(book.id, 1, fragmentOffset, 0))
+            library.saveMark(book.id, 0, "Private fixed-page note", 4, bookmarked = false)
+            val opened = library.books().single()
+            val sync = CloudLibrarySync(scratch, library, CloudApiClient(server::connect))
+            val outbound = sync.synchronize(session)
+            check(outbound.sent == 2 && outbound.received == 0 && outbound.unavailable == 0) {
+                "Fixed EPUB did not upload its physical page and bookmark: $outbound"
+            }
+            check(cloud.writes.map { it.getString("type") }.toSet() == setOf("progress.set", "bookmark.upsert"))
+            for (operation in cloud.writes) {
+                val value = operation.getJSONObject("value")
+                val anchor = value.getJSONObject("anchor")
+                check(value.getString("bookId") == original.id && anchor.length() == 3 &&
+                    anchor.getString("type") == "epub" && anchor.getInt("chapter") == 1 && anchor.getInt("offset") == 0)
+            }
+            check(cloud.writes.single { it.getString("type") == "bookmark.upsert" }.getString("id") ==
+                secondSheet.bookmarkId(original.id))
+            NativeDocument.open(library.file(book), book).use { document ->
+                val legacy = CloudReadingAnchor.parse(JSONObject("""{"type":"epub","chapter":1,"offset":0}"""))
+                check(legacy?.resolve(document) == PageMark(1, ""))
+                check(CloudReadingAnchor.Chapter(2, 0, null).resolve(document) == null)
+                check(CloudReadingAnchor.Chapter(1, 1, null).resolve(document) == null)
+                check(CloudReadingAnchor.Chapter(1, 0, "Landmark").resolve(document) == null)
+            }
+
+            cloud.peerProgress(original, secondSheet)
+            val same = sync.synchronize(session)
+            check(same.sent == 0 && same.received == 0 && same.unavailable == 0) { same }
+            check(library.books().single() == opened)
+            check(library.publicationViewport(book.id, 1, fragmentOffset) == viewport)
+            check(library.marks(book.id).single(PageMark::bookmarked).sourceOffset == fragmentOffset)
+
+            cloud.peerProgress(original, firstSheet)
+            cloud.peerBookmark(original, firstSheet, "Peer fixed-page bookmark · 舊書籤")
+            val different = sync.synchronize(session)
+            check(different.sent == 0 && different.received == 2 && different.unavailable == 0) { different }
+            check(library.publicationViewport(book.id, 1, fragmentOffset) == null)
+            check(library.marks(book.id).single { it.page == 1 }.sourceOffset == fragmentOffset)
+        }
+        Library(scratch, name, files).use { library ->
+            val reopened = library.books().single()
+            val owner = sha256OfCloudString(session.identity.accountId)
+            check(reopened.page == 0 && reopened.sourceOffset == null && reopened.cloudProgressOwner == owner)
+            check(library.publicationViewport(reopened.id, 0, null) == null)
+            val marks = library.marks(reopened.id)
+            check(marks.single { !it.bookmarked }.let { it.sourceOffset == 4 && it.note == "Private fixed-page note" })
+            check(marks.single { it.page == 0 && it.bookmarked }.let {
+                it.sourceOffset == null && it.cloudBookmarkOwner == owner && it.bookmarkLabel == "Peer fixed-page bookmark · 舊書籤"
+            })
+            check(marks.single { it.page == 1 }.let { it.bookmarked && it.cloudBookmarkOwner == null })
+        }
+        val reflow = File(directory, "reflow.epub").apply { writeBytes(cloudEpub(fixed = false).bytes) }
+        NativeDocument.open(reflow).use { document ->
+            check(document is Epub && document.fixedSheets.isEmpty())
+            val page = checkNotNull(document.pageAtChapterStart(1))
+            val offset = document.text(page).indexOf("Harbor marker")
+            check(offset > 0)
+            val anchor = CloudReadingAnchor.from(document, page, offset) as? CloudReadingAnchor.Chapter
+            check(anchor?.chapter == 1 && anchor.offset == offset && anchor.resolve(document) == PageMark(page, "", offset))
+        }
+        return "PASS: Android fixed EPUB physical page and bookmark upload, same-sheet offset/viewport retention, " +
+            "peer sheet change, cold SQLite reload, and reflow anchor round trip (EPUB SHA-256 ${original.sha256})"
+    } finally {
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
+private fun cloudEpub(fixed: Boolean): SwitchBook {
+    val title = if (fixed) "Cloud physical-sheet QA" else "Cloud reflow QA"
+    val layout = if (fixed) "<meta property=\"rendition:layout\">pre-paginated</meta>" else ""
+    val bytes = ByteArrayOutputStream()
+    ZipOutputStream(bytes).use { zip ->
+        fun add(path: String, content: String) {
+            val data = content.toByteArray(Charsets.UTF_8)
+            zip.putNextEntry(ZipEntry(path).apply {
+                time = 1_767_225_600_000L
+                if (path == "mimetype") {
+                    method = ZipEntry.STORED
+                    size = data.size.toLong()
+                    crc = CRC32().apply { update(data) }.value
+                }
+            })
+            zip.write(data)
+            zip.closeEntry()
+        }
+        add("mimetype", "application/epub+zip")
+        add("META-INF/container.xml", """
+            <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+              <rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles>
+            </container>
+        """.trimIndent())
+        add("book.opf", """
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"
+              prefix="rendition: http://www.idpf.org/vocab/rendition/#">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:identifier id="id">urn:seareader:qa:fixed-epub-sync</dc:identifier>
+                <dc:title>$title</dc:title><dc:language>en</dc:language>
+                <meta property="dcterms:modified">2026-12-12T00:00:00Z</meta>
+                $layout
+              </metadata>
+              <manifest>
+                <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+                <item id="one" href="first.xhtml" media-type="application/xhtml+xml"/>
+                <item id="two" href="second.xhtml" media-type="application/xhtml+xml"/>
+              </manifest>
+              <spine><itemref idref="one"/><itemref idref="two"/></spine>
+            </package>
+        """.trimIndent())
+        add("nav.xhtml", """
+            <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+              <head><title>Navigation</title></head><body>
+                <nav epub:type="toc"><ol><li><a href="first.xhtml">Start</a></li></ol></nav>
+                <nav epub:type="page-list"><ol><li><a href="second.xhtml#entry">27</a></li></ol></nav>
+              </body>
+            </html>
+        """.trimIndent())
+        fun sheet(body: String) = """
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Physical sheet</title>
+              <meta name="viewport" content="width=800,height=1000"/></head><body>$body</body></html>
+        """.trimIndent()
+        add("first.xhtml", sheet("<p>First physical sheet</p><a href=\"second.xhtml#entry\">Next landmark</a>"))
+        add("second.xhtml", sheet("<p>Before the saved landmark</p><p id=\"entry\">Harbor marker</p>"))
+    }
+    return SwitchBook(title, bytes.toByteArray(), "epub")
 }
 
 internal fun verifyCloudBookmarkConflicts(
@@ -329,10 +495,11 @@ internal fun verifyCloudBookmarkConflicts(
     }
 }
 
-private class SwitchBook(val title: String, text: String) {
-    val bytes = text.toByteArray(Charsets.UTF_8)
-    val sha256 = sha256OfCloudString(text)
-    val id = "txt:$sha256"
+private class SwitchBook(val title: String, val bytes: ByteArray, val format: String) {
+    constructor(title: String, text: String) : this(title, text.toByteArray(Charsets.UTF_8), "txt")
+
+    val sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    val id = "$format:$sha256"
     val cloudOriginal = CloudOriginal(id, title, true)
 }
 
@@ -384,7 +551,7 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
 
         fun seed(book: SwitchBook, original: Boolean = false, progress: Int? = null, bookmarks: List<Int> = emptyList(),
                  labels: Map<Int, String> = emptyMap()) {
-            books[book.id] = JSONObject().put("id", book.id).put("format", "txt").put("sha256", book.sha256)
+            books[book.id] = JSONObject().put("id", book.id).put("format", book.format).put("sha256", book.sha256)
                 .put("title", book.title).put("author", "").put("hasOriginal", original).put("rev", 1)
             if (original) originals[book.id] = book.bytes
             if (progress != null) positions[book.id] = position(book.id, book.id, progress)
@@ -392,6 +559,19 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
                 val id = CloudReadingAnchor.Txt(offset, "utf-8").bookmarkId(book.id)
                 marks[id] = position(id, book.id, offset).put("label", labels[offset].orEmpty())
             }
+        }
+
+        fun peerProgress(book: SwitchBook, anchor: CloudReadingAnchor) {
+            val entity = anchoredRow(book.id, book.id, anchor, (positions[book.id]?.getLong("rev") ?: 0) + 1)
+            positions[book.id] = entity
+            changes.add(JSONObject().put("kind", "progress").put("id", book.id).put("entity", entity))
+        }
+
+        fun peerBookmark(book: SwitchBook, anchor: CloudReadingAnchor, label: String) {
+            val id = anchor.bookmarkId(book.id)
+            val entity = anchoredRow(id, book.id, anchor, (marks[id]?.getLong("rev") ?: 0) + 1).put("label", label)
+            marks[id] = entity
+            changes.add(JSONObject().put("kind", "bookmark").put("id", id).put("entity", entity))
         }
 
         fun renameBookmark(book: SwitchBook, offset: Int, label: String) {
@@ -523,8 +703,11 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
             return reply(JSONObject().put("results", results))
         }
 
-        private fun position(id: String, bookId: String, offset: Int) = JSONObject().put("id", id)
-            .put("bookId", bookId).put("anchor", CloudReadingAnchor.Txt(offset, "utf-8").json()).put("rev", 1)
+        private fun position(id: String, bookId: String, offset: Int) =
+            anchoredRow(id, bookId, CloudReadingAnchor.Txt(offset, "utf-8"), 1)
+
+        private fun anchoredRow(id: String, bookId: String, anchor: CloudReadingAnchor, rev: Long) =
+            JSONObject().put("id", id).put("bookId", bookId).put("anchor", anchor.json()).put("rev", rev)
 
         private fun reply(value: JSONObject) = SwitchReply(value.toString().toByteArray(Charsets.UTF_8))
     }
