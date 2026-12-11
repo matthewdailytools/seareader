@@ -4188,6 +4188,8 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一 Rel
 
 本地官网使用 WorkOS AuthKit。应用通过系统浏览器注册或登录，成功后按应用持有的验证器兑换独立的设备会话。原书按书逐本选择上传；TXT、EPUB、PDF 的原书按 SHA-256 匹配。官网实测和 Worker 的合成身份回归见[官网验收](website/README.md#本地-workos-登录)。
 
+**真实 WorkOS 协议联调** 用 WorkOS Staging 的一个一次性账号，在本地 HTTPS Worker 上取得四份独立的原生协议设备会话。当前 Workers 兼容配置拒绝授权码请求原用的重定向模式。修复后在真实 AuthKit 登录页完成浏览器授权、回调和一次性兑换，四个设备 ID 指向同一账号。Android 测试会话上传六语种 TXT，iOS 会话写入阅读进度，macOS 会话写入书签，Windows 会话拉取快照和增量并下载原书。原书字节和 SHA-256 一致，未登录下载失败，撤销一个设备后其他设备仍可访问。四个原生应用连接线上内测服务的实测待完成。[协议步骤及范围](website/README.md#本地-workos-登录)
+
 **Windows** 在书库设置中打开原生账号窗口，提供 WorkOS 注册登录、同步书目／进度／书签、处理进度冲突、逐本传输私有原书及撤销设备。会话保存在当前 Windows 用户的 DPAPI 容器。Windows Server 2025 实际运行 `c38842cc` 的 Release 便携包，打开原生账号界面并通过 DPAPI 保存、重开与删除会话。Big5 TXT 锚点和省略引文的 EPUB 章内偏移均通过。模拟协议复现了本机切换到第二账号后可能上传第一账号的进度。后续更改把云端进度、书签和下载原书绑定到来源账号，登录后由用户主动同步。[Windows 桌面首轮验收](https://github.com/matthewdailytools/seareader/actions/runs/48681629367/job/149633716101)
 
 Windows 修订便携包 `ed640f47` 的原生账号探针验证了该问题的修复。第一账号导入的进度、云书签和原书只供该账号同步或手动传输。另一账号仍能同步独立的本地书签，不能覆盖第一账号的进度或移除其云书签。[Windows 桌面复验](https://github.com/matthewdailytools/seareader/actions/runs/48682511037/job/149636741375)

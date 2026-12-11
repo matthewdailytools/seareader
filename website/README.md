@@ -24,7 +24,11 @@ Windows 可使用 `python -B scripts/with-scratch.py node website/workflow.mjs p
 
 2026-12-11 为 SeaReader 建立独立 WorkOS Staging 项目。两个登记地址为 `https://localhost:8787/auth/callback` 和 `https://seareader-staging.onlinefreetools.org/auth/callback`，后者是默认回调。本地预览使用新项目，托管注册和登录入口均返回 HTTP 200。用保留示例域名的一次性身份实测 WorkOS API 注册、验证邮箱和再次登录，随后确认该测试身份已清理。[WorkOS 测试邮箱文档](https://workos.com/docs/email#testing-with-example-domains)
 
-本地原生交接验证了有效请求等待授权（202）、错误验证器拒绝（410）、浏览器跳转和同源回调。Worker 的 22 项自动测试使用合成身份验证回调、并发一次兑换、过期、取消、跨账号隔离及同步。桌面和移动 Chrome 分别打开 15 个本地页面，再通过两份模拟设备会话验证 EPUB 书目、进度、书签、原书 SHA-256、离线重试及撤销。四端用同一真实 WorkOS 账号完成浏览器授权、设备会话兑换及数据同步待线上内测。
+真实 WorkOS 联调曾在浏览器返回后失败。当前 Workers 兼容配置会在 `fetch` 发出前拒绝 `redirect: "error"`。授权码请求现在使用 `redirect: "manual"`，按非 2xx 响应处理重定向，新回归在 workerd 中验证正常交换和拒绝转发 307。
+
+通过本地 HTTPS 预览，用一个 WorkOS Staging 测试账号在四个独立 Chrome 会话完成 AuthKit 登录。分别以 Android、iOS、macOS 和 Windows 测试设备名发起原生协议，验证待授权 202、验证器错误 410、真实回调 303、并发兑换只有一次 200，同一账号获得四个设备 ID。四个设备会话接力同步六语种 TXT 的书目、进度和书签，核对快照、增量、私有原书字节及 SHA-256。未登录请求无法下载，撤销一个设备后其余设备可继续访问。测试账号已删除并确认不存在，临时数据库随预览清理。
+
+桌面和移动 Chrome 的独立回归分别打开 15 个本地页面，通过两份模拟设备会话验证 EPUB 书目、进度、书签、原书 SHA-256、离线重试及撤销。四个原生应用连接线上内测服务的真实 WorkOS 交接仍待验证。
 
 用上述 `preview` 命令启动后，从信任本地开发证书的浏览器打开 `https://localhost:8787/account/`。登录页会跳转至 WorkOS AuthKit，完成登录后返回 SeaReader。设置 `ALLOWED_EMAILS` 可限制测试邮箱，省略时，使用临时数据库的本地 HTTPS 预览允许已验证的 WorkOS 邮箱。WorkOS 登录使用网站会话，客户端仍可使用文件迁移。
 

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import worker from "../worker/index.mjs";
 
 const { Miniflare, convertV4MiniflareOptions } = createRequire(resolve("package.json"))("miniflare");
@@ -244,6 +245,49 @@ test("WorkOS requires browser state and exchanges the code with its PKCE verifie
   const replay = await callback();
   assert.match(replay.headers.get("Location"), /\?workos=failed$/);
   assert.equal(cookie(replay, sessionCookieName), undefined);
+});
+
+test("the Workers runtime exchanges WorkOS codes without forwarding a provider redirect", async (t) => {
+  const workerDirectory = fileURLToPath(new URL("../worker/", import.meta.url));
+  const config = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
+  let providerCalls = 0;
+  const runtime = new Miniflare(convertV4MiniflareOptions({
+    modulesRoot: workerDirectory,
+    compatibilityDate: config.compatibility_date,
+    compatibilityFlags: config.compatibility_flags,
+    modules: [
+      { type: "ESModule", path: join(workerDirectory, "workos-test-entry.mjs"), contents: `
+        import { completeWorkos, workosAuthorization } from "./workos.mjs";
+        export default {
+          async fetch() {
+            const settings = {
+              clientId: "client_01SeaReader",
+              apiKey: "sk_test_syntheticSeaReaderWorkOSKey",
+              redirectUri: "https://seareader.test/auth/callback",
+            };
+            const flow = await workosAuthorization(settings, { locale: "en", deviceName: "Test device" });
+            const callback = new URL(settings.redirectUri);
+            callback.search = new URLSearchParams({ code: "test-code", state: flow.state });
+            const cookie = flow.cookie.split(";")[0];
+            const identity = await completeWorkos(new Request(callback, { headers: { Cookie: cookie } }), settings);
+            return Response.json(identity.user ?? null);
+          },
+        };
+      ` },
+      ...["workos.mjs", "http.mjs"].map((file) => ({ type: "ESModule", path: join(workerDirectory, file) })),
+    ],
+    async outboundService(request) {
+      providerCalls += 1;
+      assert.equal(request.url, "https://api.workos.com/user_management/authenticate");
+      assert.equal(request.method, "POST");
+      assert.equal((await request.json()).code, "test-code");
+      return providerCalls === 1 ? Response.json({ user: oauthUser }) : Response.redirect("https://redirect.invalid/", 307);
+    },
+  }));
+  t.after(() => runtime.dispose());
+  assert.deepEqual(await (await runtime.dispatchFetch(origin)).json(), oauthUser);
+  assert.equal(await (await runtime.dispatchFetch(origin)).json(), null);
+  assert.equal(providerCalls, 2);
 });
 
 test("WorkOS allows verified invitees to keep their SeaReader account and rejects identity conflicts", async (t) => {

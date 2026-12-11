@@ -89,7 +89,8 @@ export async function completeWorkos(request, settings) {
         code,
         code_verifier: verifier,
       }),
-      redirect: "error",
+      // The non-2xx check rejects redirects without forwarding the code or client secret.
+      redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) return identity;
