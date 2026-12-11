@@ -4250,6 +4250,13 @@ iPhone 在阅读器跳至样书第二个标题，保存书签并从账户面板�
 
 **iPhone 账户页标题** iPhone 16 Pro 的 WorkOS 实测中，英文账户标题在大号导航标题中截断。账户页采用原生行内导航标题后，iPhone SE 第三代（18.1）Release 可执行文件 `99cd2c8d9f0ac01d10a7c869d0c5e8de0ab1800a728e23446501d3be8e2b781c` 在标准和最大辅助字号下通过简中、英文、日文 **6／6** 个组合。逐张从实际画面读回完整标题，点按原生返回后重新进入，并核对三语登录或注册按钮可见、启用且可点按。临时截图、模拟器和编译目录已清理。
 
+以 `5ea9ea21` 重建本地未签名 arm64 设备候选。主应用和分享扩展最低 iOS 18.0，支持 iPhone 和 iPad，三个界面语言及十种系统文档类型通过打包校验。IPA 和应用 ZIP 各含 20 个逐字节一致的文件，两份归档均通过独立完整性检查。
+
+| 本地设备归档 | SHA-256 |
+| --- | --- |
+| `release/ios/SeaReader-unsigned.ipa` | `286380a0d8c48e69d97f84bf2af16ff124e1260317d49e932c02775e50b001c2` |
+| `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `0ab8a79ec0b83ea23be51459d5d1d8486d665eea7ae0af6a63aa4b9bcb5e340e` |
+
 <a id="android-workos-aab-16kb"></a>
 
 ### SYS-02 Android WorkOS 候选的 16 KB 安装及多语言回归（2026-12-11）
