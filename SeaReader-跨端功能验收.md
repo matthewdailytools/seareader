@@ -5296,3 +5296,9 @@ Android 15 Pixel 6 隔离模拟器安装 Release APK `eee8e6bebac2…`。通过�
 | iPad Pro 11 英寸 M4 | 单行 | 2,331 ms | 9,459 ms | 9,062／9,062 |
 
 从书目点按开始计时，含 XCUITest 查询和像素采样，每组一次。iPhone 另用普通样书复验滑杆取消、末页跳转、精确页码输入和返回原位，Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB **4／4**。两轮退出码均为 0。复跑用 `--large-txt-import-only` 和 `--progress-scrubber-only`，运行时选 26.4。未签名设备 IPA 和应用 ZIP 已重建，20 个归档文件逐一匹配，真机仍待验收。
+
+### FMT-01a／RD-02 Android 8.0 与 15 的大 TXT 进度滑杆（2026-12-12）
+
+同一 Release APK `eee8e6bebac2…` 在 Android 8.0 Pixel 2 与 Android 15 Pixel 6 的隔离模拟器导入分行与单行两份约 14 MiB 的 TXT。原生阅读进度面板可打开，在滑杆中部点按时，页码输入框更新至有效的中间页。取消后仍为第 1 页并可读开篇。随后用目录或精确页码跳至末页、回到首屏并冷启动恢复末页，**4／4**。本轮 Android 8.0 两份均为 25,755 页，Android 15 两份均为 17,560 页。
+
+将滑杆和取消操作加入现有 scratch 验收入口。用 `python3 -B native/tests/verify_android_multilingual.py --large-txt-import-only --apk <当前 APK>` 分别指定 `--device api26` 与 `--device phone`，两轮退出码均为 0。

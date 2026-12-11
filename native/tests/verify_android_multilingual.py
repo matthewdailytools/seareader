@@ -952,6 +952,19 @@ def verify_large_txt_import(adb, work, *, single_line=False):
     (first_paint, ink_count), (stable, first) = ui.wait_for_match(observe_opening)
     print(f"LARGE TXT UI TIMING {source.name} painted-body={round((first_paint - started) * 1000)} ms "
           f"stable-folio={round((stable - started) * 1000)} ms ink-samples={ink_count}", flush=True)
+    progress = folio_node(lambda page, total: page == 1 and total > 1000)
+    total = folio(progress)[1]
+    ui.tap(progress)
+    left, top, right, bottom = ui.bounds(ui.exact("Quick Page Jump", "快速跳页"))
+    ui.shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+    draft = ui.wait_for(lambda node: node.get("class") == "android.widget.EditText"
+                        and node.get("text", "").isdecimal() and 1 < int(node.get("text")) < total)
+    ui.button("Cancel", "取消")
+    if show_folio(lambda page, pages: page == 1 and pages == total) != first:
+        raise RuntimeError(f"{source.name}: cancelling the page scrubber changed the opening folio")
+    reader_text(opening)
+    print(f"LARGE TXT SCRUBBER PASS {source.name} draft={draft.get('text')} total={total}; cancel kept page 1",
+          flush=True)
     last = jump_to_last_page()
     ui.button("Return to Previous Location", "返回原位")
     reader_text(opening)
