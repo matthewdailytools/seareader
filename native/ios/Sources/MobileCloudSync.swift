@@ -15,8 +15,8 @@ extension MobileCloudSync {
         configuration.urlCache = nil
         configuration.connectionProxyDictionary = ["HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0]
         let session = URLSession(configuration: configuration, delegate: LiveQARedirectGuard(), delegateQueue: nil)
-        return try! SeaReaderCloudClient(testOrigin: URL(string: "https://localhost:8787")!,
-                                         credentials: LiveQACredentialStore()) { request in
+        let credentials = SeaReaderCloudKeychain(service: "com.matthewdailytools.seareader.cloud.simulator-qa.v1")
+        return try! SeaReaderCloudClient(testOrigin: URL(string: "https://localhost:8787")!, credentials: credentials) { request in
             let (data, response) = try await session.data(for: request)
             guard let response = response as? HTTPURLResponse else { throw SeaReaderCloudError.invalidResponse }
             return (data, response)
@@ -38,23 +38,6 @@ private enum LiveQAStorage {
         try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
         try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-    }
-}
-
-private struct LiveQACredentialStore: SeaReaderCloudCredentialStore {
-    private let file = LiveQAStorage.folder.appendingPathComponent("session.json")
-
-    func load() throws -> SeaReaderCloudCredential? {
-        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-        return try JSONDecoder().decode(SeaReaderCloudCredential.self, from: Data(contentsOf: file))
-    }
-
-    func save(_ credential: SeaReaderCloudCredential) throws {
-        try LiveQAStorage.write(JSONEncoder().encode(credential), to: file)
-    }
-
-    func clear() throws {
-        if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
     }
 }
 

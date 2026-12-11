@@ -107,7 +107,7 @@ final class MobileCloudAccountTests: XCTestCase {
         app.terminate()
         app.launch()
         openAccount()
-        XCTAssertTrue(sync.waitForExistence(timeout: 20), "The disposable native QA session did not survive app relaunch")
+        XCTAssertTrue(sync.waitForExistence(timeout: 20), "The native Keychain session did not survive app relaunch")
         tap(sync)
         XCTAssertTrue(app.staticTexts["Sync complete."].firstMatch.waitForExistence(timeout: 30))
 
@@ -124,6 +124,19 @@ final class MobileCloudAccountTests: XCTestCase {
             verifyText(passage)
         }
         print("APPLE_LIVE_WORKOS_READING_SYNC \(stage)")
+
+        if stage == "retrieve" {
+            tap(app.buttons["Back"].firstMatch)
+            openAccount()
+        }
+        tap(app.buttons["Sign Out"].firstMatch)
+        let signedOut = app.buttons["cloud-workos-sign-in"].firstMatch
+        XCTAssertTrue(signedOut.waitForExistence(timeout: 25), "The account window did not sign out")
+        app.terminate()
+        app.launch()
+        openAccount()
+        XCTAssertTrue(signedOut.waitForExistence(timeout: 25), "A device session remained in the Keychain after sign-out")
+        print("APPLE_LIVE_WORKOS_KEYCHAIN_SIGN_OUT \(stage)")
     }
 
     func testNativeSettingsShowsWorkOSAsSignInRoute() {

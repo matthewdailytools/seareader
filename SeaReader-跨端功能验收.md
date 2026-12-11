@@ -4244,6 +4244,8 @@ iPhone 在阅读器跳至样书第二个标题，保存书签并从账户面板�
 
 同一 Debug 模拟器可执行文件 SHA-256 `de7b76d5cef687af19fc6981a354f6fe41c75dde110e917beba295e572d48243`。iPhone 在第二个标题写入阅读位置和书签，再上传 TXT 原书。iPad 从空书库同步并下载，核对原书 SHA-256 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`、第二个标题正文、UTF-16 进度 2262 和书签 1946。两端的设备会话写入调试模拟器专用凭据沙箱。测试账号均已删除并确认不存在，模拟器、证书和本地预览已清理。发布包 Keychain 与线上四端联调仍待验收。
 
+**系统 Keychain 复验** 验收脚本现在构建并校验 Xcode 本地签名的模拟器应用，用系统 Keychain 保存独立的测试会话。两台 18.1 模拟器安装可执行文件 `21abb53a4855660c909032ef02656dc3455b811c17980b40b54d2c4c5979a050`，再次经 Safari 登录，回到应用后冷启动恢复会话。iPhone 上传的原书、进度与书签在 iPad 上逐项相同。最后用两端账户界面的退出按钮清除会话，再次结束并重开应用，均只显示登录入口。自动验收将读写结果和 Keychain 退出作为各端必需的检查。Apple 发行签名和实体设备验收仍待完成。
+
 <a id="android-workos-aab-16kb"></a>
 
 ### SYS-02 Android WorkOS 候选的 16 KB 安装及多语言回归（2026-12-11）
@@ -4278,7 +4280,7 @@ iPhone 在阅读器跳至样书第二个标题，保存书签并从账户面板�
 
 在 Android 15 API 35 的 ARM64 Pixel Tablet 隔离模拟器，使用 `fc2669bc0b26e6e405005c7a4a24016580a7a7d1571f5a1ae545d8b75d878dfb` 的 Release APK，系统页 4096 字节，横屏 2560×1600 px。运行时安装文件与本轮临时签名副本哈希一致。六语种十二份 TXT／EPUB 各经系统文件导入和跳至末页，随后结束进程、删除导入副本并从书库冷重开。原末页和末句 **12／12** 一致。繁体 Big5 TXT 第 9／9 页，日文竖排 EPUB 第 7–8／8 页，阿拉伯文 RTL TXT 和 EPUB 分别第 11–12／12、9–10／10 页。
 
-另在同配置的新隔离设备用同一 APK 实测与系统「设置」并排。四份重点样书均完成 2560→1270→2560 px 的实际窗口变化。Big5 TXT、日文右起竖排 EPUB 和阿拉伯文 RTL TXT／EPUB 在分屏前后均能从目录读回第二章原文，**4／4**；日文原书第 23 页也在全宽状态核对。日文用例由脚本既有的分隔条重试恢复全宽。复跑分别使用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --cold-only --apk <当前 APK>` 与 `--system-split-only`。两个隔离模拟器、测试签名、样书和构建产物已清理，发布 APK 与 AAB 校验通过。
+另在同配置的新隔离设备用同一 APK 实测与系统「设置」并排。四份重点样书均完成 2560→1270→2560 px 的实际窗口变化。Big5 TXT、日文右起竖排 EPUB 和阿拉伯文 RTL TXT／EPUB 在分屏前后均能从目录读回第二章原文，**4／4**。日文原书第 23 页也在全宽状态核对。日文用例由脚本既有的分隔条重试恢复全宽。复跑分别使用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --cold-only --apk <当前 APK>` 与 `--system-split-only`。两个隔离模拟器、测试签名、样书和构建产物已清理，发布 APK 与 AAB 校验通过。
 
 <a id="apple-workos-multilingual-candidate"></a>
 

@@ -19,13 +19,15 @@ def build_candidate(ios, work):
     qa.recorded_run([
         "xcodebuild", "-scheme", qa.SCHEME, "-configuration", "Debug",
         "-destination", "generic/platform=iOS Simulator", "-derivedDataPath", str(build),
-        f"ARCHS={platform.machine()}", "CODE_SIGNING_ALLOWED=NO",
+        f"ARCHS={platform.machine()}", "CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-", "CODE_SIGNING_REQUIRED=YES",
         "ENABLE_DEBUG_DYLIB=NO",
         "SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG SEAREADER_LIVE_WORKOS_QA", "build-for-testing",
     ], work / "build.log", cwd=ios)
     products = build / "Build/Products"
     plan, = products.glob("*.xctestrun")
-    return products / "Debug-iphonesimulator/SeaReader.app", plan
+    app = products / "Debug-iphonesimulator/SeaReader.app"
+    subprocess.run(["codesign", "--verify", "--strict", str(app)], check=True)
+    return app, plan
 
 
 def verify_stage(device, stage, app, plan, sample, work, certificate):
@@ -83,9 +85,9 @@ def verify_stage(device, stage, app, plan, sample, work, certificate):
                 print("Synced book count:", len(remote), "target original available:",
                       fixture.get("hasOriginal") if fixture else "fixture missing", flush=True)
         raise RuntimeError(f"{stage} native test failed\n" + "\n".join(failures[-6:]))
-    if (len(markers) != 3 or markers[0] != f"APPLE_LIVE_WORKOS_SAFARI_READY {stage}" or
+    if (len(markers) != 4 or markers[0] != f"APPLE_LIVE_WORKOS_SAFARI_READY {stage}" or
             markers[1] not in {f"APPLE_LIVE_WORKOS_HOSTED_CALLBACK {stage} {route}" for route in ("safari", "external")} or
-            markers[2] != f"APPLE_LIVE_WORKOS_READING_SYNC {stage}"):
+            markers[2:] != [f"APPLE_LIVE_WORKOS_READING_SYNC {stage}", f"APPLE_LIVE_WORKOS_KEYCHAIN_SIGN_OUT {stage}"]):
         raise RuntimeError(f"{stage} did not complete every native WorkOS checkpoint")
 
     book, = json.loads((shelf / "library.json").read_text())["books"]
