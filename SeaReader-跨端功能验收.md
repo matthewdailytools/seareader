@@ -5169,3 +5169,11 @@ iPad Pro 11 英寸 M4、iPadOS 26.4 隔离模拟器安装与 iPhone 相同的 Re
 ### Android 当前 APK 的平板系统分屏复验（2026-12-12）
 
 Android 15 Pixel Tablet 隔离模拟器安装当前 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 各与系统「设置」完成一次分屏往返。每份实际窗口宽度均为 2560 → 1270 → 2560 px，恢复全屏后核对第二章原文锚点，**4／4** 通过。系统最近任务部分节点未及时返回，验收入口用现有几何回退继续，四次均实际拖动系统分隔条退出。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，退出码为 0。
+
+<a id="ipad-glossary-max-text-system-split"></a>
+
+### iPad 当前候选的最大辅助字号分屏复验（2026-12-12）
+
+iPad Pro 11 英寸 M4、iPadOS 26.4 隔离模拟器安装 Release 可执行文件 `0aba47c1c7d962fdf786c3482ac2ef96be92472512db460d062dc16909085292`。系统字号设为最大辅助字号。系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB，四份文件均匹配原件 SHA-256。与 Safari 并排并退出分屏，SeaReader 宽度均为 834 → 412 → 834 pt。四份样书的原文位置和停靠目录检查均通过，**4／4**。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only --maximum-text-size`，退出码为 0。
