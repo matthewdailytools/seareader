@@ -37,6 +37,7 @@ struct MobileFixedPublicationAnnotations {
         const whitespace = /^\p{White_Space}/u;
         const horizontal = 'http://www.w3.org/1999/xhtml';
         const svgNamespace = 'http://www.w3.org/2000/svg';
+        const xlinkNamespace = 'http://www.w3.org/1999/xlink';
         const standaloneSVG = document.documentElement.namespaceURI === svgNamespace &&
             document.documentElement.localName === 'svg';
         const styles = {
@@ -246,10 +247,30 @@ struct MobileFixedPublicationAnnotations {
             clearTimeout(pendingTap);
             pendingTap = undefined;
         }
+        function exposeSVGTextLinks() {
+            const named = '[role], [aria-label], [aria-labelledby], [title], [aria-hidden], [tabindex]';
+            for (const anchor of document.getElementsByTagNameNS(svgNamespace, 'a')) {
+                const href = anchor.getAttribute('href') ?? anchor.getAttributeNS(xlinkNamespace, 'href');
+                if (!href?.trim() || anchor.matches(named) || anchor.hasAttributeNS(xlinkNamespace, 'title') ||
+                    anchor.closest('defs, symbol, [aria-hidden="true"]')) continue;
+                let destination;
+                try { destination = new URL(href, document.baseURI); } catch { continue; }
+                if (destination.protocol !== location.protocol || destination.host !== location.host) continue;
+                const text = anchor.firstElementChild;
+                if (anchor.children.length !== 1 || text?.namespaceURI !== svgNamespace || text.localName !== 'text' ||
+                    text.matches(named) || text.querySelector(`title, desc, a, ${named}`)) continue;
+                const label = text.textContent.trim().replace(/\s+/g, ' ');
+                if (!label) continue;
+                // Expose one named Link element while the SVG still draws and handles the same text.
+                anchor.setAttribute('role', 'link');
+                anchor.setAttribute('aria-label', label);
+                text.setAttribute('aria-hidden', 'true');
+            }
+        }
         function noteAt(event) {
             if (event.composedPath().some(node => node.nodeType === Node.ELEMENT_NODE &&
                 node.localName.toLowerCase() === 'a' && (node.hasAttribute('href') ||
-                    node.hasAttributeNS('http://www.w3.org/1999/xlink', 'href')))) return;
+                    node.hasAttributeNS(xlinkNamespace, 'href')))) return;
             const contains = rect => (
                 rect.left <= event.clientX && event.clientX < rect.right &&
                 rect.top <= event.clientY && event.clientY < rect.bottom);
@@ -328,7 +349,8 @@ struct MobileFixedPublicationAnnotations {
                 if (candidate.text !== source) return false;
                 token = messageToken;
                 projection = candidate;
-                if (!standaloneSVG && globalThis.Highlight && CSS.highlights) {
+                if (standaloneSVG) exposeSVGTextLinks();
+                else if (globalThis.Highlight && CSS.highlights) {
                     const style = document.createElementNS(document.body ? horizontal : document.documentElement.namespaceURI, 'style');
                     style.textContent = Object.entries(styles)
                         .map(([name, rules]) => `::highlight(${prefix}${name}) { ${rules} }`).join('\n');

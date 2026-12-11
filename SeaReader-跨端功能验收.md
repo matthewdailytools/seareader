@@ -4186,6 +4186,10 @@ Android 15 Pixel 6（WebView 124.0.6367.219）使用 Release APK `7c7a548f81c128
 
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一 Release 可执行文件 `df0583a2507fe7aca3ecb3ae8d829c4b98da2eec0a11d1d55677a47a5f56328c`。两端用真实触摸长按并保存第二个 `Harbor`，核对章节 0 和 UTF-16 偏移 26。冷启动从原文打开同一笔记，目标范围显示薄荷绿，前一个同名词保持原稿颜色；作者链接、跳转返回和原 EPUB 字节均通过。同一构建另通过 iPhone 的固定 XHTML 选区笔记回归。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --fixed-svg-note-only`。本次临时构建、模拟器与对应日志已清理，VoiceOver 和实体设备仍待验收。
 
+**系统无障碍** 在 iPhone 18.1 的旧应用，变换文字和普通 SVG 文字各有一个系统文字元素，作者用 `xlink` 定义的书内链接可触摸，但系统链接查询为空。现在给符合条件的单段 SVG 文字内链生成一个链接名称。作者已有无障碍设置、画面及原书字节保留。
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器用同一候选 `2f99062c77691279dacab6d0e00480bc5f630f6005c62ef9c8b5c1fdfb11680d` 复验。两端的两类文字和作者链接各只有一个系统元素，点选系统链接可前往第 2 页并返回。在原生「标注」中编辑已保存笔记，原 UUID、章序和 UTF-16 锚点均保留。iPhone 另通过触摸选字、冷启动重开、薄荷高亮和作者链接触摸回归。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --fixed-svg-accessibility-only`。临时构建与模拟器已清理，实体设备的 VoiceOver 语音待验收。
+
 <a id="workos-native-cloud-sync"></a>
 
 ### 账号与在线同步 · WorkOS 接入（2026-12-11）

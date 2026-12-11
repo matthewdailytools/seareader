@@ -775,7 +775,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         prepare_series_overview(device, label, app, samples[0])
     elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
-                 "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-epub-geometry-note"):
+                 "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility",
+                 "fixed-epub-geometry-note"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry")
     else:
         import_samples(device, app, samples)
@@ -801,7 +802,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
     shelf_exchange = None
     if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note",
-                "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note", "fixed-svg-note"):
+                "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note", "fixed-svg-note",
+                "fixed-svg-accessibility"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -814,7 +816,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                "-resultBundlePath", str(work / f"{device}.xcresult")]
     if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
-                 "fixed-epub-note", "fixed-svg-note", "fixed-epub-geometry-note"):
+                 "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility", "fixed-epub-geometry-note"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -834,7 +836,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command.append(f"-{'only' if mode == 'rich-footnote' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/RichFootnoteAcceptance")
     for specialty, test in (("fixed-epub-note", "testFixedPublicationSelectionNoteAtOriginalText"),
-                            ("fixed-svg-note", "testStandaloneSVGSelectionNoteAtOriginalText")):
+                            ("fixed-svg-note", "testStandaloneSVGSelectionNoteAtOriginalText"),
+                            ("fixed-svg-accessibility", "testStandaloneSVGAccessibility")):
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/FixedPublicationSelectionNoteTests/{test}")
     command.append(f"-{'only' if mode == 'fixed-epub-geometry-note' else 'skip'}-testing:"
@@ -920,9 +923,12 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
             raise RuntimeError(f"{label} rewrote the original fixed EPUB archive")
         return
-    if mode == "fixed-svg-note":
-        completed = re.findall(r"^APPLE_MULTILINGUAL_FIXED_SVG_PASS (\S+)$", output, re.MULTILINE)
-        if completed != ["anchored", "cold-reopen-and-paint", "authored-link"]:
+    if mode in ("fixed-svg-note", "fixed-svg-accessibility"):
+        marker = "PASS" if mode == "fixed-svg-note" else "AX"
+        completed = re.findall(rf"^APPLE_MULTILINGUAL_FIXED_SVG_{marker} (.+)$", output, re.MULTILINE)
+        expected = (["anchored", "cold-reopen-and-paint", "authored-link"] if mode == "fixed-svg-note"
+                    else ["transformed=1 link=1", "bare=1", "annotations-edit"])
+        if completed != expected:
             raise RuntimeError(f"{label} did not verify standalone SVG reader notes and navigation")
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         book, = json.loads((shelf / "library.json").read_text())["books"]
@@ -1244,6 +1250,8 @@ def main():
                        help="Save and reopen a native fixed EPUB text selection and verify its original archive and link")
     modes.add_argument("--fixed-svg-note-only", dest="mode", action="store_const", const="fixed-svg-note",
                        help="Save and reopen a native standalone SVG spine selection and verify its authored link")
+    modes.add_argument("--fixed-svg-accessibility-only", dest="mode", action="store_const", const="fixed-svg-accessibility",
+                       help="Verify system accessibility for standalone SVG text, authored links, and note editing")
     modes.add_argument("--fixed-epub-geometry-note-only", dest="mode", action="store_const", const="fixed-epub-geometry-note",
                        help="Round-trip Windows fixed EPUB page regions through the native reader and Files")
     modes.add_argument("--cloud-account-only", dest="mode", action="store_const", const="cloud-account",
@@ -1359,7 +1367,7 @@ def main():
                        for layout in ("vertical", "fixed")]
         if args.mode == "fixed-epub-geometry-note":
             samples = [fixed_epub_geometry_fixture(work, ios, fixtures)]
-        if args.mode == "fixed-svg-note":
+        if args.mode in ("fixed-svg-note", "fixed-svg-accessibility"):
             samples = [fixed_svg_epub_fixture(fixtures)]
         if args.mode in ("rich-footnote", "fixed-epub-note"):
             generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"

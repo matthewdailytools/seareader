@@ -217,6 +217,95 @@ final class FixedPublicationSelectionNoteTests: XCTestCase {
         print("APPLE_MULTILINGUAL_FIXED_SVG_PASS authored-link")
     }
 
+    func testStandaloneSVGAccessibility() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
+        let web = app.webViews.firstMatch
+        let progress = app.buttons["Reading Progress"].firstMatch
+        let save = app.buttons["Save Selection Note"].firstMatch
+        let sourceLabel = "Harbor source marker."
+        let originalNote = "Accessible harbor note"
+        let edit = " revised"
+
+        func tap(_ control: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(control.waitForExistence(timeout: 12), app.debugDescription, file: file, line: line)
+            if control.exists { control.tap() }
+        }
+        func awaitSheet() {
+            XCTAssertTrue(web.waitForExistence(timeout: 12))
+            let deadline = Date().addingTimeInterval(10)
+            var drawn = false
+            repeat {
+                drawn = hasColor(web.screenshot()) { red, green, blue in
+                    (250...254).contains(red) && (241...247).contains(green) && (226...232).contains(blue)
+                }
+            } while !drawn && Date() < deadline
+            XCTAssertTrue(drawn, "Expected the SVG's authored background")
+        }
+        func editor() -> XCUIElement {
+            let view = app.textViews["Selection Note"].firstMatch
+            return view.exists ? view : app.textFields["Selection Note"].firstMatch
+        }
+
+        app.launch()
+        tap(app.buttons["Library"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "SVG Fixed Harbor")).firstMatch)
+        awaitSheet()
+        let transformed = app.staticTexts.matching(NSPredicate(format: "label == %@", sourceLabel))
+        let link = app.links.matching(NSPredicate(format: "label == %@", "Author’s next sheet"))
+        let transformedCount = transformed.count
+        let linkCount = link.count
+        print("APPLE_MULTILINGUAL_FIXED_SVG_AX transformed=\(transformedCount) link=\(linkCount)")
+        if linkCount == 1 {
+            tap(link.firstMatch)
+        } else {
+            web.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.523)).tap()
+        }
+        expectation(for: NSPredicate(format: "value CONTAINS %@", "Page 2 of 2"), evaluatedWith: progress)
+        waitForExpectations(timeout: 10)
+        awaitSheet()
+        let bareCount = app.staticTexts.matching(NSPredicate(format: "label == %@", "Second authored SVG sheet.")).count
+        print("APPLE_MULTILINGUAL_FIXED_SVG_AX bare=\(bareCount)")
+        tap(app.buttons["Return"].firstMatch)
+        awaitSheet()
+
+        web.coordinate(withNormalizedOffset: CGVector(dx: 0.155, dy: 0.396)).press(forDuration: 0.85)
+        tap(app.buttons["Add Selection Note"].firstMatch)
+        let note = editor()
+        tap(note)
+        note.typeText(originalNote)
+        tap(save)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 8), app.debugDescription)
+        let index = try requestShelfIndex()
+        let original = try readMark(index)
+        XCTAssertEqual(original.quote, "Harbor")
+        XCTAssertEqual(original.offset, "Harbor chart\nTidal log 📖\n".utf16.count)
+
+        let annotations = app.buttons["Annotations"].firstMatch
+        if !annotations.isHittable { tap(app.buttons["Reading Tools"].firstMatch) }
+        tap(annotations)
+        let editNote = app.buttons["Edit Note"].firstMatch
+        tap(editNote)
+        let edited = editor()
+        XCTAssertEqual(edited.value as? String, originalNote)
+        XCTAssertTrue(app.staticTexts["Harbor"].firstMatch.exists)
+        edited.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+        edited.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: originalNote.count) + originalNote + edit)
+        tap(save)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 8), app.debugDescription)
+        let updated = try readMark(index)
+        XCTAssertEqual(updated.id, original.id)
+        XCTAssertEqual(updated.chapter, original.chapter)
+        XCTAssertEqual(updated.offset, original.offset)
+        XCTAssertEqual(updated.quote, original.quote)
+        XCTAssertEqual(updated.note, originalNote + edit)
+        print("APPLE_MULTILINGUAL_FIXED_SVG_AX annotations-edit")
+
+        XCTAssertEqual(transformedCount, 1, "Expected one system AX text item at the transformed SVG text")
+        XCTAssertEqual(bareCount, 1, "Expected one system AX text item at the bare SVG text")
+        XCTAssertEqual(linkCount, 1, "Expected one system AX link for the author's SVG link")
+    }
+
     private func hasMint(_ screenshot: XCUIScreenshot, in region: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1),
                          maximumRed: UInt8 = 216) -> Bool {
         hasColor(screenshot, in: region) { red, green, blue in
