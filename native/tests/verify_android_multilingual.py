@@ -2435,7 +2435,7 @@ def main():
             samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None
         if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
-                or args.reader_bookmark_controls_only or args.home_resume_cards_only
+                or args.reader_bookmark_controls_only or args.home_resume_cards_only or args.reader_find_continuity_only
                 or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.epub_footnote_styles_only
                 or args.pdf_outline_position_only
                 or args.authored_epub_direction_only or args.epub_illustration_viewer_only

@@ -5321,3 +5321,9 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装与 `bff3f
 ### RD-02 Android 8.0 的 PDF 与 AZW4 同页目录定位（2026-12-12）
 
 Android 8.0 Pixel 2 隔离模拟器运行当前 Release APK `eee8e6bebac2…`。PDF 与 AZW4 分别从目录跳到同一物理页内两个不同位置。在缩放及连续滚动下核对视口中心、滚动量和逐次返回，最终回到初始位置。两种格式均通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --pdf-outline-position-only --apk <当前 APK>`，退出码为 0。
+
+### RD-02 Android 当前候选的相邻命中与搜索历史（2026-12-12）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 使用同一个当前 Release APK `eee8e6bebac2…`。两端均验证查找面板重开恢复第二批结果及选中项、两次返回原文、保留未提交草稿，以及主动清除、换编码、换书时重置查询。流式 EPUB 在第 250／251 个命中之间用触屏跨批次往返，核对当前结果行、准确高亮和历史；已有 OCR 不参与原稿文字的相邻命中。两台隔离模拟器均以 0 退出。
+
+首次调用专用入口时缺少生成的链接 EPUB，现由同一 scratch 运行生成后再构建测试包。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-find-continuity-only --apk <当前 APK>`。
