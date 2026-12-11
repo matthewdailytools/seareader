@@ -4424,6 +4424,12 @@ Windows 修订便携包 `ed640f47` 的原生账号探针验证了该问题的修
 
 Windows 退出登录现在先清除本机 DPAPI 会话、账号和云端列表，再请求服务器撤销设备。断网时页面显示已在本机退出，并提示无法确认在线会话结束。Windows Server 2025 在私有桌面运行 Release 便携包 `8512eb58`，实际点按退出按钮。以两组模拟 HTTP 响应分别覆盖等待撤销时凭据清除、断网以及成功撤销后界面。三组状态均通过，重开凭据存储无法恢复已退出的会话。[Windows 原生账号复验](https://github.com/matthewdailytools/seareader/actions/runs/48697805608/job/149689407718)
 
+<a id="windows-cloud-bookmark-labels"></a>
+
+**Windows 云书签名称。** 旧版在真实 Worker 接受带名称的书签后，Windows 能读回同一位置，但重开接收端书库时名称缺失。修订版在来源账号的书签记录中保存名称。书签面板显示完整名称的可读文字和原位置，云端改名、清空名称或为旧数据库中的书签补齐名称时保留同一个本机 ID 和原文锚点。本机独立书签保留原记录。另验证过期或其他账号的写入不能更改该名称。[旧版复现](https://github.com/matthewdailytools/seareader/actions/runs/48759811746/job/149896511876)
+
+Windows Server 2025 的私有桌面运行源码 `6b6e20f4` 的 x64 Release 便携包，ZIP SHA-256 为 `02d79f57dc37180aa1a16570ebe523f34092ac1f4fc79363f6472ce36294b671`。两个 WPF 原生账户窗口用合成身份和隔离 HTTPS Worker 完成授权、下载、双向同步和退出。实际读取重开的 SQLite，并从原生书签列表核对日文、繁体中文、阿拉伯文和表情符号标签。下载原书字节、阅读位置和书签锚点均一致。作业通过，测试进程和临时书库已回收。[修订版实测](https://github.com/matthewdailytools/seareader/actions/runs/48762859299/job/149906977867)
+
 <a id="windows-native-local-worker-sync"></a>
 
 Windows Server 2025 在私有桌面运行 `14d9dee7` 的 x64 便携包，SHA-256 为 `ab93b9eac519cba7fe09a62624983fbcb180cf2fc287ff535fc46970be7f6e9d`。两套独立书库从实际 WPF 账户按钮发起网页登录，验证等待授权、Worker 回调、设备兑换和同一账号下的两个 DPAPI 凭据。重开账户窗口可用原设备会话重新取书目。身份颁发使用合成测试服务，SeaReader 的 HTTPS Worker、D1 和私有 R2 运行在同一 CI 作业。真实 WorkOS 托管页和线上内测 Windows 回调仍待验收。

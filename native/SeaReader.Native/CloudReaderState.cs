@@ -7,7 +7,10 @@ namespace SeaReader.Native;
 
 internal sealed record CloudLocalBook(CloudBook Book, CloudLocalProgress? Progress, CloudLocalBookmark[] Bookmarks);
 internal sealed record CloudLocalProgress(string LocalPosition, CloudAnchor Anchor, int? Percent);
-internal sealed record CloudLocalBookmark(long LocalId, string LocalPosition, string CloudId, CloudAnchor Anchor);
+internal sealed record CloudLocalBookmark(long LocalId, string LocalPosition, string CloudId, CloudAnchor Anchor)
+{
+    public string Label { get; init; } = "";
+}
 
 internal static class CloudReaderState
 {
@@ -33,7 +36,10 @@ internal static class CloudReaderState
             var localBookmarks = new List<CloudLocalBookmark>();
             foreach (var bookmark in bookmarks[item.Id])
                 if (!foreign.Bookmarks.Contains(bookmark.Id) && FromLocal(format, bookmark.Position) is { } location)
-                    localBookmarks.Add(new CloudLocalBookmark(bookmark.Id, bookmark.Position, BookmarkId(id, location), location));
+                    localBookmarks.Add(new CloudLocalBookmark(bookmark.Id, bookmark.Position, BookmarkId(id, location), location)
+                    {
+                        Label = foreign.BookmarkLabels.GetValueOrDefault(bookmark.Id, "")
+                    });
             supported.Add(id, new CloudLocalBook(book, progress, localBookmarks.ToArray()));
         }
         return supported;
@@ -155,7 +161,7 @@ internal static class CloudReaderState
     private static string StripPrefix(string value, string prefix) => value.StartsWith(prefix, StringComparison.Ordinal)
         ? value[prefix.Length..] : value;
 
-    private static string Limit(string value)
+    public static string Limit(string value)
     {
         var trimmed = value.Replace("\0", "", StringComparison.Ordinal).Trim();
         return trimmed.Length <= 240 ? trimmed : trimmed[..(char.IsHighSurrogate(trimmed[239]) ? 239 : 240)];

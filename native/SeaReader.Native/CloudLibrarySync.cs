@@ -121,7 +121,7 @@ internal sealed class CloudLibrarySync(LibraryStore library, CloudApiClient clie
                 if (previous?.Bookmarks.Any(mark => mark.CloudId == bookmark.CloudId) == true ||
                     onServer.Any(mark => CloudReaderState.SamePosition(mark.Anchor, bookmark.Anchor))) continue;
                 operations.Add(Operation("bookmark.upsert", bookmark.CloudId, 0,
-                    Value(new { bookId = id, bookmark.Anchor, label = "" }), remoteBook?.RestoredAtRev));
+                    Value(new { bookId = id, bookmark.Anchor, bookmark.Label }), remoteBook?.RestoredAtRev));
             }
 
             if (previous is null) continue;
@@ -156,11 +156,27 @@ internal sealed class CloudLibrarySync(LibraryStore library, CloudApiClient clie
         {
             token.ThrowIfCancellationRequested();
             if (!local.TryGetValue(mark.BookId, out var book) || mark.Anchor.Type != book.Book.Format ||
-                book.Bookmarks.Any(existing => CloudReaderState.SamePosition(existing.Anchor, mark.Anchor)) ||
                 CloudReaderState.ToLocal(mark.Anchor) is not { } position) continue;
-            var localId = await library.AddCloudBookmarkAsync(book.Book.Sha256, position, account);
+            var label = CloudReaderState.Limit(mark.Label ?? "");
+            var existing = Array.FindIndex(book.Bookmarks, item => CloudReaderState.SamePosition(item.Anchor, mark.Anchor));
+            if (existing >= 0)
+            {
+                var saved = book.Bookmarks[existing];
+                if (mark.Label is null || saved.Label == label ||
+                    !await library.UpdateCloudBookmarkLabelAsync(book.Book.Sha256, saved.LocalId, saved.LocalPosition,
+                        saved.Label, label, account)) continue;
+                var bookmarks = book.Bookmarks.ToArray();
+                bookmarks[existing] = saved with { Label = label };
+                local[mark.BookId] = book with { Bookmarks = bookmarks };
+                received++;
+                continue;
+            }
+            var localId = await library.AddCloudBookmarkAsync(book.Book.Sha256, position, label, account);
             if (localId is null) continue;
-            var bookmark = new CloudLocalBookmark(localId.Value, position, CloudReaderState.BookmarkId(mark.BookId, mark.Anchor), mark.Anchor);
+            var bookmark = new CloudLocalBookmark(localId.Value, position, CloudReaderState.BookmarkId(mark.BookId, mark.Anchor), mark.Anchor)
+            {
+                Label = label
+            };
             local[mark.BookId] = book with { Bookmarks = [.. book.Bookmarks, bookmark] };
             received++;
         }
