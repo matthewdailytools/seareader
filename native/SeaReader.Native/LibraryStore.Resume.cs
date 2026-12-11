@@ -22,28 +22,51 @@ public sealed partial class LibraryStore
         {
             db.ExecuteScript("BEGIN IMMEDIATE;");
             bool epub = db.Read("SELECT format FROM books WHERE id=?", row => row.Text(0), id).Single() == "epub";
-            if (epub)
-                db.Execute("""
-                    INSERT INTO native_epub_positions(book_id, position) VALUES (?, ?)
-                    ON CONFLICT(book_id) DO UPDATE SET position=excluded.position
-                    """, id, position);
-            else
-                db.Execute("""
-                    INSERT INTO reading_positions(book_id, position) VALUES (?, ?)
-                    ON CONFLICT(book_id) DO UPDATE SET position=excluded.position
-                    """, id, position);
-
-            if (percent is int progress)
-                db.Execute("""
-                    INSERT INTO native_book_resume_progress(book_id, position, percent) VALUES (?, ?, ?)
-                    ON CONFLICT(book_id) DO UPDATE SET position=excluded.position, percent=excluded.percent
-                    """, id, position, (long)progress);
-            else
-                db.Execute("DELETE FROM native_book_resume_progress WHERE book_id=? AND position<>?", id, position);
+            WriteResumePosition(db, id, epub, position, percent);
             if (activityAt is long activity) RecordBookActivity(db, id, activity);
             db.ExecuteScript("COMMIT;");
         });
     }
+
+    private static void WriteResumePosition(LibraryDatabase db, string id, bool epub, string position, int? percent)
+    {
+        if (epub)
+            db.Execute("""
+                INSERT INTO native_epub_positions(book_id, position) VALUES (?, ?)
+                ON CONFLICT(book_id) DO UPDATE SET position=excluded.position
+                """, id, position);
+        else
+            db.Execute("""
+                INSERT INTO reading_positions(book_id, position) VALUES (?, ?)
+                ON CONFLICT(book_id) DO UPDATE SET position=excluded.position
+                """, id, position);
+
+        if (percent is int progress)
+            db.Execute("""
+                INSERT INTO native_book_resume_progress(book_id, position, percent) VALUES (?, ?, ?)
+                ON CONFLICT(book_id) DO UPDATE SET position=excluded.position, percent=excluded.percent
+                """, id, position, (long)progress);
+        else
+            db.Execute("DELETE FROM native_book_resume_progress WHERE book_id=? AND position<>?", id, position);
+    }
+
+    internal Task<bool> ApplyCloudResumeAsync(string id, string? expected, string position, int? percent) => Query(db =>
+    {
+        db.ExecuteScript("BEGIN IMMEDIATE;");
+        var row = db.Read("""
+            SELECT books.format, COALESCE(native_epub_positions.position, reading_positions.position),
+                   COALESCE(native_epub_positions.position, reading_positions.position) IS NOT NULL
+            FROM books
+            LEFT JOIN native_epub_positions ON native_epub_positions.book_id=books.id
+            LEFT JOIN reading_positions ON reading_positions.book_id=books.id
+            WHERE books.id=?
+            """, value => (Format: value.Text(0), Position: value.Integer(2) != 0 ? value.Text(1) : null), id)
+            .SingleOrDefault();
+        bool matches = row.Format is not null && row.Position == expected;
+        if (matches) WriteResumePosition(db, id, row.Format == "epub", position, percent);
+        db.ExecuteScript("COMMIT;");
+        return matches;
+    });
 
     internal Task<IReadOnlyDictionary<string, BookResumePosition>> GetResumePositionsAsync(IReadOnlyList<string> ids)
     {

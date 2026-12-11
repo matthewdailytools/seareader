@@ -139,7 +139,7 @@ public sealed partial class LibraryStore(string directory)
     internal Task<BookEntry> ImportDownloadedBookAsync(string path, string? rssTitle, CancellationToken ct) =>
         ImportBookAsync(path, string.IsNullOrWhiteSpace(rssTitle) ? null : rssTitle.Trim(), ct);
 
-    private async Task<BookEntry> ImportBookAsync(string path, string? rssTitle, CancellationToken ct)
+    private async Task<BookEntry> ImportBookAsync(string path, string? rssTitle, CancellationToken ct, string? importedTitle = null)
     {
         string temporaryPath = Path.Combine(BookDirectory, Guid.NewGuid().ToString("N") + ".tmp");
         try
@@ -161,7 +161,7 @@ public sealed partial class LibraryStore(string directory)
                 db.Execute("""
                     INSERT INTO books(id, title, format, imported_at, has_rss_title) VALUES (?, ?, ?, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET format=excluded.format WHERE books.format<>excluded.format
-                    """, id, rssTitle ?? Path.GetFileNameWithoutExtension(path), format, Now(), rssTitle == null ? 0L : 1L);
+                    """, id, rssTitle ?? importedTitle ?? Path.GetFileNameWithoutExtension(path), format, Now(), rssTitle == null ? 0L : 1L);
                 return db.Read(SelectBooks + " WHERE id=?", Book, id).Single();
             }).ConfigureAwait(false);
         }

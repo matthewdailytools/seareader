@@ -28,6 +28,7 @@ public partial class MainWindow
 
             var menu = CreateLibraryOptionsMenu(button);
             PlaceLibraryMenuInWindow(menu, button, alignRight: true);
+            AddAction("账号与同步", OnAccountSync);
             AddAction("图片文字识别…", OnOcr);
             AddAction("导出阅读数据", OnExportLibraryReadingData, "Ui.Copy013");
             AddAction("恢复阅读数据", OnRestoreLibraryReadingData, "Ui.Copy006");
@@ -71,6 +72,13 @@ public partial class MainWindow
         {
             if (!closing) SetLibraryStatusError(error, "无法加载书库设置。");
         }
+    }
+
+    private async void OnAccountSync(object sender, RoutedEventArgs e)
+    {
+        var account = new CloudAccountWindow(this, store);
+        account.ShowDialog();
+        if (account.LibraryChanged && !closing) await ReloadLibraryAsync();
     }
 
     private ContextMenu CreateLibraryOptionsMenu(FrameworkElement anchor)

@@ -23,6 +23,7 @@
     <Compile Include="LibraryReaderReturnSmoke.cs" />
     <Compile Include="LibraryTransferPageSmoke.cs" />
     <Compile Include="LibraryReadingDataSmoke.cs" />
+    <Compile Include="LibraryCloudAccountSmoke.cs" />
     <Compile Include="ReaderLibraryRecentFocusSmoke.cs" />
     <Compile Include="ReaderMixedFlowRtlSmoke.cs" />
     <Compile Include="ReaderNovelContentsSmoke.cs" />

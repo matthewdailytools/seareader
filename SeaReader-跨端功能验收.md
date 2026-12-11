@@ -4161,3 +4161,11 @@ iOS 和 iPadOS 从系统文件导入 Windows v1 的 `page/rects` 笔记，用原
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一 Release 可执行文件 `040108a31d5316b519e533de5cf99d77ed9a29b534ce36f012a07dddea4fbdc0`。iPhone 通过完整的系统文件导入、原稿绘制、编辑、连续视口返回及导出，并核对原 EPUB 字节。iPad 完成同样的阅读断言，因系统文件选择器在复跑时未响应，另用同一候选和已验证书库复验系统文件导出。两种原始位置字符串及文字、样式、编辑内容和第 2 页记录均通过。iPad 导出后的原书字节核验待复跑。
 
 另通过四项模型回归，覆盖原始键去重、旋转裁剪的 PDF、旧 PDF 笔记和重排 EPUB 锚点。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --fixed-epub-geometry-note-only`。隔离模拟器及临时构建已清理。当前发布目录仍指向上一已归档的实体设备候选。
+
+<a id="workos-native-cloud-sync"></a>
+
+### 账号与在线同步 · WorkOS 接入（2026-12-11）
+
+本地官网使用 WorkOS AuthKit。应用通过系统浏览器注册或登录，成功后按应用持有的验证器兑换独立的设备会话。原书按书逐本选择上传；TXT、EPUB、PDF 的原书按 SHA-256 匹配。官网实测和 Worker 的合成身份回归见[官网验收](website/README.md#workos-本地预览)。
+
+**Windows** 在书库设置中打开原生账号窗口，提供 WorkOS 注册登录、同步书目／进度／书签、处理进度冲突、逐本传输私有原书及撤销设备。会话保存在当前 Windows 用户的 DPAPI 容器。使用 .NET 10.0.404 在隔离目录通过 Release 应用和 Windows 账号冒烟探针的交叉编译，Windows 运行验收由原生桌面 CI 执行。

@@ -1,0 +1,53 @@
+<Window x:Class="SeaReader.Native.CloudAccountWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource Ui.CloudAccount}" Width="590" Height="635" MinWidth="360" MinHeight="320"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ThemeMode="System"
+        FontFamily="Segoe UI" FontSize="14" Language="{DynamicResource Ui.Language}"
+        Background="{DynamicResource LibraryPaper}" Foreground="{DynamicResource MainInk}"
+        UseLayoutRounding="True">
+    <Grid Margin="22,18" KeyboardNavigation.TabNavigation="Cycle">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="{DynamicResource Ui.CloudAccount}" FontSize="24" FontWeight="SemiBold"
+                       AutomationProperties.HeadingLevel="Level1"/>
+            <TextBlock x:Name="IdentityLabel" Margin="0,8,0,8" TextWrapping="Wrap"/>
+            <TextBlock x:Name="StatusLabel" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                       AutomationProperties.AutomationId="CloudStatus"/>
+            <WrapPanel Margin="0,9,0,8">
+                <Button x:Name="SignIn" Click="OnSignIn" Content="{DynamicResource Ui.CloudSignIn}" Margin="0,0,8,6" Padding="12,6"/>
+                <Button x:Name="Stop" Click="OnStop" Content="{DynamicResource Ui.Cancel}" Visibility="Collapsed" Padding="12,6"/>
+                <Button x:Name="Sync" Click="OnSync" Content="{DynamicResource Ui.CloudSyncNow}" Margin="0,0,8,6" Padding="12,6"/>
+                <Button x:Name="SignOut" Click="OnSignOut" Content="{DynamicResource Ui.CloudSignOut}" Padding="12,6"/>
+            </WrapPanel>
+        </StackPanel>
+        <ScrollViewer x:Name="Records" Grid.Row="1" Focusable="False" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,6,0">
+                <TextBlock Text="{DynamicResource Ui.CloudBooks}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
+                <ListBox x:Name="Books" DisplayMemberPath="Text" SelectionChanged="OnSelectionChanged" MaxHeight="140" Margin="0,6"/>
+                <WrapPanel Margin="0,0,0,12">
+                    <Button x:Name="Download" Click="OnDownload" Content="{DynamicResource Ui.CloudDownload}" Margin="0,0,8,4" Padding="10,5"/>
+                    <Button x:Name="Upload" Click="OnUpload" Content="{DynamicResource Ui.CloudUpload}" Margin="0,0,0,4" Padding="10,5"/>
+                </WrapPanel>
+                <StackPanel x:Name="ConflictSection" Margin="0,0,0,12">
+                    <TextBlock Text="{DynamicResource Ui.CloudConflicts}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
+                    <ListBox x:Name="Conflicts" DisplayMemberPath="Text" SelectionChanged="OnSelectionChanged" MaxHeight="104" Margin="0,6"/>
+                    <WrapPanel>
+                        <Button x:Name="ChooseProgress" Click="OnChooseProgress" Content="{DynamicResource Ui.CloudUsePosition}" Margin="0,0,8,4" Padding="10,5"/>
+                        <Button x:Name="KeepProgress" Click="OnKeepProgress" Content="{DynamicResource Ui.CloudKeepPosition}" Margin="0,0,0,4" Padding="10,5"/>
+                    </WrapPanel>
+                </StackPanel>
+                <TextBlock Text="{DynamicResource Ui.CloudDevices}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
+                <ListBox x:Name="Devices" DisplayMemberPath="Text" SelectionChanged="OnSelectionChanged" MaxHeight="108" Margin="0,6"/>
+                <Button x:Name="RemoveDevice" Click="OnRemoveDevice" Content="{DynamicResource Ui.CloudRevoke}"
+                        HorizontalAlignment="Left" Padding="10,5"/>
+            </StackPanel>
+        </ScrollViewer>
+        <Button Grid.Row="2" Content="{DynamicResource Ui.Close}" IsCancel="True"
+                HorizontalAlignment="Right" MinWidth="68" Margin="0,12,0,0" Padding="9,5"/>
+    </Grid>
+</Window>

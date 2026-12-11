@@ -1,0 +1,286 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace SeaReader.Native;
+
+public partial class CloudAccountWindow : Window
+{
+    private readonly LibraryStore library;
+    private readonly CloudApiClient client = new();
+    private readonly CloudSessionStore credentials;
+    private readonly CloudLibrarySync sync;
+    private CancellationTokenSource? operation;
+    private CloudSession? session;
+    private CloudSnapshot? snapshot;
+    private bool signingIn;
+    private bool closed;
+
+    internal bool LibraryChanged { get; private set; }
+
+    internal CloudAccountWindow(MainWindow owner, LibraryStore library)
+    {
+        this.library = library;
+        credentials = new(library.DataDirectory);
+        sync = new(library, client);
+        InitializeComponent();
+        Owner = owner;
+        Icon = owner.Icon;
+        var workArea = ReaderWindowGeometry.ReadWorkAreaSize(owner);
+        Width = Math.Min(Width, workArea.Width);
+        Height = Math.Min(Height, workArea.Height);
+        Resources["LibraryPaper"] = owner.LibrarySurface.FindResource("LibraryPaper");
+        Resources["MainInk"] = owner.LibrarySurface.FindResource("LibraryInk");
+        Loaded += OnLoaded;
+        Closed += (_, _) =>
+        {
+            closed = true;
+            operation?.Cancel();
+            client.Dispose();
+        };
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs args)
+    {
+        Loaded -= OnLoaded;
+        await RunAsync(async token =>
+        {
+            session = credentials.Load();
+            if (session is { } account) await SyncAsync(account, token);
+        });
+        if (!closed) (session is null ? SignIn : Sync).Focus();
+    }
+
+    private async void OnSignIn(object sender, RoutedEventArgs args)
+    {
+        signingIn = true;
+        try
+        {
+            await RunAsync(async token =>
+            {
+                var locale = InterfaceLanguage.Current == "zh-CN" ? "zh-Hans" : InterfaceLanguage.Current;
+                string deviceName = $"SeaReader · {Environment.MachineName}";
+                var signIn = await client.StartWorkOsAsync(locale, deviceName[..Math.Min(deviceName.Length, 100)], token);
+                using var polling = CancellationTokenSource.CreateLinkedTokenSource(token);
+                polling.CancelAfter(signIn.Lifetime);
+                using var browser = Process.Start(new ProcessStartInfo(signIn.BrowserUrl.AbsoluteUri) { UseShellExecute = true });
+                StatusLabel.Text = Label("请在浏览器中完成注册或登录，然后返回 SeaReader。");
+                try
+                {
+                    while (true)
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(2), polling.Token);
+                        if (await client.RedeemWorkOsAsync(signIn, polling.Token) is not { } account) continue;
+                        credentials.Save(account);
+                        session = account;
+                        signingIn = false;
+                        await SyncAsync(account, token);
+                        return;
+                    }
+                }
+                catch (OperationCanceledException) when (polling.IsCancellationRequested && !token.IsCancellationRequested)
+                {
+                    StatusLabel.Text = Label("登录已取消或到期，请重新发起。");
+                }
+            });
+        }
+        finally
+        {
+            signingIn = false;
+            if (!closed) RefreshControls();
+        }
+    }
+
+    private void OnStop(object sender, RoutedEventArgs args) => operation?.Cancel();
+
+    private async void OnSync(object sender, RoutedEventArgs args)
+    {
+        if (session is { } account) await RunAsync(token => SyncAsync(account, token));
+    }
+
+    private async void OnSignOut(object sender, RoutedEventArgs args)
+    {
+        if (session is not { } account) return;
+        await RunAsync(async token =>
+        {
+            await client.SignOutAsync(account, token);
+            ClearSession();
+        });
+    }
+
+    private async void OnDownload(object sender, RoutedEventArgs args)
+    {
+        if (session is not { } account || Books.SelectedItem is not BookItem { Value: { HasOriginal: true } book }) return;
+        await RunAsync(async token =>
+        {
+            if (await library.CloudOriginalPathAsync(book.Sha256) is not null)
+            {
+                StatusLabel.Text = Label("原书已在此设备上。");
+                return;
+            }
+            if (book.Format is not ("txt" or "epub" or "pdf")) throw new IOException("original_integrity");
+            string temporary = Path.Combine(library.DataDirectory, $".cloud-book-{Guid.NewGuid():N}.{book.Format}");
+            try
+            {
+                await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    await client.DownloadOriginalAsync(account, book, output, token);
+                await library.ImportCloudBookAsync(temporary, book, token);
+                LibraryChanged = true;
+                await SyncAsync(account, token);
+            }
+            finally { File.Delete(temporary); }
+        });
+    }
+
+    private async void OnUpload(object sender, RoutedEventArgs args)
+    {
+        if (session is not { } account || Books.SelectedItem is not BookItem { Value: var book } ||
+            !Confirm("将这本原书上传到你的私有云书库？")) return;
+        await RunAsync(async token =>
+        {
+            if (await library.CloudOriginalPathAsync(book.Sha256) is not { } original)
+            {
+                StatusLabel.Text = Label("此设备上没有可上传的原书。");
+                return;
+            }
+            await using var input = File.OpenRead(original);
+            await client.UploadOriginalAsync(account, book, input, token);
+            await SyncAsync(account, token);
+        });
+    }
+
+    private async void OnRemoveDevice(object sender, RoutedEventArgs args)
+    {
+        if (session is not { } account || Devices.SelectedItem is not DeviceItem { Value: { IsCurrent: false } device } ||
+            !Confirm("结束这台设备的登录会话？")) return;
+        await RunAsync(async token =>
+        {
+            await client.RevokeDeviceAsync(account, device.Id, token);
+            await LoadDevicesAsync(account, token);
+        });
+    }
+
+    private async void OnChooseProgress(object sender, RoutedEventArgs args) => await ResolveAsync(keepCurrent: false);
+
+    private async void OnKeepProgress(object sender, RoutedEventArgs args) => await ResolveAsync(keepCurrent: true);
+
+    private async Task ResolveAsync(bool keepCurrent)
+    {
+        if (session is not { } account || snapshot is null || Conflicts.SelectedItem is not ConflictItem { Value: var candidate }) return;
+        var progress = snapshot.Progress.SingleOrDefault(item => item.BookId == candidate.BookId);
+        var book = snapshot.Books.SingleOrDefault(item => item.Id == candidate.BookId);
+        if (progress is null || book is null) return;
+        var update = CloudLibrarySync.Resolve(progress, book, keepCurrent ? null : candidate.Id);
+        await RunAsync(token => SyncAsync(account, token, update));
+    }
+
+    private async Task SyncAsync(CloudSession account, CancellationToken token, CloudOperation? update = null)
+    {
+        var result = await sync.SyncAsync(account, token, update);
+        snapshot = result.Snapshot;
+        if (result.Received > 0) LibraryChanged = true;
+        var books = snapshot.Books.ToDictionary(book => book.Id);
+        var selectedBook = (Books.SelectedItem as BookItem)?.Value.Id;
+        var rows = books.Values.OrderBy(book => book.Title, StringComparer.CurrentCulture)
+            .Select(book => new BookItem(book, $"{book.Title}  ·  {book.Format.ToUpperInvariant()}")).ToArray();
+        Books.ItemsSource = rows;
+        Books.SelectedItem = rows.FirstOrDefault(row => row.Value.Id == selectedBook);
+        Conflicts.ItemsSource = snapshot.Conflicts.Where(row => books.ContainsKey(row.BookId))
+            .Select(row => new ConflictItem(row, FormatConflict(books[row.BookId], row))).ToArray();
+        await LoadDevicesAsync(account, token);
+        StatusLabel.Text = result.Pending > 0 || result.Rejected > 0
+            ? Label("有变更尚未完成，可再次同步查看。")
+            : InterfaceLanguage.Format("已提交 {0} 项，已接收 {1} 项。", result.Sent, result.Received);
+    }
+
+    private async Task LoadDevicesAsync(CloudSession account, CancellationToken token)
+    {
+        Devices.ItemsSource = (await client.DevicesAsync(account, token)).Select(device => new DeviceItem(device,
+            device.IsCurrent ? $"{device.Name}  ·  {Label("当前设备")}" : device.Name)).ToArray();
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task> action)
+    {
+        if (operation is not null || closed) return;
+        using var cancellation = new CancellationTokenSource();
+        operation = cancellation;
+        RefreshControls();
+        StatusLabel.Text = Label("正在连接同步服务…");
+        try { await action(cancellation.Token); }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            if (!closed) StatusLabel.Text = "";
+        }
+        catch (CloudApiException error) when (error.Status is HttpStatusCode.Unauthorized || error.Message == "session_changed")
+        {
+            if (!closed)
+            {
+                ClearSession();
+                StatusLabel.Text = Label("登录会话已结束，请重新登录。");
+            }
+        }
+        catch (Exception error) when (error is CloudApiException or HttpRequestException or IOException or
+            UnauthorizedAccessException or JsonException or Win32Exception or TaskCanceledException)
+        {
+            if (!closed) StatusLabel.Text = Label(error.Message switch
+            {
+                "native_flow_expired" => "登录已取消或到期，请重新发起。",
+                "original_too_large" => "原书超过 25 MiB，无法上传。",
+                "original_integrity" => "无法验证或保存原书。",
+                _ => "在线账号服务暂时不可用。",
+            });
+        }
+        finally
+        {
+            operation = null;
+            if (!closed) RefreshControls();
+        }
+    }
+
+    private void ClearSession()
+    {
+        credentials.Clear();
+        session = null;
+        snapshot = null;
+        Books.ItemsSource = Conflicts.ItemsSource = Devices.ItemsSource = null;
+        StatusLabel.Text = "";
+    }
+
+    private void OnSelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (IsLoaded) RefreshControls();
+    }
+
+    private void RefreshControls()
+    {
+        bool active = session is not null;
+        bool ready = operation is null;
+        IdentityLabel.Text = session?.Identity.Email ?? Label("注册或登录后，可以在不同设备同步书目、阅读进度和书签。");
+        Records.Visibility = Sync.Visibility = SignOut.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        SignIn.Visibility = active || signingIn ? Visibility.Collapsed : Visibility.Visible;
+        Stop.Visibility = signingIn && !ready ? Visibility.Visible : Visibility.Collapsed;
+        ConflictSection.Visibility = snapshot?.Conflicts.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SignIn.IsEnabled = Sync.IsEnabled = SignOut.IsEnabled = ready;
+        RemoveDevice.IsEnabled = ready && Devices.SelectedItem is DeviceItem { Value.IsCurrent: false };
+        Upload.IsEnabled = ready && Books.SelectedItem is BookItem;
+        Download.IsEnabled = ready && Books.SelectedItem is BookItem { Value.HasOriginal: true };
+        ChooseProgress.IsEnabled = KeepProgress.IsEnabled = ready && Conflicts.SelectedItem is ConflictItem;
+    }
+
+    private bool Confirm(string text) => MessageBox.Show(this, Label(text), Title, MessageBoxButton.YesNo,
+        MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+
+    private static string Label(string chinese) => InterfaceLanguage.Text(chinese);
+
+    private static string FormatConflict(CloudBook book, CloudConflict conflict) => conflict.Percent is { } percent
+        ? $"{book.Title}  ·  {conflict.DeviceName}  ·  {percent:0.#}%" : $"{book.Title}  ·  {conflict.DeviceName}";
+
+    private sealed record DeviceItem(CloudDevice Value, string Text);
+    private sealed record BookItem(CloudBook Value, string Text);
+    private sealed record ConflictItem(CloudConflict Value, string Text);
+}
