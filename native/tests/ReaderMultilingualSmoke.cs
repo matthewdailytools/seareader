@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows;
@@ -7,15 +8,13 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using SeaReader.Native;
 
 internal static partial class ReaderStartupSpreadSmoke
 {
     private static async Task VerifyMultilingualReader(string scratch)
     {
-        var fixtures = Environment.GetEnvironmentVariable("SEAREADER_MULTILINGUAL_FIXTURES")
-            ?? throw new InvalidOperationException("The shared multilingual fixture directory is required.");
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(fixtures, "manifest.json")));
         var store = new LibraryStore(Path.Combine(scratch, "multilingual-profile"));
         await store.InitializeAsync();
         await store.SavePreferenceAsync("reading-page-layout", "single");
@@ -27,6 +26,16 @@ internal static partial class ReaderStartupSpreadSmoke
         var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
         var failures = new List<string>();
         var contextualPositions = 0;
+
+        if (Environment.GetEnvironmentVariable("SEAREADER_ANDROID_FIXED_EPUB_EXCHANGE_FIXTURES") is { Length: > 0 } fixedFixtures)
+        {
+            await CheckReturnedAndroidFixedEpubHighlight(fixedFixtures);
+            return;
+        }
+
+        var fixtures = Environment.GetEnvironmentVariable("SEAREADER_MULTILINGUAL_FIXTURES")
+            ?? throw new InvalidOperationException("The shared multilingual fixture directory is required.");
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(fixtures, "manifest.json")));
 
         if (Environment.GetEnvironmentVariable("SEAREADER_ANDROID_PDF_EXCHANGE_FIXTURES") is { Length: > 0 } pdfFixtures)
         {
@@ -370,6 +379,174 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(await restored.GetPreferenceAsync(formatDefault) == "page",
                 "Merging the same iPhone file preserves a newer Windows format default.");
             Console.WriteLine("PASS Windows opened EPUB in continuous layout from an actual iPhone export and preserved a local override.");
+        }
+
+        async Task CheckReturnedAndroidFixedEpubHighlight(string directory)
+        {
+            const string quotation = "BeaconMark";
+            const System.Reflection.BindingFlags staticPrivate = System.Reflection.BindingFlags.Static |
+                System.Reflection.BindingFlags.NonPublic;
+            var source = Path.Combine(directory, "android-fixed-epub-highlight.epub");
+            var exchangePath = Path.Combine(directory, "from-android-fixed-epub-highlight.json");
+            var exchangeBytes = File.ReadAllBytes(exchangePath);
+            var exchangeDigest = Convert.ToHexStringLower(SHA256.HashData(exchangeBytes));
+            Require(exchangeDigest == "32e2e2bd953688cf6f94a2deb303f96a8df1dce37baba43a752b527ae4363986" &&
+                Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(source))) ==
+                    "203b04985367aee8aa6f82d90d6cbf4bdbb8fd360cbeed6fc18b1f6b6f7c025b",
+                "Both inputs match the exact Android system Files export and original EPUB bytes.");
+            using var fixture = JsonDocument.Parse(exchangeBytes);
+            var expected = fixture.RootElement.GetProperty("annotations").EnumerateArray()
+                .Single(row => row.GetProperty("quotation").GetString() == quotation);
+            var rawPosition = expected.GetProperty("position").GetString()!;
+            using var anchor = JsonDocument.Parse(rawPosition);
+            var regions = anchor.RootElement.GetProperty("rects").EnumerateArray()
+                .Select(box => new Rect(box[0].GetDouble(), box[1].GetDouble(), box[2].GetDouble(), box[3].GetDouble()))
+                .ToArray();
+            Require(anchor.RootElement.GetProperty("page").GetInt32() == 2 && regions.Length > 0 &&
+                expected.GetProperty("note").GetString() == "" && expected.GetProperty("highlight").GetString() == "mint",
+                "The Android fixed XHTML exchange provides a note-free mint selection on physical sheet 2.");
+            var book = await store.ImportAsync(source);
+            Require(book.Format == "epub" && book.Id == expected.GetProperty("bookId").GetString(),
+                "Windows matches the fixed EPUB by the exact Android original bytes.");
+            var publication = await EpubDocument.LoadAsync(source, CancellationToken.None);
+            Require(publication.Chapters.Count == 2 && Read<object?>(publication, "FixedLayout") != null,
+                "The shipped EPUB parser recognizes both authored fixed sheets in the Android original.");
+            var assembly = typeof(MainWindow).Assembly;
+            var readerType = assembly.GetType("SeaReader.Native.LibraryReadingDataImport", throwOnError: true)!;
+            var read = (Task)readerType.GetMethod("ReadJsonAsync", staticPrivate)!.Invoke(null, [exchangePath, CancellationToken.None])!;
+            await read;
+            var data = Read<object>(read, "Result");
+            for (var attempt = 0; attempt < 2; attempt++)
+                await (Task)Call(store, "RestoreReadingDataAsync", data, CancellationToken.None)!;
+            var annotation = (await store.ListAnnotationsAsync(book.Id)).Single(row => row.Quotation == quotation);
+            Require(annotation.Note.Length == 0 && annotation.Position == rawPosition && annotation.Highlight == AnnotationHighlight.Mint,
+                "Two imports keep one exact note-free fixed EPUB highlight.");
+            await store.SavePreferenceAsync("fixed-epub-reading-view", "page");
+            await store.SavePositionAsync(book.Id, "1");
+            await OpenAndCheck(reopen: false);
+            await OpenAndCheck(reopen: true);
+
+            var output = Path.Combine(scratch, "windows-fixed-epub-highlight.json");
+            var export = (Task)Call(store, "GetReadingDataExportAsync", CancellationToken.None)!;
+            await export;
+            var writerType = assembly.GetType("SeaReader.Native.LibraryReadingDataExport", throwOnError: true)!;
+            await (Task)writerType.GetMethod("WriteJsonAsync", staticPrivate)!
+                .Invoke(null, [output, Read<object>(export, "Result"), CancellationToken.None])!;
+            using var returned = JsonDocument.Parse(File.ReadAllBytes(output));
+            var row = returned.RootElement.GetProperty("annotations").EnumerateArray()
+                .Single(entry => entry.GetProperty("quotation").GetString() == quotation);
+            foreach (string field in new[] { "bookId", "position", "quotation", "note", "highlight" })
+                Require(row.GetProperty(field).GetString() == expected.GetProperty(field).GetString(),
+                    $"Windows re-exports the fixed EPUB annotation's original {field}.");
+            Require(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(await store.OpenAsync(book.Id)))) == book.Id,
+                "Rendering and exchanging the annotation preserves all original EPUB bytes.");
+            Console.WriteLine($"ANDROID FIXED EPUB WINDOWS PASS original={book.Id} regions={regions.Length} position={rawPosition} " +
+                $"input={exchangeDigest} " +
+                $"returned={Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(output)))}");
+
+            async Task OpenAndCheck(bool reopen)
+            {
+                var reader = MakeReader(book);
+                try
+                {
+                    bool opened = await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!;
+                    var fixedBook = Read<object?>(reader, "pdf");
+                    if (!opened)
+                    {
+                        string status = Named<TextBlock>(reader, "StatusText").Text;
+                        Console.WriteLine($"Windows fixed EPUB open failed: surface={fixedBook?.GetType().Name ?? "none"}; status={status}");
+                        if (fixedBook?.GetType().Name == "FixedEpubPageBook")
+                        {
+                            try
+                            {
+                                var image = await (Task<BitmapSource>)Call(fixedBook, "RenderPageAsync", 0, 480, CancellationToken.None)!;
+                                Console.WriteLine($"Windows fixed EPUB direct diagnostic render reached {image.PixelWidth} × {image.PixelHeight}.");
+                            }
+                            catch (Exception error) { Console.WriteLine($"Windows fixed EPUB direct diagnostic render failed: {error}"); }
+                        }
+                    }
+                    Require(opened && fixedBook?.GetType().Name == "FixedEpubPageBook",
+                        $"The packaged WPF reader {(reopen ? "reopens" : "opens")} the original on the fixed EPUB surface.");
+                    await Wait(() => Rendered(0), "The original first fixed sheet is drawn.", 30);
+                    CheckAuthoredPixel(Read<BitmapSource>(reader, "CurrentPdfImage"), 122d / 640, 380d / 900,
+                        (0xa3, 0x37, 0x54), "The first fixed sheet paints the authored burgundy rectangle.");
+                    var notesButton = Named<Button>(reader, "NotesButton");
+                    Call(reader, "OnPanelButton", notesButton, new RoutedEventArgs(Button.ClickEvent, notesButton));
+                    var list = Named<ListBox>(reader, "NotesList");
+                    await Wait(() => list.IsVisible && list.Items.OfType<AnnotationEntry>().Any(item => item.Id == annotation.Id),
+                        "The real annotations panel displays the imported blank-note highlight.");
+                    SelectLibraryItem(list, list.Items.OfType<AnnotationEntry>().Single(item => item.Id == annotation.Id));
+                    var locate = Named<Button>(reader, "GoToAnnotationButton");
+                    await Wait(() => locate.IsVisible && locate.IsEnabled, "Go to original position for the imported annotation is available.");
+                    Invoke(locate);
+                    var layer = Read<PdfSelectionLayer>(reader, "ActivePdfSelection");
+                    await Wait(() => Rendered(1) && layer.IsVisible && regions.All(region =>
+                            Call(layer, "FindSavedMarkAt", RegionCenter(layer, region)) is AnnotationEntry hit && hit.Id == annotation.Id),
+                        "Go to original activates sheet 2 and the mark is present at each saved rectangle.", 30);
+                    await Wait(() => CoversOriginalText(layer), "The imported rectangle intersects the authored BeaconMark glyph bounds.");
+                    CheckAuthoredPixel(Read<BitmapSource>(reader, "CurrentPdfImage"), 480d / 640, 561d / 900,
+                        (0x36, 0x5d, 0xa9), "The second fixed sheet paints the authored blue rectangle with book scripts blocked.");
+                    await reader.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    CheckMintPixels(layer, regions);
+                    var back = Named<Button>(reader, "ReaderJumpBackButton");
+                    await Wait(() => back.IsVisible && back.IsEnabled, "Return to the original fixed page is available.");
+                    Invoke(back);
+                    await Wait(() => Rendered(0), "Return restores the first physical fixed sheet.", 30);
+                    Console.WriteLine($"PASS Native annotation panel jump, mint paint and return {(reopen ? "after reopening" : "on first open")}.");
+
+                    bool Rendered(int page) => Read<int>(reader, "pdfPage") == page &&
+                        !Read<bool>(reader, "seekingPosition") && Read<ImageSource?>(reader, "CurrentPdfImage") != null;
+                }
+                finally { await CloseReader(reader); }
+            }
+
+            bool CoversOriginalText(PdfSelectionLayer layer)
+            {
+                if (Read<object?>(layer, "TextPage") is not { } page) return false;
+                var offset = Read<string>(page, "Text").IndexOf(quotation, StringComparison.Ordinal);
+                return offset >= 0 && Call(page, "Bounds", offset, offset + quotation.Length) is IReadOnlyList<Rect> glyphs &&
+                    regions.Any(region => glyphs.Any(region.IntersectsWith));
+            }
+
+            static Point RegionCenter(PdfSelectionLayer layer, Rect region) =>
+                new((region.X + region.Width / 2) * layer.ActualWidth, (region.Y + region.Height / 2) * layer.ActualHeight);
+
+            static void CheckAuthoredPixel(BitmapSource image, double x, double y, (int R, int G, int B) expected,
+                string assertion)
+            {
+                var converted = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+                var pixel = new byte[4];
+                converted.CopyPixels(new Int32Rect((int)(x * image.PixelWidth), (int)(y * image.PixelHeight), 1, 1),
+                    pixel, 4, 0);
+                Require(Math.Abs(pixel[2] - expected.R) <= 4 && Math.Abs(pixel[1] - expected.G) <= 4 &&
+                    Math.Abs(pixel[0] - expected.B) <= 4 && pixel[3] == 255,
+                    $"{assertion} Observed BGRA [{string.Join(",", pixel)}].");
+            }
+
+            static void CheckMintPixels(PdfSelectionLayer layer, IReadOnlyList<Rect> regions)
+            {
+                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(layer.ActualWidth), (int)Math.Ceiling(layer.ActualHeight),
+                    96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(layer);
+                foreach (var region in regions)
+                {
+                    var point = RegionCenter(layer, region);
+                    var pixel = ReadPixel(point);
+                    // Mint in premultiplied BGRA has color channels [68, 83, 40] and alpha 104.
+                    Require(Math.Abs(pixel[0] - 68) <= 3 && Math.Abs(pixel[1] - 83) <= 3 &&
+                        Math.Abs(pixel[2] - 40) <= 3 && Math.Abs(pixel[3] - 104) <= 3,
+                        $"Saved mint is actually drawn at the Android selection center ({string.Join(",", pixel)} BGRA).");
+                }
+                Require(ReadPixel(new Point(layer.ActualWidth * .03, layer.ActualHeight * .5))[3] == 0,
+                    "The annotation layer leaves the unmarked left page margin clear.");
+
+                byte[] ReadPixel(Point point)
+                {
+                    var pixel = new byte[4];
+                    bitmap.CopyPixels(new Int32Rect((int)point.X, (int)point.Y, 1, 1), pixel, 4, 0);
+                    return pixel;
+                }
+            }
         }
 
         async Task CheckReturnedAndroidPDFHighlights(string directory)

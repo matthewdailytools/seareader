@@ -95,7 +95,7 @@ jobs:
           $output = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64'
           ./native/package-win.ps1 -OutputDirectory $output -RestoreSource 'https://api.nuget.org/v3/index.json'
       - name: Verify and launch the built package on a private desktop
-        if: ${{ !startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-') && !startsWith(github.ref_name, 'codex/windows-native-preview.reading-data-') && !startsWith(github.ref_name, 'codex/windows-native-preview.cloud-') }}
+        if: ${{ !startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-') && !startsWith(github.ref_name, 'codex/windows-native-preview.reading-data-') && !startsWith(github.ref_name, 'codex/windows-native-preview.cloud-') && !startsWith(github.ref_name, 'codex/windows-native-preview.fixed-epub-geometry-') }}
         shell: pwsh
         env:
           SEAREADER_VERIFY_LARGE_TXT: '1'
@@ -135,6 +135,35 @@ jobs:
           $env:SEAREADER_HOSTED_SYNC_FIXTURE = $event.inputs.hosted_sync_fixture
           $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
           ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyCloudHostedSync
+      - name: Verify Android fixed EPUB highlighting on a private Windows desktop
+        if: startsWith(github.ref_name, 'codex/windows-native-preview.fixed-epub-geometry-')
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
+          $env:SEAREADER_ANDROID_FIXED_EPUB_EXCHANGE_FIXTURES = Join-Path $env:GITHUB_WORKSPACE 'native/tests/FormatFeed/fixed-epub-exchange'
+          $portableScratch = Join-Path $env:RUNNER_TEMP 'seareader-fixed-epub-portable-scratch'
+          New-Item -ItemType Directory -Path $portableScratch | Out-Null
+          $env:SEAREADER_SCRATCH = $portableScratch
+          Start-Transcript -LiteralPath (Join-Path $env:RUNNER_TEMP 'seareader-windows-fixed-epub-geometry.txt')
+          try {
+            ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyMultilingual
+          } finally {
+            $remaining = @(Get-ChildItem -LiteralPath $portableScratch -Force)
+            Remove-Item -LiteralPath $portableScratch -Recurse -Force
+            try {
+              if ($remaining.Count) { throw 'Fixed EPUB portable test left temporary data' }
+              Write-Output 'PASS fixed EPUB portable test cleaned its scratch directory'
+            } finally { Stop-Transcript }
+          }
+      - uses: actions/upload-artifact@v6
+        if: ${{ always() && startsWith(github.ref_name, 'codex/windows-native-preview.fixed-epub-geometry-') }}
+        with:
+          name: SeaReader-Windows-fixed-epub-geometry-${{ github.sha }}
+          path: ${{ runner.temp }}/seareader-windows-fixed-epub-geometry.txt
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Verify shared multilingual books on a private Windows desktop
         if: startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-')
         shell: pwsh
@@ -179,7 +208,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v6
-        if: ${{ !startsWith(github.ref_name, 'codex/windows-native-preview.cloud-hosted-sync-') }}
+        if: ${{ !startsWith(github.ref_name, 'codex/windows-native-preview.cloud-hosted-sync-') && !startsWith(github.ref_name, 'codex/windows-native-preview.fixed-epub-geometry-') }}
         with:
           name: SeaReader-Windows11-x64-${{ github.sha }}
           path: |
