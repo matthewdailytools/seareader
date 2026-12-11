@@ -89,16 +89,18 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-svg-vertical-decoration) · [Android 构建与校验](#android-fixed-svg-vertical-decoration) · [Android 16 KB 运行验收](#android-current-fixed-svg-16kb-cold)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-svg-vertical-decoration) · [上一版 Android AAB 的 16 KB 运行验收](#android-current-fixed-svg-16kb-cold)
 
 当前 Apple 归档以 `e48f727b` 的生产源码重建，包含原生设备管理及大字号阅读页脚修订。打包校验通过十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。IPA 和应用 ZIP 均通过完整性检查。[设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer)
+
+当前 Android APK 和 AAB 以 `06e3dc86` 的生产源码重建。Release lint、APK 的 16 KB ZIP 对齐、Bundletool 结构和两份归档完整性校验均通过。APK 与固定 SVG 正文播报实测使用的未签名输入逐字节一致。[TalkBack 原文播报实测](#android-fixed-svg-talkback-audio)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `294c4c012e4716da10f76866d43cbb30b2fbb49ef5f22d39c65ce514650f6b25` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `d63b27d9dedfaf844ef741cabd8ec6a7e58b4d72c2fa3fbf432f0b2a7e5300a4` |
-| Android 直接安装候选 | `release/android/3bebe60f17f7-8cf2ab22c0bc/SeaReader-Android-unsigned.apk` | `3bebe60f17f70eedf3a23a12eb8087fa34cc2616f13516e743b2f7d94806ff6e` |
-| Android 分发候选 | `release/android/3bebe60f17f7-8cf2ab22c0bc/SeaReader-Android-unsigned.aab` | `8cf2ab22c0bc3f464e2b72352297087c172c9f8e9320272d2f7fffb0495a66ec` |
+| Android 直接安装候选 | `release/android/cb2d185edfc2-2195c4d6ca67/SeaReader-Android-unsigned.apk` | `cb2d185edfc2a65f199646940988e85bf8f54cadfb73e116c37f5883d337e70e` |
+| Android 分发候选 | `release/android/cb2d185edfc2-2195c4d6ca67/SeaReader-Android-unsigned.aab` | `2195c4d6ca67b62663d10587bd6d29d5372e57f6c03d8080ad899bf7cabde198` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
