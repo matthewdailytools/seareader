@@ -1629,7 +1629,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False, epub_footnote_styles_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False,
-                   cold_failure_evidence=None, pending_reader_back_only=False, catalog_refresh_position_only=False,
+                   cold_failure_evidence=None, pending_reader_back_only=False, cloud_account_switch_only=False,
+                   catalog_refresh_position_only=False,
                    catalog_return_focus_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
                    reader_find_continuity_only=False, reader_bookmark_controls_only=False,
@@ -1687,6 +1688,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
             if pending_reader_back_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "pending-reader-back")
+                return
+            if cloud_account_switch_only:
+                instrument(adb, "-e", "multilingual_reader_mode", "cloud-account-switch")
                 return
             if series_overview_viewport_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "series-overview-viewport")
@@ -2158,6 +2162,8 @@ def main():
     modes.add_argument("--download-faults-only", action="store_true", help="Verify fault responses and retries with FormatFeed")
     modes.add_argument("--pending-reader-back-only", action="store_true",
                        help="Verify Back cancels async Home and Library opens on Android 8 and 15")
+    modes.add_argument("--cloud-account-switch-only", action="store_true",
+                       help="Verify account-owned originals, progress and bookmarks across a native Android account switch")
     modes.add_argument("--reading-display-only", action="store_true", help="Verify the reader display hold and release")
     modes.add_argument("--flow-defaults-only", action="store_true", help="Verify imported EPUB and TXT reading mode defaults")
     modes.add_argument("--epub-system-exchange-only", action="store_true",
@@ -2387,6 +2393,7 @@ def main():
                            localized_preview_only=args.localized_preview_only,
                            cold_failure_evidence=args.cold_failure_evidence_dir,
                            pending_reader_back_only=args.pending_reader_back_only,
+                           cloud_account_switch_only=args.cloud_account_switch_only,
                            catalog_refresh_position_only=args.catalog_refresh_position_only,
                            catalog_return_focus_only=args.catalog_return_focus_only,
                            download_faults_only=args.download_faults_only,

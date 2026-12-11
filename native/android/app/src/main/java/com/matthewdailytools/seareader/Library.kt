@@ -31,11 +31,14 @@ data class Book(
     val isRereading: Boolean = false, val completedRereads: Int = 0, val wantToRead: Boolean? = null, val textEncodingOverride: String? = null,
     val hiddenFromContinue: Boolean = false, val keepVerticalRunsTogether: Boolean = false,
     val readingPageCount: Int? = null, val originalTitle: String? = null, val authorEdited: Boolean = false,
-    val readingLayoutOverride: String? = null
+    val readingLayoutOverride: String? = null, val cloudOriginalOwner: String? = null, val cloudProgressOwner: String? = null
 ) {
     val isWantToRead get() = finished == null && wantToRead == true
     val eligibleForResume get() = finished == null || isRereading
     val showsInContinue get() = eligibleForResume && !hiddenFromContinue
+
+    internal fun originalAvailableTo(account: String) = cloudOriginalOwner == null || cloudOriginalOwner == account
+    internal fun progressAvailableTo(account: String) = cloudProgressOwner == null || cloudProgressOwner == account
 
     fun matchesShelfSearch(query: String): Boolean {
         if (query.isEmpty()) return true
@@ -117,7 +120,9 @@ internal fun NativeDocument.textHighlightSegments(start: Int, end: Int): List<Te
 }
 
 data class PageMark(val page: Int, val note: String, val sourceOffset: Int? = null, val slot: Int = 0,
-                    val bookmarked: Boolean = true)
+                    val bookmarked: Boolean = true, val cloudBookmarkOwner: String? = null) {
+    internal fun bookmarkAvailableTo(account: String) = cloudBookmarkOwner == null || cloudBookmarkOwner == account
+}
 
 internal class CollectionNameFailure(val messageResource: Int) : IllegalArgumentException()
 
@@ -215,7 +220,7 @@ class Library(
     context: Context,
     name: String = "library.db",
     private val files: File = File(context.filesDir, "books")
-) : SQLiteOpenHelper(context, name, null, 30), java.io.Closeable {
+) : SQLiteOpenHelper(context, name, null, 31), java.io.Closeable {
     init { files.mkdirs() }
 
 
@@ -233,6 +238,7 @@ class Library(
         )
         createMarks(db, includeOffsets = true, includeSlots = true)
         addPageMarkBookmark(db)
+        addCloudOwners(db)
         createHighlights(db)
         createHighlightSegments(db)
         addHighlightNotes(db)
@@ -258,6 +264,12 @@ class Library(
 
     private fun addPageMarkBookmark(db: SQLiteDatabase) {
         db.execSQL("ALTER TABLE page_marks ADD COLUMN bookmarked INTEGER NOT NULL DEFAULT 1")
+    }
+
+    private fun addCloudOwners(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE books ADD COLUMN cloud_original_owner TEXT")
+        db.execSQL("ALTER TABLE books ADD COLUMN cloud_progress_owner TEXT")
+        db.execSQL("ALTER TABLE page_marks ADD COLUMN cloud_bookmark_owner TEXT")
     }
 
     private fun createHighlights(db: SQLiteDatabase) {
@@ -469,6 +481,7 @@ class Library(
         if (oldVersion < 28) db.execSQL("ALTER TABLE books ADD COLUMN reading_layout_override TEXT")
         if (oldVersion < 29) addHighlightStyles(db)
         if (oldVersion < 30) addPageMarkBookmark(db)
+        if (oldVersion < 31) addCloudOwners(db)
     }
 
     private val coverDirectory get() = File(files, "thumbnails")
@@ -526,7 +539,7 @@ class Library(
     fun books(): List<Book> = readableDatabase.rawQuery(
         """SELECT id,title,format,imported,opened,page,favorite,author,source_offset,finished,
            EXISTS(SELECT 1 FROM reread_rounds WHERE book_id = books.id AND reread_rounds.finished IS NULL),
-           (SELECT COUNT(*) FROM reread_rounds WHERE book_id = books.id AND reread_rounds.finished IS NOT NULL), want_to_read, text_encoding_override, continue_hidden, keep_vertical_runs, reading_page_count, original_title, author_edited, reading_layout_override
+           (SELECT COUNT(*) FROM reread_rounds WHERE book_id = books.id AND reread_rounds.finished IS NOT NULL), want_to_read, text_encoding_override, continue_hidden, keep_vertical_runs, reading_page_count, original_title, author_edited, reading_layout_override, cloud_original_owner, cloud_progress_owner
            FROM books ORDER BY max(imported,opened) DESC,id""",
         null
     ).use { cursor ->
@@ -536,7 +549,8 @@ class Library(
                     cursor.getLong(4), cursor.getInt(5), cursor.getInt(6) != 0, cursor.getString(7), if (cursor.isNull(8)) null else cursor.getInt(8),
                     if (cursor.isNull(9)) null else cursor.getLong(9), cursor.getInt(10) != 0, cursor.getInt(11),
                     if (cursor.isNull(12)) null else cursor.getInt(12) != 0, cursor.getString(13), cursor.getInt(14) != 0, cursor.getInt(15) != 0,
-                    if (cursor.isNull(16)) null else cursor.getInt(16), cursor.getString(17), cursor.getInt(18) != 0, cursor.getString(19)))
+                    if (cursor.isNull(16)) null else cursor.getInt(16), cursor.getString(17), cursor.getInt(18) != 0,
+                    cursor.getString(19), cursor.getString(20), cursor.getString(21)))
             }
         }
     }
@@ -550,6 +564,9 @@ class Library(
 
     fun importBook(name: String, input: InputStream): Book = importBook(name, input, null)
 
+    internal fun importCloudBook(name: String, input: InputStream, account: String): Book =
+        importBook(name, input, null, account)
+
     internal fun importPreview(
         name: String, input: InputStream, document: NativeDocument, page: Int,
         sourceOffset: Int?, encoding: TextEncoding, viewport: ReaderOrigin? = null,
@@ -560,7 +577,7 @@ class Library(
         (document as? Epub)?.keepVerticalRunsTogether == true, readingLayout))
 
     @Synchronized
-    private fun importBook(name: String, input: InputStream, preview: ImportDetails?): Book {
+    private fun importBook(name: String, input: InputStream, preview: ImportDetails?, cloudAccount: String? = null): Book {
         val stage = File.createTempFile("import-", ".partial", files)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -578,20 +595,29 @@ class Library(
                 }
             }
             val id = digest.digest().joinToString("") { "%02x".format(it) }
-            fun reuseImportedBook(): Book? {
+            fun SQLiteDatabase.reuseImportedBook(): Book? {
                 val existing = books().firstOrNull { it.id == id } ?: return null
-                if (!file(existing).exists()) {
-                    check(stage.renameTo(file(existing))) { "无法恢复原书" }
-                    absentThumbnail(existing).delete()
+                if (cloudAccount != null && !existing.originalAvailableTo(cloudAccount)) throw CloudApiFailure("book_missing")
+                if (!file(existing).exists() && cloudAccount != null && existing.cloudOriginalOwner == null) {
+                    update("books", ContentValues().apply { put("cloud_original_owner", cloudAccount) }, "id = ?", arrayOf(id))
+                    return existing.copy(cloudOriginalOwner = cloudAccount)
                 }
                 return existing
             }
+            fun restoreMissingFile(book: Book): Book {
+                // The existing row's ownership is committed before any restored cloud bytes appear in the library.
+                if (!file(book).exists()) {
+                    check(stage.renameTo(file(book))) { "无法恢复原书" }
+                    absentThumbnail(book).delete()
+                }
+                return book
+            }
 
-            bookTransaction { reuseImportedBook() }?.let { return it }
+            bookTransaction { reuseImportedBook() }?.let { return restoreMissingFile(it) }
             val details = preview ?: NativeDocument.open(stage, initialTextPages = 1).use {
                 ImportDetails(it.format, it.title, it.author)
             }
-            return bookTransaction {
+            val imported = bookTransaction {
                 // Another Library instance may have imported the same bytes during parsing.
                 reuseImportedBook()?.let { return@bookTransaction it }
                 // Persist the pagination that produced the preview's saved position.
@@ -607,6 +633,7 @@ class Library(
                         put("format", details.format)
                         put("imported", now)
                         put("author", details.author)
+                        put("cloud_original_owner", cloudAccount)
                         put("keep_vertical_runs", if (keepVerticalRuns) 1 else 0)
                         if (preview != null) {
                             put("opened", now)
@@ -623,8 +650,10 @@ class Library(
                 }
                 Book(id, title, details.format, now, if (preview != null) now else 0, details.page,
                     false, details.author, sourceOffset = details.sourceOffset, textEncodingOverride = details.encoding,
-                    keepVerticalRunsTogether = keepVerticalRuns, readingLayoutOverride = details.readingLayout?.name)
+                    keepVerticalRunsTogether = keepVerticalRuns, readingLayoutOverride = details.readingLayout?.name,
+                    cloudOriginalOwner = cloudAccount)
             }
+            return restoreMissingFile(imported)
         } finally {
             stage.delete()
         }
@@ -860,16 +889,18 @@ class Library(
     fun marks(id: String): List<PageMark> = readMarks(readableDatabase, "book_id = ?", arrayOf(id))
 
     private fun readMarks(db: SQLiteDatabase, where: String, args: Array<String>): List<PageMark> = db.rawQuery(
-        "SELECT page,note,source_offset,slot,bookmarked FROM page_marks WHERE $where ORDER BY page,slot", args
+        "SELECT page,note,source_offset,slot,bookmarked,cloud_bookmark_owner FROM page_marks WHERE $where ORDER BY page,slot", args
     ).use { rows ->
         buildList {
             while (rows.moveToNext()) add(PageMark(rows.getInt(0), rows.getString(1),
-                if (rows.isNull(2)) null else rows.getInt(2), rows.getInt(3), rows.getInt(4) != 0))
+                if (rows.isNull(2)) null else rows.getInt(2), rows.getInt(3), rows.getInt(4) != 0, rows.getString(5)))
         }
     }
 
-    fun saveMark(id: String, page: Int, note: String, sourceOffset: Int? = null, slot: Int = 0, bookmarked: Boolean = true) {
-        insertMark(writableDatabase, id, PageMark(page, note, sourceOffset, slot, bookmarked), SQLiteDatabase.CONFLICT_REPLACE)
+    fun saveMark(id: String, page: Int, note: String, sourceOffset: Int? = null, slot: Int = 0,
+                 bookmarked: Boolean = true) = bookTransaction {
+        val owner = pageMarks(this, id, page).firstOrNull { it.slot == slot }?.cloudBookmarkOwner
+        insertMark(this, id, PageMark(page, note, sourceOffset, slot, bookmarked, owner), SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     fun bookmarkAt(id: String, page: Int, offset: Int?, pageStart: Int?): Boolean =
@@ -913,38 +944,55 @@ class Library(
         }
     }
 
-    internal fun addCloudBookmark(id: String, position: PageMark, pageStart: Int?): Boolean = bookTransaction {
+    internal fun addCloudBookmark(id: String, position: PageMark, pageStart: Int?, account: String): PageMark? = bookTransaction {
+        if (!canUseCloudOriginal(id, account)) return@bookTransaction null
         val all = pageMarks(this, id, position.page)
         val matches = all.filter { sameMarkOffset(it, position.sourceOffset, pageStart) }
-        if (matches.any(PageMark::bookmarked)) return@bookTransaction false
-        val existing = matches.firstOrNull()
+        if (matches.any(PageMark::bookmarked)) return@bookTransaction null
+        val existing = matches.firstOrNull { it.bookmarkAvailableTo(account) }
         if (existing != null) {
-            update("page_marks", ContentValues().apply { put("bookmarked", true) },
+            update("page_marks", ContentValues().apply {
+                put("bookmarked", true)
+                put("cloud_bookmark_owner", account)
+            },
                 "book_id = ? AND page = ? AND slot = ?", markKey(id, existing))
+            existing.copy(bookmarked = true, cloudBookmarkOwner = account)
         } else {
             val slot = (all.maxOfOrNull(PageMark::slot) ?: -1) + 1
-            insertMark(this, id, position.copy(slot = slot), SQLiteDatabase.CONFLICT_ABORT)
+            val marked = position.copy(slot = slot, cloudBookmarkOwner = account)
+            insertMark(this, id, marked, SQLiteDatabase.CONFLICT_ABORT)
+            marked
         }
-        true
     }
 
-    internal fun removeCloudBookmark(id: String, expected: PageMark): Boolean = bookTransaction {
+    internal fun removeCloudBookmark(id: String, expected: PageMark, account: String): Boolean = bookTransaction {
+        if (!canUseCloudOriginal(id, account)) return@bookTransaction false
         val latest = pageMarks(this, id, expected.page).firstOrNull { it.slot == expected.slot }
-        if (latest?.bookmarked != true || latest.sourceOffset != expected.sourceOffset) return@bookTransaction false
+        if (latest?.bookmarked != true || latest.sourceOffset != expected.sourceOffset || !latest.bookmarkAvailableTo(account)) {
+            return@bookTransaction false
+        }
         removeBookmark(this, id, latest)
         true
     }
 
-    internal fun applyCloudPosition(expected: Book, position: PageMark): Boolean = bookTransaction {
+    internal fun applyCloudPosition(expected: Book, position: PageMark, account: String): Boolean = bookTransaction {
         update("books", ContentValues().apply {
             put("page", position.page)
             put("source_offset", position.sourceOffset)
             put("opened", System.currentTimeMillis())
+            put("cloud_progress_owner", account)
             putNull("publication_viewport")
-        }, "id = ? AND page = ? AND opened = ? AND source_offset IS ? AND text_encoding_override IS ?",
+        }, """id = ? AND page = ? AND opened = ? AND source_offset IS ? AND text_encoding_override IS ?
+            AND (cloud_original_owner IS NULL OR cloud_original_owner = ?)
+            AND (cloud_progress_owner IS NULL OR cloud_progress_owner = ?)""",
             arrayOf(expected.id, expected.page.toString(), expected.opened.toString(), expected.sourceOffset?.toString(),
-                expected.textEncodingOverride)) == 1
+                expected.textEncodingOverride, account, account)) == 1
     }
+
+    private fun SQLiteDatabase.canUseCloudOriginal(id: String, account: String): Boolean = rawQuery(
+        "SELECT 1 FROM books WHERE id = ? AND (cloud_original_owner IS NULL OR cloud_original_owner = ?)",
+        arrayOf(id, account)
+    ).use { it.moveToFirst() }
 
     private fun removeBookmark(db: SQLiteDatabase, id: String, mark: PageMark) {
         val where = "book_id = ? AND page = ? AND slot = ?"
@@ -969,6 +1017,7 @@ class Library(
             put("source_offset", mark.sourceOffset)
             put("slot", mark.slot)
             put("bookmarked", mark.bookmarked)
+            put("cloud_bookmark_owner", mark.cloudBookmarkOwner)
         }, conflict).also { if (conflict != SQLiteDatabase.CONFLICT_IGNORE) check(it != -1L) }
     }
 
@@ -1043,7 +1092,7 @@ class Library(
                 val targetPage = checkNotNull(replacement.pageAtOffset(moved))
                 val slot = slots.getOrDefault(targetPage, 0)
                 slots[targetPage] = slot + 1
-                PageMark(targetPage, mark.note, moved, slot)
+                mark.copy(page = targetPage, sourceOffset = moved, slot = slot)
             }
             val migratedHighlights = highlightEntries(id).map { entry ->
                 val start = checkNotNull(previous.sourceOffset(entry.start.page)) + entry.start.start
@@ -1109,7 +1158,7 @@ class Library(
             val (page, offset) = position(mark.page, mark.sourceOffset)
             val slot = slots.getOrDefault(page, 0)
             slots[page] = slot + 1
-            PageMark(page, mark.note, offset, slot)
+            mark.copy(page = page, sourceOffset = offset, slot = slot)
         }
         val newHighlights = highlightEntries(id).map { entry ->
             val start = checkNotNull(old.paginationOffset(entry.start.page, entry.start.start))

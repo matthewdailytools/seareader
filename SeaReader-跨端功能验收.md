@@ -4170,10 +4170,14 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一 Rel
 
 **Windows** 在书库设置中打开原生账号窗口，提供 WorkOS 注册登录、同步书目／进度／书签、处理进度冲突、逐本传输私有原书及撤销设备。会话保存在当前 Windows 用户的 DPAPI 容器。Windows Server 2025 实际运行 `c38842cc` 的 Release 便携包，打开原生账号界面并通过 DPAPI 保存、重开与删除会话。Big5 TXT 锚点和省略引文的 EPUB 章内偏移均通过。模拟协议复现了本机切换到第二账号后可能上传第一账号的进度。后续更改把云端进度、书签和下载原书绑定到来源账号，登录后由用户主动同步。[Windows 桌面首轮验收](https://github.com/matthewdailytools/seareader/actions/runs/48681629367/job/149633716101)
 
+Windows 修订便携包 `ed640f47` 的原生账号探针验证了该问题的修复。第一账号导入的进度、云书签和原书只供该账号同步或手动传输。另一账号仍能同步独立的本地书签，不能覆盖第一账号的进度或移除其云书签。[Windows 桌面复验](https://github.com/matthewdailytools/seareader/actions/runs/48682511037/job/149636741375)
+
 **macOS** 在书库工具栏打开原生账号窗口。实际启动隔离 Debug 应用，用系统辅助功能核对窗口、WorkOS 按钮及未登录状态。使用本机模型与模拟协议验证 Keychain 会话恢复、重复重试、进度冲突与阅读中延迟覆盖、书签删除、账号隔离及私有原书 SHA-256；明确上传或移除原书时，其他本机图书不会随之上传。Xcode 构建、macOS 常规冒烟及本节点专项通过。
 
 Apple 共享同步代码统一 UTF-32LE 的线上编码名。macOS 读取含图形字符和繁体中文的 UTF-32LE TXT，实际校验 UTF-16 偏移、旧编码名、书签 ID 和拒绝半个代理对。UTF-32BE 保持独立。共享代码通过 iOS 18 模拟器目标类型检查。
 
 **Android** 在设置中打开原生「账号与同步」。Android 15 隔离模拟器实际点按入口，核对 WorkOS 注册登录控件；测试版未签名 APK SHA-256 `24212012a1b04412bbe8c145424da5576c098267eee3cfbd42af13ea92deab29`。模拟协议验证浏览器地址和 PKCE、设备会话兑换、Keystore 冷启动及损坏凭据拒绝。真实书库验证 TXT 续读、书签删除、私有笔记保留、EPUB 章内偏移、PDF 物理页和原书 SHA-256。模拟丢失提交响应后重试的操作 ID 和内容一致。Release 编译、lintVital 和原生测试通过。测试签名包和模拟器数据随临时目录清理。
+
+Android 8 和 Android 15 使用同一隔离 Release 候选 `89c275a27470c6565c02ddca653009d786d68140c794b710073085b7535551fd` 复验 SQLite v30→v31 与两个测试账号来回切换。重开后仍只向当前账号上传可用的本地记录，另一账号的进度、书签和私有原书不会被误同步。允许上传的本地原书仍可手动上传，切回来源账号可继续更新进度。复跑用 `python3 -B native/tests/verify_android_multilingual.py --cloud-account-switch-only`。
 
 **iOS／iPadOS** 在原生设置中打开「账户与云同步」。iOS 18.1 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 均实测 WorkOS 入口，Release 界面候选 SHA-256 `b35e7623dd39d0f6a7ddbf757099a0c071c8f85ffbbfa42f4ade4a9064f1568e`。后续签名 XCTest 实际读写及清除模拟器 Keychain，用合成 WorkOS 响应验证设备会话和退出。真实本机书库通过 TXT、EPUB、PDF 锚点、原书及书签操作、阅读中延迟覆盖和同机切换账号隔离。测试模拟器和构建目录已清理。

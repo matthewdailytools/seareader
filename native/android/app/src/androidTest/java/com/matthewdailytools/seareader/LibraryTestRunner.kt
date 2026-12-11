@@ -278,6 +278,7 @@ class LibraryTestRunner : Instrumentation() {
                     "talkback-shelf-actions" -> verifyShelfActionsAccessibility()
                     "localized-preview" -> verifyLocalizedPreviewRecovery()
                     "pending-reader-back" -> verifyPendingReaderBack()
+                    "cloud-account-switch" -> verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns)
                     "series-overview-viewport" -> verifySeriesOverviewViewport()
                     "shelf-batch-actions" -> verifyShelfBatchActions()
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
@@ -4369,7 +4370,7 @@ class LibraryTestRunner : Instrumentation() {
                 db.version = 29
             }
             Library(targetContext, name, folder).use { library ->
-                check(library.readableDatabase.version == 30 && library.marks(id) == pageMarks)
+                check(library.readableDatabase.version == 31 && library.marks(id) == pageMarks)
                 check(!library.toggleBookmark(id, 0, 0, 0))
                 check(library.marks(id) == listOf(pageMarks[0].copy(bookmarked = false), pageMarks[1]))
             }
@@ -6628,7 +6629,7 @@ class LibraryTestRunner : Instrumentation() {
                 db.version = 28
             }
             Library(targetContext, name, folder).use { library ->
-                check(library.readableDatabase.version == 30 && library.highlightEntries(id) == original &&
+                check(library.readableDatabase.version == 31 && library.highlightEntries(id) == original &&
                     original.flatMap { it.segments }.all { it.style == PdfMarkStyle.AMBER })
             }
             sendStatus(1, Bundle().apply { putString("stream", "\nANNOTATION STYLE PASS migration v28\n") })
@@ -9311,6 +9312,13 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun restoreLegacyPageMarkBookmarks(db: android.database.sqlite.SQLiteDatabase) {
         restoreLegacyTable(db, "page_marks", mapOf("bookmarked" to "bookmarked INTEGER NOT NULL DEFAULT 1"))
+        restoreLegacyCloudColumns(db)
+    }
+
+    private fun restoreLegacyCloudColumns(db: android.database.sqlite.SQLiteDatabase) {
+        restoreLegacyTable(db, "page_marks", mapOf("cloud_bookmark_owner" to "cloud_bookmark_owner TEXT"))
+        restoreLegacyTable(db, "books", mapOf("cloud_original_owner" to "cloud_original_owner TEXT",
+            "cloud_progress_owner" to "cloud_progress_owner TEXT"))
     }
 
     private fun verifyPdfHighlightPersistence(folder: File) {

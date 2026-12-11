@@ -202,10 +202,12 @@ internal class CloudAccountPanel(
 
     private fun showOriginals(current: CloudSession, originals: List<CloudOriginal>) {
         status = R.string.cloud_loading
-        runTask({ sync.localBookIds() }) { local ->
+        runTask({ sync.localOriginals(current) }) { local ->
             status = 0
             render()
-            val books = originals.filter { if (it.original) it.id !in local else it.id in local }
+            val books = originals.filter { book ->
+                book.id !in local.foreign && if (book.original) book.id !in local.available else book.id in local.available
+            }
             if (books.isEmpty()) {
                 AlertDialog.Builder(activity).setTitle(R.string.cloud_originals).setMessage(R.string.cloud_no_original_transfer)
                     .setPositiveButton(R.string.close, null).show()

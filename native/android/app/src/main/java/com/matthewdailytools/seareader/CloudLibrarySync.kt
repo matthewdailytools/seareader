@@ -11,6 +11,8 @@ import java.util.UUID
 
 internal data class CloudOriginal(val id: String, val title: String, val original: Boolean)
 
+internal data class CloudLocalOriginals(val available: Set<String>, val foreign: Set<String>)
+
 internal data class CloudProgressConflict(val bookId: String, val title: String, val device: String,
                                           val current: CloudReadingAnchor, val candidate: CloudReadingAnchor,
                                           val candidateId: String, val revision: Long, val restoredAt: Long?)
@@ -26,7 +28,8 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
 
     fun synchronize(session: CloudSession, resolution: CloudProgressConflict? = null, useCandidate: Boolean = false): CloudSyncResult =
         synchronized(syncLock) {
-            val path = AtomicFile(File(records, "cloud-sync-${sha256OfCloudString(session.identity.accountId)}.json"))
+            val account = session.accountKey
+            val path = AtomicFile(File(records, "cloud-sync-$account.json"))
             val journal = load(path)
             var remote = refresh(session, journal.remote)
             var sent = 0
@@ -38,7 +41,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 remote = refresh(session, remote)
                 if (journal.pending.isNotEmpty()) return@synchronized remote.result(sent, 0, journal.pending.size, rejected, 0)
             }
-            val before = readLocal()
+            val before = readLocal(account)
             val localChanges = localOperations(before.books, journal, remote)
             val operations = if (resolution == null) localChanges else {
                 val selected = resolution.candidateId.takeIf { useCandidate }
@@ -57,7 +60,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             }
 
             val sentPositions = operations.filter { it.optString("type") == "progress.set" }.map { it.getString("id") }.toSet()
-            val applied = applyRemote(remote, journal.remote, before.books, sentPositions)
+            val applied = applyRemote(remote, journal.remote, before.books, sentPositions, account)
             val next = before.books.mapValues { (_, local) ->
                 if (local.readable) local.baseline() else journal.local[local.id] ?: local.baseline()
             }
@@ -68,11 +71,16 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         }
 
     fun upload(session: CloudSession, id: String) = synchronized(syncLock) {
-        val book = library.books().firstOrNull { it.cloudId == id } ?: throw CloudApiFailure("book_missing")
+        val book = library.books().firstOrNull { it.cloudId == id && it.originalAvailableTo(session.accountKey) }
+            ?: throw CloudApiFailure("book_missing")
         api.uploadOriginal(session, id, library.file(book))
     }
 
     fun download(session: CloudSession, original: CloudOriginal): Book = synchronized(syncLock) {
+        val account = session.accountKey
+        if (library.books().any { it.cloudId == original.id && !it.originalAvailableTo(account) }) {
+            throw CloudApiFailure("book_missing")
+        }
         val stage = File.createTempFile("cloud-original-", ".partial", cache)
         try {
             api.downloadOriginal(session, original.id, stage)
@@ -80,7 +88,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             NativeDocument.open(stage, initialTextPages = 1).use {
                 if (!it.format.equals(format, ignoreCase = true)) throw CloudApiFailure("original_integrity")
             }
-            val book = stage.inputStream().use { library.importBook("${original.title}.$format", it) }
+            val book = stage.inputStream().use { library.importCloudBook("${original.title}.$format", it, account) }
             if (book.cloudId != original.id) throw CloudApiFailure("original_integrity")
             book
         } finally {
@@ -88,23 +96,33 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         }
     }
 
-    fun localBookIds(): Set<String> = library.books().mapNotNullTo(mutableSetOf()) { book ->
-        book.cloudId?.takeIf { library.file(book).isFile }
+    fun localOriginals(session: CloudSession): CloudLocalOriginals {
+        val account = session.accountKey
+        val available = mutableSetOf<String>()
+        val foreign = mutableSetOf<String>()
+        for (book in library.books()) {
+            val id = book.cloudId ?: continue
+            if (!book.originalAvailableTo(account)) foreign.add(id)
+            else if (library.file(book).isFile) available.add(id)
+        }
+        return CloudLocalOriginals(available, foreign)
     }
 
-    private fun readLocal(): LocalReading {
+    private fun readLocal(account: String): LocalReading {
         var unavailable = 0
         val books = linkedMapOf<String, Local>()
         for (book in library.books()) {
             checkInterrupted()
             val id = book.cloudId ?: continue
-            val marks = library.marks(book.id).filter(PageMark::bookmarked)
+            if (!book.originalAvailableTo(account)) continue
+            val marks = library.marks(book.id).filter { it.bookmarked && it.bookmarkAvailableTo(account) }
+            val readProgress = book.opened > 0 && book.progressAvailableTo(account)
             val local = Local(id, book)
             books[id] = local
-            if (book.opened <= 0 && marks.isEmpty()) continue
+            if (!readProgress && marks.isEmpty()) continue
             try {
                 NativeDocument.open(library.file(book), book).use { document ->
-                    if (book.opened > 0) {
+                    if (readProgress) {
                         local.position = CloudReadingAnchor.from(document, book.page, book.sourceOffset)
                         if (local.position == null) unavailable++
                     }
@@ -171,7 +189,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     }
 
     private fun applyRemote(remote: Remote, previous: Remote?, local: Map<String, Local>,
-                            localProgressTouched: Set<String>): Pair<Int, Int> {
+                            localProgressTouched: Set<String>, account: String): Pair<Int, Int> {
         var received = 0
         var unavailable = 0
         val bookmarks = remote.bookmarks.values.groupBy { it.getString("bookId") }
@@ -184,6 +202,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             if (!item.readable) continue
             val progress = remote.progress[id]?.anchor()?.takeIf {
                 id !in localProgressTouched && id !in conflictBooks && !samePosition(item.position, it)
+                    && item.book.progressAvailableTo(account)
                     && (item.book.opened <= 0 || item.position != null)
             }
             val add = bookmarks[id].orEmpty().mapNotNull { it.anchor() }.filter { incoming ->
@@ -207,7 +226,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 if (progress != null) {
                     val position = progress.resolve(document)
                     if (position == null) unavailable++
-                    else if (library.applyCloudPosition(item.book, position)) {
+                    else if (library.applyCloudPosition(item.book, position, account)) {
                         item.position = CloudReadingAnchor.from(document, position.page, position.sourceOffset) ?: progress
                         received++
                     }
@@ -219,13 +238,13 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                         continue
                     }
                     val pageStart = if (document is Epub) 0 else document.sourceOffset(position.page)
-                    if (!library.addCloudBookmark(item.book.id, position, pageStart)) continue
+                    val stored = library.addCloudBookmark(item.book.id, position, pageStart, account) ?: continue
                     val actual = CloudReadingAnchor.from(document, position.page, position.sourceOffset) ?: anchor
-                    item.marks[actual.bookmarkId(id)] = Mark(actual, position)
+                    item.marks[actual.bookmarkId(id)] = Mark(actual, stored)
                     received++
                 }
                 for ((bookmarkId, mark) in remove) {
-                    if (library.removeCloudBookmark(item.book.id, mark.position)) {
+                    if (library.removeCloudBookmark(item.book.id, mark.position, account)) {
                         item.marks.remove(bookmarkId)
                         received++
                     }
@@ -394,6 +413,8 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
 
 private val cloudHash = Regex("[a-f0-9]{64}")
 private val formats = setOf("txt", "epub", "pdf")
+
+private val CloudSession.accountKey: String get() = sha256OfCloudString(identity.accountId)
 
 private val Book.cloudId: String? get() {
     val value = format.lowercase()
