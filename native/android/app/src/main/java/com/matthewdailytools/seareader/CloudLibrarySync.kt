@@ -17,58 +17,131 @@ internal data class CloudProgressConflict(val bookId: String, val title: String,
                                           val current: CloudReadingAnchor, val candidate: CloudReadingAnchor,
                                           val candidateId: String, val revision: Long, val restoredAt: Long?)
 
+internal data class CloudBookmarkVersion(val anchor: CloudReadingAnchor, val label: String, val revision: Long)
+
+internal data class CloudBookmarkReview(
+    val id: String, val bookId: String, val title: String, val local: PageMark?, val cloud: CloudBookmarkVersion?,
+    val cloudWasDeleted: Boolean, internal val anchor: CloudReadingAnchor, internal val restoredAt: Long?,
+    internal val encodingOverride: String?, internal val account: String,
+) {
+    val canKeepCloud get() = cloud != null || cloudWasDeleted
+    val canKeepLocal get() = !cloudWasDeleted && (local != null || cloud != null)
+}
+
+internal data class CloudBookmarkResolution(val review: CloudBookmarkReview, val keepCloud: Boolean)
+
 internal data class CloudSyncResult(
     val sent: Int, val received: Int, val pending: Int, val rejected: Int, val unavailable: Int,
     val conflicts: List<CloudProgressConflict>, val originals: List<CloudOriginal>,
+    val bookmarkReviews: List<CloudBookmarkReview> = emptyList(), val bookmarkReviewChanged: Boolean = false,
 )
 
 internal class CloudLibrarySync(context: Context, private val library: Library, private val api: CloudApiClient) {
     private val records = context.noBackupFilesDir
     private val cache = context.cacheDir
 
-    fun synchronize(session: CloudSession, resolution: CloudProgressConflict? = null, useCandidate: Boolean = false): CloudSyncResult =
+    fun synchronize(session: CloudSession, resolution: CloudProgressConflict? = null, useCandidate: Boolean = false,
+                    bookmark: CloudBookmarkResolution? = null): CloudSyncResult =
         synchronized(syncLock) {
             val account = session.accountKey
-            val path = AtomicFile(File(records, "cloud-sync-$account.json"))
+            if (bookmark != null && bookmark.review.account != account) {
+                return@synchronized CloudSyncResult(0, 0, 0, 0, 0, emptyList(), emptyList(), bookmarkReviewChanged = true)
+            }
+            val path = journalFile(account)
             val journal = load(path)
-            var remote = refresh(session, journal.remote)
+            var remote = refresh(session, journal.remote, journal)
             var sent = 0
             var rejected = 0
             if (journal.pending.isNotEmpty()) {
-                val drained = drain(path, journal, session)
+                val drained = drain(path, journal, session, remote)
                 sent += drained.first
                 rejected += drained.second
-                remote = refresh(session, remote)
-                if (journal.pending.isNotEmpty()) return@synchronized remote.result(sent, 0, journal.pending.size, rejected, 0)
+                remote = refresh(session, remote, journal)
+                if (journal.pending.isNotEmpty()) {
+                    val reviewedBooks = readLocal(account, journal.reviewedBooks()).books
+                    return@synchronized remote.result(sent, 0, journal.pending.size, rejected, 0,
+                        bookmarkReviews(journal, remote, reviewedBooks, account))
+                }
             }
             val before = readLocal(account)
-            val localChanges = localOperations(before.books, journal, remote)
-            val operations = if (resolution == null) localChanges else {
+            val chosenId = bookmark?.review?.id
+            var reviewChanged = false
+            var received = 0
+            var choice: JSONObject? = null
+            if (bookmark != null) {
+                val displayed = bookmark.review
+                val actual = bookmarkReviews(journal, remote, before.books, account).firstOrNull { it.id == chosenId }
+                val item = before.books[displayed.bookId]
+                if (displayed != actual || item == null || !currentBookmark(item, displayed, account) ||
+                    if (bookmark.keepCloud) !displayed.canKeepCloud else !displayed.canKeepLocal) {
+                    reviewChanged = true
+                } else if (bookmark.keepCloud) {
+                    if (acceptCloudBookmark(item, displayed, account)) {
+                        journal.bookmarkReviews.remove(displayed.id)
+                        if (displayed.local != null || displayed.cloud != null) received++
+                    } else reviewChanged = true
+                } else {
+                    val local = item.markAt(displayed.anchor)
+                    choice = if (local == null) operation("bookmark.delete", displayed.id, checkNotNull(displayed.cloud).revision,
+                        restoredAt = displayed.restoredAt)
+                    else bookmarkUpsert(displayed.id, displayed.bookId, local, displayed.cloud?.revision ?: 0, displayed.restoredAt)
+                }
+            }
+            val localChanges = localOperations(before.books, journal, remote, chosenId)
+            val operations = if (resolution == null) localChanges.toMutableList() else {
                 val selected = resolution.candidateId.takeIf { useCandidate }
-                localChanges.filterNot { it.optString("type") == "progress.set" && it.optString("id") == resolution.bookId } +
-                    operation("progress.resolve", resolution.bookId, resolution.revision,
-                        JSONObject().put("candidateId", selected ?: JSONObject.NULL), resolution.restoredAt)
+                localChanges.filterNot { it.optString("type") == "progress.set" && it.optString("id") == resolution.bookId }
+                    .toMutableList().apply {
+                        add(operation("progress.resolve", resolution.bookId, resolution.revision,
+                            JSONObject().put("candidateId", selected ?: JSONObject.NULL), resolution.restoredAt))
+                    }
+            }
+            if (choice != null) {
+                operations.add(choice)
+                journal.bookmarkChoices.add(choice.getString("opId"))
             }
             if (operations.isNotEmpty()) {
                 journal.pending.addAll(operations)
                 save(path, journal)
-                val drained = drain(path, journal, session)
+                val drained = drain(path, journal, session, remote)
                 sent += drained.first
                 rejected += drained.second
-                remote = refresh(session, remote)
-                if (journal.pending.isNotEmpty()) return@synchronized remote.result(sent, 0, journal.pending.size, rejected, before.unavailable)
+                remote = refresh(session, remote, journal)
+                if (journal.pending.isNotEmpty()) {
+                    return@synchronized remote.result(sent, received, journal.pending.size, rejected, before.unavailable,
+                        bookmarkReviews(journal, remote, before.books, account), reviewChanged)
+                }
+                if (choice != null && chosenId != null && chosenId in journal.bookmarkReviews) reviewChanged = true
             }
 
             val sentPositions = operations.filter { it.optString("type") == "progress.set" }.map { it.getString("id") }.toSet()
-            val applied = applyRemote(remote, journal.remote, before.books, sentPositions, account)
+            val applied = applyRemote(remote, journal.remote, before.books, sentPositions, account, journal)
             val next = before.books.mapValues { (_, local) ->
                 if (local.readable) local.baseline() else journal.local[local.id] ?: local.baseline()
             }
             journal.local = next
             journal.remote = remote
+            val reviews = bookmarkReviews(journal, remote, before.books, account)
+            journal.bookmarkReviews.entries.removeAll { (id, reference) ->
+                val cloud = remote.books[reference.bookId]
+                val local = before.books[reference.bookId]
+                !reference.awaitingReplacement && (cloud == null || cloud.restoration() != reference.restoredAt) ||
+                    local != null && local.readable && local.bookmarksComplete &&
+                    local.markAt(reference.anchor) == null && remote.bookmarks[id] == null
+            }
             save(path, journal)
-            remote.result(sent, applied.first, 0, rejected, before.unavailable + applied.second)
+            remote.result(sent, received + applied.first, 0, rejected, before.unavailable + applied.second, reviews, reviewChanged)
         }
+
+    fun savedBookmarkReviews(session: CloudSession): List<CloudBookmarkReview> = synchronized(syncLock) {
+        val account = session.accountKey
+        val journal = load(journalFile(account))
+        val remote = journal.remote ?: return@synchronized emptyList()
+        if (journal.bookmarkReviews.isEmpty()) return@synchronized emptyList()
+        bookmarkReviews(journal, remote, readLocal(account, journal.reviewedBooks()).books, account)
+    }
+
+    private fun journalFile(account: String) = AtomicFile(File(records, "cloud-sync-$account.json"))
 
     fun upload(session: CloudSession, id: String) = synchronized(syncLock) {
         val book = library.books().firstOrNull { it.cloudId == id && it.originalAvailableTo(session.accountKey) }
@@ -108,13 +181,13 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         return CloudLocalOriginals(available, foreign)
     }
 
-    private fun readLocal(account: String): LocalReading {
+    private fun readLocal(account: String, bookIds: Set<String>? = null): LocalReading {
         var unavailable = 0
         val books = linkedMapOf<String, Local>()
         for (book in library.books()) {
             checkInterrupted()
             val id = book.cloudId ?: continue
-            if (!book.originalAvailableTo(account)) continue
+            if (!book.originalAvailableTo(account) || bookIds != null && id !in bookIds) continue
             val marks = library.marks(book.id).filter { it.bookmarked && it.bookmarkAvailableTo(account) }
             val readProgress = book.opened > 0 && book.progressAvailableTo(account)
             val local = Local(id, book)
@@ -144,9 +217,11 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         return LocalReading(books, unavailable)
     }
 
-    private fun localOperations(local: Map<String, Local>, journal: Journal, remote: Remote): List<JSONObject> {
+    private fun localOperations(local: Map<String, Local>, journal: Journal, remote: Remote,
+                                reviewedId: String?): List<JSONObject> {
         val operations = mutableListOf<JSONObject>()
         val remoteBookmarks = remote.bookmarks.values.groupBy { it.getString("bookId") }
+        val previousBookmarks = journal.remote?.bookmarks.orEmpty().values.groupBy { it.getString("bookId") }
         val conflicts = remote.conflicts.values.groupBy { it.getString("bookId") }
         for ((id, item) in local) {
             checkInterrupted()
@@ -171,17 +246,42 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             }
             val serverMarks = remoteBookmarks[id].orEmpty()
             val priorMarks = prior?.optJSONObject("marks") ?: JSONObject()
-            for ((bookmarkId, mark) in item.marks) {
-                if (priorMarks.has(bookmarkId) || serverMarks.any { samePosition(mark.anchor, it.anchor()) }) continue
-                operations.add(operation("bookmark.upsert", bookmarkId, 0,
-                    JSONObject().put("bookId", id).put("anchor", mark.anchor.json())
-                        .put("label", mark.position.bookmarkLabel), restoredAt))
+            val priorLabels = prior?.optJSONObject("markLabels")
+            val previousMarks = previousBookmarks[id].orEmpty()
+            for ((key, mark) in item.marks) {
+                val observed = priorMarks.has(key)
+                // Old journals stored positions only. A missing observation is not a label edit.
+                val oldLabel = priorLabels?.opt(key) as? String
+                if (observed && (oldLabel == null || oldLabel == mark.label)) continue
+                val server = serverMarks.firstOrNull { samePosition(mark.anchor, it.anchor()) }
+                val previous = previousMarks.firstOrNull { samePosition(mark.anchor, it.anchor()) }
+                val bookmarkId = server?.getString("id") ?: previous?.getString("id") ?: key
+                if (bookmarkId == reviewedId || journal.isReviewed(id, mark.anchor, bookmarkId)) continue
+                val reference = BookmarkRef(id, mark.anchor, restoredAt)
+                val deletedId = journal.deletedBookmark(bookmarkId, reference, matchAliases = server == null)
+                if (deletedId != null) {
+                    journal.bookmarkTombstones[deletedId] = reference
+                    journal.bookmarkReviews[deletedId] = reference
+                    continue
+                }
+                val serverLabel = server?.bookmarkVersion()?.label
+                if (server != null) {
+                    if (serverLabel == mark.label) continue
+                    if (!observed || previous == null) {
+                        if (observed || mark.label.isNotEmpty() && mark.position.cloudBookmarkOwner == null) {
+                            journal.bookmarkReviews[bookmarkId] = reference
+                        }
+                        continue
+                    }
+                }
+                operations.add(bookmarkUpsert(bookmarkId, id, mark, previous?.cloudLong("rev") ?: 0, restoredAt))
             }
             if (!item.bookmarksComplete) continue
             for (removed in priorMarks.keys().asSequence().filter { it !in item.marks }) {
                 val position = priorMarks.anchor(removed) ?: continue
                 val server = serverMarks.firstOrNull { samePosition(position, it.anchor()) } ?: continue
                 val existing = server.getString("id")
+                if (existing == reviewedId || journal.isReviewed(id, position, existing)) continue
                 val baseline = journal.remote?.bookmarks?.get(existing) ?: continue
                 operations.add(operation("bookmark.delete", existing, baseline.cloudLong("rev"), restoredAt = restoredAt))
             }
@@ -190,12 +290,10 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     }
 
     private fun applyRemote(remote: Remote, previous: Remote?, local: Map<String, Local>,
-                            localProgressTouched: Set<String>, account: String): Pair<Int, Int> {
+                            localProgressTouched: Set<String>, account: String, journal: Journal): Pair<Int, Int> {
         var received = 0
         var unavailable = 0
         val bookmarks = remote.bookmarks.values.groupBy { it.getString("bookId") }
-        val missingMarks = previous?.bookmarks?.filterKeys { it !in remote.bookmarks }?.values.orEmpty()
-            .groupBy { it.getString("bookId") }
         val conflictBooks = remote.conflicts.values.mapTo(mutableSetOf()) { it.getString("bookId") }
         for ((id, item) in local) {
             checkInterrupted()
@@ -207,7 +305,8 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                     && (item.book.opened <= 0 || item.position != null)
             }
             val incoming = bookmarks[id].orEmpty().mapNotNull { row ->
-                row.anchor()?.let { IncomingMark(it, (row.opt("label") as? String).orEmpty()) }
+                val version = row.bookmarkVersion() ?: return@mapNotNull null
+                version.takeUnless { journal.isReviewed(id, it.anchor, row.getString("id")) }
             }
             for (entry in item.marks.entries) {
                 val mark = entry.value
@@ -222,10 +321,11 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 item.marks.values.none { samePosition(it.anchor, candidate.anchor) }
             }
             val remove = if (cloud.restoration() != previous?.books?.get(id)?.restoration()) emptyList() else {
-                val removed = missingMarks[id].orEmpty().mapNotNull { it.anchor() }
-                item.marks.entries.filter { (_, mark) ->
-                    removed.any { samePosition(mark.anchor, it) } &&
-                        incoming.none { samePosition(mark.anchor, it.anchor) }
+                item.marks.entries.filter { (key, mark) ->
+                    val reference = BookmarkRef(id, mark.anchor, cloud.restoration())
+                    val removed = journal.deletedBookmark(key, reference) != null
+                    removed && !journal.isReviewed(id, mark.anchor, key) &&
+                        bookmarks[id].orEmpty().none { samePosition(mark.anchor, it.anchor()) }
                 }
             }
             if (progress == null && add.isEmpty() && remove.isEmpty()) continue
@@ -244,15 +344,16 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                         received++
                     }
                 }
-                for ((anchor, label) in add) {
-                    val position = anchor.resolve(document)
+                for (remoteMark in add) {
+                    val position = remoteMark.anchor.resolve(document)
                     if (position == null) {
                         unavailable++
                         continue
                     }
                     val pageStart = if (document is Epub) 0 else document.sourceOffset(position.page)
-                    val stored = library.addCloudBookmark(item.book.id, position.copy(bookmarkLabel = label), pageStart, account) ?: continue
-                    val actual = CloudReadingAnchor.from(document, position.page, position.sourceOffset) ?: anchor
+                    val stored = library.addCloudBookmark(item.book.id, position.copy(bookmarkLabel = remoteMark.label), pageStart, account)
+                        ?: continue
+                    val actual = CloudReadingAnchor.from(document, position.page, position.sourceOffset) ?: remoteMark.anchor
                     item.marks[actual.bookmarkId(id)] = Mark(actual, stored)
                     received++
                 }
@@ -267,39 +368,116 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         return received to unavailable
     }
 
-    private fun refresh(session: CloudSession, current: Remote?): Remote {
-        if (current == null) return Remote.from(api.snapshot(session))
+    private fun bookmarkReviews(journal: Journal, remote: Remote, local: Map<String, Local>, account: String):
+        List<CloudBookmarkReview> = journal.bookmarkReviews.toSortedMap().mapNotNull { (id, reference) ->
+        val item = local[reference.bookId] ?: return@mapNotNull null
+        val book = remote.books[reference.bookId] ?: return@mapNotNull null
+        if (!item.readable || !item.bookmarksComplete || reference.awaitingReplacement ||
+            book.restoration() != reference.restoredAt) return@mapNotNull null
+        val localMark = item.markAt(reference.anchor)?.position
+        val cloud = remote.bookmarks[id]?.takeIf { it.optString("bookId") == reference.bookId }?.bookmarkVersion()
+        val removed = cloud == null && journal.isDeleted(id, reference)
+        if (localMark == null && cloud == null) return@mapNotNull null
+        CloudBookmarkReview(id, reference.bookId, book.getString("title"), localMark, cloud, removed,
+            reference.anchor, reference.restoredAt, item.book.textEncodingOverride, account)
+    }
+
+    private fun currentBookmark(item: Local, review: CloudBookmarkReview, account: String): Boolean {
+        val latest = library.books().firstOrNull { it.id == item.book.id } ?: return false
+        if (!latest.originalAvailableTo(account) || latest.textEncodingOverride != review.encodingOverride) return false
+        val actual = library.marks(item.book.id).filter { it.bookmarked && it.bookmarkAvailableTo(account) }.toSet()
+        return actual == item.observedMarks()
+    }
+
+    private fun acceptCloudBookmark(item: Local, review: CloudBookmarkReview, account: String): Boolean {
+        val cloud = review.cloud
+        if (cloud == null) {
+            val previous = review.local ?: return false
+            if (!library.removeCloudBookmark(item.book.id, previous, account, item.book)) return false
+            item.marks.entries.removeAll { it.value.position == previous }
+            return true
+        }
+        val document = try {
+            NativeDocument.open(library.file(item.book), item.book)
+        } catch (_: InterruptedIOException) {
+            throw InterruptedIOException()
+        } catch (_: Exception) {
+            return false
+        }
+        return document.use {
+            val target = cloud.anchor.resolve(document) ?: return@use false
+            val anchor = CloudReadingAnchor.from(document, target.page, target.sourceOffset) ?: cloud.anchor
+            val pageStart = if (document is Epub) 0 else document.sourceOffset(target.page)
+            val stored = library.acceptCloudBookmark(item.book, review.local,
+                target.copy(bookmarkLabel = cloud.label), pageStart, account, item.observedMarks()) ?: return@use false
+            item.marks.entries.removeAll { it.value.position == review.local }
+            item.marks[anchor.bookmarkId(item.id)] = Mark(anchor, stored)
+            true
+        }
+    }
+
+    private fun refresh(session: CloudSession, current: Remote?, journal: Journal): Remote {
+        fun observed(remote: Remote): Remote {
+            for (entry in journal.bookmarkReviews.entries) {
+                val reference = entry.value
+                if (!reference.awaitingReplacement) continue
+                val replacement = remote.books[reference.bookId] ?: continue
+                if (replacement.restoration() != reference.restoredAt) {
+                    entry.setValue(reference.copy(restoredAt = replacement.restoration(), awaitingReplacement = false))
+                }
+            }
+            return remote
+        }
+        if (current == null) return observed(snapshot(session, journal))
         val updated = current.copyForPull()
         repeat(1000) {
             checkInterrupted()
             val page = api.pull(session, updated.cursor)
             val cursor = page.cloudLong("cursor")
             val more = page.opt("hasMore") as? Boolean ?: throw CloudApiFailure("invalid_response")
-            if (cursor < updated.cursor || more && cursor == updated.cursor) return Remote.from(api.snapshot(session))
+            if (cursor < updated.cursor || more && cursor == updated.cursor) return observed(snapshot(session, journal))
             for (change in page.rows("changes")) {
                 val id = change.getString("id")
                 val kind = change.getString("kind")
                 val group = updated.group(kind)
                 if (change.isNull("entity")) {
-                    group.remove(id)
+                    val removed = group.remove(id)
+                    if (kind == "bookmark") {
+                        journal.bookmarkTombstones[id] = removed?.bookmarkReference(updated)
+                            ?: journal.bookmarkReviews[id] ?: journal.bookmarkTombstones[id]
+                    }
                     if (kind == "book") {
                         updated.progress.remove(id)
                         updated.bookmarks.values.removeAll { it.optString("bookId") == id }
                         updated.conflicts.values.removeAll { it.optString("bookId") == id }
+                        journal.bookmarkTombstones.values.removeAll { it?.bookId == id }
                     }
                 } else {
                     val row = change.getJSONObject("entity")
                     if (row.getString("id") != id) throw CloudApiFailure("invalid_response")
-                    group[id] = row
+                    val old = group.put(id, row)
+                    if (kind == "bookmark") journal.bookmarkTombstones.remove(id)
+                    if (kind == "book" && row.restoration() != old?.restoration()) {
+                        journal.bookmarkTombstones.values.removeAll { it?.bookId == id }
+                    }
                 }
             }
             updated.cursor = cursor
-            if (!more) return updated
+            if (!more) return observed(updated)
         }
-        return Remote.from(api.snapshot(session))
+        return observed(snapshot(session, journal))
     }
 
-    private fun drain(path: AtomicFile, journal: Journal, session: CloudSession): Pair<Int, Int> {
+    private fun snapshot(session: CloudSession, journal: Journal): Remote = Remote.from(api.snapshot(session)).also { fresh ->
+        // Snapshots omit tombstones. Keep only deletions already known to belong to this book generation.
+        journal.bookmarkTombstones.entries.removeAll { (id, reference) ->
+            reference == null || id in fresh.bookmarks || fresh.books[reference.bookId]?.let {
+                it.restoration() != reference.restoredAt
+            } != false
+        }
+    }
+
+    private fun drain(path: AtomicFile, journal: Journal, session: CloudSession, remote: Remote): Pair<Int, Int> {
         var accepted = 0
         var rejected = 0
         while (journal.pending.isNotEmpty()) {
@@ -311,11 +489,15 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 val id = operation.getString("opId")
                 val row = results[id] ?: continue
                 if (row.optString("code") == "retry_later") continue
-                when (row.optString("status")) {
+                val status = row.optString("status")
+                when (status) {
                     "applied", "unchanged" -> accepted++
                     "rejected" -> rejected++
                     "conflict" -> if (row.optString("code") != "progress_conflict") rejected++
                     else -> continue
+                }
+                if (operation.optString("type").startsWith("bookmark.")) {
+                    recordBookmarkReceipt(journal, remote, operation, row, status)
                 }
                 done.add(id)
             }
@@ -327,6 +509,39 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         return accepted to rejected
     }
 
+    private fun recordBookmarkReceipt(journal: Journal, remote: Remote, operation: JSONObject, receipt: JSONObject, status: String) {
+        val id = operation.getString("id")
+        val confirmed = journal.bookmarkChoices.remove(operation.getString("opId"))
+        val code = receipt.optString("code")
+        val value = operation.optJSONObject("value")
+        val reference = if (value != null) value.anchor()?.let {
+            BookmarkRef(value.getString("bookId"), it, operation.restoration())
+        } else {
+            journal.bookmarkReviews[id] ?: remote.bookmarks[id]?.bookmarkReference(remote)
+                ?: journal.remote?.let { prior -> prior.bookmarks[id]?.bookmarkReference(prior) }
+                ?: journal.local.entries.firstNotNullOfOrNull { (bookId, baseline) ->
+                    baseline.optJSONObject("marks")?.anchor(id)?.let {
+                        BookmarkRef(bookId, it, operation.restoration())
+                    }
+                }
+        }?.copy(restoredAt = operation.restoration())
+        val sameGeneration = reference != null && remote.books[reference.bookId]?.let {
+            it.restoration() == reference.restoredAt
+        } == true
+        val deleted = code == "record_deleted" || status == "applied" && operation.optString("type") == "bookmark.delete"
+        if (deleted && sameGeneration) {
+            journal.bookmarkTombstones[id] = reference
+            remote.bookmarks.remove(id)
+        }
+        if (status == "applied" || status == "unchanged") {
+            if (confirmed) journal.bookmarkReviews.remove(id)
+        } else if (reference != null && code == "book_replaced") {
+            journal.bookmarkReviews[id] = reference.copy(awaitingReplacement = true)
+        } else if (reference != null && sameGeneration && (status == "conflict" || code == "record_deleted")) {
+            journal.bookmarkReviews[id] = reference
+        }
+    }
+
     private fun load(path: AtomicFile): Journal {
         val value = try {
             path.openRead().bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
@@ -334,13 +549,25 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             return Journal()
         }
         val prior = value.getJSONObject("local")
+        val reviews = value.optJSONObject("bookmarkReviews") ?: JSONObject()
+        val tombstones = value.optJSONObject("bookmarkTombstones") ?: JSONObject()
+        val choices = value.optJSONArray("bookmarkChoices") ?: JSONArray()
         return Journal(prior.keys().asSequence().associateWith(prior::getJSONObject),
-            value.optJSONObject("remote")?.let(Remote::from), value.rows("pending").toMutableList())
+            value.optJSONObject("remote")?.let(Remote::from), value.rows("pending").toMutableList(),
+            reviews.keys().asSequence().mapNotNull { id -> reviews.optJSONObject(id)?.let(BookmarkRef::parse)?.let { id to it } }
+                .toMap(linkedMapOf()),
+            tombstones.keys().asSequence().associateWithTo(linkedMapOf()) { id ->
+                tombstones.optJSONObject(id)?.let(BookmarkRef::parse)
+            },
+            (0 until choices.length()).mapTo(mutableSetOf(), choices::getString))
     }
 
     private fun save(path: AtomicFile, journal: Journal) {
         val json = JSONObject().put("local", JSONObject(journal.local)).put("remote", journal.remote?.json())
-            .put("pending", JSONArray(journal.pending)).toString()
+            .put("pending", JSONArray(journal.pending))
+            .put("bookmarkReviews", JSONObject(journal.bookmarkReviews.mapValues { it.value.json() }))
+            .put("bookmarkTombstones", JSONObject(journal.bookmarkTombstones.mapValues { it.value?.json() ?: JSONObject.NULL }))
+            .put("bookmarkChoices", JSONArray(journal.bookmarkChoices.toList())).toString()
         val output = path.startWrite()
         try {
             output.write(json.toByteArray(Charsets.UTF_8))
@@ -358,14 +585,39 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 if (restoredAt != null) put("restoredAtRev", restoredAt)
             }
 
-    private data class Mark(val anchor: CloudReadingAnchor, val position: PageMark)
-    private data class IncomingMark(val anchor: CloudReadingAnchor, val label: String)
+    private fun bookmarkUpsert(id: String, bookId: String, mark: Mark, revision: Long, restoredAt: Long?) =
+        operation("bookmark.upsert", id, revision,
+            JSONObject().put("bookId", bookId).put("anchor", mark.anchor.json()).put("label", mark.label), restoredAt)
+
+    private data class Mark(val anchor: CloudReadingAnchor, val position: PageMark) {
+        val label get() = cloudTextLimit(position.bookmarkLabel.trim())
+    }
+
+    private data class BookmarkRef(val bookId: String, val anchor: CloudReadingAnchor, val restoredAt: Long?,
+                                   val awaitingReplacement: Boolean = false) {
+        fun json() = JSONObject().put("bookId", bookId).put("anchor", anchor.json()).put("restoredAtRev", restoredAt)
+            .apply { if (awaitingReplacement) put("awaitingReplacement", true) }
+
+        companion object {
+            fun parse(value: JSONObject): BookmarkRef? = value.anchor()?.let {
+                BookmarkRef(value.getString("bookId"), it, value.restoration(), value.optBoolean("awaitingReplacement"))
+            }
+        }
+    }
+
+    private fun JSONObject.bookmarkReference(remote: Remote): BookmarkRef? = anchor()?.let {
+        val bookId = getString("bookId")
+        BookmarkRef(bookId, it, remote.books[bookId]?.restoration())
+    }
     private data class LocalReading(val books: Map<String, Local>, val unavailable: Int)
     private class Local(val id: String, val book: Book) {
         var readable = true
         var bookmarksComplete = true
         var position: CloudReadingAnchor? = null
         val marks = linkedMapOf<String, Mark>()
+
+        fun markAt(anchor: CloudReadingAnchor): Mark? = marks.values.firstOrNull { samePosition(it.anchor, anchor) }
+        fun observedMarks(): Set<PageMark> = marks.values.mapTo(mutableSetOf(), Mark::position)
 
         private val format = id.substringBefore(':')
         private val title = cloudTextLimit(book.title.trim()).ifEmpty { book.format }
@@ -379,10 +631,31 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
 
         fun baseline() = JSONObject().put("title", title).put("author", author).put("position", position?.json())
             .put("marks", JSONObject(marks.mapValues { it.value.anchor.json() }))
+            .put("markLabels", JSONObject(marks.mapValues { it.value.label }))
     }
 
     private data class Journal(var local: Map<String, JSONObject> = emptyMap(), var remote: Remote? = null,
-                               val pending: MutableList<JSONObject> = mutableListOf())
+                               val pending: MutableList<JSONObject> = mutableListOf(),
+                               val bookmarkReviews: MutableMap<String, BookmarkRef> = linkedMapOf(),
+                               val bookmarkTombstones: MutableMap<String, BookmarkRef?> = linkedMapOf(),
+                               val bookmarkChoices: MutableSet<String> = mutableSetOf()) {
+        fun reviewedBooks() = bookmarkReviews.values.mapTo(mutableSetOf(), BookmarkRef::bookId)
+
+        fun isReviewed(bookId: String, anchor: CloudReadingAnchor, id: String): Boolean =
+            id in bookmarkReviews || bookmarkReviews.values.any { it.bookId == bookId && samePosition(it.anchor, anchor) }
+
+        fun isDeleted(id: String, reference: BookmarkRef): Boolean = bookmarkTombstones.containsKey(id) &&
+            bookmarkTombstones[id]?.let { it.bookId == reference.bookId && it.restoredAt == reference.restoredAt } != false
+
+        fun deletedBookmark(id: String, reference: BookmarkRef, matchAliases: Boolean = true): String? {
+            if (isDeleted(id, reference)) return id
+            if (!matchAliases) return null
+            return bookmarkTombstones.entries.firstOrNull { (_, old) ->
+                old != null && old.bookId == reference.bookId && old.restoredAt == reference.restoredAt &&
+                    samePosition(old.anchor, reference.anchor)
+            }?.key
+        }
+    }
 
     private data class Remote(
         val books: MutableMap<String, JSONObject>, val progress: MutableMap<String, JSONObject>,
@@ -401,7 +674,8 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         fun json() = JSONObject().put("books", JSONArray(books.values)).put("progress", JSONArray(progress.values))
             .put("bookmarks", JSONArray(bookmarks.values)).put("conflicts", JSONArray(conflicts.values)).put("cursor", cursor)
 
-        fun result(sent: Int, received: Int, pending: Int, rejected: Int, unavailable: Int): CloudSyncResult {
+        fun result(sent: Int, received: Int, pending: Int, rejected: Int, unavailable: Int,
+                   bookmarkReviews: List<CloudBookmarkReview>, bookmarkReviewChanged: Boolean = false): CloudSyncResult {
             val candidates = conflicts.values.mapNotNull { conflict ->
                 val bookId = conflict.getString("bookId")
                 val book = books[bookId] ?: return@mapNotNull null
@@ -411,7 +685,8 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                     conflict.getString("id"), row.cloudLong("rev"), book.restoration())
             }
             return CloudSyncResult(sent, received, pending, rejected, unavailable, candidates,
-                books.values.map { CloudOriginal(it.getString("id"), it.getString("title"), it.optBoolean("hasOriginal")) })
+                books.values.map { CloudOriginal(it.getString("id"), it.getString("title"), it.optBoolean("hasOriginal")) },
+                bookmarkReviews, bookmarkReviewChanged)
         }
 
         companion object {
@@ -441,6 +716,9 @@ private fun checkInterrupted() {
 
 private fun JSONObject.restoration() = if (isNull("restoredAtRev")) null else cloudLong("restoredAtRev")
 private fun JSONObject.anchor(key: String = "anchor") = optJSONObject(key)?.let(CloudReadingAnchor::parse)
+private fun JSONObject.bookmarkVersion() = anchor()?.let {
+    CloudBookmarkVersion(it, (opt("label") as? String).orEmpty(), cloudLong("rev"))
+}
 private fun JSONObject.rows(key: String) = getJSONArray(key).objects()
 private fun JSONObject.index(key: String) = rows(key).associateBy { it.getString("id") }.toMutableMap()
 private fun JSONArray.objects() = List(length(), ::getJSONObject)

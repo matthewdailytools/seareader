@@ -4422,6 +4422,14 @@ Android 15 Pixel 6 的真实 WorkOS 会话在断开模拟器到本地 Worker 的
 
 Android 修订版保留云书签的名称。旧版实测收到 UTF-16 位置 23 后名称为空。新 Release `fc2669bc0b26e6e405005c7a4a24016580a7a7d1571f5a1ae545d8b75d878dfb` 在 Android 15 隔离模拟器通过 SQLite v30→v32 升级、名称下载及回传、旧书签名称补齐、重开、云端改名或清空，以及同位置书签的跨账号隔离。专项使用合成 HTTPS 响应。另一项原生界面回归从 TXT 的书签列表读到 `QA native bookmark · 舊書籤 · العربية`，移除书签后独立页注仍保留。TXT、EPUB、PDF 的原生书签操作及旧版 SQLite 迁移通过。复跑用 `--cloud-account-switch-only` 和 `--reader-bookmark-controls-only`。
 
+<a id="android-cloud-bookmark-conflicts"></a>
+
+**Android 云端书签冲突。** 「账号与同步」可查看本机和云端版本，再选择保留、删除或上传。冲突记录按账号保留，操作时重新核对两端版本。自动编码书目的首次测试无法确认云端版本，已修复 SQLite 事务中的编码核对。旧队列请求因书目恢复而失效时，保留本机书签，等取得新书目版本后可明确重试。
+
+Android 15 ARM64 Pixel 6 用 Release APK `264e98c426b12b6c8833b46c9074d1f35f89b75459656bb03f33e2d5a0d458cb` 和独立测试包 `bcdd6c98cdca883ed712f3633fc8cdeb108181f4d021c76c0a61b8dfb4bf8e06` 实际点按原生冲突列表和详情。「保留云端」恢复了当前云端标签，「删除云端书签」保留了独立页内笔记。
+
+SQLite 和模拟服务专项退出码为 0，覆盖保留本机、明确的云端删除回执、快照缺失后的手动上传、变化后的过期选择、旧账本兼容、相同操作 ID 的重放及恢复书目后的重试。切到另一账号后使用旧冲突记录时，核对该账号收到零条网络请求。SQLite v30 迁移和 v32 标签隔离也通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-account-switch-only`。构建、测试签名和模拟器已清理。[四端线上 WorkOS 实测](#workos-public-all-four-native)
+
 **iOS／iPadOS** 在原生设置中打开「账户与云同步」。iOS 18.1 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 均实测 WorkOS 入口，Release 界面候选 SHA-256 `b35e7623dd39d0f6a7ddbf757099a0c071c8f85ffbbfa42f4ade4a9064f1568e`。后续签名 XCTest 实际读写及清除模拟器 Keychain，用合成 WorkOS 响应验证设备会话和退出。真实本机书库通过 TXT、EPUB、PDF 锚点、原书及书签操作、阅读中延迟覆盖和同机切换账号隔离。测试模拟器和构建目录已清理。
 
 原生账户面板的入口明确显示「使用 WorkOS 登录或注册」。同一 Release 界面候选 `37035e57270d386ab6f0e2c3f1583489ddd38b908ad0af4b1bb5e3fc64ae3107` 在 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 模拟器分别打开「设置」和「账户与云同步」，各检查简体中文、英文和日文的原生按钮名称、可用状态及登录前的面板。打包检查同步校验英文和日文资源。[托管注册实测](website/README.md#本地-workos-登录)

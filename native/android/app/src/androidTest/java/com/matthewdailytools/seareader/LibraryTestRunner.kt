@@ -278,7 +278,10 @@ class LibraryTestRunner : Instrumentation() {
                     "talkback-shelf-actions" -> verifyShelfActionsAccessibility()
                     "localized-preview" -> verifyLocalizedPreviewRecovery()
                     "pending-reader-back" -> verifyPendingReaderBack()
-                    "cloud-account-switch" -> verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns)
+                    "cloud-account-switch" -> listOf(
+                        verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns),
+                        verifyCloudBookmarkConflicts(targetContext, ::exerciseBookmarkReviewPanel)
+                    ).joinToString("\n")
                     "cloud-offline-sign-out" -> verifyCloudOfflineSignOut()
                     "series-overview-viewport" -> verifySeriesOverviewViewport()
                     "shelf-batch-actions" -> verifyShelfBatchActions()
@@ -1392,6 +1395,44 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun clickAccessibilityNode(label: String) {
         check(waitForAccessibilityNode(label) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    private fun exerciseBookmarkReviewPanel(storage: Context, library: Library, api: CloudApiClient,
+                                           action: Int, cloudLabel: String) {
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val panel = CloudAccountPanel(activity, library, api, storage) {}
+        try {
+            runOnMainSync(panel::show)
+            val conflicts = activity.getString(R.string.cloud_bookmark_conflicts)
+            clickAccessibilityNode(conflicts)
+            var row: AccessibilityNodeInfo? = waitForAccessibilityNode("Cloud bookmark conflict QA") {
+                it.isVisibleToUser && it.text?.toString()?.contains("Cloud bookmark conflict QA") == true
+            }
+            while (row != null && !row.isClickable) row = row.parent
+            check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+            val versions = activity.getString(R.string.cloud_bookmark_versions,
+                activity.getString(R.string.cloud_bookmark_deleted), cloudLabel)
+            waitForAccessibilityNode(cloudLabel) { it.isVisibleToUser && it.text?.toString() == versions }
+            clickAccessibilityNode(activity.getString(action))
+            val local = action == R.string.cloud_bookmark_delete_remote
+            val done = activity.getString(R.string.cloud_sync_result, if (local) 1 else 0,
+                if (local) 0 else 1, 0, 0, 0, 0)
+            try {
+                waitForAccessibilityNode(done) { it.isVisibleToUser && it.text?.toString() == done }
+            } catch (failure: IllegalStateException) {
+                fun labels(node: AccessibilityNodeInfo?): Sequence<String> = sequence {
+                    if (node == null) return@sequence
+                    if (node.isVisibleToUser) node.text?.toString()?.takeIf { it.isNotBlank() }?.let { yield(it) }
+                    for (index in 0 until node.childCount) yieldAll(labels(node.getChild(index)))
+                }
+                error("Expected '$done' after the native bookmark action. Visible: " +
+                    labels(uiAutomation.rootInActiveWindow).take(24).toList().joinToString(" | "))
+            }
+        } finally {
+            runOnMainSync { panel.close(); activity.finish() }
+            waitForIdleSync()
+        }
     }
 
     private fun verifyCloudOfflineSignOut(): String {

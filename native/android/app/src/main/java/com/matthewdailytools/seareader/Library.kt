@@ -957,11 +957,15 @@ class Library(
 
     internal fun addCloudBookmark(id: String, position: PageMark, pageStart: Int?, account: String): PageMark? = bookTransaction {
         if (!canUseCloudOriginal(id, account)) return@bookTransaction null
+        storeCloudBookmark(id, position, pageStart, account)
+    }
+
+    private fun SQLiteDatabase.storeCloudBookmark(id: String, position: PageMark, pageStart: Int?, account: String): PageMark? {
         val all = pageMarks(this, id, position.page)
         val matches = all.filter { sameMarkOffset(it, position.sourceOffset, pageStart) }
-        if (matches.any(PageMark::bookmarked)) return@bookTransaction null
+        if (matches.any(PageMark::bookmarked)) return null
         val existing = matches.firstOrNull { it.bookmarkAvailableTo(account) }
-        if (existing != null) {
+        return if (existing != null) {
             update("page_marks", ContentValues().apply {
                 put("bookmarked", true)
                 put("cloud_bookmark_owner", account)
@@ -977,6 +981,26 @@ class Library(
         }
     }
 
+    internal fun acceptCloudBookmark(book: Book, expected: PageMark?, position: PageMark, pageStart: Int?, account: String,
+                                     observedMarks: Set<PageMark>): PageMark? = bookTransaction {
+        if (!matchesCloudBookmarkBook(book, account)) return@bookTransaction null
+        val current = readMarks(this, "book_id = ?", arrayOf(book.id))
+            .filter { it.bookmarked && it.bookmarkAvailableTo(account) }.toSet()
+        if (current != observedMarks) return@bookTransaction null
+        val latest = expected?.let { currentCloudBookmark(this, book.id, it, account) ?: return@bookTransaction null }
+        if (latest != null && latest.page == position.page && sameMarkOffset(latest, position.sourceOffset, pageStart)) {
+            val changed = update("page_marks", ContentValues().apply {
+                put("bookmark_label", position.bookmarkLabel)
+                put("cloud_bookmark_owner", account)
+            }, "book_id = ? AND page = ? AND slot = ?", markKey(book.id, latest))
+            if (changed != 1) return@bookTransaction null
+            return@bookTransaction latest.copy(bookmarkLabel = position.bookmarkLabel, cloudBookmarkOwner = account)
+        }
+        val stored = storeCloudBookmark(book.id, position, pageStart, account) ?: return@bookTransaction null
+        if (latest != null) removeBookmark(this, book.id, latest)
+        stored
+    }
+
     internal fun updateCloudBookmarkLabel(id: String, expected: PageMark, label: String, account: String): PageMark? = bookTransaction {
         if (!canUseCloudOriginal(id, account)) return@bookTransaction null
         val changed = update("page_marks", ContentValues().apply { put("bookmark_label", label) },
@@ -985,15 +1009,26 @@ class Library(
         if (changed == 1) expected.copy(bookmarkLabel = label) else null
     }
 
-    internal fun removeCloudBookmark(id: String, expected: PageMark, account: String): Boolean = bookTransaction {
-        if (!canUseCloudOriginal(id, account)) return@bookTransaction false
-        val latest = pageMarks(this, id, expected.page).firstOrNull { it.slot == expected.slot }
-        if (latest?.bookmarked != true || latest.sourceOffset != expected.sourceOffset || !latest.bookmarkAvailableTo(account)) {
-            return@bookTransaction false
-        }
+    internal fun removeCloudBookmark(id: String, expected: PageMark, account: String, book: Book? = null): Boolean = bookTransaction {
+        if (book == null) {
+            if (!canUseCloudOriginal(id, account)) return@bookTransaction false
+        } else if (book.id != id || !matchesCloudBookmarkBook(book, account)) return@bookTransaction false
+        val latest = currentCloudBookmark(this, id, expected, account) ?: return@bookTransaction false
         removeBookmark(this, id, latest)
         true
     }
+
+    private fun SQLiteDatabase.matchesCloudBookmarkBook(book: Book, account: String): Boolean = rawQuery(
+        "SELECT text_encoding_override FROM books WHERE id = ? AND (cloud_original_owner IS NULL OR cloud_original_owner = ?)",
+        arrayOf(book.id, account)
+    ).use { it.moveToFirst() && it.getString(0) == book.textEncodingOverride }
+
+    private fun currentCloudBookmark(db: SQLiteDatabase, id: String, expected: PageMark, account: String): PageMark? =
+        pageMarks(db, id, expected.page).firstOrNull {
+            it.slot == expected.slot && it.bookmarked && it.sourceOffset == expected.sourceOffset &&
+                it.bookmarkLabel == expected.bookmarkLabel && it.cloudBookmarkOwner == expected.cloudBookmarkOwner &&
+                it.bookmarkAvailableTo(account)
+        }
 
     internal fun applyCloudPosition(expected: Book, position: PageMark, account: String): Boolean = bookTransaction {
         update("books", ContentValues().apply {
