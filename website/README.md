@@ -54,7 +54,9 @@ scripts/with-scratch.sh node website/workflow.mjs deploy-staging
 
 如需在线上内测开放 WorkOS 登录，在对应的 WorkOS 应用中登记 `https://seareader-staging.onlinefreetools.org/auth/callback`，并在发布时一并注入 `SEAREADER_STAGING_WORKOS_CLIENT_ID` 和 `SEAREADER_STAGING_WORKOS_API_KEY`。WorkOS 登录同样要求邮箱已验证且位于 `SEAREADER_STAGING_EMAILS` 白名单中。删除账号仍需邮箱验证码。 [WorkOS 回调设置](https://workos.com/docs/authkit/applications) [Cloudflare Worker 密钥](https://developers.cloudflare.com/workers/configuration/secrets/)
 
-日常更新可以追加 `--reuse-secrets`。发布前会核对内测 Worker 中的认证密钥、邮箱白名单和已启用的 WorkOS 凭据，部署继续使用现有值。
+日常更新可以追加 `--reuse-secrets`。发布前会核对内测 Worker 中的认证密钥、邮箱白名单和已启用的 WorkOS 凭据。首次接入或更新 WorkOS 时，可以在该模式同时注入两个 WorkOS 凭据，已有认证密钥和邮箱白名单继续使用原值。
+
+2026-12-11 已用上述模式把 WorkOS 接入现有线上内测 Worker。默认部署版本为 `d9dcd102-73fb-4dea-ac44-003818fb1fd7`，可回退的前一版本为 `dd7bdf10-4c48-4229-b75f-cb7ce5cfb591`。原有认证密钥、内测邮箱白名单、D1 与 R2 绑定继续使用。远端迁移 `0001` 至 `0004` 均已核对。线上能力接口返回 WorkOS 可用，三个语言的账户页均返回 HTTP 200。验收范围见[跨端功能验收](../SeaReader-跨端功能验收.md#workos-hosted-staging-deployment)。
 
 线上验收用两台设备或两个独立浏览器会话登录同一内测账号。A 端导入阅读数据并选择上传原书，B 端应自动出现相同书架、进度和书签，且下载的原书与本地 SHA-256 一致。B 端更新位置后，核对 A 端收到更新。再验证另一个账号的隔离、撤销设备和删除账号。使用合成测试书和指定测试邮箱，及时清除测试账号。
 

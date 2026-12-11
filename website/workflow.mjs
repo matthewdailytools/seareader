@@ -127,6 +127,15 @@ try {
     await writeFile(configFile, JSON.stringify(config, null, 2));
     await appendFile(join(work, "dist", "_headers"), "  X-Robots-Tag: noindex\n");
     const deployArgs = [wrangler, "deploy", "--env", "staging", "--no-x-provision"];
+    const secrets = {};
+    const suppliesWorkos = workosKey !== undefined || workosClientId !== undefined;
+    if (suppliesWorkos) {
+      if (!workosKey?.trim() || !workosClientId?.trim()) {
+        throw new Error("Configure both staging WorkOS credentials together.");
+      }
+      secrets.WORKOS_API_KEY = workosKey.trim();
+      secrets.WORKOS_CLIENT_ID = workosClientId.trim();
+    }
     if (reuseSecrets) {
       const { stdout } = await promisify(execFile)(process.execPath,
         [wrangler, "secret", "list", "--env", "staging", "--format", "json"], { cwd: work, env });
@@ -134,7 +143,7 @@ try {
       if (!present.has("AUTH_SECRET") || !present.has("ALLOWED_EMAILS")) {
         throw new Error("Existing staging authentication bindings are missing. Configure the secret and allowlist for the first deployment.");
       }
-      if (present.has("WORKOS_API_KEY") !== present.has("WORKOS_CLIENT_ID")) {
+      if (!suppliesWorkos && present.has("WORKOS_API_KEY") !== present.has("WORKOS_CLIENT_ID")) {
         throw new Error("Existing staging WorkOS bindings are incomplete. Configure both credentials together.");
       }
     } else {
@@ -142,14 +151,10 @@ try {
           (emails.trim() && !emails.split(",").every((email) => /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(email.trim())))) {
         throw new Error("Configure the staging authentication secret and email allowlist.");
       }
-      const secrets = { AUTH_SECRET: secret, ALLOWED_EMAILS: emails.trim() || " " };
-      if (workosKey !== undefined || workosClientId !== undefined) {
-        if (!workosKey?.trim() || !workosClientId?.trim()) {
-          throw new Error("Configure both staging WorkOS credentials together.");
-        }
-        secrets.WORKOS_API_KEY = workosKey.trim();
-        secrets.WORKOS_CLIENT_ID = workosClientId.trim();
-      }
+      secrets.AUTH_SECRET = secret;
+      secrets.ALLOWED_EMAILS = emails.trim() || " ";
+    }
+    if (Object.keys(secrets).length) {
       const secretsFile = join(scratch, "staging-secrets.json");
       await writeFile(secretsFile, JSON.stringify(secrets), { mode: 0o600 });
       deployArgs.push("--secrets-file", secretsFile);

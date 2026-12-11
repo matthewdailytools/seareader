@@ -4234,6 +4234,12 @@ Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23
 
 三端核对同一个 3,383 字节原件，SHA-256 为 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`。关闭本地预览前，D1 只含一个 WorkOS 账号、三个独立设备和同一份原书记录，位置及书签与 macOS 读回一致。测试身份已删除并确认不存在，运行目录、证书、模拟器、测试书库和浏览器配置均已清理。Windows 与三端共用同一个真实 WorkOS 后端的原生接力仍待验收。
 
+<a id="workos-hosted-staging-deployment"></a>
+
+**WorkOS 线上内测部署（2026-12-11）** `seareader-staging.onlinefreetools.org` 运行 `d9dcd102-73fb-4dea-ac44-003818fb1fd7`，使用原有认证密钥、邮箱白名单、D1 和 R2。D1 新增 `0003_workos.sql` 和 `0004_native_workos.sql`，旧迁移仍在，前一 Worker 版本 `dd7bdf10-4c48-4229-b75f-cb7ce5cfb591` 可用于回退。实际线上接口返回 `workosAvailable: true` 与 `emailCodeAvailable: false`，简中、英文、日文账户页均返回 HTTP 200。站点本地测试、实际 Worker HTTP 冒烟和部署预检均通过。[线上内测账号页](https://seareader-staging.onlinefreetools.org/account/)
+
+用单一合成身份准备了一个 0% 流量的临时版本，默认版本始终承接 100% 流量。两轮隔离浏览器实测均完成线上原生登录发起（HTTP 200）和等待授权（HTTP 202），并到达真实 AuthKit 表单。自动化没有完成表单提交后的站点回调，线上设备兑换和四端实际同步仍待验证。两条测试流程及合成身份已清理，临时版本已从路由移除，默认版本和原白名单继续提供服务。Windows 的实际线上入口与取消另见[原生验收](#windows-hosted-workos-start)。
+
 **Windows** 在书库设置中打开原生账号窗口，提供 WorkOS 注册登录、同步书目／进度／书签、处理进度冲突、逐本传输私有原书及撤销设备。会话保存在当前 Windows 用户的 DPAPI 容器。Windows Server 2025 实际运行 `c38842cc` 的 Release 便携包，打开原生账号界面并通过 DPAPI 保存、重开与删除会话。Big5 TXT 锚点和省略引文的 EPUB 章内偏移均通过。模拟协议复现了本机切换到第二账号后可能上传第一账号的进度。后续更改把云端进度、书签和下载原书绑定到来源账号，登录后由用户主动同步。[Windows 桌面首轮验收](https://github.com/matthewdailytools/seareader/actions/runs/48681629367/job/149633716101)
 
 Windows 修订便携包 `ed640f47` 的原生账号探针验证了该问题的修复。第一账号导入的进度、云书签和原书只供该账号同步或手动传输。另一账号仍能同步独立的本地书签，不能覆盖第一账号的进度或移除其云书签。[Windows 桌面复验](https://github.com/matthewdailytools/seareader/actions/runs/48682511037/job/149636741375)
