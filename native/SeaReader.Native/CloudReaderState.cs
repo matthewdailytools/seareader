@@ -54,22 +54,24 @@ internal static class CloudReaderState
                 return new CloudAnchor("pdf", Page: physical);
             var offset = Integer("offset");
             var chapter = Integer("chapter");
-            var atLineStart = !item.TryGetProperty("lineFraction", out var fraction) ||
-                fraction.ValueKind == JsonValueKind.Number && fraction.TryGetDouble(out var fractionValue) && fractionValue == 0;
             bool HasPosition(string key) => item.TryGetProperty(key, out var member) && member.ValueKind != JsonValueKind.Null;
-            if (offset is not >= 0) return null;
-            if (format == "txt" && (!HasPosition("chapter") || chapter == 0) && atLineStart &&
-                !HasPosition("textPosition") && !HasPosition("vertical") && !HasPosition("verticalScroll") &&
-                !HasPosition("verticalPage") && !HasPosition("verticalEnd") &&
+            if (HasPosition("vertical") || HasPosition("verticalScroll") || HasPosition("verticalPage") || HasPosition("verticalEnd"))
+                return null;
+            if (item.TryGetProperty("textPosition", out var exact) && exact.ValueKind == JsonValueKind.Object)
+            {
+                if (exact.TryGetProperty("illustration", out var illustration) && illustration.ValueKind != JsonValueKind.Null)
+                    return null;
+                if (exact.TryGetProperty("sourceOffset", out var source) && source.ValueKind == JsonValueKind.Number &&
+                    source.TryGetInt32(out int sourceOffset) && sourceOffset >= 0)
+                    offset = sourceOffset;
+            }
+            if (format == "txt" && offset is >= 0 && (!HasPosition("chapter") || chapter == 0) &&
                 NormalizeEncoding(String("encoding")) is { } encoding)
                 return new CloudAnchor("txt", offset, encoding);
-            if (format != "epub" || chapter is not >= 0) return null;
+            if (format != "epub" || chapter is not >= 0 || offset is not >= 0) return null;
             var context = String("context");
-            if (!string.IsNullOrWhiteSpace(context) && context.Length <= 240 && !context.Contains('\0'))
-                return new CloudAnchor("epub", offset, Chapter: chapter, Context: context);
-            return offset == 0 && atLineStart && !HasPosition("textPosition") && !HasPosition("vertical") &&
-                !HasPosition("verticalScroll") && !HasPosition("verticalPage")
-                ? new CloudAnchor("epub", 0, Chapter: chapter) : null;
+            return new CloudAnchor("epub", offset, Chapter: chapter,
+                Context: !string.IsNullOrWhiteSpace(context) && context.Length <= 240 && !context.Contains('\0') ? context : null);
 
             int? Integer(string name) => item.TryGetProperty(name, out var property) &&
                 property.ValueKind == JsonValueKind.Number && property.TryGetInt32(out var value) ? value : null;
@@ -86,6 +88,7 @@ internal static class CloudReaderState
             JsonSerializer.Serialize(new { encoding, offset = anchor.Offset.Value, lineFraction = 0 }),
         { Type: "epub", Chapter: >= 0, Offset: >= 0 and <= int.MaxValue } => "native-epub:" +
             JsonSerializer.Serialize(new { chapter = anchor.Chapter.Value, offset = anchor.Offset.Value, lineFraction = 0,
+                textPosition = anchor.Offset is > 0 ? new TextPageStart((int)anchor.Offset.Value, 0, (int)anchor.Offset.Value) : (TextPageStart?)null,
                 context = anchor.Context is { Length: > 0 and <= 240 } term && !term.Contains('\0') ? term : null },
                 CloudApiClient.JsonOptions),
         _ => null
@@ -141,6 +144,7 @@ internal static class CloudReaderState
         {
             "big-5" or "cp950" or "windows-950" => "big5",
             "utf8" or "utf_8" => "utf-8",
+            "utf-32le" or "utf32le" => "utf-32",
             { Length: >= 1 and <= 48 } when encoding.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-' or '.') => encoding,
             _ => null
         };
