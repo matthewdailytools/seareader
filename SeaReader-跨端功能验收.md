@@ -5345,3 +5345,9 @@ iPad 首轮打开脚注时脚本过早记录了「正在分页」状态，关闭
 当前 Release APK `eee8e6bebac2…` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器通过固定版 EPUB 的 RTL 封面、左右页槽、居中页、缩略图及横竖屏切换后保留原稿页。手机另通过放大到 230% 后的原稿链接往返、旋转、纸色切换、双页切换和从书库重开，检查倍率与原稿视口。
 
 现可用 `python3 -B native/tests/verify_android_multilingual.py --device both --fixed-epub-rotation-only --apk <当前 APK>` 在同一次 scratch 运行复跑。整轮退出码为 0。手机的附加视口用例需要在放大后存在横向平移空间，平板初始宽屏的试跑没有该动作，因此平板入口验证实际跨页与选页旋转，手机验证放大视口。实体设备旋转待验收。
+
+### iPadOS 26.4 当前候选的排版套件（2026-12-12）
+
+iPad Pro 11 英寸 M4 隔离模拟器运行 Release `MobileLayoutTests`，**69／69** 通过。覆盖固定版 EPUB 原书页槽和横屏跨页、缩放视口、原稿页缩略图，以及日文竖排和原文标注。该套件通过原生渲染和模型验证页槽与视口。
+
+首轮「原文笔记与作者链接」测试只设置 UITextView 的选区范围。iOS 26 在退出选字菜单后仍可保留该范围，原测试因此在菜单关闭时错误要求禁止打开笔记。修订后的用例分别模拟菜单打开与关闭，验证打开菜单时拦截笔记、关闭菜单后同一笔记恢复可点。完整套件复跑退出码为 0。复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileLayoutTests` 并指定 iPadOS 26.4 模拟器。

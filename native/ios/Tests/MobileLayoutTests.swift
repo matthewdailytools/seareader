@@ -749,7 +749,12 @@ final class MobileLayoutTests: XCTestCase {
         coordinator.updateNotes([narrower, note], in: view)
         XCTAssertEqual(coordinator.note(at: try center(memoRange.location), in: view)?.id, narrower.id)
         view.selectedRange = memoRange
+        view.selectionMenuVisible = true
         XCTAssertNil(coordinator.note(at: try center(memoRange.location), in: view))
+        if #available(iOS 26, *) {
+            view.selectionMenuVisible = false
+            XCTAssertEqual(coordinator.note(at: try center(memoRange.location), in: view)?.id, narrower.id)
+        }
 
         let chapter = ReaderChapter(id: "first", title: "", text: source, writingMode: .verticalRightToLeft)
         let vertical = MobileVerticalEPUB(chapter: chapter, page: page, links: [link], marks: [], notes: [note],
