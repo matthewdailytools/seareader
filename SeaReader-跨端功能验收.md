@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 当前源码 arm64 Release 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | [本机旧版与当前源码复验](#macos-present-source-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 插图查看及 PDF 选区笔记版可执行文件 `92793ee9…`。[本轮 26.4 回归](#apple-26-4-illustration-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 插图查看及 PDF 选区笔记版可执行文件 `affd3589…`。[本轮 26.4 回归](#apple-26-4-illustration-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 固定版标注交换候选 AAB 在 Pixel 6 的 16 KB 环境通过十二份样书的系统文件导入及冷启动续读。Android 15 平板此前通过系统分屏 4／4。 | [AAB 拆分安装与冷重开](#android-fixed-release-aab-16kb) · [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [系统分屏](#android-15-tablet-system-split) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 固定 SVG 读屏修订的当前 AAB 在 Pixel 6 的 16 KB 环境通过十二份样书的系统文件导入及冷启动续读。Android 15 平板此前通过系统分屏 4／4。 | [当前 AAB 拆分安装与冷重开](#android-talkback-aab-16kb-cold) · [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [系统分屏](#android-15-tablet-system-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 多语言回归 APK 通过 12／12 和 RTL 固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [冷启动复验](#android-vertical-accessibility-candidate) |
 
@@ -89,7 +89,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-svg-vertical-decoration) · [上一版 Android AAB 的 16 KB 运行验收](#android-current-fixed-svg-16kb-cold)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-svg-vertical-decoration) · [当前 Android AAB 的 16 KB 运行验收](#android-talkback-aab-16kb-cold)
 
 当前 Apple 归档以 `6db1c352` 的生产源码重建，包含原生设备管理、书签冲突处理、大字号阅读页脚和 iPad 阅读工具焦点修订。打包校验通过十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。IPA 和应用 ZIP 均通过完整性检查。[设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
@@ -4607,6 +4607,31 @@ Android 15 ARM64 Pixel 6 隔离模拟器（Chromium WebView `124.0.6367.219`，T
 通过系统文件导入固定版样书 `dc7b1f619c89ccac101e9eb2c1c223a085c4a23d47c942821804df47fcb0d177`，冷开后在原书第 2 页进行实际模拟器触摸探索和左右滑动。直接探索两行录得 4.423 秒及 4.783 秒 48 kHz 单声道音频，离线转录与原句「Harbor lighthouse is lit.」「Northern signal is clear.」一致。左右滑动也分别录到了两条原句。另一次从阅读工具向右滑动录得「Page 2.」。早期先用 UIAutomator 查询再启用 TalkBack 的诊断，以及同一候选的个别初始触摸，只录到界面提示音或短暂静音。通过用例先以原生触点冷开，再绑定 TalkBack 和录音，随后独立查询系统焦点核对原文。
 
 用原生缩放控件设为 230% 后，第 2 页的无障碍节点可执行左右平移，系统滚动事件的 X 坐标从 0 到 771。相同 APK 的 `--talkback-fixed-note-actions-only`、`--fixed-svg-selection-note-only` 与 `--fixed-svg-vertical-decoration-only` 三项原生测试均通过。依次核对同引文两条笔记、单独高亮及删除后剩余操作，选字复制、原文重开、作者链接往返和原书字节，以及日文和繁体中文竖排标记、横排对照和可交换坐标。本轮覆盖模拟器上的英文 SVG 正文播报，实体设备和其他语种的 SVG 实际播报仍待验收。仅保留摘要，模拟器、构建、样书和音频随运行清理。
+
+<a id="android-talkback-aab-16kb-cold"></a>
+
+### SYS-02 Android 固定 SVG 读屏修订版 AAB 的 16 KB 多语言回归（2026-12-11）
+
+Android 15 ARM64 Pixel 6 隔离模拟器（`AE3A.240806.043`，页大小 16,384 字节），从当前 AAB `2195c4d6ca67b62663d10587bd6d29d5372e57f6c03d8080ad899bf7cabde198` 经 Bundletool 1.17.2 生成设备对应的拆分包。安装前通过 16 KB 对齐检查，安装后读回的三个拆分包 SHA-256 与输入一致。
+
+| 拆分包 | 设备读回 SHA-256 |
+| --- | --- |
+| 基础 | `00ed245c19259f66f3112b03af39b3f69bba4297126245c37967d82fd6fa088d` |
+| arm64-v8a | `68945588c33437681de5ae1f25f66dc33261d7d5170e51a0edfd5b59437f1eb3` |
+| xxhdpi | `0af10581a9aaf69bd577cee1c05dcdf6fa1a6f289f2b52f9f833f9d27e2a2671` |
+
+六语种的 TXT 和 EPUB 各通过系统「文件」导入并核对开篇、末段。结束应用进程后移除下载原件，从书库用新进程恢复同一末页和原文，**12／12**。退出码为 0，运行后候选 AAB 的校验和一致。
+
+| 样书 | TXT 冷启动末页 | EPUB 冷启动末页 |
+| --- | --- | --- |
+| 简体中文 | 15／15 | 12／12 |
+| 英语 | 18／18 | 14／14 |
+| 韩文 | 15／15 | 12／12 |
+| 繁体中文（TXT 使用 Big5） | 15／15 | 12／12 |
+| 日文（EPUB 右起竖排） | 15／15 | 14／14 |
+| 阿拉伯文 RTL | 18／18 | 14／14 |
+
+两份阿拉伯文样书均恢复原文末句 `خاتمة سجل الميناء.`。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>`。临时系统镜像、测试签名、拆分包、样书和隔离模拟器已清理。
 
 <a id="macos-authored-epub-rtl-paragraphs"></a>
 
