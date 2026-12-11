@@ -89,12 +89,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 候选已纳入 WorkOS 和账号隔离，通过归档与哈希校验，APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-epub-original-text-note) · [Android 构建与校验](#android-workos-aab-16kb)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-workos-multilingual-candidate) · [Android 构建与校验](#android-workos-aab-16kb)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `546888257032` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `373c4b96ada0` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `04362872b8da` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `035bdaf1a147` |
 | Android 直接安装候选 | `release/android/89c275a27470-8c80c59799ff/SeaReader-Android-unsigned.apk` | `89c275a27470` |
 | Android 分发候选 | `release/android/89c275a27470-8c80c59799ff/SeaReader-Android-unsigned.aab` | `8c80c59799ff` |
 
@@ -4217,3 +4217,20 @@ Android 8 和 Android 15 使用同一隔离 Release 候选 `89c275a27470c6565c02
 经系统文件逐本导入简中、英语、韩文、繁体中文、日文和阿拉伯文 TXT／EPUB，跳到末页后结束进程、移除原件并从书库冷重开，**12／12** 读回末页和末句。繁体 Big5 TXT 第 15／15 页，日文右起竖排 EPUB 第 14／14 页，阿拉伯文 RTL TXT 和 EPUB 分别第 18／18、14／14 页。偶发的辅助功能空树经原测试重试恢复。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <AAB> --bundletool <可执行文件>`。
 
 临时 SDK、镜像、分包、测试证书、模拟器和样书已清理。保留上一候选 `9f656a1c2fa8-1a7abfd9d5c8` 供回退，清理更早候选约 202 MiB。本包的源码时间点早于[独立 SVG 页幅修订](#android-fixed-svg-viewport)。
+
+<a id="apple-workos-multilingual-candidate"></a>
+
+### SYS-02 Apple WorkOS 候选的六语种复验（2026-12-11）
+
+从 `64b16669` 的源码快照构建 arm64 设备候选，最低系统 iOS 18.0。主应用与分享扩展的 20 个文件在 IPA 与应用 ZIP 中逐一匹配，十种系统文档类型通过校验。IPA SHA-256 为 `04362872b8dab80e72d263d77ff29832fbb01ecff19647b30cb45558f0ae815c`，应用 ZIP 为 `035bdaf1a147701c464b80e9726a85848ad3a2c26990366d24f5f9b8be6e99a4`。打包流程现在检查英语和日语的 WorkOS 登录、同步文案。用同一设备构建验证了资源完整时产生两份归档，故意移除日语资源后在发布前失败。
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一源码的 Release 可执行文件 `fde3ec7a00784430091e365eb1587678df629a618caeb91e6fd0c2f1fc2f6a2e`。两端均通过系统入口导入 **12／12** 并比对原件哈希。每份样书均核对开篇、第二章、末页及冷启动续读。iPad 使用双页布局。iPhone 首件阿拉伯文 EPUB 交接中断两次，本轮测试按原有重试恢复。
+
+| 重点样书 | iPhone 冷启动续读 | iPad 冷启动续读 |
+| --- | --- | --- |
+| 繁体 Big5 TXT | 第 16／16 页 | 第 9–10／10 页 |
+| 日文右起竖排 EPUB | 第 16／16 页，原书页码 23 | 第 7–8／8 页，原书页码 23 |
+| 阿拉伯文 RTL TXT | 第 20／20 页 | 第 9–10／10 页 |
+| 阿拉伯文 RTL EPUB | 第 16／16 页 | 第 7–8／8 页 |
+
+两台模拟器分别通过标准与大字号下三套书库外观的 6 项检查。TXT 薄荷绿和 EPUB 下划线均通过创建、保存、重开、删除及再次重开。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`。中间构建、样书、模拟器及对应日志已清理。本包的源码时间点早于[独立 SVG 笔记修订](#apple-fixed-svg-original-text-note)。
