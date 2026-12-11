@@ -1,4 +1,5 @@
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -77,7 +78,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 "A Big5 TXT position keeps its UTF-16 text offset across display layouts.");
             Console.WriteLine("PASS The exact package round-trips a nonzero EPUB source offset and normalizes the Big5 TXT anchor.");
 
-            await VerifyCloudAccountSwitch(store, anchors, scratch);
+            await VerifyCloudAccountSwitch(store, anchors, session, scratch);
         }
         finally { library.Close(); }
     }
@@ -165,9 +166,9 @@ internal static partial class ReaderStartupSpreadSmoke
         }
     }
 
-    private static async Task VerifyCloudAccountSwitch(LibraryStore store, Type anchors, string scratch)
+    private static async Task VerifyCloudAccountSwitch(LibraryStore store, Type anchors, object session, string scratch)
     {
-        var accountA = Guid.NewGuid().ToString();
+        var accountA = Read<string>(Read<object>(session, "Identity"), "AccountId");
         var accountB = Guid.NewGuid().ToString();
         string localPath = Path.Combine(scratch, "Local book.txt");
         await File.WriteAllTextAsync(localPath, "Local book remains visible to the same OS user.");
@@ -217,6 +218,44 @@ internal static partial class ReaderStartupSpreadSmoke
             "B syncs only the independent local bookmark and its own book metadata.");
         Console.WriteLine("PASS Account switching isolates pulled progress, bookmark rows and downloaded original ownership in the exact package.");
 
+        var fixedPath = Path.Combine(scratch, "Cloud fixed EPUB.epub");
+        WriteFixedCloudEpub(fixedPath);
+        var fixedBook = await store.ImportAsync(fixedPath);
+        var fixedId = $"epub:{fixedBook.Id}";
+        const string fixedViewport = "native-page-view:{\"page\":2,\"x\":0.125,\"y\":0.375}";
+        await store.SavePositionAsync(fixedBook.Id, fixedViewport);
+        var progress = Read<object?>((await State(accountA))[fixedId]!, "Progress");
+        var numeric = anchors.GetMethod("FromLocal", Members | System.Reflection.BindingFlags.Static)!
+            .Invoke(null, ["epub", "2"]);
+        Require(progress is not null && Read<string>(progress, "LocalPosition") == fixedViewport &&
+            Equals(Read<object>(progress, "Anchor"), numeric) && Read<int?>(numeric!, "Chapter") == 1,
+            "A fixed EPUB's saved page and viewport can synchronize as the same chapter as its old numeric page.");
+
+        var assembly = anchors.Assembly;
+        using var client = (IDisposable)Activator.CreateInstance(assembly.GetType("SeaReader.Native.CloudApiClient", true)!)!;
+        var sync = Activator.CreateInstance(assembly.GetType("SeaReader.Native.CloudLibrarySync", true)!, Members, null,
+            [store, client], null)!;
+        await ApplyPeerProgress(1);
+        Require(await store.GetPositionAsync(fixedBook.Id) == fixedViewport,
+            "Matching cloud progress must retain the locally saved fixed EPUB viewport.");
+        await ApplyPeerProgress(2);
+        var newProgress = Read<object>((await State(accountA))[fixedId]!, "Progress");
+        Require(await store.GetPositionAsync(fixedBook.Id) == Read<string>(newProgress, "LocalPosition") &&
+            Read<int?>(Read<object>(newProgress, "Anchor"), "Chapter") == 2,
+            "Cloud progress to another physical sheet replaces the old resume viewport and reads back as page three.");
+
+        Task ApplyPeerProgress(int chapter)
+        {
+            var payload = JsonSerializer.Serialize(new
+            {
+                books = Array.Empty<object>(), bookmarks = Array.Empty<object>(), conflicts = Array.Empty<object>(), cursor = 1,
+                progress = new[] { new { id = fixedId, bookId = fixedId, rev = 1, anchor = new { type = "epub", chapter, offset = 0 } } }
+            });
+            var snapshot = JsonSerializer.Deserialize(payload, assembly.GetType("SeaReader.Native.CloudSnapshot", true)!,
+                new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+            return (Task)Call(sync, "ApplyDownloadedBookAsync", session, fixedId, snapshot, CancellationToken.None)!;
+        }
+
         object InvokeStore(string name, params object?[] arguments) =>
             typeof(LibraryStore).GetMethod(name, Members)!.Invoke(store, arguments)!;
 
@@ -227,6 +266,28 @@ internal static partial class ReaderStartupSpreadSmoke
             await Task.WhenAll(export, foreign);
             return (System.Collections.IDictionary)anchors.GetMethod("Read", Members | System.Reflection.BindingFlags.Static)!
                 .Invoke(null, [Read<object>(export, "Result"), Read<object>(foreign, "Result")])!;
+        }
+    }
+
+    private static void WriteFixedCloudEpub(string path)
+    {
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        Write("mimetype", "application/epub+zip", CompressionLevel.NoCompression);
+        Write("META-INF/container.xml", """<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""");
+        Write("book.opf", """
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">cloud-fixed-epub</dc:identifier><dc:title>Cloud fixed EPUB</dc:title><dc:language>en</dc:language><meta property="rendition:layout">pre-paginated</meta></metadata>
+              <manifest><item id="p1" href="p1.xhtml" media-type="application/xhtml+xml"/><item id="p2" href="p2.xhtml" media-type="application/xhtml+xml"/><item id="p3" href="p3.xhtml" media-type="application/xhtml+xml"/></manifest>
+              <spine><itemref idref="p1"/><itemref idref="p2"/><itemref idref="p3"/></spine>
+            </package>
+            """);
+        for (int page = 1; page <= 3; page++)
+            Write($"p{page}.xhtml", $"""<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Sheet {page}</title><meta name="viewport" content="width=640,height=900"/></head><body><p>Sheet {page}</p></body></html>""");
+
+        void Write(string name, string contents, CompressionLevel level = CompressionLevel.Optimal)
+        {
+            using var writer = new StreamWriter(zip.CreateEntry(name, level).Open());
+            writer.Write(contents);
         }
     }
 }

@@ -15,6 +15,8 @@ internal sealed record CloudLocalBookmark(long LocalId, string LocalPosition, st
 
 internal static class CloudReaderState
 {
+    private const string PageViewportPrefix = "native-page-view:";
+
     public static Dictionary<string, CloudLocalBook> Read(LibraryReadingData data, CloudForeignReadingData foreign)
     {
         var positions = data.NativeEpubPositions.Concat(data.ReadingPositions).ToLookup(row => row.BookId);
@@ -53,15 +55,19 @@ internal static class CloudReaderState
         if (int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int page) && page > 0)
             return format switch { "pdf" => new("pdf", Page: page), "epub" => new("epub", 0, Chapter: page - 1), _ => null };
         var position = StripPrefix(raw, "native-epub:");
-        position = StripPrefix(position, "native-page-view:");
+        position = StripPrefix(position, PageViewportPrefix);
         if (!position.StartsWith('{')) return null;
         try
         {
             using var document = JsonDocument.Parse(position);
             var item = document.RootElement;
             if (item.ValueKind != JsonValueKind.Object) return null;
-            if (format == "pdf" && Integer("page") is > 0 and var physical)
-                return new CloudAnchor("pdf", Page: physical);
+            if (Integer("page") is > 0 and var physical)
+            {
+                if (format == "pdf") return new CloudAnchor("pdf", Page: physical);
+                if (format == "epub" && raw.StartsWith(PageViewportPrefix, StringComparison.Ordinal))
+                    return new CloudAnchor("epub", 0, Chapter: physical - 1);
+            }
             var offset = Integer("offset");
             var chapter = Integer("chapter");
             bool HasPosition(string key) => item.TryGetProperty(key, out var member) && member.ValueKind != JsonValueKind.Null;
