@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 同页云同步修订版同源构建 `4a385aeb…`。[最新 26.4 回归](#apple-cloud-candidate-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 与 iPhone 安装同一可执行文件 `4a385aeb…`。[最新 26.4 回归](#apple-cloud-candidate-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过横排、竖排 EPUB 选字释义及四种版式的选字查找。上一 AAB 在 16 KB 环境通过十二份样书的系统导入与冷启动续读。此前 APK 在平板通过系统分屏 4／4。 | [选字验收](#android-selected-glossary-release) · [16 KB AAB 验收](#android-fixed-fragment-cloud-release-16k) · [平板系统分屏](#android-fixed-translation-tablet-system-split) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过横排、竖排 EPUB 选字释义及四种版式的选字查找。当前 AAB 在 16 KB 环境通过十二份样书的系统导入与冷启动续读。此前 APK 在平板通过系统分屏 4／4。 | [选字验收](#android-selected-glossary-release) · [16 KB AAB 验收](#android-glossary-aab-16k) · [平板系统分屏](#android-fixed-translation-tablet-system-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 多语言回归 APK 通过 12／12 和 RTL 固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [冷启动复验](#android-vertical-accessibility-candidate) |
 
@@ -93,7 +93,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 当前 Apple 归档基于 `30f11376` 的生产源码，包含 EPUB 选字术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
-当前 Android APK 和 AAB 使用 `be4c2f12` 的生产源码，增加从横排和竖排 EPUB 选字直达书内术语释义。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。上一 AAB 在 Android 15 的 16 KB 环境通过全部十二份样书的冷启动续读，当前 AAB 的 16 KB 运行验收待复验。[当前 APK 选字实测](#android-selected-glossary-release) · [上一 AAB 的 16 KB 实测](#android-fixed-fragment-cloud-release-16k)
+当前 Android APK 和 AAB 使用 `be4c2f12` 的生产源码，增加从横排和竖排 EPUB 选字直达书内术语释义。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。当前 AAB 在 Android 15 的 16 KB 环境通过全部十二份样书的冷启动续读。[当前 APK 选字实测](#android-selected-glossary-release) · [当前 AAB 的 16 KB 实测](#android-glossary-aab-16k)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
@@ -5126,3 +5126,21 @@ PDF 用例的夹具改为每页仅含 Lighthouse，避免测试长按选到夹�
 横排与竖排 EPUB 的原生选区菜单在书内含术语表时提供「术语释义」。选中文字唯一匹配同名词条时直接显示作者编写的释义，其余查询进入预填选中文字的术语列表。关闭释义后留在原文位置。
 
 Pixel 6、Android 15（API 35）arm64 模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。横排 EPUB 的 002 和竖排 EPUB 的 VerticalFindCode 都经原生长按打开对应释义，关闭后核对原页与源偏移。TXT、横排 EPUB、竖排 EPUB 和 PDF 的选字查找、跳转与返回亦通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --selected-text-find-only`。
+
+
+<a id="android-glossary-aab-16k"></a>
+
+### Android 当前分发候选的 16 KB 多语言验收（2026-12-12）
+
+用 Bundletool 1.17.2 从 AAB `deb3d89471beacc0c45bfddede0dfd5969beb86b76f2a3d78399182913d8f5f6` 安装基础、arm64 和 xxhdpi 三个分包，核对安装文件的 SHA-256。Pixel 6 的 Android 15 隔离模拟器实际页大小为 16,384 字节。六语种 TXT／EPUB 经系统文件入口导入，共 **12／12** 通过。结束进程并移除下载副本后，从书库逐本读回相同末页和末段。
+
+| 语种 | TXT 冷启动末页 | EPUB 冷启动末页 |
+| --- | --- | --- |
+| 简体中文 | 15／15 | 12／12 |
+| 英语 | 18／18 | 14／14 |
+| 韩文 | 15／15 | 12／12 |
+| 繁体中文（TXT 为 Big5） | 15／15 | 12／12 |
+| 日文（EPUB 右起竖排） | 15／15 | 14／14 |
+| 阿拉伯文 RTL | 18／18 | 14／14 |
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.aab --cold-only`，并提供 Bundletool 和 Android 35 的 `google_apis_ps16k` arm64 镜像。成功运行退出码为 0，临时 SDK、系统镜像、模拟器、拆分包和样书均随 scratch 清理。
