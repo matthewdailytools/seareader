@@ -4826,7 +4826,7 @@ class LibraryTestRunner : Instrumentation() {
             "reader position and original annotation; retry changed only the note"
     }
 
-    private fun fixedSvgNoteFixture(quote: String, authoredSheet: String? = null): ByteArray {
+    private fun fixedSvgNoteFixture(quote: String, authoredSheet: String? = null, cover: String = "Original cover"): ByteArray {
         val fixture = ByteArrayOutputStream()
         ZipOutputStream(fixture).use { archive ->
             fun entry(path: String, content: String) {
@@ -4854,7 +4854,7 @@ class LibraryTestRunner : Instrumentation() {
             """.trimIndent())
             entry("EPUB/cover.xhtml", """
                 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Original cover</title>
-                  <meta name="viewport" content="width=600,height=900"/></head><body>Original cover</body></html>
+                  <meta name="viewport" content="width=600,height=900"/></head><body>$cover</body></html>
             """.trimIndent())
             entry("EPUB/plate.svg", authoredSheet ?: """
                 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
@@ -5155,12 +5155,15 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun verifyFixedSvgViewport(createNote: Boolean = false): String {
         val quote = "HarborArchive"
+        val title = "Fixed SVG Citation QA"
+        val author = "李 海"
+        val cover = "Cover citation for $quote"
         val note = "Desktop SVG geometry note"
         val newNote = "New note from the second SVG occurrence"
         val linkColor = 0xFFBA3465.toInt()
         val blankColor = 0xFFF8EBBE.toInt()
         val scriptColor = 0xFF1C7095.toInt()
-        val fixture = fixedSvgNoteFixture(quote)
+        val fixture = fixedSvgNoteFixture(quote, cover = if (createNote) cover else "Original cover")
         lateinit var bookId: String
         lateinit var intrinsic: Pair<Double, Double>
         fun desktopAnchor(x: Double, y: Double, w: Double, h: Double): JSONObject = JSONObject().put("page", 2)
@@ -5168,6 +5171,7 @@ class LibraryTestRunner : Instrumentation() {
         withResumedTestBook("Fixed SVG Viewport QA.epub", fixture, "OFF", ReaderLayout.SINGLE,
             prepare = { library, book ->
                 bookId = book.id
+                if (createNote) check(library.editBookDetails(book.id, title, author))
                 NativeDocument.open(library.file(book), book).use { document ->
                     val pages = (document as Epub).fixedSheets
                     check(pages.size == 2 && pages[0].width == 600.0 && pages[0].height == 900.0)
@@ -5231,7 +5235,7 @@ class LibraryTestRunner : Instrumentation() {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
                 SystemClock.sleep(450)
             }
-            fun selectedGlyphs() = evaluateNoteJavascript(web, """
+            fun selectedGlyphs() = evaluateNoteJavascript(sourceWeb(), """
                 (() => {
                     const selected = window.getSelection();
                     if (!selected || !selected.rangeCount || selected.isCollapsed) return null;
@@ -5285,8 +5289,9 @@ class LibraryTestRunner : Instrumentation() {
                 val blank = viewportPoint(680.0, 325.0)
                 tapReaderScreenPoint(blank.first, blank.second)
                 fun activate(label: String) {
+                    val selectionWeb = sourceWeb()
                     dispatchNativeSelectionAction(activity, label, selectionMode = {
-                        web.javaClass.getDeclaredField("selectionMode").apply { isAccessible = true }.get(web)
+                        selectionWeb.javaClass.getDeclaredField("selectionMode").apply { isAccessible = true }.get(selectionWeb)
                             as? android.view.ActionMode
                     }, requireVisibleToolbar = true) {
                         holdGlyph()
@@ -5294,6 +5299,8 @@ class LibraryTestRunner : Instrumentation() {
                         check(selected.getString(0) == quote && selected.getBoolean(3)) { "Wrong native SVG selection: $selected" }
                     }
                 }
+                verifyFixedSelectionTools(activity, bookId, title, author, quote, cover, ::activate)
+                waitForRenderedMarker(scriptColor)
                 activate(selectionAction)
                 waitForAccessibilityNode(quote) { it.isVisibleToUser && it.text?.toString() == quote }
                 val field = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
@@ -5377,12 +5384,49 @@ class LibraryTestRunner : Instrumentation() {
                 })
             }
         }
-        if (createNote) return "PASS: Genuine Android SVG selection, Copy, new note, exact geometry and source reopening"
+        if (createNote) return "PASS: Genuine Android SVG selection, source citation, book search, Copy, new note, exact geometry and source reopening"
         return "PASS: Standalone fixed EPUB SVG physical viewport, native geometry note and authored link return"
+    }
+
+    private fun verifyFixedSelectionTools(activity: Activity, bookId: String, title: String, author: String,
+                                          quote: String, cover: String, activate: (String) -> Unit) {
+        Library(targetContext).use { library ->
+            fun position() = library.books().single { it.id == bookId }.let { it.page to it.sourceOffset }
+            val before = position()
+            val marks = library.pdfHighlights(bookId)
+            val clipboard = activity.getSystemService(ClipboardManager::class.java)
+            fun verifyClipboard(expected: String) {
+                waitForReaderView(activity, "$title foreground clipboard '$expected'") {
+                    Unit.takeIf { activity.hasWindowFocus() && clipboard.primaryClip?.getItemAt(0)?.text == expected }
+                }
+                check(multilingualFolio(activity, 2).first == 2 && position() == before)
+            }
+            activate(activity.getString(R.string.copy_selection_with_source))
+            verifyClipboard("$title\n\nAuthor: $author\n\nPage 2\n\n$quote")
+            activate(activity.getString(android.R.string.copy))
+            verifyClipboard(quote)
+            activate(activity.getString(R.string.find_in_book))
+            waitForAccessibilityNode(activity.getString(R.string.search_results)) { it.isVisibleToUser }
+            check(position() == before) { "Opening fixed EPUB search moved the reader" }
+            val result = waitForAccessibilityNode(cover) { it.isVisibleToUser && it.text?.contains(cover) == true }
+            val row = generateSequence(result) { it.parent }.first { it.isClickable }
+            check(row.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            multilingualFolio(activity, 1)
+            clickAccessibilityNode(activity.getString(R.string.return_to_origin))
+            multilingualFolio(activity, 2)
+            check(position() == before) { "Returning from fixed EPUB search did not restore the original page" }
+            check(library.pdfHighlights(bookId) == marks) { "Copying or searching changed the underlying annotations" }
+            sendStatus(1, Bundle().apply {
+                putString("stream", "\nFIXED EPUB SELECTION TOOLS $title quote=$quote citation=Page 2 search=2→1→2\n")
+            })
+        }
     }
 
     private fun verifyFixedEpubSelectionNote(cold: Boolean): String {
         val quote = "HarborArchive"
+        val title = "Fixed XHTML Citation QA"
+        val author = "李 海"
+        val cover = "Cover citation for $quote"
         val note = "Fixed EPUB note added at the second occurrence"
         val revised = "Fixed EPUB note edited in the original leaf"
         val marker = 0xFFD01572.toInt()
@@ -5395,7 +5439,9 @@ class LibraryTestRunner : Instrumentation() {
         Library(targetContext).use { library ->
             val book = if (cold) library.books().single { it.id == checkpoint.getString("book", null) } else {
                 val bytes = uniqueEpubFixture("mobile-fixed-epub.epub") { path, contents ->
-                    if (path != "EPUB/chapter-2.xhtml") contents else contents.decodeToString().replace("</body>", """
+                    if (path == "EPUB/chapter-1.xhtml") contents.decodeToString()
+                        .replace("</body>", "<p>$cover</p></body>").encodeToByteArray()
+                    else if (path != "EPUB/chapter-2.xhtml") contents else contents.decodeToString().replace("</body>", """
                         <div id="other-copy" style="position:absolute;left:128px;top:480px;font:32px/42px monospace;">$quote heading!&#160;</div>
                         <div id="selected-copy" style="position:absolute;left:128px;top:540px;font:32px/42px monospace;">$quote passage</div>
                         <a href="chapter-1.xhtml" style="display:block;position:absolute;left:128px;top:640px;width:192px;height:40px;background:#d01572;">Source link</a>
@@ -5407,6 +5453,7 @@ class LibraryTestRunner : Instrumentation() {
                     """.trimIndent()).encodeToByteArray()
                 }
                 library.importBook("Fixed EPUB Original Text QA.epub", bytes.inputStream()).also {
+                    check(library.editBookDetails(it.id, title, author))
                     library.setPosition(it.id, 0, reopened = true)
                     check(checkpoint.edit().putString("book", it.id).commit())
                 }
@@ -5474,9 +5521,8 @@ class LibraryTestRunner : Instrumentation() {
                     glyph().let { tap(it.x, it.y) }
                     waitForAccessibilityNode(text) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$text" }
                 }
-                fun addSelectionNote(inspect: (android.webkit.WebView) -> Unit = {}) {
+                fun activateSelection(action: String, inspect: (android.webkit.WebView) -> Unit) {
                     val web = sourceWeb()
-                    val action = activity.getString(R.string.annotation_add_selection_note)
                     dispatchNativeSelectionAction(activity, action, selectionMode = {
                         runCatching { web.javaClass.getDeclaredField("selectionMode").apply { isAccessible = true }.get(web)
                             as? android.view.ActionMode }.getOrNull()
@@ -5487,6 +5533,8 @@ class LibraryTestRunner : Instrumentation() {
                         inspect(web)
                     }
                 }
+                fun addSelectionNote(inspect: (android.webkit.WebView) -> Unit = {}) =
+                    activateSelection(activity.getString(R.string.annotation_add_selection_note), inspect)
                 fun actualMint(): Boolean {
                     val color = glyph().let { pixel(it.x, it.y) }
                     return android.graphics.Color.green(color) > android.graphics.Color.red(color) + 20
@@ -5509,6 +5557,11 @@ class LibraryTestRunner : Instrumentation() {
                 check(pixel(.78f, .638f) == baseBlue) { "The book's authored event handler ran" }
 
                 if (!cold) {
+                    verifyFixedSelectionTools(activity, book.id, title, author, quote, cover) { action ->
+                        activateSelection(action) { web ->
+                            check(evaluateNoteJavascript(web, "window.getSelection().toString()") == JSONObject.quote(quote))
+                        }
+                    }
                     val fragment = waitForRenderedMarker(fragmentMarker)
                     tapReaderScreenPoint(fragment.x.toInt(), fragment.y.toInt())
                     check(multilingualFolio(activity, 2) == opening)

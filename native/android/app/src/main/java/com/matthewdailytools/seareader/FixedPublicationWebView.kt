@@ -28,6 +28,8 @@ internal class FixedPublicationWebView(
 ) : WebView(context) {
     private val pageAddress = Uri.parse(pageUrl)
     var onAddSelectionNote: ((PdfHighlight) -> Unit)? = null
+    var onCopyWithSource: ((String) -> Unit)? = null
+    var onFindSelection: ((String) -> Unit)? = null
     private var selectionMode: ActionMode? = null
     val selectionActive: Boolean get() = selectionMode != null
 
@@ -75,11 +77,16 @@ internal class FixedPublicationWebView(
 
     override fun startActionMode(callback: ActionMode.Callback, type: Int): ActionMode? {
         val addNote = onAddSelectionNote
-        if (type != ActionMode.TYPE_FLOATING || addNote == null || !showingPage()) return super.startActionMode(callback, type)
+        val copyWithSource = onCopyWithSource
+        val findSelection = onFindSelection
+        if (type != ActionMode.TYPE_FLOATING || !showingPage() ||
+            (addNote == null && copyWithSource == null && findSelection == null)) return super.startActionMode(callback, type)
         val wrapper = object : ActionMode.Callback2() {
             override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
                 if (!callback.onCreateActionMode(mode, menu)) return false
-                menu.add(Menu.NONE, ADD_NOTE, Menu.NONE, R.string.annotation_add_selection_note)
+                if (addNote != null) menu.add(Menu.NONE, ADD_NOTE, Menu.NONE, R.string.annotation_add_selection_note)
+                if (copyWithSource != null) menu.add(Menu.NONE, COPY_WITH_SOURCE, Menu.NONE, R.string.copy_selection_with_source)
+                if (findSelection != null) menu.add(Menu.NONE, FIND_SELECTION, Menu.NONE, R.string.find_in_book)
                 selectionMode = mode
                 return true
             }
@@ -87,18 +94,26 @@ internal class FixedPublicationWebView(
             override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = callback.onPrepareActionMode(mode, menu)
 
             override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-                if (item.itemId != ADD_NOTE) return callback.onActionItemClicked(mode, item)
-                evaluateJavascript(selectionScript) { result ->
-                    if (!showingPage() || !hasWindowFocus() || selectionMode !== mode || onAddSelectionNote !== addNote) {
-                        return@evaluateJavascript
+                when (item.itemId) {
+                    ADD_NOTE -> evaluateSelection(mode, selectionScript) { result ->
+                        if (onAddSelectionNote !== addNote) return@evaluateSelection
+                        val mark = result?.let { runCatching { selectionMark(it) }.getOrNull() }
+                        if (mark == null) {
+                            Toast.makeText(context, R.string.annotation_selection_without_geometry, Toast.LENGTH_SHORT).show()
+                        } else {
+                            mode.finish()
+                            addNote?.invoke(mark)
+                        }
                     }
-                    val mark = runCatching { selectionMark(JSONObject(result)) }.getOrNull()
-                    if (mark == null) {
-                        Toast.makeText(context, R.string.annotation_selection_without_geometry, Toast.LENGTH_SHORT).show()
-                    } else {
+                    COPY_WITH_SOURCE, FIND_SELECTION -> evaluateSelection(mode, quoteScript) { result ->
+                        val action = if (item.itemId == COPY_WITH_SOURCE) copyWithSource else findSelection
+                        val currentAction = if (item.itemId == COPY_WITH_SOURCE) onCopyWithSource else onFindSelection
+                        if (action == null || currentAction !== action) return@evaluateSelection
+                        val quote = result?.optString("quote")?.takeUnless(String::isBlank) ?: return@evaluateSelection
                         mode.finish()
-                        addNote(mark)
+                        action(quote)
                     }
+                    else -> return callback.onActionItemClicked(mode, item)
                 }
                 return true
             }
@@ -114,6 +129,14 @@ internal class FixedPublicationWebView(
             }
         }
         return super.startActionMode(wrapper, type)
+    }
+
+    private fun evaluateSelection(mode: ActionMode, script: String, accept: (JSONObject?) -> Unit) {
+        evaluateJavascript(script) { result ->
+            if (showingPage() && hasWindowFocus() && selectionMode === mode) {
+                accept(runCatching { JSONObject(result) }.getOrNull())
+            }
+        }
     }
 
     fun afterUnlinkedTap(point: PointF, action: () -> Unit) {
@@ -232,12 +255,18 @@ internal class FixedPublicationWebView(
         })()
     """.trimIndent()
 
-    private val selectionScript = """
-        (() => {
+    private val selectionQuote = """
             const selection = window.getSelection();
             if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
             const quote = selection.toString().trim();
             if (!quote || quote.length > 65536) return null;
+    """.trimIndent()
+
+    private val quoteScript = """(() => { $selectionQuote return { quote }; })()"""
+
+    private val selectionScript = """
+        (() => {
+            $selectionQuote
             $fixedPageCoordinates
             const range = selection.getRangeAt(0);
             const ancestor = range.commonAncestorContainer;
@@ -271,6 +300,8 @@ internal class FixedPublicationWebView(
 
     private companion object {
         const val ADD_NOTE = 0x00ABC128
+        const val FIND_SELECTION = 0x00ABC129
+        const val COPY_WITH_SOURCE = 0x00ABC12A
         const val SVG_RECT_LIMIT = 2048
         const val visualViewportScript = """
             const viewport = window.visualViewport ||

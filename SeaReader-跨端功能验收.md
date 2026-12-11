@@ -4173,6 +4173,16 @@ Android 14 Pixel Tablet 后用当前固定版修订 APK `2c9529d8d1c26e8a5147930
 
 复跑入口为 `python3 -B native/tests/verify_android_multilingual.py --device both --vertical-authored-scroll-note-only`，可用 `--apk <APK>` 指定候选。两轮临时模拟器、应用签名、构建和样书均已清理。
 
+<a id="android-fixed-epub-copy-find-selection"></a>
+
+### RD-04 Android 固定版 EPUB 带出处复制与书内查找
+
+在 Android 15 ARM64 Pixel 6 模拟器用上一版 APK `264e98c4…` 实际长按独立 SVG 的第二个 `HarborArchive`。系统选字菜单有添加笔记和普通复制，缺少带出处复制与查找。修订版从当前原稿选区读取文字，复制时带上书名、作者和物理页码，查找时把原文交给现有的全书搜索。
+
+Release APK SHA-256 为 `4b652c6f0a070abc736b74322879f1857decb401b51e84594950dd05d813a645`。同一 Android 15 模拟器（4 KB 内存页，WebView 124.0.6367.219）上，固定 XHTML 和独立 SVG 两种样书均核对引用中的书名、作者「李 海」、原书物理第 2 页和选区 `HarborArchive`，普通复制仍只包含选中文字。书内查找实际打开第 1 页的结果，从历史回到原第 2 页。SVG 实际触点依次点按工具条与溢出菜单。XHTML 通过可见的原生无障碍控件执行两项操作，并覆盖冷重开、原文标注、230% 缩放和作者链接。查找证据覆盖物理页，逐字命中着色仍待验证。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --fixed-svg-selection-note-only` 和 `--fixed-epub-selection-note-only`。Release 编译、Lint 和原生测试通过，临时构建、样书和模拟器已清理。
+
 <a id="apple-fixed-epub-original-text-note"></a>
 
 ### RD-04 iPhone 与 iPad 固定版 EPUB 原文选区笔记（2026-12-11）

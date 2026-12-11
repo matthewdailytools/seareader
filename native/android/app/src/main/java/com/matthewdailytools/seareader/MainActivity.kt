@@ -4946,6 +4946,12 @@ class MainActivity : Activity() {
                         val existing = library.pdfHighlights(owner.id, index).firstOrNull { it.bounds == selected.bounds }
                         editPdfMark(owner, existing ?: selected, freshSelection = existing == null, onSaved = ::refreshAnnotations)
                     }
+                    web.onCopyWithSource = { quote ->
+                        if (active()) copySelectionWithSource(book, owner, index, 0, quote)
+                    }
+                    web.onFindSelection = { quote ->
+                        if (active()) submitReaderFind(book, quote)
+                    }
                 }
                 showAnnotations()
                 fixedCenter?.let(publication::restoreCenter)
@@ -7510,7 +7516,7 @@ class MainActivity : Activity() {
                 val chapter = getString(R.string.chapter_number, number)
                 if (title.isBlank() || title == chapter) chapter else "$chapter · $title"
             }
-            doc.pdfSource != null -> getString(R.string.physical_page, page + 1)
+            doc.pdfSource != null || doc is Epub && page in doc.fixedSheets.indices -> getString(R.string.physical_page, page + 1)
             else -> return
         }
         val text = annotationCitationText(this, book, location, quote)
