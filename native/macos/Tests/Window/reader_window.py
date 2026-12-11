@@ -5,12 +5,15 @@ Requires Accessibility permission for the terminal. Keep the test window in fron
 """
 
 import argparse
+import hashlib
 from html import escape
 import json
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import os
 from pathlib import Path
 import re
+import shutil
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -61,7 +64,7 @@ class Reader:
 
 
 @contextmanager
-def launch(app, fixture, probe, home, presentation):
+def launch(app, fixture, probe, home, presentation, *, reopen_title=None):
     home.mkdir(exist_ok=True)
     process = subprocess.Popen(
         [app / "Contents/MacOS/SeaReader", "-ApplePersistenceIgnoreState", "YES",
@@ -72,7 +75,11 @@ def launch(app, fixture, probe, home, presentation):
     reader = Reader(process, probe)
     reader.presentation = presentation
     try:
-        reader.run("open", fixture, wait=True)
+        if reopen_title is not None:
+            reader.run("library-all", wait=True)
+            reader.run("resume", reopen_title, wait=True)
+        else:
+            reader.run("open", fixture, wait=True)
         reader.resize(1100)
         yield reader
     finally:
@@ -207,10 +214,14 @@ def multilingual(app, fixtures, probe, root):
             time.sleep(0.15)
 
     samples = json.loads((fixtures / "manifest.json").read_text(encoding="utf-8"))
+    imports = root / "imports"
+    imports.mkdir()
     for sample in samples:
         for extension in ("txt", "epub"):
             filename = f"{sample['name']}.{extension}"
-            fixture = (fixtures / filename).resolve(strict=True)
+            fixture = imports / filename
+            shutil.copy2(fixtures / filename, fixture)
+            expected_digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
             home = root / filename
             with launch(app, fixture, probe, home, "单页") as reader:
                 visible(reader, marker=sample["first"])
@@ -234,11 +245,21 @@ def multilingual(app, fixtures, probe, root):
                 assert len(found) == 2, (filename, found)
                 ending = found[sample["last"]]
                 reader.run("close")
-            with launch(app, fixture, probe, home, "单页") as reader:
+            library_books = home / "Library/Application Support/SeaReader/Books"
+            original, = library_books.iterdir()
+            assert hashlib.sha256(original.read_bytes()).hexdigest() == expected_digest, filename
+            database = library_books.parent / "mac-library.sqlite"
+            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as library:
+                row, = library.execute("SELECT payload FROM records WHERE namespace = 'books'").fetchall()
+                title = json.loads(row[0])["title"]
+            fixture.unlink()
+            with launch(app, None, probe, home, "单页", reopen_title=title) as reader:
                 reopened, _ = visible(reader, marker=sample["last"])
                 assert reopened == ending, (filename, ending, reopened)
+            assert list(library_books.iterdir()) == [original], filename
+            assert hashlib.sha256(original.read_bytes()).hexdigest() == expected_digest, filename
             print(f"PASS {filename} opening={opening} next={next_folio} second={found[sample['second']]} "
-                  f"ending={ending} reopened={reopened}", flush=True)
+                  f"ending={ending} reopened={reopened} sha256={expected_digest}", flush=True)
 
 
 def rtl_paragraphs(app, fixtures, probe, root):

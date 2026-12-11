@@ -46,7 +46,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | 平台与实际环境 | 十二份样书结果 | 构建及证据 |
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章、末段和重开续读，另通过 Big5 编码恢复、日文竖排双向翻页、阿拉伯文 RTL 及两组本地数字跳页。 | `fe0035a0` 同源码树 Release 便携包。[最新 Windows 回归](#windows-current-multilingual-fe0035a0) |
-| macOS 26.4.1 Apple Silicon 本机窗口 | 当前源码 arm64 Release 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | [本机旧版与当前源码复验](#macos-present-source-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
+| macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 插图查看及 PDF 选区笔记版可执行文件 `92793ee9…`。[本轮 26.4 回归](#apple-26-4-illustration-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 插图查看及 PDF 选区笔记版可执行文件 `affd3589…`。[本轮 26.4 回归](#apple-26-4-illustration-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 云书签冲突修订版 AAB 在 Pixel 6 的 16 KB 环境通过十二份样书的系统文件导入及冷启动续读。Android 15 平板此前通过系统分屏 4／4。 | [16 KB AAB 拆分安装与冷重开](#android-cloud-bookmark-release) · [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [系统分屏](#android-15-tablet-system-split) |
@@ -4810,6 +4810,14 @@ macOS 26.4.1 的 arm64 Release 原生窗口实测，旧版将含拉丁词开头�
 同一阿拉伯文段落跨页且续页从拉丁词开始时，旧版按续页文本重新判断方向，将该段和相邻 LTR 对照都放在 x=410.5。修订版按完整源段的方向处理续页，原生窗口字形范围的横坐标为 659.1，相邻 LTR 段保持 410.5。长 TXT 的分页与显示共用该方向判断，UTF-16 续读锚点沿用原文。
 
 macOS 26.4.1 在同一 arm64 签名 Release 可执行文件 `72c91252d2c26dd3625a7f78cad4c1f25b3b01e997c5f3709737b10ef72ba2d7` 上通过 TXT 与 EPUB 方向对照 2／2，六语种十二份原生样书的入库 SHA-256、逐页正文、末段及退出重开也通过。繁体 Big5 TXT 恢复第 13／13 页，日文竖排 EPUB 恢复第二章第 7／7 页，阿拉伯文 TXT 和 EPUB 分别恢复第 13／13、8／8 页。原生冒烟另通过长 TXT 的 CRLF、emoji 及末页。各次临时构建和样书已清理。
+
+<a id="macos-checked-local-original-multilingual"></a>
+
+### FMT-01／FMT-02 macOS 移除导入副本后的十二份样书续读（2026-12-11）
+
+macOS 26.4.1 Apple Silicon 的临时原生 arm64 Release 以 `fe0035a0` 的生产源码构建，可执行文件 SHA-256 为 `2d04f58f87388aabaecbf397443c3fab786c48c27b5fbb7bf4e1341befac2fa7`。六种语言十二份 TXT／EPUB 逐本通过系统入口导入，在实际阅读窗核对开篇、前后翻页、第二章原文和末段。逐本关闭并终止应用，校验书库私有原件的 SHA-256，再移除本轮用来导入的副本。重新启动后，从「全部书籍」打开同一书目，十二份均恢复同一末页和原文，库内仍各有一份内容一致的原件。繁体 Big5 TXT 恢复第 18／18 页，日文竖排 EPUB 恢复第二章第 8／8 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 18／18、14／14 页。
+
+首轮验收从首页续读卡打开末页书目时未找到对应卡片，改用实际书库的书目控件后完整通过。复跑入口为 `native/macos/Tests/Window/reader_window.py <临时 Release 应用> <生成的样书目录> --case multilingual`。构建、书库、输入副本以及本轮在系统临时目录产生的窗口状态已清理。
 
 <a id="windows-workos-multilingual-release"></a>
 

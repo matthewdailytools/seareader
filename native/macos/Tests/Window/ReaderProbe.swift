@@ -78,6 +78,20 @@ if args[1] == "open" {
     }
     exit(0)
 }
+if args[1] == "library-all" || args[1] == "resume" {
+    process.activate()
+    guard let library = windows.first(where: { text($0, kAXIdentifierAttribute) == "library" }) else { exit(3) }
+    let target = descendants(library).first {
+        guard text($0, kAXRoleAttribute) == kAXButtonRole else { return false }
+        let label = text($0, kAXDescriptionAttribute)
+        if args[1] == "library-all" { return label == "全部书籍" }
+        guard args.count == 3 else { return false }
+        return label == args[2] || label.contains(args[2] + "、")
+    }
+    guard let target else { exit(3) }
+    guard AXUIElementPerformAction(target, kAXPressAction as CFString) == .success else { exit(4) }
+    exit(0)
+}
 guard let reader = windows.first(where: { text($0, kAXIdentifierAttribute).contains("reader-AppWindow") }),
       let rect = frame(reader) else { exit(3) }
 let point = CGPoint(x: rect.midX, y: rect.midY)
