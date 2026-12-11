@@ -1,4 +1,5 @@
 import AppKit
+import CoreFoundation
 import CryptoKit
 import Foundation
 import PDFKit
@@ -121,6 +122,7 @@ struct ReadingMark: Codable, Equatable, Identifiable {
     var bounds: [CGRect]? = nil
     var created: Date? = nil
     var windowsAnchor: String? = nil
+    var fixedEPUBRegions: [CGRect]? = nil
     var cloudBookmarkAccount: String? = nil
     var cloudBookmarkID: String? = nil
     var cloudBookmarkIDAccount: String? = nil
@@ -548,6 +550,7 @@ final class LibraryStore: ObservableObject {
     func document(for book: LibraryBook, textEncoding: ReaderTextEncoding = .automatic) async throws -> ReaderDocument {
         if textEncoding == .automatic, let document = cachedDocuments[book.id] {
             positionMetrics[book.id] = PositionMetrics(document: document)
+            promoteFixedEPUBAnnotations(for: book, document: document)
             return document
         }
         let url = url(for: book)
@@ -562,6 +565,7 @@ final class LibraryStore: ObservableObject {
             cachedDocuments[book.id] = document
         }
         positionMetrics[book.id] = PositionMetrics(document: document)
+        promoteFixedEPUBAnnotations(for: book, document: document)
         if book.epubSeries == nil, let metadata = document.epubSeries {
             cacheSeriesMetadata([(book.id, metadata)])
         }
@@ -1085,9 +1089,17 @@ extension LibraryStore {
     func importWindowsReadingData(_ preview: WindowsReadingImportPreview) async throws -> WindowsReadingImportReport {
         let data = preview.data
         let initialMatches = matchedExchangeBooks(data)
+        let legacyFixedCandidates = Dictionary(uniqueKeysWithValues: initialMatches.values.compactMap {
+            book -> (String, [WindowsReadingData.Annotation])? in
+            guard book.format == .epub, let rows = readingData(book.id).unplacedWindowsAnnotations, !rows.isEmpty else {
+                return nil
+            }
+            return (book.digest, rows)
+        })
         let anchors = Set(data.readingPositions.map(\.bookId) + data.nativeEpubPositions.map(\.bookId) +
                           data.bookmarks.map(\.bookId) + data.annotations.map(\.bookId) + data.recognizedPages.map(\.bookId))
-        let targets = initialMatches.values.filter { anchors.contains($0.digest) }.map { ($0.digest, url(for: $0)) }
+        let targets = initialMatches.values.filter { anchors.contains($0.digest) || legacyFixedCandidates[$0.digest] != nil }
+            .map { ($0.digest, url(for: $0)) }
         let positions = Dictionary(uniqueKeysWithValues: data.readingPositions.map { ($0.bookId, $0) })
         let native = Dictionary(uniqueKeysWithValues: data.nativeEpubPositions.map { ($0.bookId, $0) })
         let bookmarks = Dictionary(grouping: data.bookmarks, by: \.bookId)
@@ -1110,10 +1122,19 @@ extension LibraryStore {
                     try Task.checkCancellation()
                     resolved.bookmarks[item.position] = WindowsExchangeAnchor.resolve(item.position, document: document, pdf: source.pdf)
                 }
+                var fixed = FixedEPUBExchange(document: document)
                 for item in annotations[digest] ?? [] {
                     try Task.checkCancellation()
-                    resolved.annotations[item.position] = WindowsExchangeAnchor.resolve(item.position,
-                        document: document, pdf: source.pdf, quote: item.quotation)
+                    if let target = fixed.target(item) {
+                        resolved.fixedEPUBAnnotations[item.position] = target
+                    } else {
+                        resolved.annotations[item.position] = WindowsExchangeAnchor.resolve(item.position,
+                            document: document, pdf: source.pdf, quote: item.quotation)
+                    }
+                }
+                for item in legacyFixedCandidates[digest] ?? [] {
+                    try Task.checkCancellation()
+                    resolved.legacyFixedEPUBAnnotations[item.position] = fixed.target(item)
                 }
                 result[digest] = resolved
             }
@@ -1187,6 +1208,7 @@ extension LibraryStore {
                     } else { unmapped += 1 }
                 }
             }
+            if let payload { Self.promoteFixedEPUBAnnotations(in: &record, targets: payload.legacyFixedEPUBAnnotations) }
             var knownBookmarks = Set(record.marks.lazy.filter { $0.kind == .bookmark }.compactMap(\.windowsAnchor))
             var knownAnnotations = Set(record.marks.lazy.filter { $0.kind != .bookmark }.compactMap(\.windowsAnchor))
             var bookmarkPositions = Set(record.marks.lazy.filter { $0.kind == .bookmark }.map(\.position))
@@ -1205,6 +1227,10 @@ extension LibraryStore {
                 }
             }
             for item in annotations[entry.id] ?? [] where knownAnnotations.insert(item.position).inserted {
+                if let target = payload?.fixedEPUBAnnotations[item.position] {
+                    record.marks.append(Self.fixedEPUBMark(item, target: target))
+                    continue
+                }
                 guard let target = payload?.annotations[item.position] else {
                     record.unplacedWindowsAnnotations = (record.unplacedWindowsAnnotations ?? []) + [item]
                     unmapped += 1
@@ -1345,6 +1371,38 @@ extension LibraryStore {
         }
     }
 
+    private static func fixedEPUBMark(_ item: WindowsReadingData.Annotation, target: FixedEPUBExchange.Target) -> ReadingMark {
+        ReadingMark(position: ReadingPosition(chapter: target.page), quote: item.quotation, note: item.note,
+                    kind: item.highlight == "none" ? .note : .highlight, color: localHighlight(item.highlight),
+                    created: WindowsReadingData.date(item.updatedAt), windowsAnchor: item.position,
+                    fixedEPUBRegions: target.regions)
+    }
+
+    private func promoteFixedEPUBAnnotations(for book: LibraryBook, document: ReaderDocument) {
+        guard document.format == .epub, document.fixedLayout,
+              let rows = readingData(book.id).unplacedWindowsAnnotations else { return }
+        var exchange = FixedEPUBExchange(document: document)
+        var targets: [String: FixedEPUBExchange.Target] = [:]
+        for item in rows { targets[item.position] = exchange.target(item) }
+        guard !targets.isEmpty else { return }
+        updateReading(book.id) { Self.promoteFixedEPUBAnnotations(in: &$0, targets: targets) }
+    }
+
+    private static func promoteFixedEPUBAnnotations(in record: inout BookReadingData,
+                                                    targets: [String: FixedEPUBExchange.Target]) {
+        guard !targets.isEmpty, let rows = record.unplacedWindowsAnnotations else { return }
+        var known = Set(record.marks.lazy.filter { $0.kind != .bookmark }.compactMap(\.windowsAnchor))
+        var remaining: [WindowsReadingData.Annotation] = []
+        for item in rows {
+            guard let target = targets[item.position] else {
+                remaining.append(item)
+                continue
+            }
+            if known.insert(item.position).inserted { record.marks.append(fixedEPUBMark(item, target: target)) }
+        }
+        record.unplacedWindowsAnnotations = remaining.isEmpty ? nil : remaining
+    }
+
     nonisolated private static func windowsHighlight(_ mark: ReadingMark) -> String {
         guard mark.kind == .highlight else { return "none" }
         switch mark.color {
@@ -1372,6 +1430,75 @@ private struct ResolvedWindowsBook: Sendable {
     var labels: [String: String] = [:]
     var bookmarks: [String: WindowsExchangeAnchor.Target] = [:]
     var annotations: [String: WindowsExchangeAnchor.Target] = [:]
+    var fixedEPUBAnnotations: [String: FixedEPUBExchange.Target] = [:]
+    var legacyFixedEPUBAnnotations: [String: FixedEPUBExchange.Target] = [:]
+}
+
+private struct FixedEPUBExchange {
+    struct Target: Sendable {
+        let page: Int
+        let regions: [CGRect]
+    }
+
+    let document: ReaderDocument
+    private var svgFrames: [Int: Bool] = [:]
+
+    init(document: ReaderDocument) { self.document = document }
+
+    mutating func target(_ row: WindowsReadingData.Annotation) -> Target? {
+        guard document.format == .epub, document.fixedLayout,
+              !row.quotation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              row.highlight != "none" || !row.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              row.position.first == "{", let fields = WindowsReadingData.preferenceObject(row.position),
+              fields.allSatisfy({ ["page", "rects", "x", "y"].contains($0.key) || $0.value is NSNull }) else { return nil }
+        for key in ["x", "y"] {
+            if let value = fields[key], !(value is NSNull), Self.number(value) != 0 { return nil }
+        }
+        guard let page = Self.number(fields["page"]), page.rounded() == page, page >= 1,
+              page <= Double(document.fixedPages.count), let rawRegions = fields["rects"] as? [[Any]],
+              (1...80).contains(rawRegions.count) else { return nil }
+        let index = Int(page) - 1
+        var regions: [CGRect] = []
+        for raw in rawRegions {
+            let values = raw.compactMap { Self.number($0) }
+            guard raw.count == 4, values.count == 4, values.allSatisfy({ (0...1).contains($0) }) else { return nil }
+            let (x, y, width, height) = (values[0], values[1], values[2], values[3])
+            // The Windows writer rounds each coordinate independently to five decimal places.
+            guard x < 1, y < 1, width > 0, height > 0, x + width <= 1.000_01, y + height <= 1.000_01 else { return nil }
+            regions.append(CGRect(x: x, y: y, width: min(width, 1 - x), height: min(height, 1 - y)))
+        }
+        guard compatibleFrame(at: index) else { return nil }
+        return Target(page: index, regions: regions)
+    }
+
+    private mutating func compatibleFrame(at index: Int) -> Bool {
+        guard document.chapters.indices.contains(index) else { return false }
+        let path = document.chapters[index].id
+        guard document.epubMediaType(path: path) == "image/svg+xml" else { return true }
+        if let known = svgFrames[index] { return known }
+        // Windows uses the viewBox for standalone SVG sheets. A competing Mac frame
+        // can give the same source glyph a different normalized position.
+        let valid = svgFrameMatches(path: path, page: document.fixedPages[index])
+        svgFrames[index] = valid
+        return valid
+    }
+
+    private func svgFrameMatches(path: String, page: ReaderFixedPage) -> Bool {
+        guard let data = try? document.epubResource(path: path),
+              let xml = try? XMLDocument(data: data, options: [.nodeLoadExternalEntitiesNever]),
+              let root = xml.rootElement(), root.localName == "svg",
+              let viewBox = root.attribute(forName: "viewBox")?.stringValue else { return false }
+        let tokens = viewBox.split(whereSeparator: { $0 == "," || $0.isWhitespace })
+        let values = tokens.compactMap { Double($0) }
+        return tokens.count == 4 && values.count == 4 && values.allSatisfy(\.isFinite) &&
+            values[2] == page.width && values[3] == page.height
+    }
+
+    private static func number(_ value: Any?) -> Double? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue.isFinite else { return nil }
+        return number.doubleValue
+    }
 }
 
 private struct ExchangeDocument {

@@ -7,6 +7,7 @@ private struct ExchangeCheckError: Error { let check: String }
 enum WindowsReadingExchangeTests {
     static func run(fixtures: URL) async throws {
         try await pdfRegionGeometry(fixtures: fixtures)
+        try await fixedEPUBGeometry(fixtures: fixtures)
         if let directory = ProcessInfo.processInfo.environment["SEAREADER_APPLE_EPUB_EXCHANGE_FIXTURES"] {
             try await verifyAppleEPUBDefaults(from: URL(fileURLWithPath: directory), fixtures: fixtures)
         }
@@ -195,6 +196,73 @@ enum WindowsReadingExchangeTests {
                   WindowsReadingData.dayKey(3_652_058) == "9999-12-31")
         try await readingGoalHistory(fixtures: fixtures)
         try timing()
+    }
+
+    private static func fixedEPUBGeometry(fixtures: URL) async throws {
+        let profile = fixtures.appendingPathComponent("fixed-epub-geometry-library")
+        let library = LibraryStore(directory: profile)
+        let book = try await library.importBook(fixtures.appendingPathComponent("fixed.epub"))
+        let input = fixtures.appendingPathComponent("fixed-epub-geometry.json")
+        _ = try await library.exportWindowsReadingData(to: input)
+        var exchange = try WindowsReadingData.read(input)
+        let styles = ["mint", "lavender", "amber", "underline", "none"]
+        let wirePositions = [
+            #"{"page":1,"rects":[[0.2,0.3,0.4,0.05],[0.2,0.36,0.2,0.05]]}"#,
+            #"{"page":1,"rects":[[0.2,0.45,0.3,0.04]]}"#,
+            #"{"page":1,"rects":[[0.2,0.55,0.3,0.04]]}"#,
+            #"{"page":1,"rects":[[0.8,0.65,0.20001,0.04]]}"#,
+            #"{"page":1,"rects":[[0.2,0.75,0.3,0.04]]}"#
+        ]
+        func annotation(_ id: Int, position: String, style: String) -> WindowsReadingData.Annotation {
+            .init(id: Int64(id), bookId: book.digest, position: position, quotation: "Fixed coastal chart.",
+                  note: style == "none" ? "Page note" : "", updatedAt: 0, highlight: style)
+        }
+        let portable = zip(wirePositions, styles).enumerated().map { index, value in
+            annotation(index + 1, position: value.0, style: value.1)
+        }
+        let invalid = annotation(6, position: #"{"page":2,"rects":[[0.2,0.3,0.4,0.05]]}"#, style: "mint")
+        let overflow = annotation(7, position: #"{"page":1,"rects":[[0.9,0.3,0.2,0.05]]}"#, style: "mint")
+        let chapterMark = ReadingMark(position: ReadingPosition(offset: 6), quote: "Local text mark", note: "Keep local",
+                                      kind: .note)
+        library.saveMark(chapterMark, for: book.id)
+        // Recreate the persisted pre-upgrade state. Opening the book promotes
+        // eligible rows even when the imported backup is no longer available.
+        library.updateReading(book.id) { $0.unplacedWindowsAnnotations = [portable[0], invalid] }
+        let reopened = LibraryStore(directory: profile)
+        _ = try await reopened.document(for: book)
+        let promoted = try value(reopened.marks(for: book.id).first { $0.windowsAnchor == wirePositions[0] })
+        try check("Opening a fixed EPUB promotes an old blank-note highlight and retains an invalid page",
+                  promoted.kind == .highlight && promoted.color == "green" && promoted.note.isEmpty &&
+                  promoted.fixedEPUBRegions == [CGRect(x: 0.2, y: 0.3, width: 0.4, height: 0.05),
+                                                 CGRect(x: 0.2, y: 0.36, width: 0.2, height: 0.05)] &&
+                  reopened.readingData(book.id).unplacedWindowsAnnotations?.map(\.id) == [invalid.id])
+        var edited = promoted
+        edited.note = "Updated locally"
+        reopened.saveMark(edited, for: book.id)
+        reopened.updateReading(book.id) { $0.unplacedWindowsAnnotations?.append(portable[1]) }
+        exchange.annotations = portable + [invalid, overflow]
+        try exchange.encoded().write(to: input)
+        let imported = try await reopened.importWindowsReadingData(from: input)
+        _ = try await reopened.importWindowsReadingData(from: input)
+        let restored = LibraryStore(directory: profile)
+        let record = restored.readingData(book.id)
+        let marks = record.marks.filter { $0.fixedEPUBRegions != nil }
+        try check("Fixed EPUB import preserves all styles, duplicate quotations at different rectangles and existing note edits",
+                  imported.unmappedLocations == 1 && marks.count == 5 && marks.map(\.color).contains("purple") &&
+                  marks.first { $0.windowsAnchor == wirePositions[0] }?.note == "Updated locally" &&
+                  marks.first { $0.windowsAnchor == wirePositions[3] }?.fixedEPUBRegions?.first?.maxX == 1 &&
+                  marks.first { $0.kind == .note }?.note == "Page note" && record.marks.contains { $0.id == chapterMark.id } &&
+                  record.unplacedWindowsAnnotations?.map(\.id) == [invalid.id, overflow.id])
+        let returned = fixtures.appendingPathComponent("fixed-epub-geometry-return.json")
+        _ = try await restored.exportWindowsReadingData(to: returned)
+        let rows = try WindowsReadingData.read(returned).annotations
+        try check("Fixed EPUB re-export keeps exact original anchor strings, blank notes, styles and opaque rows",
+                  (portable + [invalid, overflow]).allSatisfy { sent in
+                      rows.contains { row in
+                          row.bookId == sent.bookId && row.position == sent.position && row.quotation == sent.quotation &&
+                          row.note == (sent.id == 1 ? "Updated locally" : sent.note) && row.highlight == sent.highlight
+                      }
+                  })
     }
 
     private static func pdfRegionGeometry(fixtures: URL) async throws {

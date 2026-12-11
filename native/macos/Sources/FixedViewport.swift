@@ -157,6 +157,16 @@ final class FixedViewportSession {
         return capture(preferred: current?.page) ?? current
     }
 
+    func wouldMove(to anchor: FixedViewportAnchor) -> Bool {
+        guard let clip = scroll?.contentView, let frames,
+              let frame = frames(clip.bounds).first(where: { $0.0 == anchor.page })?.1 else { return false }
+        if abs(anchor.zoom - zoom) > 0.001 { return true }
+        var target = clip.bounds
+        target.origin = anchor.origin(frame: frame, size: target.size, flipped: clip.isFlipped)
+        let offset = clip.constrainBoundsRect(target).origin
+        return hypot(offset.x - clip.bounds.minX, offset.y - clip.bounds.minY) > 1
+    }
+
     private func scrolled() {
         guard !updating, !resizing, requestedPage == nil, let clip = scroll?.contentView else { return }
         // PDFKit can tile legacy scrollbars after layout. Ignore that resize

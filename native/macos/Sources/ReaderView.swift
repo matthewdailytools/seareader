@@ -409,7 +409,7 @@ struct ReaderView: View {
         }
         .sheet(isPresented: $study) {
             ReaderStudyCards(marks: studyMarks) { mark in
-                navigate(mark.position, keepingOrigin: true)
+                locate(mark)
                 panel = nil
             }
         }
@@ -886,10 +886,10 @@ struct ReaderView: View {
 
     private var historyControls: some View {
         HStack(spacing: 5) {
-            if let origin, origin != position {
+            if let origin, canRevisit(origin, viewport: fixedViewport.previous) {
                 Button { returnTo(origin) } label: { Label("返回原位置", systemImage: "arrow.uturn.backward") }
             }
-            if let destination, destination != position {
+            if let destination, canRevisit(destination, viewport: fixedViewport.next) {
                 Button { forwardTo(destination) } label: { Label("回到跳转位置", systemImage: "arrow.uturn.forward") }
             }
         }
@@ -1069,11 +1069,17 @@ struct ReaderView: View {
                                   viewport: index == position.chapter ? viewport : nil)
         .frame(width: page.width * scale, height: page.height * scale)
         .background(Color(nsColor: paper))
+        .overlay {
+            let geometry = marks.filter { $0.position.chapter == index && $0.fixedEPUBRegions != nil }
+            if !geometry.isEmpty { FixedEPUBAnnotationOverlay(marks: geometry) }
+        }
         .accessibilityLabel("第 \(index + 1) 页")
     }
 
     private func fixedHighlights(_ index: Int) -> [FixedHighlight] {
-        var highlights = marks.filter { $0.kind != .bookmark && $0.position.chapter == index }.map { mark in
+        var highlights = marks.filter {
+            $0.kind != .bookmark && $0.position.chapter == index && $0.fixedEPUBRegions == nil
+        }.map { mark in
             let color: String
             switch mark.color {
             case "pink": color = "rgba(255,105,180,.42)"
@@ -1999,7 +2005,7 @@ struct ReaderView: View {
                         : $0.position.chapter < $1.position.chapter
                 }) { mark in
                     Button {
-                        navigate(mark.position, keepingOrigin: true)
+                        locate(mark)
                         panel = nil
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
@@ -2269,8 +2275,14 @@ struct ReaderView: View {
             return false
         }
         if modifiers == [.option], event.keyCode == 116 || event.keyCode == 121 {
-            if !event.isARepeat, event.keyCode == 116, let origin, origin != position { returnTo(origin); return true }
-            if !event.isARepeat, event.keyCode == 121, let destination, destination != position { forwardTo(destination); return true }
+            if !event.isARepeat, event.keyCode == 116, let origin, canRevisit(origin, viewport: fixedViewport.previous) {
+                returnTo(origin)
+                return true
+            }
+            if !event.isARepeat, event.keyCode == 121, let destination, canRevisit(destination, viewport: fixedViewport.next) {
+                forwardTo(destination)
+                return true
+            }
             return false
         }
         if modifiers.isEmpty {
@@ -2455,8 +2467,8 @@ struct ReaderView: View {
     private func navigate(_ requested: ReadingPosition, keepingOrigin: Bool = false, retainingFlash: Bool = false,
                           restoring anchor: FixedViewportAnchor? = nil) {
         let updated = clamped(requested)
-        let returning = keepingOrigin && updated == origin
-        if keepingOrigin && updated != position {
+        let returning = keepingOrigin && anchor == nil && updated == origin
+        if keepingOrigin && canRevisit(updated, viewport: anchor) {
             if returning {
                 fixedViewport.next = fixedViewport.snapshot()
                 destination = position
@@ -2484,6 +2496,20 @@ struct ReaderView: View {
         }
         scrollToken += 1
         syncPosition(updated)
+    }
+
+    private func locate(_ mark: ReadingMark) {
+        let anchor = mark.fixedEPUBRegions?.first.map { rectangle in
+            FixedViewportAnchor(page: mark.position.chapter, zoom: fixedMagnification,
+                                paper: CGPoint(x: rectangle.midX, y: rectangle.midY), window: CGPoint(x: 0.5, y: 0.5))
+        }
+        navigate(mark.position, keepingOrigin: true, restoring: anchor)
+    }
+
+    private func canRevisit(_ target: ReadingPosition, viewport: FixedViewportAnchor?) -> Bool {
+        if target != position { return true }
+        guard document.format == .epub, document.fixedLayout, let viewport else { return false }
+        return fixedViewport.wouldMove(to: viewport)
     }
 
     private func returnTo(_ target: ReadingPosition) {
@@ -3554,6 +3580,39 @@ private struct FixedHighlight: Equatable {
     }
 }
 
+private struct FixedEPUBAnnotationOverlay: View {
+    let marks: [ReadingMark]
+
+    var body: some View {
+        Canvas { context, size in
+            for mark in marks {
+                for region in mark.fixedEPUBRegions ?? [] {
+                    let rect = CGRect(x: region.minX * size.width, y: region.minY * size.height,
+                                      width: region.width * size.width, height: region.height * size.height)
+                    if mark.kind == .note || mark.color == "underline" {
+                        if mark.kind == .note && mark.note.isEmpty { continue }
+                        let lineHeight = max(1, min(2, rect.height * 0.15))
+                        let y = rect.maxY - lineHeight / 2
+                        let line = Path { path in
+                            path.move(to: CGPoint(x: rect.minX, y: y))
+                            path.addLine(to: CGPoint(x: rect.maxX, y: y))
+                        }
+                        let note = mark.kind == .note
+                        context.stroke(line, with: .color(note ? .accentColor : .primary),
+                                       style: StrokeStyle(lineWidth: lineHeight, lineCap: .round, dash: note ? [1, 3] : []))
+                    } else {
+                        let color = mark.color == "purple" ? NSColor.systemPurple.withAlphaComponent(0.36)
+                            : ReaderMarkEditor.color(mark.color)
+                        context.fill(Path(rect), with: .color(Color(nsColor: color)))
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 private final class SheetWebView: WKWebView {
     override func scrollWheel(with event: NSEvent) {
         var ancestor = superview
@@ -3755,7 +3814,11 @@ private struct ReaderMarkEditor: View {
             if mark.kind == .highlight {
                 Picker("高亮颜色", selection: $mark.color) {
                     Text("黄色").tag("yellow"); Text("绿色").tag("green")
-                    Text("粉色").tag("pink"); Text("蓝色").tag("blue")
+                    if mark.fixedEPUBRegions != nil {
+                        Text("淡紫色").tag("purple"); Text("下划线").tag("underline")
+                    } else {
+                        Text("粉色").tag("pink"); Text("蓝色").tag("blue")
+                    }
                 }
             }
             HStack {
