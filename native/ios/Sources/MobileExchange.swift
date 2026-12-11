@@ -285,6 +285,7 @@ enum MobileExchange {
         var marks: [MobileMark] = []
         var highlights: [MobileTextHighlight] = []
         var pdfHighlights: [MobilePDFHighlight] = []
+        var fixedEPUBHighlights: [MobilePageAnnotation] = []
         var recognizedPages: [Int: String] = [:]
     }
 
@@ -391,7 +392,13 @@ enum MobileExchange {
             }
             let pages = MobilePages(document)
             let pdf = document.makePDFDocument()
+            let fixedEPUB = document.format == .epub && document.fixedLayout
             func resolve(_ raw: String) -> ReadingPosition? {
+                if fixedEPUB {
+                    guard raw.utf8.allSatisfy({ (48...57).contains($0) }), let page = Int(raw), page > 0,
+                          document.fixedPages.indices.contains(page - 1) else { return nil }
+                    return ReadingPosition(chapter: page - 1)
+                }
                 guard let target = WindowsExchangeAnchor.resolve(raw, document: document, pdf: pdf),
                       target.bounds == nil else { return nil }
                 return target.position
@@ -414,6 +421,13 @@ enum MobileExchange {
                 let noteOnly = row.highlight == "none" && !row.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 if row.highlight == "none", row.quotation.isEmpty, let anchor = resolve(row.position) {
                     if marks[anchor]?.isEmpty != false { marks[anchor] = row.note }
+                } else if fixedEPUB, style != nil || noteOnly,
+                          !row.quotation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                          let anchor = fixedEPUBAnnotationPosition(row.position, pageCount: document.fixedPages.count) {
+                    var mark = MobilePageAnnotation(page: anchor.page, quote: row.quotation, regions: anchor.regions,
+                                                    note: row.note.isEmpty ? nil : row.note, windowsPosition: row.position)
+                    mark.setPaintStyle(style)
+                    change.fixedEPUBHighlights.append(mark)
                 } else if let pdf, style != nil || noteOnly,
                           !row.quotation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                           let target = WindowsExchangeAnchor.resolve(row.position, document: document, pdf: pdf),
@@ -527,13 +541,18 @@ enum MobileExchange {
                 WindowsReadingData.pageFormats.contains(book.format.rawValue.lowercased())
             let legacyPage = canEncodeLegacyPage && book.sourcePosition == nil ? book.location : nil
             let needsSource = book.sourcePosition != nil || legacyPage != nil || book.marks?.isEmpty == false ||
-                book.highlights?.isEmpty == false || book.pdfHighlights?.isEmpty == false
+                book.highlights?.isEmpty == false || book.pdfHighlights?.isEmpty == false ||
+                book.fixedEPUBHighlights?.isEmpty == false
             let source = needsSource ?
                 try? DocumentLoader.load(url: directory.appendingPathComponent(book.filename),
                                                           textEncoding: book.textEncodingOverride ?? .automatic,
                                                           preferLegacyKindle: book.format == .mobi) : nil
-            func encode(_ anchor: ReadingPosition) -> String? {
+            func encode(_ anchor: ReadingPosition, fixedResume: Bool = false) -> String? {
                 guard let source, source.chapters.indices.contains(anchor.chapter) else { return nil }
+                if source.format == .epub, source.fixedLayout {
+                    guard (fixedResume || anchor.offset == 0), source.fixedPages.indices.contains(anchor.chapter) else { return nil }
+                    return String(anchor.chapter + 1)
+                }
                 if source.format == .epub && !source.epubSharesDesktopChapterOrder { return nil }
                 return WindowsExchangeAnchor.encode(anchor, document: source, format: book.format, pdf: nil)
             }
@@ -545,7 +564,7 @@ enum MobileExchange {
                     position = ReadingPosition(chapter: entry.chapter, offset: entry.range.location)
                 }
             }
-            if let position, let raw = encode(position) {
+            if let position, let raw = encode(position, fixedResume: true) {
                 let row = WindowsReadingData.Position(bookId: book.id, position: raw)
                 if raw.hasPrefix("native-epub:") { data.nativeEpubPositions.append(row) }
                 else { data.readingPositions.append(row) }
@@ -597,6 +616,18 @@ enum MobileExchange {
                                                   highlight: mark.paintStyle?.rawValue ?? "none"))
                 }
             }
+            for mark in book.fixedEPUBHighlights ?? [] {
+                guard let source, source.format == .epub, source.fixedLayout, let raw = mark.windowsPosition,
+                      let anchor = fixedEPUBAnnotationPosition(raw, pageCount: source.fixedPages.count),
+                      anchor.page == mark.page, anchor.regions == mark.regions,
+                      annotationKeys.insert(raw).inserted else {
+                    omitted += 1
+                    continue
+                }
+                data.annotations.append(.init(id: Int64(data.annotations.count) + 1, bookId: book.id,
+                                              position: raw, quotation: mark.quote, note: mark.note ?? "",
+                                              updatedAt: timestamp, highlight: mark.paintStyle?.rawValue ?? "none"))
+            }
             if WindowsReadingData.pageFormats.contains(book.format.rawValue.lowercased()) {
                 for (page, text) in (book.recognizedPages ?? [:]).sorted(by: { $0.key < $1.key })
                     where (0..<Int(Int32.max)).contains(page) && !text.isEmpty {
@@ -616,6 +647,37 @@ enum MobileExchange {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
         return WindowsReadingData.dayNumber(forKey: "\(year)-\(month)-\(day)")
+    }
+
+    private static func fixedEPUBAnnotationPosition(_ raw: String, pageCount: Int)
+        -> (page: Int, regions: [MobilePageAnnotation.Region])? {
+        // The checked JSON object decoder also rejects duplicate members in the nested position string.
+        guard raw.first == "{", let fields = WindowsReadingData.preferenceObject(raw),
+              fields.allSatisfy({ ["page", "rects", "x", "y"].contains($0.key) || $0.value is NSNull }) else { return nil }
+        func number(_ value: Any?) -> Double? {
+            guard let value = value as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID(),
+                  value.doubleValue.isFinite else { return nil }
+            return value.doubleValue
+        }
+        for key in ["x", "y"] {
+            if let value = fields[key], !(value is NSNull), number(value) != 0 { return nil }
+        }
+        guard let page = number(fields["page"]), page.rounded() == page,
+              page >= 1, page <= Double(pageCount), let rectangles = fields["rects"] as? [[Any]],
+              (1...80).contains(rectangles.count) else { return nil }
+        var regions: [MobilePageAnnotation.Region] = []
+        for rectangle in rectangles {
+            let values = rectangle.compactMap { number($0) }
+            guard rectangle.count == 4, values.count == 4, values.allSatisfy({ (0...1).contains($0) }) else { return nil }
+            let x = values[0], y = values[1], width = values[2], height = values[3]
+            // The Windows writer rounds the origin and extent independently to five decimals.
+            guard width > 0, height > 0, x + width <= 1.000_01, y + height <= 1.000_01 else { return nil }
+            let region = MobilePageAnnotation.Region(CGRect(x: x, y: y,
+                width: min(width, 1 - x), height: min(height, 1 - y)))
+            guard region.isValid else { return nil }
+            regions.append(region)
+        }
+        return (Int(page) - 1, regions)
     }
 
     private static func resolveHighlight(_ row: WindowsReadingData.Annotation, document: ReaderDocument) -> MobileTextHighlight? {

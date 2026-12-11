@@ -1626,6 +1626,7 @@ struct MobileReader: View {
     @State private var hasVerticalSelection = false
     @State private var fixedPublicationSelection: FixedPublicationSelection?
     @State private var fixedPublicationSelectionRevision = 0
+    @State private var fixedPublicationAnnotationFocus: UUID?
     @State private var verticalDataStore = WKWebsiteDataStore.nonPersistent()
     @State private var verticalMeasurementHost: UIView?
     @ScaledMetric(relativeTo: .title2) private var measuredTitleSize = 22.0
@@ -1662,7 +1663,8 @@ struct MobileReader: View {
     @State private var retainedTextPosition: ReadingPosition?
     @State private var typographyPanelProgress: MobileTextScrollProgress?
     @State private var verticalScrollContent: MobileVerticalScrollContent?
-    @State private var jumpAfterPanelDismissal: (page: Int, anchor: ReadingPosition?, match: MobileTextSearchMatch?, pdf: MobilePDFDestination?)?
+    @State private var jumpAfterPanelDismissal: (page: Int, anchor: ReadingPosition?, match: MobileTextSearchMatch?,
+                                                pdf: MobilePDFDestination?, fixedEPUB: MobilePageAnnotation?)?
 
     private struct TextPaginationRequest: Equatable {
         let revision: Int
@@ -2055,6 +2057,10 @@ struct MobileReader: View {
         }
         .onChange(of: position) {
             if fixedPublicationSelection != nil { clearFixedPublicationSelection() }
+            if let focus = fixedPublicationAnnotationFocus,
+               !fixedEPUBHighlights.contains(where: { $0.id == focus && $0.page == position }) {
+                fixedPublicationAnnotationFocus = nil
+            }
             renewReadingDisplay()
         }
         .onChange(of: findQuery, resetFindNavigation)
@@ -3208,13 +3214,13 @@ struct MobileReader: View {
     }
 
     private func dismissPanelAndJump(to page: Int, anchor: ReadingPosition? = nil, match: MobileTextSearchMatch? = nil,
-                                     pdf: MobilePDFDestination? = nil) {
+                                     pdf: MobilePDFDestination? = nil, fixedEPUB: MobilePageAnnotation? = nil) {
         var target = anchor
         if target == nil, let document, supportsMeasuredText(document), let pages, pages.entries.indices.contains(page) {
             let entry = pages.entries[page]
             target = ReadingPosition(chapter: entry.chapter, offset: entry.range.location)
         }
-        jumpAfterPanelDismissal = (page, target, match, pdf)
+        jumpAfterPanelDismissal = (page, target, match, pdf, fixedEPUB)
         panel = nil
     }
 
@@ -3226,6 +3232,8 @@ struct MobileReader: View {
             jumpAfterPanelDismissal = nil
             if let pdf = target.pdf {
                 jumpToPDFDestination(pdf)
+            } else if let fixedEPUB = target.fixedEPUB {
+                jumpToFixedEPUBAnnotation(fixedEPUB)
             } else {
                 let page = document.map(supportsMeasuredText) == true
                     ? target.anchor.flatMap { pages?.index(chapter: $0.chapter, offset: $0.offset) } ?? target.page
@@ -3335,7 +3343,7 @@ struct MobileReader: View {
                             try library.savePDFNote(selection, note: draft, bookID: book.id)
                         }
                     case .savedPDFNote(let mark):
-                        pdfNoteEditor(mark)
+                        pageAnnotationEditor(mark)
                             .toolbar {
                                 ToolbarItem(placement: .cancellationAction) { Button("取消") { readerSheet = nil } }
                             }
@@ -3449,7 +3457,7 @@ struct MobileReader: View {
                     let note = $0.note ?? ""
                     return matchesAnnotation(note.isEmpty ? .highlights : .notes, term: term, fields: [$0.quote, note])
                 }
-                let visiblePDFHighlights = pdfHighlights.filter {
+                let visiblePageAnnotations = pageAnnotations.filter {
                     let note = $0.note ?? ""
                     let type: AnnotationFilter = note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .highlights : .notes
                     return matchesAnnotation(type, term: term, fields: [$0.quote, note])
@@ -3461,7 +3469,7 @@ struct MobileReader: View {
                         Button(currentMark == nil ? "添加书签" : "保存笔记") { saveMark() }
                     }
                     let hasAnnotations = marks.contains { !$0.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-                        || !highlights.isEmpty || !pdfHighlights.isEmpty
+                        || !highlights.isEmpty || !pageAnnotations.isEmpty
                     if hasAnnotations || document?.glossary.isEmpty == false {
                         NavigationLink {
                             MobileStudyCards(cards: studyCards)
@@ -3476,7 +3484,7 @@ struct MobileReader: View {
                             exportingAnnotations = true
                         }
                     }
-                    if !marks.isEmpty || !highlights.isEmpty || !pdfHighlights.isEmpty {
+                    if !marks.isEmpty || !highlights.isEmpty || !pageAnnotations.isEmpty {
                         Section {
                             TextField("搜索摘录或笔记", text: $annotationQuery)
                                 .textInputAutocapitalization(.never)
@@ -3485,7 +3493,7 @@ struct MobileReader: View {
                                     Text(LocalizedStringKey($0.rawValue)).tag($0)
                                 }
                             }
-                            if visibleMarks.isEmpty && visibleHighlights.isEmpty && visiblePDFHighlights.isEmpty {
+                            if visibleMarks.isEmpty && visibleHighlights.isEmpty && visiblePageAnnotations.isEmpty {
                                 Text("没有匹配的标注").foregroundStyle(.secondary)
                             }
                         }
@@ -3561,13 +3569,12 @@ struct MobileReader: View {
                             }
                         }
                     }
-                    if !visiblePDFHighlights.isEmpty {
+                    if !visiblePageAnnotations.isEmpty {
                         Section("选区标注") {
-                            ForEach(visiblePDFHighlights) { mark in
+                            ForEach(visiblePageAnnotations) { mark in
                                 HStack {
                                     Button {
-                                        jumpToPDFHighlight(mark)
-                                        panel = nil
+                                        locatePageAnnotation(mark)
                                     } label: {
                                         VStack(alignment: .leading) {
                                             Label(mark.quote, systemImage: mark.paintStyle?.icon ?? "note.text").lineLimit(2)
@@ -3583,7 +3590,7 @@ struct MobileReader: View {
                                         shareAnnotation(annotationExcerpt(chapter: mark.page, quote: mark.quote, note: mark.note ?? ""))
                                     }
                                     NavigationLink {
-                                        pdfNoteEditor(mark)
+                                        pageAnnotationEditor(mark)
                                     } label: {
                                         Image(systemName: "square.and.pencil")
                                             .frame(minWidth: 44, minHeight: 44)
@@ -3595,7 +3602,13 @@ struct MobileReader: View {
                                 .swipeActions {
                                     Button("删除", role: .destructive) {
                                         if let book = item.book {
-                                            library.update(book.id) { $0.pdfHighlights?.removeAll { $0.id == mark.id } }
+                                                library.update(book.id) {
+                                                    if mark.windowsPosition != nil {
+                                                        $0.fixedEPUBHighlights?.removeAll { $0.id == mark.id }
+                                                    } else {
+                                                        $0.pdfHighlights?.removeAll { $0.id == mark.id }
+                                                    }
+                                                }
                                         }
                                     }
                                 }
@@ -4447,6 +4460,8 @@ struct MobileReader: View {
                                          if positions.generation == generation { saveReaderPosition() }
                                      },
                                      onZoomChanged: { fixedZoom = $0 },
+                                     geometryAnnotations: fixedEPUBHighlights.filter { $0.page == chapter },
+                                     focusedGeometryAnnotation: fixedPublicationAnnotationFocus,
                                      annotations: annotations,
                                      onLink: openInlineLink)
             .frame(width: geometry.size.width, height: geometry.size.height)
@@ -4663,6 +4678,15 @@ struct MobileReader: View {
         return library.books.first { $0.id == id }?.pdfHighlights ?? []
     }
 
+    private var fixedEPUBHighlights: [MobilePageAnnotation] {
+        guard let id = item.book?.id else { return [] }
+        return library.books.first { $0.id == id }?.fixedEPUBHighlights ?? []
+    }
+
+    private var pageAnnotations: [MobilePageAnnotation] {
+        document?.format == .epub && document?.fixedLayout == true ? fixedEPUBHighlights : pdfHighlights
+    }
+
     private func openInlinePDFNote(_ id: UUID) {
         guard panel == nil, !closingReader, pdfSelectionText.isEmpty, pdfSelection.isEmpty,
               let mark = pdfHighlights.first(where: { $0.id == id }) else { return }
@@ -4692,10 +4716,14 @@ struct MobileReader: View {
         return true
     }
 
-    private func pdfNoteEditor(_ mark: MobilePDFHighlight) -> some View {
+    private func pageAnnotationEditor(_ mark: MobilePageAnnotation) -> some View {
         MobileTextNoteEditor(note: mark.note ?? "", style: mark.paintStyle, quote: mark.quote) { draft, style in
             guard let book = item.book else { throw CocoaError(.fileNoSuchFile) }
-            try library.editPDFHighlight(bookID: book.id, markID: mark.id, note: draft, style: style)
+            if mark.windowsPosition != nil {
+                try library.editFixedEPUBHighlight(bookID: book.id, markID: mark.id, note: draft, style: style)
+            } else {
+                try library.editPDFHighlight(bookID: book.id, markID: mark.id, note: draft, style: style)
+            }
         }
     }
 
@@ -4783,7 +4811,7 @@ struct MobileReader: View {
         let text = highlights.map {
             ($0.chapter, $0.offset, MobileAnnotationExcerpt.highlight($0, pages: pages))
         }
-        let fixed = pdfHighlights.map {
+        let fixed = pageAnnotations.map {
             ($0.page, 0, annotationExcerpt(chapter: $0.page, quote: $0.quote, note: $0.note ?? ""))
         }
         return (notes + text + fixed).sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
@@ -4816,11 +4844,10 @@ struct MobileReader: View {
                 dismissPanelAndJump(to: index, anchor: ReadingPosition(chapter: mark.chapter, offset: mark.offset))
             }
         }
-        let fixed = pdfHighlights.map { mark in
+        let fixed = pageAnnotations.map { mark in
             MobileStudyCards.Card(chapter: mark.page, offset: 0,
                                   excerpt: annotationExcerpt(chapter: mark.page, quote: mark.quote, note: mark.note ?? "")) {
-                jumpToPDFHighlight(mark)
-                panel = nil
+                locatePageAnnotation(mark)
             }
         }
         let glossary = (document?.glossary ?? []).compactMap { term -> MobileStudyCards.Card? in
@@ -4952,6 +4979,47 @@ struct MobileReader: View {
         jumpToPDFDestination(MobilePDFDestination(page: mark.page, bounds: region.bounds))
     }
 
+    private func locatePageAnnotation(_ mark: MobilePageAnnotation) {
+        if mark.windowsPosition != nil {
+            guard let index = pages?.index(chapter: mark.page) else { return }
+            dismissPanelAndJump(to: index, fixedEPUB: mark)
+        } else {
+            jumpToPDFHighlight(mark)
+            panel = nil
+        }
+    }
+
+    private func jumpToFixedEPUBAnnotation(_ mark: MobilePageAnnotation) {
+        guard let document, document.format == .epub, document.fixedLayout,
+              let index = pages?.index(chapter: mark.page),
+              document.fixedPages.indices.contains(mark.page),
+              let bounds = mark.regions.first(where: \.isValid)?.bounds else { return }
+        let anchor = ReadingPosition(chapter: mark.page)
+        let continuous = isScrolling(document, at: mark.page)
+        if index == position, anchor == sourceAnchor {
+            if continuous || fixedZoom > 1 {
+                let origin = continuousReturn ?? continuousOrigin
+                jumpHistory.record(anchor, fraction: origin?.page == position ? origin?.fraction : nil,
+                                   publication: publicationPositions.capture(zoom: fixedZoom))
+            }
+        } else {
+            jumpWithHistory(index, anchor: anchor)
+        }
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        restorePublicationViewport(MobilePublicationViewport(zoom: fixedZoom, centers: [mark.page: center]), in: document)
+        if continuous, fixedPageViewport.width > 0, fixedPageViewport.height > 0 {
+            let geometry = MobilePublicationGeometry(sheet: document.fixedPages[mark.page], width: fixedPageViewport.width, height: nil)
+            let finalPage = index == pages?.entries.indices.last
+            let fraction = geometry.continuousFocusFraction(at: center.y, zoom: fixedZoom, viewportHeight: fixedPageViewport.height,
+                                                            padsToViewport: finalPage)
+            continuousRow = nil
+            continuousReturn = ContinuousOrigin(page: index, fraction: fraction)
+            continuousPosition.scrollTo(id: index, anchor: .top)
+        }
+        fixedPublicationAnnotationFocus = mark.id
+        saveReaderPosition()
+    }
+
     private func jumpToPDFDestination(_ destination: MobilePDFDestination) {
         if let sourceAnchor { jumpHistory.record(sourceAnchor, pdf: capturePDFViewport()) }
         jump(destination.page)
@@ -4980,7 +5048,12 @@ struct MobileReader: View {
                                  relativeZoom: $0.relativeZoom, outlinePoint: $0.outlinePoint, outlineEntry: $0.outlineEntry)
         }
         if document?.format == .cbz { restoreComicViewport(origin.comic, at: index) }
-        if let document { restorePublicationViewport(origin.publication, in: document) }
+        if let document {
+            restorePublicationViewport(origin.publication, in: document)
+            if document.format == .epub, document.fixedLayout, isScrolling(document, at: origin.anchor.chapter) {
+                continuousPosition.scrollTo(id: index, anchor: .top)
+            }
+        }
         saveReaderPosition()
     }
 
@@ -5005,6 +5078,7 @@ struct MobileReader: View {
                       textProgress: MobileTextScrollProgress? = nil, textMatch: MobileTextSearchMatch? = nil) {
         guard let pages, pages.entries.indices.contains(index),
               position != index || anchor != nil || textMatch != activeTextMatch else { return }
+        fixedPublicationAnnotationFocus = nil
         bodyFontCommit = nil
         bodyFontReflow = nil
         resizedScrollAnchor = nil
@@ -5266,6 +5340,16 @@ struct MobilePublicationGeometry {
         scale = fit / baseZoom
         fitWidthZoom = MobileFixedZoom.clamp(Double(max(width, 1) / size.width))
     }
+
+    func continuousFocusFraction(at y: CGFloat, zoom: CGFloat, viewportHeight: CGFloat, padsToViewport: Bool) -> CGFloat {
+        let height = size.height
+        let scaledHeight = height * zoom
+        let inset = max(0, (height - scaledHeight) / 2)
+        let pan = min(max(0, scaledHeight * y - height / 2), max(0, scaledHeight - height))
+        let targetY = inset + scaledHeight * y - pan
+        let rowHeight = padsToViewport ? max(height, viewportHeight) : height
+        return min(1, max(0, (targetY - viewportHeight / 2) / rowHeight))
+    }
 }
 
 private final class MobilePublicationPositions {
@@ -5337,6 +5421,8 @@ struct NativePublicationPage: UIViewRepresentable {
     var onViewportSettled: (() -> Void)? = nil
     var websiteDataStore: WKWebsiteDataStore? = nil
     var onZoomChanged: ((Double) -> Void)? = nil
+    var geometryAnnotations: [MobilePageAnnotation] = []
+    var focusedGeometryAnnotation: UUID? = nil
     var annotations: MobileFixedPublicationAnnotations? = nil
     let onLink: (MobileInlineLink.Destination) -> Void
 
@@ -5391,6 +5477,7 @@ struct NativePublicationPage: UIViewRepresentable {
         scrollView.onViewportSettled = onViewportSettled
         scrollView.continuous = continuous
         scrollView.sync(geometry: geometry, zoom: zoom)
+        scrollView.syncAnnotations(geometryAnnotations, focused: focusedGeometryAnnotation)
         scrollView.restore(initialCenter, id: restorationID)
         onAttach?(scrollView)
         let view = scrollView.web
@@ -5440,6 +5527,7 @@ struct NativePublicationPage: UIViewRepresentable {
     final class PublicationScrollView: UIScrollView, UIScrollViewDelegate {
         let web: WKWebView
         private let canvas = UIView()
+        private var annotationOverlay: GeometryAnnotationOverlay?
         private var geometry: MobilePublicationGeometry?
         private var needsGeometryLayout = false
         private var viewport = CGSize.zero
@@ -5467,6 +5555,27 @@ struct NativePublicationPage: UIViewRepresentable {
         }
 
         required init?(coder: NSCoder) { nil }
+
+        func syncAnnotations(_ marks: [MobilePageAnnotation], focused: UUID?) {
+            guard !marks.isEmpty else {
+                annotationOverlay?.removeFromSuperview()
+                annotationOverlay = nil
+                return
+            }
+            let overlay: GeometryAnnotationOverlay
+            if let annotationOverlay {
+                overlay = annotationOverlay
+            } else {
+                overlay = GeometryAnnotationOverlay(frame: canvas.bounds)
+                annotationOverlay = overlay
+                canvas.addSubview(overlay)
+            }
+            let focus = marks.contains { $0.id == focused } ? focused : nil
+            guard overlay.marks != marks || overlay.focus != focus else { return }
+            overlay.marks = marks
+            overlay.focus = focus
+            overlay.setNeedsDisplay()
+        }
 
         func sync(geometry: MobilePublicationGeometry?, zoom: Double) {
             let changed = geometry?.viewport != self.geometry?.viewport || geometry?.scale != self.geometry?.scale
@@ -5624,6 +5733,58 @@ struct NativePublicationPage: UIViewRepresentable {
             let vertical = max(0, (bounds.height - contentSize.height) / 2)
             let inset = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical, right: horizontal)
             if contentInset != inset { contentInset = inset }
+        }
+    }
+
+    private final class GeometryAnnotationOverlay: UIView {
+        var marks: [MobilePageAnnotation] = []
+        var focus: UUID?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            contentMode = .redraw
+            isOpaque = false
+            isUserInteractionEnabled = false
+            accessibilityElementsHidden = true
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func draw(_ rect: CGRect) {
+            guard let context = UIGraphicsGetCurrentContext() else { return }
+            for mark in marks {
+                if let style = mark.paintStyle {
+                    let rgb = style.textColor(night: false)
+                    let color = UIColor(red: CGFloat((rgb >> 16) & 255) / 255,
+                                        green: CGFloat((rgb >> 8) & 255) / 255,
+                                        blue: CGFloat(rgb & 255) / 255, alpha: style == .underline ? 1 : 0.58)
+                    context.setFillColor(color.cgColor)
+                    for region in mark.regions where region.isValid {
+                        let frame = annotationFrame(region)
+                        if style == .underline {
+                            let thickness = max(1, min(2, frame.height / 5))
+                            context.fill(CGRect(x: frame.minX, y: frame.maxY - thickness,
+                                                width: frame.width, height: thickness))
+                        } else {
+                            context.fill(frame)
+                        }
+                    }
+                }
+            }
+            if let focus, let mark = marks.first(where: { $0.id == focus }) {
+                context.setStrokeColor(tintColor.cgColor)
+                context.setLineWidth(1)
+                context.setLineDash(phase: 0, lengths: [4, 3])
+                for region in mark.regions where region.isValid {
+                    context.stroke(annotationFrame(region))
+                }
+            }
+        }
+
+        private func annotationFrame(_ region: MobilePageAnnotation.Region) -> CGRect {
+            CGRect(x: region.x * bounds.width, y: region.y * bounds.height,
+                   width: region.width * bounds.width, height: region.height * bounds.height)
         }
     }
 

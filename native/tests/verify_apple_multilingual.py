@@ -458,7 +458,29 @@ def file_picker_filename(source):
     return f"{source.stem}-EPUB.epub" if source.suffix == ".epub" else source.name
 
 
-def build_exchange_fixture_provider(work, *, books=()):
+def fixed_epub_geometry_fixture(work, ios, fixtures):
+    from FormatFeed.fixtures import archive
+
+    subprocess.run([sys.executable, "-B", str(ROOT / "native/tests/FormatFeed/mobile_fixtures.py"),
+                    "--native-root", str(work / "native")], check=True)
+    with ZipFile(ios / "Tests/Fixtures/mobile-fixed-epub.epub") as original:
+        parts = {name: original.read(name) for name in original.namelist()}
+    page = "EPUB/chapter-2.xhtml"
+    parts[page] = parts[page].replace(b"height=900", b"height=1800").replace(
+        b"</body>",
+        b'<div style="position:absolute;left:128px;top:1440px;width:192px;height:72px;background:#e2e6f1;">'
+        b'Ledger text</div><a href="chapter-1.xhtml" style="display:block;position:absolute;left:128px;top:1602px;'
+        b'width:192px;height:72px;background:#e2e6f1;">Ledger link</a></body>')
+    source = fixtures / "fixed-epub-geometry.epub"
+    source.write_bytes(archive(list(parts.items()), first_stored=True))
+    manifest = fixtures / "manifest.json"
+    records = json.loads(manifest.read_text())
+    records.append({"name": source.stem, "title": "Fixed EPUB Geometry QA"})
+    manifest.write_text(json.dumps(records))
+    return source
+
+
+def build_exchange_fixture_provider(work, *, books=(), fixed_epub=None):
     app = work / "ExchangeFixtures.app"
     app.mkdir()
     (app / "Info.plist").write_bytes(plistlib.dumps({
@@ -480,6 +502,24 @@ def build_exchange_fixture_provider(work, *, books=()):
     from_android = json.loads((ROOT / "native/tests/FormatFeed/epub-exchange/from-android.json").read_text())
     from_android["preferences"]["epub-reading-mode"] = "scroll"
     (app / "QA-Android-Reading.json").write_text(json.dumps(from_android), encoding="utf-8")
+    if fixed_epub is not None:
+        payload = json.loads((app / "QA-EPUB-Page.json").read_text())
+        digest = hashlib.sha256(fixed_epub.read_bytes()).hexdigest()
+        title = "Fixed EPUB Geometry QA"
+        payload["preferences"] = {}
+        payload["books"] = [{"id": digest, "originalTitle": title, "title": title, "author": "",
+                             "format": "epub", "importedAt": 0, "openedAt": None, "readingState": "none",
+                             "continueHidden": False}]
+        payload["annotations"] = [
+            {"id": index, "bookId": digest, "position": json.dumps({"page": page, "rects": [[0.2, top, 0.3, 0.04]]},
+                                                                  separators=(",", ":")),
+             "quotation": quote, "note": note, "updatedAt": 0, "highlight": style}
+            for index, page, top, quote, note, style in (
+                (1, 2, 0.8, "Ledger text", "Imported from the desktop fixed page", "mint"),
+                (2, 2, 0.89, "Ledger link", "Desktop note without paint", "none"),
+                (3, 3, 0.8, "Missing page", "This annotation should be unmapped", "mint"))
+        ]
+        (app / "QA-Fixed-EPUB-Windows.json").write_text(json.dumps(payload), encoding="utf-8")
     shutil.copy2(ROOT / "native/tests/FormatFeed/epub-exchange/en.epub", app / "QA-Original.epub")
     (app / "QA-Truncated.json").write_bytes(b'{"schema":"seareader.windows.reading-data","version":1,')
     if books:
@@ -567,8 +607,10 @@ int main(int argc, char **argv) {
     @autoreleasepool {
         NSFileManager *files = NSFileManager.defaultManager;
         NSURL *documents = [files URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
-        for (NSString *name in @[@"QA-EPUB-Scroll", @"QA-EPUB-Page", @"QA-Android-Reading", @"QA-Truncated"]) {
+        for (NSString *name in @[@"QA-EPUB-Scroll", @"QA-EPUB-Page", @"QA-Android-Reading", @"QA-Truncated",
+                                  @"QA-Fixed-EPUB-Windows"]) {
             NSURL *source = [NSBundle.mainBundle URLForResource:name withExtension:@"json"];
+            if (!source) continue;
             NSURL *target = [documents URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"json"]];
             if (![files fileExistsAtPath:target.path]) {
                 NSError *error;
@@ -691,17 +733,20 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         prepare_series_overview(device, label, app, samples[0])
     elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
-                 "rich-footnote", "fixed-epub-note"):
+                 "rich-footnote", "fixed-epub-note", "fixed-epub-geometry-note"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry")
     else:
         import_samples(device, app, samples)
         print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
-    if shared_exchange or mode in ("epub-exchange", "epub-export", "epub-roundtrip"):
+    if shared_exchange or mode in ("epub-exchange", "epub-export", "epub-roundtrip", "fixed-epub-geometry-note"):
         sim("install", device, str(work / "ExchangeFixtures.app"))
         sim("launch", device, FIXTURE_BUNDLE_ID)
         documents = Path(sim("get_app_container", device, FIXTURE_BUNDLE_ID, "data")) / "Documents"
         deadline = time.monotonic() + 15
-        while not all((documents / name).is_file() for name in ("QA-EPUB-Scroll.json", "QA-EPUB-Page.json")):
+        exchange_files = ["QA-EPUB-Scroll.json", "QA-EPUB-Page.json"]
+        if mode == "fixed-epub-geometry-note":
+            exchange_files.append("QA-Fixed-EPUB-Windows.json")
+        while not all((documents / name).is_file() for name in exchange_files):
             if time.monotonic() >= deadline:
                 raise RuntimeError(f"{label} fixture app did not publish both exchange files")
             time.sleep(0.25)
@@ -727,7 +772,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                "-resultBundlePath", str(work / f"{device}.xcresult")]
     if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
-                 "fixed-epub-note"):
+                 "fixed-epub-note", "fixed-epub-geometry-note"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -748,6 +793,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                    "SeaReaderMultilingualUITests/RichFootnoteAcceptance")
     command.append(f"-{'only' if mode == 'fixed-epub-note' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/FixedPublicationSelectionNoteTests")
+    command.append(f"-{'only' if mode == 'fixed-epub-geometry-note' else 'skip'}-testing:"
+                   "SeaReaderMultilingualUITests/FixedPublicationGeometryNoteTests")
     for specialty, test in {
         "directory": "testPrintedDirectoryJumpsToBody",
         "directory-scroll": "testReaderDirectoryRestoresScrolledChapterContext",
@@ -793,6 +840,27 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
+    if mode == "fixed-epub-geometry-note":
+        completed = re.findall(r"^APPLE_MULTILINGUAL_FIXED_GEOMETRY_PASS (\S+)$", output, re.MULTILINE)
+        if completed != ["paint-link-and-return", "continuous-viewport", "system-export"]:
+            raise RuntimeError(f"{label} did not verify the fixed EPUB geometry note through the native reader and Files")
+        imported = json.loads((documents / "QA-Fixed-EPUB-Windows.json").read_text())
+        exported = json.loads((documents / "SeaReader-reading-data.json").read_text())
+        source_records = imported["annotations"][:2]
+        records = exported["annotations"]
+        if len(records) != len(source_records):
+            raise RuntimeError(f"{label} exported {len(records)} fixed EPUB annotations instead of two")
+        for record, entry in zip(records, source_records):
+            for key in ("bookId", "position", "quotation", "highlight"):
+                if record[key] != entry[key]:
+                    raise RuntimeError(f"{label} did not preserve the exact Windows fixed EPUB {key}")
+        if records[0]["note"] != "Edited on iOS at the same fixed page" or records[1]["note"] != source_records[1]["note"]:
+            raise RuntimeError(f"{label} did not round-trip the edited and unpainted EPUB notes")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        book, = json.loads((shelf / "library.json").read_text())["books"]
+        if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
+            raise RuntimeError(f"{label} rewrote the original EPUB file")
+        return
     if mode == "fixed-epub-note":
         completed = re.findall(r"^APPLE_MULTILINGUAL_FIXED_NOTE_PASS (\S+)$", output, re.MULTILINE)
         if completed != ["anchored", "cold-reopen-and-paint", "authored-link"]:
@@ -1115,6 +1183,8 @@ def main():
                        help="Verify the shared EPUB footnote through horizontal, vertical, and fixed reader links")
     modes.add_argument("--fixed-epub-note-only", dest="mode", action="store_const", const="fixed-epub-note",
                        help="Save and reopen a native fixed EPUB text selection and verify its original archive and link")
+    modes.add_argument("--fixed-epub-geometry-note-only", dest="mode", action="store_const", const="fixed-epub-geometry-note",
+                       help="Round-trip Windows fixed EPUB page regions through the native reader and Files")
     modes.add_argument("--pdf-selection-note-only", dest="mode", action="store_const", const="pdf-selection-note",
                        help="Create a note directly from a PDFKit selection, retry, and reopen the saved anchor")
     modes.add_argument("--shelf-drop-only", dest="mode", action="store_const", const="shelf-drop",
@@ -1224,6 +1294,8 @@ def main():
                            check=True)
             samples = [ios / "Tests/Fixtures" / f"mobile-epub-glossary-{layout}.epub"
                        for layout in ("vertical", "fixed")]
+        if args.mode == "fixed-epub-geometry-note":
+            samples = [fixed_epub_geometry_fixture(work, ios, fixtures)]
         if args.mode in ("rich-footnote", "fixed-epub-note"):
             generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
             subprocess.run([sys.executable, "-B", str(generator), "--native-root", str(work / "native")],
@@ -1275,8 +1347,10 @@ def main():
             print(f"Previous iOS source {ref}", flush=True)
             previous = build_for_testing(previous_ios, work, "previous")
         shared_exchange = args.mode is not None and args.mode.startswith("shared-exchange")
-        if shared_exchange or args.mode in ("files-import", "epub-exchange", "epub-export", "epub-roundtrip"):
-            build_exchange_fixture_provider(work, books=samples if args.mode == "files-import" else ())
+        if shared_exchange or args.mode in ("files-import", "epub-exchange", "epub-export", "epub-roundtrip",
+                                            "fixed-epub-geometry-note"):
+            build_exchange_fixture_provider(work, books=samples if args.mode == "files-import" else (),
+                                            fixed_epub=samples[0] if args.mode == "fixed-epub-geometry-note" else None)
         app, test_plan = build_for_testing(ios, work, "current")
         if shared_exchange:
             entitlements = ios / "Shared/AppGroup.entitlements"

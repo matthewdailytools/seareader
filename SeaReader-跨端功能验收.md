@@ -4151,3 +4151,13 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装同一 Relea
 Android 8 的 Chromium WebView 58.0.3029.125 实际拒绝夹具在原书里写入的脚本和点击事件。新版 Android 的相同视觉标记也保持不变。旧 WebView 会把紧邻的绝对定位文本节点连起来选词，夹具补充明确词界，并用同一真实选区的范围检查覆盖文字首尾。复跑用 `python3 -B native/tests/verify_android_multilingual.py --fixed-epub-selection-note-only`。独立 SVG 单页选字及实体屏幕读屏待另验。
 
 发布目录 `release/android/9f656a1c2fa8-1a7abfd9d5c8` 内 APK 与上述实测输入一致，AAB SHA-256 为 `1a7abfd9d5c8dac454e7226d0897b0a17daa3e738359819405a349c5688be805`。Release lint、归档和清单校验及 APK 的 16 KB ZIP 对齐均通过，最低 API 26、目标 API 35。
+
+<a id="apple-fixed-epub-windows-geometry"></a>
+
+### RD-04 Apple 固定版 EPUB 的 Windows 矩形标注与导出（2026-12-11）
+
+iOS 和 iPadOS 从系统文件导入 Windows v1 的 `page/rects` 笔记，用原稿坐标绘制原有颜色。两个几何位置相同、Windows `position` 字符串不同的标注分别保留。编辑沿用已有标注，作者的书内链接仍能使用。连续阅读里的跳转和返回会恢复同一长页内或跨页的实际视口。
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一 Release 可执行文件 `040108a31d5316b519e533de5cf99d77ed9a29b534ce36f012a07dddea4fbdc0`。iPhone 通过完整的系统文件导入、原稿绘制、编辑、连续视口返回及导出，并核对原 EPUB 字节。iPad 完成同样的阅读断言，因系统文件选择器在复跑时未响应，另用同一候选和已验证书库复验系统文件导出。两种原始位置字符串及文字、样式、编辑内容和第 2 页记录均通过。iPad 导出后的原书字节核验待复跑。
+
+另通过四项模型回归，覆盖原始键去重、旋转裁剪的 PDF、旧 PDF 笔记和重排 EPUB 锚点。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --fixed-epub-geometry-note-only`。隔离模拟器及临时构建已清理。当前发布目录仍指向上一已归档的实体设备候选。

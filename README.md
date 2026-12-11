@@ -56,6 +56,8 @@ Apple 可用 `--direct-selection-note-only` 复跑 TXT、横排 EPUB 和日文�
 
 Apple 可用 `--fixed-epub-note-only` 复跑固定版 EPUB XHTML 原文笔记。用例核对长按选字、重复词的准确位置、冷启动后从原文打开、实际高亮颜色和作者脚注。
 
+Apple 可用 `--fixed-epub-geometry-note-only` 复跑 Windows v1 固定 EPUB 矩形笔记的文件导入、绘制、编辑、书内链接返回和文件导出。
+
 Android 另可用 `--theme-accessibility-only` 在同一次原生仪器测试中保持无障碍连接，逐步核对可见正文节点和截图纸色。可与 `--bundle` 搭配复测 Release 拆分包。
 
 Android 可用 `--vertical-reflow-only` 验证竖排 EPUB 在增大阅读字号和缩窄窗口时重新分页，逐页核对原文和原文锚点，并检查竖排缩略图、脚注及插图。

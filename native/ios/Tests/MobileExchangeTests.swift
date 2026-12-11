@@ -321,6 +321,71 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), try Data(contentsOf: fixture))
     }
 
+    func testFixedEPUBGeometryNotesKeepTheirWindowsKeysAndLocalTextNotes() async throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let source = fixtures.appendingPathComponent("mobile-fixed-epub.epub")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = MobileLibrary(directory: directory)
+        let book = try await library.importFile(source)
+        let document = try DocumentLoader.load(url: library.url(for: book))
+        XCTAssertTrue(document.fixedLayout)
+        XCTAssertEqual(document.fixedPages.count, 2)
+        let chapter = document.chapters[1]
+        let entry = MobilePage(chapter: 1, range: NSRange(0..<chapter.text.utf16.count), title: chapter.title)
+        let local = try XCTUnwrap(MobileTextHighlight(page: entry, selection: NSRange(0..<5), text: chapter.text))
+        try library.saveTextNote(local, note: "Exact local text", bookID: book.id)
+        var input = try WindowsReadingData.decode(MobileExchange.makeExport(books: library.books, directory: directory).data)
+        let mint = #"{"page":2,"rects":[[0.2,0.6,0.3,0.04],[0.00001,0.9,0.99999,0.1]]}"#
+        let none = #"{"page":2,"rects":[[0.2,0.68,0.3,0.04]]}"#
+        let alternate = #"{"page":2, "rects":[[0.2,0.68,0.3,0.04]]}"#
+        let invalid = [
+            #"{"page":3,"rects":[[0.2,0.6,0.3,0.04]]}"#,
+            #"{"page":2,"page":1,"rects":[[0.2,0.6,0.3,0.04]]}"#,
+            #"{"page":2,"rects":[[true,0.6,0.3,0.04]]}"#,
+            #"{"page":2,"rects":[[0.2,0.6,0.3,0.5]]}"#,
+            #"{"page":2,"rects":[[0.2,0.6,0.3,0.04]],"x":0.1}"#
+        ]
+        input.annotations = ([mint, none, alternate] + invalid).enumerated().map { index, position in
+            .init(id: Int64(index + 1), bookId: book.id, position: position, quotation: "Imported excerpt \(index)",
+                  note: "Imported note \(index)", updatedAt: 0, highlight: index == 1 ? "none" : "mint")
+        }
+        input.readingPositions = [.init(bookId: book.id, position: "2")]
+        let plan = try MobileExchange.prepare(WindowsReadingData.decode(input.encoded()), books: library.books, directory: directory)
+        XCTAssertEqual(plan.unmapped, invalid.count)
+        XCTAssertEqual(plan.changes[book.id]?.position?.anchor, ReadingPosition(chapter: 1))
+        XCTAssertEqual(plan.changes[book.id]?.fixedEPUBHighlights.count, 3)
+        try library.applyExchange(plan.changes)
+        try library.applyExchange(plan.changes)
+        let original = try XCTUnwrap(library.books.first?.fixedEPUBHighlights)
+        XCTAssertEqual(original.count, 3)
+        let saved = try XCTUnwrap(original.first(where: { $0.windowsPosition == mint }))
+        let noteOnly = try XCTUnwrap(original.first(where: { $0.windowsPosition == none }))
+        XCTAssertEqual(saved.paintStyle, .mint)
+        XCTAssertEqual(saved.regions.first?.bounds, CGRect(x: 0.2, y: 0.6, width: 0.3, height: 0.04))
+        XCTAssertNil(noteOnly.paintStyle)
+        XCTAssertNil(library.books.first?.pdfHighlights)
+        try library.editFixedEPUBHighlight(bookID: book.id, markID: saved.id, note: "Revised note", style: .underline)
+        try library.applyExchange(plan.changes)
+        library.update(book.id) { $0.sourcePosition = ReadingPosition(chapter: 1, offset: 5) }
+
+        let persisted = try XCTUnwrap(MobileLibrary(directory: directory).books.first)
+        XCTAssertEqual(persisted.highlights?.map(\.id), [local.id])
+        XCTAssertEqual(persisted.fixedEPUBHighlights?.map(\.id), original.map(\.id))
+        let exported = try MobileExchange.makeExport(books: [persisted], directory: directory)
+        XCTAssertEqual(exported.omitted, 1)
+        let decoded = try WindowsReadingData.decode(exported.data)
+        XCTAssertEqual(decoded.readingPositions.map(\.position), ["2"])
+        let rows = Dictionary(uniqueKeysWithValues: decoded.annotations.map { ($0.position, $0) })
+        XCTAssertEqual(Set(rows.keys), [mint, none, alternate])
+        XCTAssertEqual(rows[mint]?.note, "Revised note")
+        XCTAssertEqual(rows[mint]?.highlight, "underline")
+        XCTAssertEqual(rows[none]?.note, noteOnly.note)
+        XCTAssertEqual(rows[none]?.highlight, "none")
+        XCTAssertEqual(rows[alternate]?.note, "Imported note 2")
+        XCTAssertEqual(try Data(contentsOf: library.url(for: book)), try Data(contentsOf: source))
+    }
+
     func testRotatedPDFSelectionNoteRetainsItsCroppedPageRegions() async throws {
         let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

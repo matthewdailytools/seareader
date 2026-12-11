@@ -120,7 +120,9 @@ enum MobileAnnotationStyle: String, Codable, CaseIterable {
     }
 }
 
-struct MobilePDFHighlight: Codable, Hashable, Identifiable {
+typealias MobilePDFHighlight = MobilePageAnnotation
+
+struct MobilePageAnnotation: Codable, Hashable, Identifiable {
     struct Region: Codable, Hashable {
         let x: CGFloat
         let y: CGFloat
@@ -145,6 +147,8 @@ struct MobilePDFHighlight: Codable, Hashable, Identifiable {
     var note: String? = nil
     var style: MobileAnnotationStyle? = nil
     var noteOnly: Bool? = nil
+    // Fixed EPUB uses normalized top-left regions and retains the Windows annotation key.
+    var windowsPosition: String? = nil
 
     var paintStyle: MobileAnnotationStyle? {
         noteOnly == true ? nil : (style ?? .amber)
@@ -214,6 +218,7 @@ struct MobileBook: Codable, Identifiable, Hashable {
     var marks: [MobileMark]?
     var highlights: [MobileTextHighlight]?
     var pdfHighlights: [MobilePDFHighlight]?
+    var fixedEPUBHighlights: [MobilePageAnnotation]?
     var recognizedPages: [Int: String]?
     var rereads: [MobileReread]?
     var series: [EPUBSeriesMembership]?
@@ -740,17 +745,26 @@ final class MobileLibrary: ObservableObject {
     }
 
     func editPDFHighlight(bookID: String, markID: UUID, note: String, style: MobileAnnotationStyle?) throws {
+        try editPageAnnotation(bookID: bookID, markID: markID, note: note, style: style, in: \.pdfHighlights)
+    }
+
+    func editFixedEPUBHighlight(bookID: String, markID: UUID, note: String, style: MobileAnnotationStyle?) throws {
+        try editPageAnnotation(bookID: bookID, markID: markID, note: note, style: style, in: \.fixedEPUBHighlights)
+    }
+
+    private func editPageAnnotation(bookID: String, markID: UUID, note: String, style: MobileAnnotationStyle?,
+                                    in field: WritableKeyPath<MobileBook, [MobilePageAnnotation]?>) throws {
         guard let bookIndex = books.firstIndex(where: { $0.id == bookID }),
-              let markIndex = books[bookIndex].pdfHighlights?.firstIndex(where: { $0.id == markID }) else {
+              let markIndex = books[bookIndex][keyPath: field]?.firstIndex(where: { $0.id == markID }) else {
             throw CocoaError(.fileNoSuchFile)
         }
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         var updated = books
         if trimmed.isEmpty && style == nil {
-            updated[bookIndex].pdfHighlights?.remove(at: markIndex)
+            updated[bookIndex][keyPath: field]?.remove(at: markIndex)
         } else {
-            updated[bookIndex].pdfHighlights?[markIndex].note = trimmed.isEmpty ? nil : trimmed
-            updated[bookIndex].pdfHighlights?[markIndex].setPaintStyle(style)
+            updated[bookIndex][keyPath: field]?[markIndex].note = trimmed.isEmpty ? nil : trimmed
+            updated[bookIndex][keyPath: field]?[markIndex].setPaintStyle(style)
         }
         if updated != books { try save(updated) }
     }
@@ -1054,6 +1068,18 @@ final class MobileLibrary: ObservableObject {
                     }
                 }
                 updated[index].pdfHighlights = marks
+            }
+            if !change.fixedEPUBHighlights.isEmpty {
+                var marks = updated[index].fixedEPUBHighlights ?? []
+                for mark in change.fixedEPUBHighlights {
+                    // Windows looks up an annotation by its unchanged serialized position.
+                    if let existing = marks.firstIndex(where: { $0.windowsPosition == mark.windowsPosition }) {
+                        if marks[existing].note?.isEmpty != false { marks[existing].note = mark.note }
+                    } else {
+                        marks.append(mark)
+                    }
+                }
+                updated[index].fixedEPUBHighlights = marks
             }
             if !change.recognizedPages.isEmpty {
                 var pages = updated[index].recognizedPages ?? [:]
