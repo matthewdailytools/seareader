@@ -123,10 +123,12 @@ internal static partial class ReaderStartupSpreadSmoke
                 await RenameBookmark(firstProfile, changedLabel);
                 await Sync(receiving, "Sent 0 changes and received 1.");
                 Require(await VerifyStoredLabel(changedLabel) == bookmarkId, "Renaming a cloud bookmark keeps its local identity.");
-                await VerifyVisibleBookmarkLabel(changedLabel);
                 await RenameBookmark(firstProfile, "");
                 await Sync(receiving, "Sent 0 changes and received 1.");
                 Require(await VerifyStoredLabel("") == bookmarkId, "Clearing the cloud label keeps the bookmark and original anchor.");
+                await RenameBookmark(firstProfile, changedLabel);
+                await Sync(receiving, "Sent 0 changes and received 1.");
+                await VerifyVisibleBookmarkLabel(changedLabel);
 
                 await SignOut(sending, firstProfile);
                 await SignOut(receiving, secondProfile);
@@ -273,7 +275,12 @@ internal static partial class ReaderStartupSpreadSmoke
             Invoke(sync);
             // Automation queues the button click. Let it run before reading a status that can match the previous sync.
             await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            await Wait(() => sync.IsEnabled && Named<TextBlock>(window, "StatusLabel").Text == expected, expected, 15);
+            var status = Named<TextBlock>(window, "StatusLabel");
+            try { await Wait(() => sync.IsEnabled && status.Text == expected, expected, 15); }
+            catch (TimeoutException error)
+            {
+                throw new TimeoutException($"Native sync expected '{expected}' but showed '{status.Text}'.", error);
+            }
         }
 
         static async Task SignOut(CloudAccountWindow window, string profile)
