@@ -581,15 +581,17 @@ final class MobileLibrary: ObservableObject {
     }
 
     @discardableResult
-    func importFile(_ source: URL, previewPosition: MobilePreviewPosition? = nil) async throws -> MobileBook {
-        try await importBook(source, previewPosition: previewPosition).book
+    func importFile(_ source: URL, previewPosition: MobilePreviewPosition? = nil,
+                    details: (title: String, author: String)? = nil) async throws -> MobileBook {
+        try await importBook(source, previewPosition: previewPosition, details: details).book
     }
 
     func importFileForReading(_ source: URL) async throws -> (book: MobileBook, preparedText: ReaderDocument?) {
         try await importBook(source, previewPosition: nil)
     }
 
-    private func importBook(_ source: URL, previewPosition: MobilePreviewPosition?) async throws
+    private func importBook(_ source: URL, previewPosition: MobilePreviewPosition?,
+                            details: (title: String, author: String)? = nil) async throws
         -> (book: MobileBook, preparedText: ReaderDocument?) {
         try Task.checkCancellation()
         if let indexLoadError { throw indexLoadError }
@@ -612,7 +614,8 @@ final class MobileLibrary: ObservableObject {
         // Another import may have installed the same bytes while this task parsed them.
         if let existing = try reuseImportedBook(id: id, stagedAt: stage) { return (existing, nil) }
         let filename = id + (source.pathExtension.isEmpty ? "" : "." + source.pathExtension)
-        var book = MobileBook(id: id, filename: filename, title: document.title, author: document.author,
+        var book = MobileBook(id: id, filename: filename, title: details?.title ?? document.title,
+                              author: details?.author ?? document.author,
                               format: document.format, imported: .now, series: document.epubSeries?.memberships)
         if let previewPosition {
             book.opened = .now

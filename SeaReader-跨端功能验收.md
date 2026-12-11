@@ -4224,6 +4224,10 @@ Android 修订版保留云书签的名称。旧版实测收到 UTF-16 位置 23 
 
 原生账户面板的入口明确显示「使用 WorkOS 登录或注册」。同一 Release 界面候选 `37035e57270d386ab6f0e2c3f1583489ddd38b908ad0af4b1bb5e3fc64ae3107` 在 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 模拟器分别打开「设置」和「账户与云同步」，各检查简体中文、英文和日文的原生按钮名称、可用状态及登录前的面板。打包检查同步校验英文和日文资源。[托管注册实测](website/README.md#本地-workos-登录)
 
+**iPhone → iPad 原生联调** 两台 18.1 模拟器使用同一个真实 WorkOS Staging 账号和上述本地 HTTPS Worker。原生按钮实测打开 Safari 的 WorkOS 登录页。用独立 Chrome 会话接续原生应用发起的同一次授权请求，完成真实回调并由原生应用兑换、保存和冷启动恢复会话。此次会话写入仅调试模拟器可启用的临时沙箱。Safari 独立完成回调与发布包 Keychain 的端到端组合仍待复验。
+
+iPhone 在阅读器跳至样书第二个标题，保存书签并从账户面板上传原书。修订版 iPad 模拟器可执行文件 `4d7650b46f21eaa0a347bd4a39689621e6659dab58be7084b5ece68edf609038` 实际从云端书架下载并打开 `workos-native-harbor`，核对恢复的正文、原书 SHA-256 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`、原文进度 2262 和书签 1946，二者均以 UTF-16 计。云端书名和作者在导入原书时一并保存。普通 Debug 构建另通过本机书库重开、非空作者、重复导入及原书字节的 XCTest。旧 iPad 的下载对照卡在测试按钮定位，未取得旧版导入书名证据。复跑入口为 `python3 -B native/tests/verify_apple_workos.py --root-certificate <本次本地预览根证书>`，需要开发用 WorkOS 账号、运行中的 HTTPS 预览及操作者完成浏览器登录。临时模拟器、证书和构建均随运行清理。
+
 <a id="android-workos-aab-16kb"></a>
 
 ### SYS-02 Android WorkOS 候选的 16 KB 安装及多语言回归（2026-12-11）

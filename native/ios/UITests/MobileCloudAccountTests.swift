@@ -1,6 +1,131 @@
 import XCTest
 
 final class MobileCloudAccountTests: XCTestCase {
+    func testHostedWorkOSHandoffAndReadingSync() throws {
+        guard let stage = ProcessInfo.processInfo.environment["SEAREADER_WORKOS_LIVE_STAGE"] else {
+            throw XCTSkip("Run with verify_apple_workos.py and the disposable local preview")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+                               "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
+        app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        let accountTitle = "Account and Cloud Sync"
+        let accountBar = app.navigationBars[accountTitle].firstMatch
+        let bookTitle = "workos-native-harbor"
+        let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", bookTitle, "TXT")).firstMatch
+        let heading = "Chapter 2: The Return"
+        let passage = "The harbor signal was restored."
+        let sync = app.buttons["Sync Now"].firstMatch
+        let fixtureDigest = try XCTUnwrap(ProcessInfo.processInfo.environment["SEAREADER_WORKOS_FIXTURE_SHA256"])
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 20), element.debugDescription, file: file, line: line)
+            element.tap()
+        }
+        func verifyText(_ text: String) {
+            let body = app.textViews.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
+            XCTAssertTrue(body.waitForExistence(timeout: 20), "Missing reading passage \(text)")
+        }
+        func openAccount() {
+            let settings = app.buttons["Settings"].firstMatch
+            if !settings.isHittable { tap(app.buttons["Home"].firstMatch) }
+            tap(settings)
+            tap(app.buttons[accountTitle].firstMatch)
+            XCTAssertTrue(accountBar.waitForExistence(timeout: 15))
+        }
+        func returnToLibrary() {
+            tap(app.navigationBars.buttons["Settings"].firstMatch)
+            tap(app.buttons["Done"].firstMatch)
+            tap(app.buttons["Library"].firstMatch)
+        }
+        func cloudAction(_ verb: String) -> XCUIElement {
+            let identifier = "cloud-\(verb)-original-\(fixtureDigest)"
+            let target = app.descendants(matching: .any)[identifier].firstMatch
+            let form = app.collectionViews.firstMatch
+            for _ in 0..<6 {
+                if target.isHittable { break }
+                if form.exists { form.swipeUp() } else { accountBar.swipeUp() }
+            }
+            return target
+        }
+
+        app.launch()
+        if stage == "publish" {
+            tap(app.buttons["Library"].firstMatch)
+            tap(book)
+            verifyText("The lighthouse is still dark.")
+            tap(app.buttons["Reading Tools"].firstMatch)
+            tap(app.buttons["Contents"].firstMatch)
+            tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", heading)).firstMatch)
+            if app.buttons["Close Contents"].firstMatch.exists { tap(app.buttons["Close Contents"].firstMatch) }
+            verifyText(passage)
+            let annotations = app.buttons["Annotations"].firstMatch
+            if !annotations.isHittable { tap(app.buttons["Reading Tools"].firstMatch) }
+            tap(annotations)
+            tap(app.buttons["Add Bookmark"].firstMatch)
+            tap(app.buttons["Done"].firstMatch)
+            tap(app.buttons["Back"].firstMatch)
+        } else {
+            XCTAssertEqual(stage, "retrieve")
+            tap(app.buttons["Library"].firstMatch)
+            XCTAssertFalse(book.exists)
+        }
+
+        openAccount()
+        tap(app.buttons["cloud-workos-sign-in"].firstMatch)
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        if !safari.wait(for: .runningForeground, timeout: 45) {
+            let messages = ["Connection failed. Try again later.", "The system browser could not be opened.",
+                            "Could not save sync state. Check your library and available storage.",
+                            "Waiting for WorkOS sign-in"]
+            let state = messages.first { app.staticTexts[$0].firstMatch.exists } ?? "No account status"
+            XCTFail("Native sign-in did not open Safari. Account state: \(state).")
+        }
+        print("APPLE_LIVE_WORKOS_SAFARI_READY \(stage)")
+        let success = safari.staticTexts.matching(NSPredicate(format: "label IN %@",
+            ["SeaReader sign-in complete", "SeaReader 登录已授权"])).firstMatch
+        let operatorPath = try XCTUnwrap(ProcessInfo.processInfo.environment["SEAREADER_WORKOS_OPERATOR_RECEIPT"])
+        let operatorFinished = { FileManager.default.fileExists(atPath: operatorPath) }
+        let password = safari.webViews.secureTextFields.firstMatch
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            password.exists || success.exists || operatorFinished()
+        }, object: nil)
+        if XCTWaiter.wait(for: [ready], timeout: 125) == .completed, password.exists {
+            // Locate the secure field before the operator supplies anything to it.
+            let frame = password.frame
+            print("APPLE_WORKOS_PASSWORD_FIELD \(stage) \(frame.midX) \(frame.midY)")
+        }
+        // An operator signs into the disposable Staging identity in Safari. Credentials never enter XCTest.
+        let completed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            success.exists || operatorFinished()
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [completed], timeout: 240), .completed, "The hosted WorkOS callback did not complete")
+        print("APPLE_LIVE_WORKOS_HOSTED_CALLBACK \(stage) \(operatorFinished() ? "external" : "safari")")
+        app.activate()
+        XCTAssertTrue(sync.waitForExistence(timeout: 30), "Native device session was not redeemed")
+        app.terminate()
+        app.launch()
+        openAccount()
+        XCTAssertTrue(sync.waitForExistence(timeout: 20), "The disposable native QA session did not survive app relaunch")
+        tap(sync)
+        XCTAssertTrue(app.staticTexts["Sync complete."].firstMatch.waitForExistence(timeout: 30))
+
+        if stage == "publish" {
+            let upload = cloudAction("upload")
+            tap(upload)
+            XCTAssertTrue(upload.waitForNonExistence(timeout: 30), "The original has not reached the cloud library")
+        } else {
+            let download = cloudAction("download")
+            tap(download)
+            XCTAssertTrue(download.waitForNonExistence(timeout: 30), "The original has not reached the local library")
+            returnToLibrary()
+            tap(book)
+            verifyText(passage)
+        }
+        print("APPLE_LIVE_WORKOS_READING_SYNC \(stage)")
+    }
+
     func testNativeSettingsShowsWorkOSAsSignInRoute() {
         continueAfterFailure = false
         let locales = [

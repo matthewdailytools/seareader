@@ -52,6 +52,25 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertEqual(reopened.textScrollProgress, progress)
     }
 
+    func testCloudOriginalImportPersistsCatalogDetailsWithOriginalBytes() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("SeaReader.txt")
+        let bytes = Data("Original harbor text.\n".utf8)
+        try bytes.write(to: source)
+        let storage = folder.appendingPathComponent("Library", isDirectory: true)
+        let library = MobileLibrary(directory: storage)
+        let imported = try await library.importFile(source, details: (title: "Harbor Ledger", author: "Mina Park"))
+        XCTAssertEqual(imported.title, "Harbor Ledger")
+        XCTAssertEqual(imported.author, "Mina Park")
+        XCTAssertEqual(try Data(contentsOf: library.url(for: imported)), bytes)
+        let reopened = MobileLibrary(directory: storage)
+        XCTAssertEqual(reopened.books, [imported])
+        let duplicate = try await reopened.importFile(source)
+        XCTAssertEqual(duplicate, imported)
+    }
+
     func testComicImportKeepsViewportWhenLibraryReopens() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

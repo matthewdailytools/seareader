@@ -148,12 +148,14 @@ struct MobileCloudAccountView: View {
                                 Text("上传原书", tableName: "MobileCloud")
                             }
                             .disabled(cloud.busy)
+                            .accessibilityIdentifier("cloud-upload-original-\(book.sha256)")
                         }
                     } else if book.hasOriginal {
                         Button { Task { await cloud.download(book) } } label: {
                             Text("下载原书", tableName: "MobileCloud")
                         }
                         .disabled(cloud.busy)
+                        .accessibilityIdentifier("cloud-download-original-\(book.sha256)")
                     } else {
                         Text("等待原书上传", tableName: "MobileCloud")
                             .foregroundStyle(.secondary)

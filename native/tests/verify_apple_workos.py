@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Verify native iPhone-to-iPad sync with an operator completing WorkOS in Safari."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+
+import verify_apple_multilingual as qa
+
+
+def build_candidate(ios, work):
+    subprocess.run(["xcodegen", "generate"], cwd=ios, check=True)
+    build = work / "build"
+    qa.recorded_run([
+        "xcodebuild", "-scheme", qa.SCHEME, "-configuration", "Debug",
+        "-destination", "generic/platform=iOS Simulator", "-derivedDataPath", str(build),
+        f"ARCHS={platform.machine()}", "CODE_SIGNING_ALLOWED=NO",
+        "ENABLE_DEBUG_DYLIB=NO",
+        "SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG SEAREADER_LIVE_WORKOS_QA", "build-for-testing",
+    ], work / "build.log", cwd=ios)
+    products = build / "Build/Products"
+    plan, = products.glob("*.xctestrun")
+    return products / "Debug-iphonesimulator/SeaReader.app", plan
+
+
+def verify_stage(device, stage, app, plan, sample, work, certificate):
+    qa.sim("keychain", device, "add-root-cert", str(certificate))
+    if stage == "publish":
+        qa.prepare_shelf_fixtures(device, stage, app, [sample])
+    else:
+        qa.sim("install", device, str(app))
+    digest = qa.installed_executable_hash(device, app)
+    print(f"{stage} simulator {device} installed executable SHA-256 {digest}", flush=True)
+    def data_container():
+        return Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data"))
+
+    receipt = work / f"{stage}-operator-complete"
+    print(f"{stage} optional operator receipt: {receipt}", flush=True)
+    plan = qa.test_plan_with_environment(plan, stage, {"SEAREADER_WORKOS_LIVE_STAGE": stage,
+                                                       "SEAREADER_WORKOS_OPERATOR_RECEIPT": str(receipt),
+                                                       "SEAREADER_WORKOS_FIXTURE_SHA256": hashlib.sha256(sample.read_bytes()).hexdigest()})
+    log = work / f"{stage}.log"
+    command = [
+        "xcodebuild", "test-without-building", "-xctestrun", str(plan),
+        "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+        "-collect-test-diagnostics", "never", "-resultBundlePath", str(work / f"{stage}.xcresult"),
+        "-only-testing:SeaReaderMultilingualUITests/MobileCloudAccountTests/testHostedWorkOSHandoffAndReadingSync",
+    ]
+    markers = []
+    with log.open("w", buffering=1, encoding="utf-8") as output:
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        with process.stdout as lines:
+            for line in lines:
+                output.write(line)
+                if line.startswith("APPLE_LIVE_WORKOS_"):
+                    marker = line.rstrip()
+                    markers.append(marker)
+                    print(marker, flush=True)
+                    if marker == f"APPLE_LIVE_WORKOS_SAFARI_READY {stage}":
+                        browser_url = data_container() / "Library/Application Support/SeaReader-WorkOS-QA/browser-url"
+                        print(f"{stage} optional browser handoff file: {browser_url}", flush=True)
+                elif line.startswith("APPLE_WORKOS_PASSWORD_FIELD "):
+                    print(line.rstrip(), flush=True)
+    status = process.wait()
+    shelf = data_container() / "Library/Application Support/SeaReader"
+    if status != 0:
+        failures = [line.strip() for line in log.read_text().splitlines() if ": error: " in line]
+        identifier = hashlib.sha256(sample.read_bytes()).hexdigest()
+        index = shelf / "library.json"
+        if index.is_file():
+            fixture = next((book for book in json.loads(index.read_text())["books"] if book["id"] == identifier), None)
+            if fixture is not None:
+                print("Local fixture title and source position:", fixture["title"], fixture.get("sourcePosition"), flush=True)
+        for path in (shelf / "CloudReading").glob("*-v1.json"):
+            remote = json.loads(path.read_text()).get("remote", {}).get("books", {})
+            if remote:
+                fixture = remote.get(f"txt:{identifier}")
+                print("Synced book count:", len(remote), "target original available:",
+                      fixture.get("hasOriginal") if fixture else "fixture missing", flush=True)
+        raise RuntimeError(f"{stage} native test failed\n" + "\n".join(failures[-6:]))
+    if (len(markers) != 3 or markers[0] != f"APPLE_LIVE_WORKOS_SAFARI_READY {stage}" or
+            markers[1] not in {f"APPLE_LIVE_WORKOS_HOSTED_CALLBACK {stage} {route}" for route in ("safari", "external")} or
+            markers[2] != f"APPLE_LIVE_WORKOS_READING_SYNC {stage}"):
+        raise RuntimeError(f"{stage} did not complete every native WorkOS checkpoint")
+
+    book, = json.loads((shelf / "library.json").read_text())["books"]
+    original = sample.read_bytes()
+    identifier = hashlib.sha256(original).hexdigest()
+    if book["id"] != identifier or (shelf / book["filename"]).read_bytes() != original:
+        raise RuntimeError(f"{stage} library original did not match the fixture")
+    if book["title"] != sample.stem:
+        raise RuntimeError(f"{stage} library title did not match the original cloud title")
+    anchor = book["sourcePosition"]
+    mark, = book["marks"]
+    if anchor["offset"] <= 0 or mark["offset"] <= 0:
+        raise RuntimeError(f"{stage} did not retain the nonzero source location and bookmark")
+    bookmark = {key: mark[key] for key in ("chapter", "offset", "note")}
+    print(f"{stage} original SHA-256 {identifier} source {anchor} bookmark {bookmark}", flush=True)
+    return anchor, bookmark
+
+
+def reading_fixture(fixtures):
+    sample = fixtures / "workos-native-harbor.txt"
+    sample.write_text(
+        "Chapter 1: The Departure\n\nThe lighthouse is still dark.\n\n" +
+        "The morning crew waited for a clear route through the harbor.\n\n" * 35 +
+        "Chapter 2: The Return\n\nThe harbor signal was restored.\n\n" +
+        "The crew returned to the lighthouse on the sheltered side of the bay.\n\n" * 15,
+        encoding="utf-8",
+    )
+    return sample
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root-certificate", type=Path, required=True,
+                        help="PEM or DER root for the local WorkOS preview at https://localhost:8787")
+    parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
+    parser.add_argument("--stage", choices=("both", "publish", "retrieve"), default="both",
+                        help="Rerun only the selected stage against the same preview")
+    args = parser.parse_args()
+    certificate = args.root_certificate.resolve(strict=True)
+    work = Path(os.environ["SEAREADER_SCRATCH"]) / "native-workos"
+    work.mkdir()
+    print(f"Disposable Apple WorkOS run: {work}", flush=True)
+    ios, fixtures = qa.prepare_project(work)
+    sample = reading_fixture(fixtures)
+    app, plan = build_candidate(ios, work)
+    results = []
+    for stage, key in (("publish", "iphone"), ("retrieve", "ipad")):
+        if args.stage not in ("both", stage):
+            continue
+        label, device_type = qa.DEVICES[key]
+        with qa.booted_simulator(f"SeaReader Hosted WorkOS QA {label}", device_type, args.runtime) as device:
+            results.append(verify_stage(device, stage, app, plan, sample, work, certificate))
+    if args.stage == "both":
+        if results[0] != results[1]:
+            raise RuntimeError("iPad source location or bookmark differs from the one published on iPhone")
+        print(f"APPLE_LIVE_WORKOS_CROSS_DEVICE_PASS {hashlib.sha256(sample.read_bytes()).hexdigest()}", flush=True)
+
+
+if __name__ == "__main__":
+    if not os.environ.get("SEAREADER_SCRATCH"):
+        wrapper = qa.ROOT / "scripts/with-scratch.py"
+        sys.exit(subprocess.call([sys.executable, "-B", str(wrapper), sys.executable, "-B", __file__, *sys.argv[1:]]))
+    main()

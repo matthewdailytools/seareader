@@ -16,7 +16,11 @@ struct SeaReaderApp: App {
     init() {
         let library = MobileLibrary()
         _library = StateObject(wrappedValue: library)
+        #if DEBUG && targetEnvironment(simulator) && SEAREADER_LIVE_WORKOS_QA
+        _cloud = StateObject(wrappedValue: MobileCloudSync(library: library, client: MobileCloudSync.liveQATestClient()))
+        #else
         _cloud = StateObject(wrappedValue: MobileCloudSync(library: library))
+        #endif
     }
 
     var body: some Scene {

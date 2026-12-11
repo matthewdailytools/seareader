@@ -2,6 +2,70 @@ import Foundation
 import SwiftUI
 import UIKit
 
+#if DEBUG && targetEnvironment(simulator) && SEAREADER_LIVE_WORKOS_QA
+extension MobileCloudSync {
+    private static var liveQAEnabled: Bool { ProcessInfo.processInfo.environment["SEAREADER_LIVE_WORKOS_QA"] == "1" }
+
+    static func liveQATestClient() -> SeaReaderCloudClient {
+        guard liveQAEnabled else { return SeaReaderCloudClient() }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        configuration.urlCache = nil
+        configuration.connectionProxyDictionary = ["HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0]
+        let session = URLSession(configuration: configuration, delegate: LiveQARedirectGuard(), delegateQueue: nil)
+        return try! SeaReaderCloudClient(testOrigin: URL(string: "https://localhost:8787")!,
+                                         credentials: LiveQACredentialStore()) { request in
+            let (data, response) = try await session.data(for: request)
+            guard let response = response as? HTTPURLResponse else { throw SeaReaderCloudError.invalidResponse }
+            return (data, response)
+        }
+    }
+
+    private static func recordLiveQABrowserURL(_ url: URL) throws {
+        guard liveQAEnabled else { return }
+        try LiveQAStorage.write(Data(url.absoluteString.utf8), to: LiveQAStorage.folder.appendingPathComponent("browser-url"))
+    }
+}
+
+private enum LiveQAStorage {
+    static let folder = URL.applicationSupportDirectory.appendingPathComponent("SeaReader-WorkOS-QA", isDirectory: true)
+
+    static func write(_ data: Data, to file: URL) throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+}
+
+private struct LiveQACredentialStore: SeaReaderCloudCredentialStore {
+    private let file = LiveQAStorage.folder.appendingPathComponent("session.json")
+
+    func load() throws -> SeaReaderCloudCredential? {
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return try JSONDecoder().decode(SeaReaderCloudCredential.self, from: Data(contentsOf: file))
+    }
+
+    func save(_ credential: SeaReaderCloudCredential) throws {
+        try LiveQAStorage.write(JSONEncoder().encode(credential), to: file)
+    }
+
+    func clear() throws {
+        if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+    }
+}
+
+private final class LiveQARedirectGuard: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+#endif
+
 private struct MobileCloudRemote: Codable {
     var cursor: Int64
     var books: [String: SeaReaderCloudBook] = [:]
@@ -227,6 +291,9 @@ final class MobileCloudSync: ObservableObject {
                 let flow = try await client.startWorkOS(locale: locale, deviceName: name)
                 do {
                     try Task.checkCancellation()
+                    #if DEBUG && targetEnvironment(simulator) && SEAREADER_LIVE_WORKOS_QA
+                    try Self.recordLiveQABrowserURL(flow.browserURL)
+                    #endif
                     guard await openBrowser(flow.browserURL) else {
                         await client.cancelWorkOS(flow)
                         message = .browserUnavailable
@@ -325,7 +392,7 @@ final class MobileCloudSync: ObservableObject {
             owners.originals[book.sha256] = account
             try saveOwnership(owners)
             do {
-                let imported = try await library.importFile(source)
+                let imported = try await library.importFile(source, details: (title: book.title, author: book.author))
                 guard imported.cloudID == book.id else { throw SeaReaderCloudError.originalMismatch }
             } catch {
                 if localBook(for: book) == nil {
