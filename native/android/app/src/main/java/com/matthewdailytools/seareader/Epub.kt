@@ -263,6 +263,8 @@ internal class Epub private constructor(
 
     fun fixedTarget(path: String, fragment: String?): EpubInlineLink? = linkTargets[path to fragment]
 
+    fun isStandaloneFixedSvg(path: String): Boolean = assetTypes[path] == "image/svg+xml"
+
     fun fixedResource(path: String): Pair<String, ByteArray>? {
         val media = assetTypes[path] ?: return null
         return runCatching { media to ZipFile(archivePath).use { it.readEntry(path, 12 * 1024 * 1024) } }.getOrNull()

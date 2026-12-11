@@ -4921,7 +4921,8 @@ class MainActivity : Activity() {
             } else null
             FixedPublicationView(this, web, fixedZoom, scrollBook, ::updateFixedZoom).also { publication ->
                 publication.originalPage = index
-                publication.contentDescription = getString(R.string.physical_page, index + 1)
+                publication.exposePageAccessibility(getString(R.string.physical_page, index + 1),
+                    book.isStandaloneFixedSvg(sheet.path))
                 fun active() = publication.isAttachedToWindow && document === book && current?.id == owner?.id
                 fun showAnnotations() {
                     val marks = owner?.let { library.pdfHighlights(it.id, index) }.orEmpty()

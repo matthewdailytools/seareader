@@ -8,6 +8,7 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
@@ -58,6 +59,11 @@ internal class FixedPublicationView(
         color = PdfMarkStyle.UNDERLINE.pageHighlightColor
         style = Paint.Style.STROKE
     }
+    private val panAccessibility = FixedPagePanAccessibility(
+        position = { FixedPagePanAccessibility.Position(panX, panY, panLimitX, panLimitY) },
+        move = ::panBy,
+    )
+    private var pageAccessibilityTarget: View = this
 
     private val pinch = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
@@ -69,10 +75,24 @@ internal class FixedPublicationView(
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        accessibilityDelegate = FixedPagePanAccessibility(
-            position = { FixedPagePanAccessibility.Position(panX, panY, panLimitX, panLimitY) },
-            move = ::panBy,
-        )
+        accessibilityDelegate = panAccessibility
+    }
+
+    fun exposePageAccessibility(label: String, standaloneSvg: Boolean) {
+        if (standaloneSvg) {
+            // TalkBack groups a labeled ancestor with its SVG text. Give the page actions a peer
+            // behind the WebView so Chromium can expose the authored text and links independently.
+            accessibilityDelegate = null
+            pageAccessibilityTarget = object : View(context) {
+                // Keep the page reachable by traversal without catching a touch over the WebView.
+                override fun dispatchHoverEvent(event: MotionEvent): Boolean = false
+            }.apply {
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+                accessibilityDelegate = panAccessibility
+            }
+            addView(pageAccessibilityTarget, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        }
+        pageAccessibilityTarget.contentDescription = label
     }
 
     fun captureCenter(): PointF? {
@@ -91,7 +111,7 @@ internal class FixedPublicationView(
         highlights = marks
         annotationTarget = target
         notePaint.color = ink
-        accessibilityActions.forEach { ViewCompat.removeAccessibilityAction(this, it) }
+        accessibilityActions.forEach { ViewCompat.removeAccessibilityAction(pageAccessibilityTarget, it) }
         accessibilityActions.clear()
         val actions = marks.map { mark ->
             val label = if (mark.note.isBlank()) R.string.annotation_open_highlight else R.string.annotation_open_selection_note
@@ -107,7 +127,7 @@ internal class FixedPublicationView(
                 occurrences[title] = occurrence
                 context.getString(R.string.annotation_action_occurrence, occurrence, count, title)
             }
-            val id = ViewCompat.addAccessibilityAction(this, actionTitle) { _, _ ->
+            val id = ViewCompat.addAccessibilityAction(pageAccessibilityTarget, actionTitle) { _, _ ->
                 !selectionActive && onOpenAnnotation?.invoke(mark) == true
             }
             if (id != NO_ID) accessibilityActions.add(id)

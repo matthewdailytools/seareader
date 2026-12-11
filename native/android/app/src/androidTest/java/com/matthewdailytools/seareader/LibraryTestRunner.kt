@@ -5036,6 +5036,18 @@ class LibraryTestRunner : Instrumentation() {
             clickMultilingualControl(activity, R.string.next_page)
             multilingualFolio(activity, 2)
             val label = activity.getString(R.string.physical_page, 2)
+            val opening = "$quote introduction"
+            fun authoredText(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+                if (node == null) return null
+                if (node.isVisibleToUser && node.text?.toString() == opening) return node
+                return (0 until node.childCount).firstNotNullOfOrNull { authoredText(node.getChild(it)) }
+            }
+            val text = (0 until 60).firstNotNullOfOrNull {
+                authoredText(automation.rootInActiveWindow) ?: run { SystemClock.sleep(100); null }
+            } ?: error("TalkBack did not expose the fixed SVG body")
+            check(generateSequence(text.parent) { it.parent }.none { it.contentDescription?.toString() == label }) {
+                "The page action label groups the authored SVG body"
+            }
             fun isPage(node: AccessibilityNodeInfo) = node.isVisibleToUser && node.contentDescription?.toString() == label
             fun focusedPage(): AccessibilityNodeInfo {
                 val source = waitForAccessibilityNode(label, automation, ::isPage)
