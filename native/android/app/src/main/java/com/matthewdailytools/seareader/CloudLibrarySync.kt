@@ -174,7 +174,8 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             for ((bookmarkId, mark) in item.marks) {
                 if (priorMarks.has(bookmarkId) || serverMarks.any { samePosition(mark.anchor, it.anchor()) }) continue
                 operations.add(operation("bookmark.upsert", bookmarkId, 0,
-                    JSONObject().put("bookId", id).put("anchor", mark.anchor.json()).put("label", ""), restoredAt))
+                    JSONObject().put("bookId", id).put("anchor", mark.anchor.json())
+                        .put("label", mark.position.bookmarkLabel), restoredAt))
             }
             if (!item.bookmarksComplete) continue
             for (removed in priorMarks.keys().asSequence().filter { it !in item.marks }) {
@@ -205,14 +206,26 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                     && item.book.progressAvailableTo(account)
                     && (item.book.opened <= 0 || item.position != null)
             }
-            val add = bookmarks[id].orEmpty().mapNotNull { it.anchor() }.filter { incoming ->
-                item.marks.values.none { samePosition(it.anchor, incoming) }
+            val incoming = bookmarks[id].orEmpty().mapNotNull { row ->
+                row.anchor()?.let { IncomingMark(it, (row.opt("label") as? String).orEmpty()) }
+            }
+            for (entry in item.marks.entries) {
+                val mark = entry.value
+                if (mark.position.cloudBookmarkOwner != account) continue
+                val label = incoming.firstOrNull { samePosition(mark.anchor, it.anchor) }?.label ?: continue
+                if (label == mark.position.bookmarkLabel) continue
+                val updated = library.updateCloudBookmarkLabel(item.book.id, mark.position, label, account) ?: continue
+                entry.setValue(mark.copy(position = updated))
+                received++
+            }
+            val add = incoming.filter { candidate ->
+                item.marks.values.none { samePosition(it.anchor, candidate.anchor) }
             }
             val remove = if (cloud.restoration() != previous?.books?.get(id)?.restoration()) emptyList() else {
                 val removed = missingMarks[id].orEmpty().mapNotNull { it.anchor() }
                 item.marks.entries.filter { (_, mark) ->
                     removed.any { samePosition(mark.anchor, it) } &&
-                        bookmarks[id].orEmpty().none { samePosition(mark.anchor, it.anchor()) }
+                        incoming.none { samePosition(mark.anchor, it.anchor) }
                 }
             }
             if (progress == null && add.isEmpty() && remove.isEmpty()) continue
@@ -231,14 +244,14 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                         received++
                     }
                 }
-                for (anchor in add) {
+                for ((anchor, label) in add) {
                     val position = anchor.resolve(document)
                     if (position == null) {
                         unavailable++
                         continue
                     }
                     val pageStart = if (document is Epub) 0 else document.sourceOffset(position.page)
-                    val stored = library.addCloudBookmark(item.book.id, position, pageStart, account) ?: continue
+                    val stored = library.addCloudBookmark(item.book.id, position.copy(bookmarkLabel = label), pageStart, account) ?: continue
                     val actual = CloudReadingAnchor.from(document, position.page, position.sourceOffset) ?: anchor
                     item.marks[actual.bookmarkId(id)] = Mark(actual, stored)
                     received++
@@ -346,6 +359,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             }
 
     private data class Mark(val anchor: CloudReadingAnchor, val position: PageMark)
+    private data class IncomingMark(val anchor: CloudReadingAnchor, val label: String)
     private data class LocalReading(val books: Map<String, Local>, val unavailable: Int)
     private class Local(val id: String, val book: Book) {
         var readable = true

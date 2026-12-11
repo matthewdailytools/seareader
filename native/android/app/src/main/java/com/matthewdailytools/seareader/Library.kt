@@ -120,7 +120,8 @@ internal fun NativeDocument.textHighlightSegments(start: Int, end: Int): List<Te
 }
 
 data class PageMark(val page: Int, val note: String, val sourceOffset: Int? = null, val slot: Int = 0,
-                    val bookmarked: Boolean = true, val cloudBookmarkOwner: String? = null) {
+                    val bookmarked: Boolean = true, val cloudBookmarkOwner: String? = null,
+                    val bookmarkLabel: String = "") {
     internal fun bookmarkAvailableTo(account: String) = cloudBookmarkOwner == null || cloudBookmarkOwner == account
 }
 
@@ -220,7 +221,7 @@ class Library(
     context: Context,
     name: String = "library.db",
     private val files: File = File(context.filesDir, "books")
-) : SQLiteOpenHelper(context, name, null, 31), java.io.Closeable {
+) : SQLiteOpenHelper(context, name, null, 32), java.io.Closeable {
     init { files.mkdirs() }
 
 
@@ -239,6 +240,7 @@ class Library(
         createMarks(db, includeOffsets = true, includeSlots = true)
         addPageMarkBookmark(db)
         addCloudOwners(db)
+        addBookmarkLabel(db)
         createHighlights(db)
         createHighlightSegments(db)
         addHighlightNotes(db)
@@ -270,6 +272,10 @@ class Library(
         db.execSQL("ALTER TABLE books ADD COLUMN cloud_original_owner TEXT")
         db.execSQL("ALTER TABLE books ADD COLUMN cloud_progress_owner TEXT")
         db.execSQL("ALTER TABLE page_marks ADD COLUMN cloud_bookmark_owner TEXT")
+    }
+
+    private fun addBookmarkLabel(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE page_marks ADD COLUMN bookmark_label TEXT NOT NULL DEFAULT ''")
     }
 
     private fun createHighlights(db: SQLiteDatabase) {
@@ -482,6 +488,7 @@ class Library(
         if (oldVersion < 29) addHighlightStyles(db)
         if (oldVersion < 30) addPageMarkBookmark(db)
         if (oldVersion < 31) addCloudOwners(db)
+        if (oldVersion < 32) addBookmarkLabel(db)
     }
 
     private val coverDirectory get() = File(files, "thumbnails")
@@ -889,18 +896,22 @@ class Library(
     fun marks(id: String): List<PageMark> = readMarks(readableDatabase, "book_id = ?", arrayOf(id))
 
     private fun readMarks(db: SQLiteDatabase, where: String, args: Array<String>): List<PageMark> = db.rawQuery(
-        "SELECT page,note,source_offset,slot,bookmarked,cloud_bookmark_owner FROM page_marks WHERE $where ORDER BY page,slot", args
+        "SELECT page,note,source_offset,slot,bookmarked,cloud_bookmark_owner,bookmark_label FROM page_marks WHERE $where ORDER BY page,slot",
+        args
     ).use { rows ->
         buildList {
             while (rows.moveToNext()) add(PageMark(rows.getInt(0), rows.getString(1),
-                if (rows.isNull(2)) null else rows.getInt(2), rows.getInt(3), rows.getInt(4) != 0, rows.getString(5)))
+                if (rows.isNull(2)) null else rows.getInt(2), rows.getInt(3), rows.getInt(4) != 0,
+                rows.getString(5), rows.getString(6)))
         }
     }
 
     fun saveMark(id: String, page: Int, note: String, sourceOffset: Int? = null, slot: Int = 0,
                  bookmarked: Boolean = true) = bookTransaction {
-        val owner = pageMarks(this, id, page).firstOrNull { it.slot == slot }?.cloudBookmarkOwner
-        insertMark(this, id, PageMark(page, note, sourceOffset, slot, bookmarked, owner), SQLiteDatabase.CONFLICT_REPLACE)
+        val existing = pageMarks(this, id, page).firstOrNull { it.slot == slot }
+        val label = if (bookmarked) existing?.bookmarkLabel.orEmpty() else ""
+        insertMark(this, id, PageMark(page, note, sourceOffset, slot, bookmarked, existing?.cloudBookmarkOwner, label),
+            SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     fun bookmarkAt(id: String, page: Int, offset: Int?, pageStart: Int?): Boolean =
@@ -954,15 +965,24 @@ class Library(
             update("page_marks", ContentValues().apply {
                 put("bookmarked", true)
                 put("cloud_bookmark_owner", account)
+                put("bookmark_label", position.bookmarkLabel)
             },
                 "book_id = ? AND page = ? AND slot = ?", markKey(id, existing))
-            existing.copy(bookmarked = true, cloudBookmarkOwner = account)
+            existing.copy(bookmarked = true, cloudBookmarkOwner = account, bookmarkLabel = position.bookmarkLabel)
         } else {
             val slot = (all.maxOfOrNull(PageMark::slot) ?: -1) + 1
             val marked = position.copy(slot = slot, cloudBookmarkOwner = account)
             insertMark(this, id, marked, SQLiteDatabase.CONFLICT_ABORT)
             marked
         }
+    }
+
+    internal fun updateCloudBookmarkLabel(id: String, expected: PageMark, label: String, account: String): PageMark? = bookTransaction {
+        if (!canUseCloudOriginal(id, account)) return@bookTransaction null
+        val changed = update("page_marks", ContentValues().apply { put("bookmark_label", label) },
+            "book_id = ? AND page = ? AND slot = ? AND bookmarked = 1 AND cloud_bookmark_owner = ? AND source_offset IS ? AND bookmark_label = ?",
+            arrayOf(id, expected.page.toString(), expected.slot.toString(), account, expected.sourceOffset?.toString(), expected.bookmarkLabel))
+        if (changed == 1) expected.copy(bookmarkLabel = label) else null
     }
 
     internal fun removeCloudBookmark(id: String, expected: PageMark, account: String): Boolean = bookTransaction {
@@ -998,7 +1018,10 @@ class Library(
         val where = "book_id = ? AND page = ? AND slot = ?"
         val args = markKey(id, mark)
         val removed = db.delete("page_marks", "$where AND note = ''", args)
-        if (removed == 0) db.update("page_marks", ContentValues().apply { put("bookmarked", false) }, where, args)
+        if (removed == 0) db.update("page_marks", ContentValues().apply {
+            put("bookmarked", false)
+            put("bookmark_label", "")
+        }, where, args)
     }
 
     private fun pageMarks(db: SQLiteDatabase, id: String, page: Int) =
@@ -1018,6 +1041,7 @@ class Library(
             put("slot", mark.slot)
             put("bookmarked", mark.bookmarked)
             put("cloud_bookmark_owner", mark.cloudBookmarkOwner)
+            put("bookmark_label", mark.bookmarkLabel)
         }, conflict).also { if (conflict != SQLiteDatabase.CONFLICT_IGNORE) check(it != -1L) }
     }
 

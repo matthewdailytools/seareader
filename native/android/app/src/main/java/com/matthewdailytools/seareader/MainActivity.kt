@@ -7189,13 +7189,17 @@ class MainActivity : Activity() {
         val measured = usesMeasuredText(doc, readerLayout)
         fun annotationPage(canonical: Int, localOffset: Int? = null): Int? =
             if (measured) measuredPageNumber(doc, canonical, localOffset) else canonical + 1
-        fun bookmarkLabel(mark: PageMark): String = annotationPage(mark.page,
-            mark.sourceOffset?.let { offset -> if (doc is Epub) offset else doc.sourceOffset(mark.page)?.let { offset - it } })
-            ?.let { getString(R.string.annotation_export_page, "${it}") } ?: getString(R.string.annotation_bookmarks)
+        fun bookmarkTitle(mark: PageMark): String {
+            val offset = mark.sourceOffset?.let { if (doc is Epub) it else doc.sourceOffset(mark.page)?.let { start -> it - start } }
+            val location = annotationPage(mark.page, offset)?.let { getString(R.string.annotation_export_page, "$it") }
+                ?: getString(R.string.annotation_bookmarks)
+            return if (mark.bookmarkLabel.isBlank()) location else "$location · ${mark.bookmarkLabel}"
+        }
         val rows = marks.map { mark ->
-            val label = if (mark.note.isBlank()) bookmarkLabel(mark) else "${bookmarkLabel(mark)} · ${mark.note}"
+            val title = bookmarkTitle(mark)
+            val label = if (mark.note.isBlank()) title else "$title · ${mark.note}"
             AnnotationRow(label, if (mark.note.isBlank()) R.string.annotation_bookmarks else R.string.annotation_note,
-                listOf(mark.note), bookmarked = mark.bookmarked)
+                listOf(mark.bookmarkLabel, mark.note), bookmarked = mark.bookmarked)
         } + highlights.map { entry ->
             val first = annotationPage(entry.start.page, entry.start.start)
             val last = annotationPage(entry.end.page, entry.end.end - 1)
@@ -7295,7 +7299,7 @@ class MainActivity : Activity() {
                 val remove = if (bookmarkList) R.string.annotation_remove_bookmark else R.string.annotation_delete
                 val actions = listOf(R.string.annotation_jump, R.string.annotation_edit_note, remove).map { getString(it) }
                 val options = if (mark.note.isBlank()) actions else actions + getString(R.string.annotation_share)
-                AlertDialog.Builder(this).setTitle(bookmarkLabel(mark))
+                AlertDialog.Builder(this).setTitle(bookmarkTitle(mark))
                     .setItems(options.toTypedArray()) { _, option ->
                         when (option) {
                             0 -> jumpToMark(mark)

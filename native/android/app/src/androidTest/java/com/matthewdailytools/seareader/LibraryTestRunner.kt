@@ -4386,15 +4386,25 @@ class LibraryTestRunner : Instrumentation() {
                     touchBookmark(R.string.annotation_add_bookmark)
                     mark(bookmarked = true, note = pageNote)
                     export(bookmarked = true)
+                    val cloudLabel = "QA native bookmark · 舊書籤 · العربية".takeIf { format == "txt" }
+                    if (cloudLabel != null) {
+                        val plain = mark(bookmarked = true, note = pageNote)
+                        library.removeBookmark(book.id, plain)
+                        check(library.addCloudBookmark(book.id, plain.copy(bookmarkLabel = cloudLabel), null, "fixture-account")
+                            ?.bookmarkLabel == cloudLabel)
+                    }
                     sendReaderBookmarkShortcut(activity, shift = true)
                     val filter = activity.getString(R.string.annotation_bookmarks)
                     waitForAccessibilityNode(filter) { it.isVisibleToUser && it.text?.toString() == filter }
                     waitForAccessibilityNode(pageNote) { it.isVisibleToUser && it.text?.toString()?.contains(pageNote) == true }
+                    if (cloudLabel != null) waitForAccessibilityNode(cloudLabel) {
+                        it.isVisibleToUser && it.text?.toString()?.contains(cloudLabel) == true
+                    }
                     sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
                     waitForReaderView(activity, "$format reading window after Escape") { activity.takeIf { it.hasWindowFocus() } }
 
                     touchBookmark(R.string.annotation_remove_bookmark)
-                    mark(bookmarked = false, note = pageNote)
+                    check(mark(bookmarked = false, note = pageNote).bookmarkLabel.isEmpty())
                     sendStatus(1, Bundle().apply {
                         putString("stream", "\nREADER BOOKMARK PASS ${format.uppercase()} folio=2 sourcePage=${anchor.first + 1} offset=${anchor.second}\n")
                     })
@@ -4420,7 +4430,7 @@ class LibraryTestRunner : Instrumentation() {
                 db.version = 29
             }
             Library(targetContext, name, folder).use { library ->
-                check(library.readableDatabase.version == 31 && library.marks(id) == pageMarks)
+                check(library.readableDatabase.version == 32 && library.marks(id) == pageMarks)
                 check(!library.toggleBookmark(id, 0, 0, 0))
                 check(library.marks(id) == listOf(pageMarks[0].copy(bookmarked = false), pageMarks[1]))
             }
@@ -7048,7 +7058,7 @@ class LibraryTestRunner : Instrumentation() {
                 db.version = 28
             }
             Library(targetContext, name, folder).use { library ->
-                check(library.readableDatabase.version == 31 && library.highlightEntries(id) == original &&
+                check(library.readableDatabase.version == 32 && library.highlightEntries(id) == original &&
                     original.flatMap { it.segments }.all { it.style == PdfMarkStyle.AMBER })
             }
             sendStatus(1, Bundle().apply { putString("stream", "\nANNOTATION STYLE PASS migration v28\n") })
@@ -9735,7 +9745,8 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun restoreLegacyCloudColumns(db: android.database.sqlite.SQLiteDatabase) {
-        restoreLegacyTable(db, "page_marks", mapOf("cloud_bookmark_owner" to "cloud_bookmark_owner TEXT"))
+        restoreLegacyTable(db, "page_marks", mapOf("cloud_bookmark_owner" to "cloud_bookmark_owner TEXT",
+            "bookmark_label" to "bookmark_label TEXT NOT NULL DEFAULT ''"))
         restoreLegacyTable(db, "books", mapOf("cloud_original_owner" to "cloud_original_owner TEXT",
             "cloud_progress_owner" to "cloud_progress_owner TEXT"))
     }

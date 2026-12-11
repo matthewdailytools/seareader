@@ -45,31 +45,41 @@ internal fun verifyCloudAccountSwitch(context: Context, removeCloudColumns: (SQL
             db.version = 30
         }
 
-        server.accountA.seed(shared, progress = 12, bookmarks = listOf(7, 23))
+        val incomingLabel = "QA native bookmark · 舊書籤 · العربية"
+        val backfilledLabel = "From the previous Android install"
+        val returnedLabel = "Android round trip · 日本語"
+        val renamedLabel = "Renamed in the cloud · 한국어"
+        server.accountA.seed(shared, progress = 12, bookmarks = listOf(7, 23, 35),
+            labels = mapOf(23 to incomingLabel, 35 to backfilledLabel))
         server.accountA.seed(downloaded, original = true)
         server.accountA.seed(recovery, original = true)
-        server.accountB.seed(shared, progress = 45, bookmarks = listOf(23, 55))
+        server.accountB.seed(shared, progress = 45, bookmarks = listOf(23, 55), labels = mapOf(23 to "Private to B"))
         server.accountB.seed(downloaded, original = true)
 
         sessions.save(first)
         Library(scratch, name, files).use { library ->
             val session = checkNotNull(sessions.load())
             val sync = CloudLibrarySync(scratch, library, api)
-            check(library.readableDatabase.version == 31)
+            check(library.readableDatabase.version == 32)
             val local = library.books().first { it.id == shared.sha256 }
             check(local.cloudOriginalOwner == null && library.marks(local.id).single().cloudBookmarkOwner == null)
+            // Android v31 already pulled this bookmark but had nowhere to store its name.
+            check(library.addCloudBookmark(local.id, PageMark(0, "", 35), 0, ownerA) != null)
             check(sync.download(session, downloaded.cloudOriginal).cloudOriginalOwner == ownerA)
             check(sync.download(session, recovery.cloudOriginal).cloudOriginalOwner == ownerA)
             val result = sync.synchronize(session)
-            check(result.sent == 0 && result.received == 2) { result }
+            check(result.sent == 0 && result.received == 3) { result }
             check(library.books().first { it.id == local.id }.let { it.sourceOffset == 12 && it.cloudProgressOwner == ownerA })
             val pulled = library.marks(local.id).single { it.sourceOffset == 23 }
-            check(pulled.cloudBookmarkOwner == ownerA)
+            check(pulled.cloudBookmarkOwner == ownerA && pulled.note.isEmpty())
+            check(pulled.bookmarkLabel == incomingLabel) { "The cloud bookmark arrived at offset 23, but its label was ${pulled.bookmarkLabel}" }
+            check(library.marks(local.id).single { it.sourceOffset == 35 }.bookmarkLabel == backfilledLabel)
             // Ordinary reader and note updates must preserve the source account.
             library.setPosition(local.id, 0, 31, reopened = true)
             library.saveMark(local.id, 0, "Edited on this device", pulled.sourceOffset, pulled.slot)
             check(sessions.clear(session))
         }
+        server.accountA.renameBookmark(shared, 23, renamedLabel)
 
         sessions.save(second)
         Library(scratch, name, files).use { library ->
@@ -80,19 +90,24 @@ internal fun verifyCloudAccountSwitch(context: Context, removeCloudColumns: (SQL
             check(visible.foreign == setOf(downloaded.id, recovery.id))
             check(library.books().size == 3)
             check(library.books().all { library.file(it).isFile })
+            check(library.addCloudBookmark(shared.sha256, PageMark(0, "", 61, bookmarkLabel = returnedLabel), 0, ownerB) != null)
             val result = sync.synchronize(session)
-            check(result.sent == 1 && result.received == 1) { result }
+            check(result.sent == 2 && result.received == 1) { result }
             val operations = server.accountB.writes
-            check(operations.size == 1 && operations.single().getString("type") == "bookmark.upsert")
-            check(operations.single().getJSONObject("value").let {
-                it.getString("bookId") == shared.id && it.getJSONObject("anchor").getInt("offset") == 7
-            })
+            check(operations.size == 2 && operations.all { it.getString("type") == "bookmark.upsert" })
+            val outgoing = operations.map { it.getJSONObject("value") }.associate {
+                check(it.getString("bookId") == shared.id)
+                it.getJSONObject("anchor").getInt("offset") to it.getString("label")
+            }
+            check(outgoing == mapOf(7 to "", 61 to returnedLabel)) { outgoing }
             val book = library.books().first { it.id == shared.sha256 }
             check(book.sourceOffset == 31 && book.cloudProgressOwner == ownerA)
             val marks = library.marks(book.id).associateBy(PageMark::sourceOffset)
-            check(marks.size == 3 && marks[7]?.cloudBookmarkOwner == null)
-            check(marks[23]?.let { it.cloudBookmarkOwner == ownerA && it.note == "Edited on this device" } == true)
-            check(marks[55]?.cloudBookmarkOwner == ownerB)
+            check(marks.size == 5 && marks[7]?.cloudBookmarkOwner == null)
+            check(marks[23]?.let {
+                it.cloudBookmarkOwner == ownerA && it.note == "Edited on this device" && it.bookmarkLabel == incomingLabel
+            } == true)
+            check(marks[55]?.let { it.cloudBookmarkOwner == ownerB && it.bookmarkLabel.isEmpty() } == true)
             val origin = checkNotNull(marks[23])
             check(!library.removeCloudBookmark(book.id, origin, ownerB))
             check(library.addCloudBookmark(book.id, PageMark(0, "", 23), 0, ownerB) == null)
@@ -110,14 +125,24 @@ internal fun verifyCloudAccountSwitch(context: Context, removeCloudColumns: (SQL
 
         sessions.save(first)
         Library(scratch, name, files).use { library ->
-            val result = CloudLibrarySync(scratch, library, api).synchronize(checkNotNull(sessions.load()))
-            check(result.sent == 1 && result.received == 0) { result }
+            val sync = CloudLibrarySync(scratch, library, api)
+            val session = checkNotNull(sessions.load())
+            val result = sync.synchronize(session)
+            check(result.sent == 1 && result.received == 1) { result }
             val pushed = server.accountA.writes.single()
             check(pushed.getString("type") == "progress.set")
             check(pushed.getJSONObject("value").getJSONObject("anchor").getInt("offset") == 31)
             check(server.accountA.originalRequests == listOf("GET" to downloaded.id, "GET" to recovery.id))
+            check(library.marks(shared.sha256).single { it.sourceOffset == 23 }.let {
+                it.bookmarkLabel == renamedLabel && it.note == "Edited on this device"
+            })
+            server.accountA.renameBookmark(shared, 23, "")
+            check(sync.synchronize(session).let { it.sent == 0 && it.received == 1 })
+            check(library.marks(shared.sha256).single { it.sourceOffset == 23 }.let {
+                it.bookmarkLabel.isEmpty() && it.note == "Edited on this device"
+            })
         }
-        return "PASS: Android SQLite v30 migration and A → B → A switch isolate progress, bookmarks and original transfers"
+        return "PASS: Android SQLite v30 migration, bookmark labels round trip, and A → B → A reading data isolation"
     } finally {
         scratch.deleteDatabase(name)
         directory.deleteRecursively()
@@ -171,15 +196,24 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
         val originalRequests = mutableListOf<Pair<String, String>>()
         val writes = mutableListOf<JSONObject>()
 
-        fun seed(book: SwitchBook, original: Boolean = false, progress: Int? = null, bookmarks: List<Int> = emptyList()) {
+        fun seed(book: SwitchBook, original: Boolean = false, progress: Int? = null, bookmarks: List<Int> = emptyList(),
+                 labels: Map<Int, String> = emptyMap()) {
             books[book.id] = JSONObject().put("id", book.id).put("format", "txt").put("sha256", book.sha256)
                 .put("title", book.title).put("author", "").put("hasOriginal", original).put("rev", 1)
             if (original) originals[book.id] = book.bytes
             if (progress != null) positions[book.id] = position(book.id, book.id, progress)
             for (offset in bookmarks) {
                 val id = CloudReadingAnchor.Txt(offset, "utf-8").bookmarkId(book.id)
-                marks[id] = position(id, book.id, offset).put("label", "")
+                marks[id] = position(id, book.id, offset).put("label", labels[offset].orEmpty())
             }
+        }
+
+        fun renameBookmark(book: SwitchBook, offset: Int, label: String) {
+            val id = CloudReadingAnchor.Txt(offset, "utf-8").bookmarkId(book.id)
+            val current = marks.getValue(id)
+            val entity = position(id, book.id, offset).put("label", label).put("rev", current.getLong("rev") + 1)
+            marks[id] = entity
+            changes.add(JSONObject().put("kind", "bookmark").put("id", id).put("entity", entity))
         }
 
         fun respond(url: URL, method: String, sent: ByteArray): SwitchReply {
