@@ -91,14 +91,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-svg-vertical-decoration) · [上一版 Android AAB 的 16 KB 运行验收](#android-current-fixed-svg-16kb-cold)
 
-当前 Apple 归档以 `e48f727b` 的生产源码重建，包含原生设备管理及大字号阅读页脚修订。打包校验通过十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。IPA 和应用 ZIP 均通过完整性检查。[设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer)
+当前 Apple 归档以 `6db1c352` 的生产源码重建，包含原生设备管理、书签冲突处理、大字号阅读页脚和 iPad 阅读工具焦点修订。打包校验通过十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。IPA 和应用 ZIP 均通过完整性检查。[设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 以 `06e3dc86` 的生产源码重建。Release lint、APK 的 16 KB ZIP 对齐、Bundletool 结构和两份归档完整性校验均通过。APK 与固定 SVG 正文播报实测使用的未签名输入逐字节一致。[TalkBack 原文播报实测](#android-fixed-svg-talkback-audio)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `294c4c012e4716da10f76866d43cbb30b2fbb49ef5f22d39c65ce514650f6b25` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `d63b27d9dedfaf844ef741cabd8ec6a7e58b4d72c2fa3fbf432f0b2a7e5300a4` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `cc95bdc738f35e2b22ec0108b14faa7ac99a2851fda839e4c60d71779b31a568` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `ea69eada4fd2b348cedde7c35822f9cfd3861325ac8933ca9653babc9cbc7cbf` |
 | Android 直接安装候选 | `release/android/cb2d185edfc2-2195c4d6ca67/SeaReader-Android-unsigned.apk` | `cb2d185edfc2a65f199646940988e85bf8f54cadfb73e116c37f5883d337e70e` |
 | Android 分发候选 | `release/android/cb2d185edfc2-2195c4d6ca67/SeaReader-Android-unsigned.aab` | `2195c4d6ca67b62663d10587bd6d29d5372e57f6c03d8080ad899bf7cabde198` |
 
@@ -4454,7 +4454,7 @@ iPhone SE 第三代 iOS 26.4（最大辅助字号）与 iPad Pro 11 英寸 M4 iP
 
 **Apple 云端书签冲突（2026-12-11）。** 原生账户页显示本机和云端版本。用户可保留任一版本，或确认任一端已有的删除。云端没有该记录时可明确上传本机书签。只有收到真实删除记录才显示「接受云端删除」。提交时重新核对当前书目版本、本机书签和云端版本。原有同步账本继续使用。
 
-iPhone SE 第三代 iOS 18.1 的标准字号隔离运行，两项原生界面测试均通过。签名模拟器构建 `7b21aa6adef1d56fa3929b4c2c835c7cd5b8c11448e1868292faaac4adb43beb` 经系统文件入口导入 TXT，逐字节核对 SHA-256 `f368c395cf710715cae7420e0e135324bac194fb5ee26c9d16622dd74dc927b4`，从账户页上传四条书签。随后用实际回环 Worker 和 D1 的另一测试设备写入不同版本，冷启动回到账户确认本机和云端仍保留各自版本。实际点按保留本机、保留云端、接受云端删除和删除云端书签。最终书库和 Worker 均保留两条指定标签及原字节位置，两条删除均生效，另一账号书签为空，原书字节一致。
+iPhone SE 第三代 iOS 18.1 的标准字号隔离运行，两项原生界面测试均通过。签名模拟器构建 `7b21aa6adef1d56fa3929b4c2c835c7cd5b8c11448e1868292faaac4adb43beb` 经系统文件入口导入 TXT，逐字节核对 SHA-256 `f368c395cf710715cae7420e0e135324bac194fb5ee26c9d16622dd74dc927b4`，从账户页上传四条书签。随后用实际回环 Worker 和 D1 的另一测试设备写入不同版本，冷启动回到账户确认本机和云端仍保留各自版本。实际点按保留本机、保留云端、接受云端删除和删除云端书签。最终书库和 Worker 均保留两条指定标签及原文 UTF-16 位置，两条删除均生效，另一账号书签为空，原书字节一致。
 
 `MobileCloudSyncTests` **4／4** 通过，覆盖双端版本更新后放弃旧选择、两端同时删除、旧离线队列被换代书目拒绝后保留本机书签，以及同步读取期间重新添加书签时停止提交旧删除。现有 Worker 同步测试 **7／7** 通过。构建、测试会话、样书及测试设备已清理。
 
