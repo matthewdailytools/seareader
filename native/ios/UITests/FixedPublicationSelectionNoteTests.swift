@@ -10,6 +10,208 @@ final class FixedPublicationSelectionNoteTests: XCTestCase {
         var noteOnly: Bool?
     }
 
+    func testFixedXHTMLSelectionCopyAndFind() throws { try verifyFixedSelection(svg: false) }
+    func testFixedSVGSelectionCopyAndFind() throws { try verifyFixedSelection(svg: true) }
+
+    private func verifyFixedSelection(svg: Bool) throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
+        app.launch()
+        let format = svg ? "svg" : "xhtml"
+        let title = "Fixed Selection \(format.uppercased())"
+        let quote = "HarborArchive"
+        let web = app.webViews.firstMatch
+        let progress = app.buttons["Reading Progress"].firstMatch
+        let copy = app.buttons["Copy with Source"].firstMatch
+        let find = app.buttons["Find Selected Text"].firstMatch
+        let first = CGRect(x: 0.04, y: 0.01, width: 0.62, height: 0.15)
+        let second = CGRect(x: 0.04, y: 0.27, width: 0.62, height: 0.17)
+        let origin = web.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: svg ? 0.36 : 0.315))
+        let searchColor: (UInt8, UInt8, UInt8) -> Bool = { red, green, blue in
+            red >= 244 && (196...240).contains(green) && (82...206).contains(blue)
+        }
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), app.debugDescription, file: file, line: line)
+            element.tap()
+        }
+        func waitForPage(_ page: Int) {
+            let visible = NSPredicate { _, _ in (progress.value as? String)?.contains("Page \(page) of 2") == true }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: nil)],
+                                         timeout: 12), .completed, app.debugDescription)
+            XCTAssertTrue(web.waitForExistence(timeout: 12), app.debugDescription)
+        }
+        func waitForPaper() {
+            let deadline = Date().addingTimeInterval(12)
+            repeat {
+                if hasColor(web.screenshot(), in: CGRect(x: 0.6, y: 0.6, width: 0.35, height: 0.35), matches: {
+                    (250...254).contains($0) && (241...247).contains($1) && (226...232).contains($2)
+                }) { return }
+            } while Date() < deadline
+            XCTFail("Original fixed EPUB paper had not drawn")
+        }
+        func select() {
+            origin.press(forDuration: 0.85)
+            XCTAssertTrue(app.buttons["Add Selection Note"].firstMatch.waitForExistence(timeout: 8),
+                          "The long press did not select an original glyph. \(app.debugDescription)")
+        }
+        func result(_ page: Int, _ number: Int) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Page \(page) · Match \(number)")).firstMatch
+        }
+        func assertPaint(_ expectedFirst: Bool, _ expectedSecond: Bool, file: StaticString = #filePath, line: UInt = #line) {
+            let deadline = Date().addingTimeInterval(10)
+            var visibleFirst = false
+            var visibleSecond = false
+            repeat {
+                let screenshot = web.screenshot()
+                visibleFirst = hasColor(screenshot, in: first, matches: searchColor)
+                visibleSecond = hasColor(screenshot, in: second, matches: searchColor)
+                if visibleFirst == expectedFirst && visibleSecond == expectedSecond { return }
+            } while Date() < deadline
+            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            screenshot.name = "\(format) occurrence paint"
+            add(screenshot)
+            XCTFail("Wrong \(format) search occurrence painted; got \(visibleFirst)/\(visibleSecond) instead of \(expectedFirst)/\(expectedSecond)",
+                    file: file, line: line)
+        }
+        func clipboard(_ action: String) throws -> String {
+            let exchange = try XCTUnwrap(ProcessInfo.processInfo.environment["SEAREADER_TEST_SHELF_EXCHANGE"])
+            let key = "fixed-\(format)-\(action)"
+            let reply = URL(fileURLWithPath: exchange, isDirectory: true).appendingPathComponent("\(key).txt")
+            FileHandle.standardOutput.write(Data("APPLE_MULTILINGUAL_REQUEST_CLIPBOARD \(key)\n".utf8))
+            let deadline = Date().addingTimeInterval(20)
+            while !FileManager.default.fileExists(atPath: reply.path) && Date() < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
+            return try String(contentsOf: reply, encoding: .utf8)
+        }
+
+        tap(app.buttons["Library"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch)
+        waitForPage(1)
+        tap(app.buttons["Next Page"].firstMatch)
+        waitForPage(2)
+        waitForPaper()
+        select()
+        XCTAssertTrue(copy.isHittable && find.isHittable, "Fixed EPUB selection actions must both be visible")
+        tap(copy)
+        XCTAssertEqual(try clipboard("source"), "\(title)\nAuthor: 李 海\nSource Page 2\n\nExcerpt\n\(quote)")
+        waitForPage(2)
+        print("APPLE_MULTILINGUAL_FIXED_SELECTION_PASS \(format) copy")
+
+        select()
+        tap(find)
+        let search = app.textFields["Keyword or page number"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertEqual(search.value as? String, quote)
+        let firstResult = result(1, 1)
+        XCTAssertTrue(firstResult.waitForExistence(timeout: 12), app.debugDescription)
+        let otherPageResult = result(2, svg ? 3 : 4)
+        if !otherPageResult.exists {
+            // The iPad Find popover may only instantiate its three visible result rows.
+            let results = app.collectionViews.firstMatch
+            results.swipeUp()
+            XCTAssertTrue(otherPageResult.waitForExistence(timeout: 12), app.debugDescription)
+            results.swipeDown()
+        }
+        tap(firstResult)
+        waitForPage(1)
+        waitForPaper()
+        assertPaint(true, false)
+
+        let findTool = app.buttons["Find"].firstMatch
+        if !findTool.isHittable { tap(app.buttons["Reading Tools"].firstMatch) }
+        tap(findTool)
+        tap(result(1, 2))
+        waitForPage(1)
+        assertPaint(false, true)
+        print("APPLE_MULTILINGUAL_FIXED_SELECTION_PASS \(format) search-occurrences")
+
+        tap(app.buttons["Return"].firstMatch)
+        waitForPage(1)
+        assertPaint(true, false)
+        tap(app.buttons["Return"].firstMatch)
+        waitForPage(2)
+        waitForPaper()
+        assertPaint(false, false)
+        print("APPLE_MULTILINGUAL_FIXED_SELECTION_PASS \(format) temporary-and-return")
+
+        tap(app.buttons["Previous Page"].firstMatch)
+        waitForPage(1)
+        let zoom = app.buttons["Page Zoom"].firstMatch
+        tap(zoom)
+        let scale = app.sliders["Fixed-layout Zoom"].firstMatch
+        XCTAssertTrue(scale.waitForExistence(timeout: 10), app.debugDescription)
+        scale.adjust(toNormalizedSliderPosition: 0.72)
+        tap(app.buttons["Apply"].firstMatch)
+        let isZoomed = NSPredicate { _, _ in
+            guard let value = zoom.value as? String, let percentage = Int(value.dropLast()) else { return false }
+            return (215...245).contains(percentage)
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: isZoomed, object: nil)], timeout: 10),
+                       .completed, app.debugDescription)
+        let percentage = zoom.value as? String
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.70))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.38))
+        start.press(forDuration: 0.06, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+        waitForPage(1)
+        let beforeFocus = app.screenshot()
+        if !findTool.isHittable { tap(app.buttons["Reading Tools"].firstMatch) }
+        tap(findTool)
+        tap(result(1, 1))
+        waitForPage(1)
+        let deadline = Date().addingTimeInterval(10)
+        var zoomedPaint = false
+        repeat { zoomedPaint = hasColor(app.screenshot(), matches: searchColor) }
+        while !zoomedPaint && Date() < deadline
+        XCTAssertTrue(zoomedPaint, "Search should reveal the original occurrence in the magnified reading area")
+        XCTAssertEqual(zoom.value as? String, percentage)
+        print("APPLE_MULTILINGUAL_FIXED_SELECTION_PASS \(format) zoomed")
+
+        start.press(forDuration: 0.06, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+        let leftOccurrence = NSPredicate { _, _ in !self.hasColor(app.screenshot(), matches: searchColor) }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: leftOccurrence, object: nil)], timeout: 8),
+                       .completed, "Panning should take the selected occurrence off screen")
+        if !findTool.isHittable { tap(app.buttons["Reading Tools"].firstMatch) }
+        tap(findTool)
+        tap(result(1, 1))
+        waitForPage(1)
+        let revealed = NSPredicate { _, _ in self.hasColor(app.screenshot(), matches: searchColor) }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: revealed, object: nil)], timeout: 10),
+                       .completed, "Reselecting the same result should reveal its original glyphs again")
+        tap(app.buttons["Return"].firstMatch)
+        waitForPage(1)
+        XCTAssertFalse(hasColor(app.screenshot(), matches: searchColor))
+        XCTAssertFalse(hasColor(beforeFocus, matches: searchColor))
+        XCTAssertEqual(zoom.value as? String, percentage)
+        XCTAssertFalse(app.buttons["Return"].exists, "Reselecting the same occurrence should not add a history entry")
+        print("APPLE_MULTILINGUAL_FIXED_SELECTION_PASS \(format) same-result-reselect")
+
+        if !svg {
+            let readerCrop = CGRect(x: 0.07, y: 0.26, width: 0.86, height: 0.51)
+            func visibleInk() -> CGRect? {
+                inkBounds(app.screenshot(), in: readerCrop) { red, green, blue in blue > red && blue < 85 && green < 75 }
+            }
+            let originalInk = visibleInk()
+            if !findTool.isHittable { tap(app.buttons["Reading Tools"].firstMatch) }
+            tap(findTool)
+            let hidden = result(1, 3)
+            XCTAssertTrue(hidden.waitForExistence(timeout: 12), app.debugDescription)
+            XCTAssertTrue(hidden.label.contains("hidden duplicate"), hidden.label)
+            tap(hidden)
+            XCTAssertTrue(search.waitForNonExistence(timeout: 12), app.debugDescription)
+            waitForPage(1)
+            let painted = XCTNSPredicateExpectation(predicate: revealed, object: nil)
+            painted.isInverted = true
+            XCTAssertEqual(XCTWaiter.wait(for: [painted], timeout: 3), .completed,
+                           "Invisible authored text should not paint a search marker")
+            XCTAssertEqual(visibleInk(), originalInk, "An invisible hit should leave the current viewport in place")
+            XCTAssertEqual(zoom.value as? String, percentage)
+            print("APPLE_MULTILINGUAL_FIXED_SELECTION_PASS xhtml hidden-hit")
+        }
+    }
+
     func testFixedPublicationSelectionNoteAtOriginalText() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

@@ -3,10 +3,13 @@ import WebKit
 
 struct MobileFixedPublicationAnnotations {
     let marks: [MobileTextHighlight]
+    let searchRange: NSRange?
+    let searchRequestID: UUID?
     let clearRevision: Int
     let onSelection: (UUID, MobileTextHighlight?) -> Void
     let onReserveNoteTap: () -> Void
     let onOpenNote: (UUID) -> Void
+    let onSearchPosition: (CGPoint) -> Void
 
     static let world = WKContentWorld.world(name: "SeaReaderFixedAnnotations")
     static let handler = "fixedAnnotations"
@@ -49,7 +52,7 @@ struct MobileFixedPublicationAnnotations {
         };
         const prefix = 'seareader-fixed-';
         const tapWindow = 350;
-        let projection, token, notes = [], revision, markItems = [];
+        let projection, token, notes = [], revision, markItems = [], searchItem, searchRequest;
         let pendingTap, lastPointer, suppressUntil = 0;
 
         function project() {
@@ -230,23 +233,33 @@ struct MobileFixedPublicationAnnotations {
             return rectangles;
         }
 
-        function svgPaint(groups) {
+        function viewportRegion(rect) {
             const viewport = window.visualViewport;
             const width = viewport?.width ?? window.innerWidth, height = viewport?.height ?? window.innerHeight;
             const originX = viewport?.offsetLeft ?? 0, originY = viewport?.offsetTop ?? 0;
+            if (!(width > 0 && height > 0 && rect.right > rect.left && rect.bottom > rect.top)) return null;
+            return [(rect.left - originX) / width, (rect.top - originY) / height,
+                (rect.right - rect.left) / width, (rect.bottom - rect.top) / height];
+        }
+
+        function paintTextRegions(groups, searchBoxes) {
+            const limit = 2048;
             const rectangles = [];
-            if (width > 0 && height > 0) {
-                for (const [style, bounds] of groups) {
-                    for (const rect of bounds) {
-                        rectangles.push({style, edge: rect.edge ?? 'bottom',
-                            bounds: [(rect.left - originX) / width, (rect.top - originY) / height,
-                                (rect.right - rect.left) / width, (rect.bottom - rect.top) / height]});
-                        if (rectangles.length === 2048) break;
-                    }
-                    if (rectangles.length === 2048) break;
+            function appendRegions(style, bounds, into, available) {
+                for (const rect of bounds) {
+                    if (into.length === available) break;
+                    const region = viewportRegion(rect);
+                    if (region) into.push({style, edge: rect.edge ?? 'bottom', bounds: region});
                 }
             }
-            post('svgPaint', {rectangles});
+            const search = [];
+            appendRegions('search', searchBoxes, search, limit);
+            // Reserve room for the active match and keep it above the saved decorations.
+            for (const [style, bounds] of groups) {
+                appendRegions(style, bounds, rectangles, limit - search.length);
+                if (rectangles.length === limit - search.length) break;
+            }
+            post('textPaint', {rectangles: rectangles.concat(search), search: searchItem ?? null});
         }
 
         function post(type, value = {}) {
@@ -300,8 +313,21 @@ struct MobileFixedPublicationAnnotations {
                 for (const entry of rectangles ?? ranges) group.push(entry);
             }
             notes.sort((a, b) => a.length - b.length || a.id.localeCompare(b.id));
-            if (standaloneSVG) svgPaint(byStyle);
-            else if (globalThis.Highlight && CSS.highlights) {
+            let searchBoxes = [];
+            if (searchItem) {
+                const ranges = domRanges(searchItem.start, searchItem.start + searchItem.length)
+                    .filter(range => getComputedStyle(range.startContainer.parentElement).visibility === 'visible');
+                searchBoxes = standaloneSVG ? ranges.flatMap(svgRectangles) :
+                    ranges.flatMap(range => Array.from(range.getClientRects()));
+                if (searchRequest) {
+                    const region = searchBoxes.map(viewportRegion).find(region => region &&
+                        region[0] < 1 && region[1] < 1 && region[0] + region[2] > 0 && region[1] + region[3] > 0);
+                    if (region) post('searchPosition', {search: searchItem, request: searchRequest, region});
+                }
+            }
+            const geometry = standaloneSVG ? byStyle : new Map();
+            paintTextRegions(geometry, searchBoxes);
+            if (!standaloneSVG && globalThis.Highlight && CSS.highlights) {
                 for (const name in styles) {
                     const ranges = byStyle.get(name);
                     if (ranges) CSS.highlights.set(prefix + name, new Highlight(...ranges));
@@ -312,11 +338,9 @@ struct MobileFixedPublicationAnnotations {
 
         function listen() {
             window.addEventListener('hashchange', cancelTap);
-            if (standaloneSVG) {
-                const refresh = () => { if (markItems.length) renderMarks(); };
-                window.visualViewport?.addEventListener('resize', refresh);
-                document.fonts?.ready.then(refresh);
-            }
+            const refresh = () => { if (searchItem || standaloneSVG && markItems.length) renderMarks(); };
+            window.visualViewport?.addEventListener('resize', refresh);
+            document.fonts?.ready.then(refresh);
             document.addEventListener('selectionchange', () => {
                 const selection = selectionRange();
                 if (selection) cancelTap();
@@ -368,12 +392,14 @@ struct MobileFixedPublicationAnnotations {
                 listen();
                 return true;
             },
-            update(items, clearRevision, messageToken) {
+            update(items, search, request, clearRevision, messageToken) {
                 if (!projection || token !== messageToken) return;
                 cancelTap();
                 if (revision !== undefined && revision !== clearRevision) window.getSelection()?.removeAllRanges();
                 revision = clearRevision;
                 markItems = items;
+                searchItem = search;
+                searchRequest = request;
                 renderMarks();
             }
         };

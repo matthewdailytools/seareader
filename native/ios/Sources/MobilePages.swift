@@ -449,8 +449,7 @@ struct MobilePages {
                     let anchor = ReadingPosition(chapter: entry.chapter, offset: match.location)
                     hits.append(SearchHit(index: index, isOCR: false, anchor: anchor,
                                           excerpt: searchExcerpt(source, around: match, startingAt: entry.range.location),
-                                          match: document.fixedLayout ? nil
-                                              : MobileTextSearchMatch(chapter: entry.chapter, range: match)))
+                                          match: MobileTextSearchMatch(chapter: entry.chapter, range: match)))
                     match = find(from: NSMaxRange(match))
                 }
             } else if let recognized = recognizedPages[entry.chapter],
