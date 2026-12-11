@@ -4202,6 +4202,18 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器用同一候选 
 
 **macOS → Android 原生联调** 用一台 Mac 上的两份独立本机书库和 Keychain 测试命名空间运行实际原生窗口。发送端手动同步书目、位置和书签，并在原生确认弹窗上传多语言 TXT，冷启动继续保持会话。第二份 Mac 书库及 Android 原生账户窗口都下载了同一本，原书 SHA-256 `f21799fbf94829800c697b9aa0480005da975592f12e33bc70cc2d002314f88e`、UTF-16 进度 14 和书签 35 一致。Android 首轮未保存该书签的自定义名称，单独跟踪修复。两份 Mac 会话均在原生窗口退出，临时 Keychain 记录和构建已清理。联调用临时 HTTPS 预览和隔离的设备信任配置。
 
+<a id="workos-iphone-android-macos-native-chain"></a>
+
+**iPhone → Android → macOS 同一账号接力（2026-12-11）** 在同一个本地 HTTPS Wrangler Worker、D1、私有 R2 和真实 WorkOS Staging 一次性账号上，三个原生应用分别从自己的账户界面发起登录，各自完成托管 AuthKit 回调与设备会话兑换。源码基线为 `0032ee54`。测试使用隔离应用数据和仅供本轮本地预览的 TLS 信任配置。
+
+| 实测设备 | 原生操作及结果 | 实测构建 SHA-256 |
+| --- | --- | --- |
+| iPhone 16 Pro，iOS 18.1 | 在 Safari 完成授权，从系统 Keychain 冷启动恢复登录。发布 `workos-native-harbor` 的原书、UTF-16 阅读位置 2262 和书签 1946，再从账户界面退出。 | `ea20f939f72e772b8d006b5ca647e13fd7a48a9d0ec284c9fcc7f9e084658c1e` |
+| Pixel 6，Android 15，Chrome 124 | 从空书库下载并冷启动恢复第 6／9 页及第二章原文，核对原位置 2262 和书签 1946。原生翻到第 9／9 页、新增书签并同步，发送两项，冲突、待处理和拒绝均为 0。应用与 Worker 均记录位置 3311、书签 1946 和 3311。 | `b359687e82901f53e898058af2e2dac7dca28803f4688cdd22a7c9cc7d497340`（实装测试签名 APK） |
+| macOS 原生 Release | 在独立 Chrome 完成授权。从空书库下载原件，原生账号窗口与书库均核对位置 3311、书签 1946 和 3311。打开阅读器恢复《Chapter 2: The Return》第 9–10／10 页，核对可见末段并从账户界面退出。 | `20b7836dbd4efb8cb1bef4b0f5dc24969aa776c4a7a536a65633b7f65faf5684` |
+
+三端核对同一个 3,383 字节原件，SHA-256 为 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`。关闭本地预览前，D1 只含一个 WorkOS 账号、三个独立设备和同一份原书记录，位置及书签与 macOS 读回一致。测试身份已删除并确认不存在，运行目录、证书、模拟器、测试书库和浏览器配置均已清理。Windows 与三端共用同一个真实 WorkOS 后端的原生接力仍待验收。
+
 **Windows** 在书库设置中打开原生账号窗口，提供 WorkOS 注册登录、同步书目／进度／书签、处理进度冲突、逐本传输私有原书及撤销设备。会话保存在当前 Windows 用户的 DPAPI 容器。Windows Server 2025 实际运行 `c38842cc` 的 Release 便携包，打开原生账号界面并通过 DPAPI 保存、重开与删除会话。Big5 TXT 锚点和省略引文的 EPUB 章内偏移均通过。模拟协议复现了本机切换到第二账号后可能上传第一账号的进度。后续更改把云端进度、书签和下载原书绑定到来源账号，登录后由用户主动同步。[Windows 桌面首轮验收](https://github.com/matthewdailytools/seareader/actions/runs/48681629367/job/149633716101)
 
 Windows 修订便携包 `ed640f47` 的原生账号探针验证了该问题的修复。第一账号导入的进度、云书签和原书只供该账号同步或手动传输。另一账号仍能同步独立的本地书签，不能覆盖第一账号的进度或移除其云书签。[Windows 桌面复验](https://github.com/matthewdailytools/seareader/actions/runs/48682511037/job/149636741375)
