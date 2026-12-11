@@ -4271,6 +4271,17 @@ Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23
 
 **新账号线上注册** 在独立的 SeaReader WorkOS Staging 项目核对 `Sign-up` 已启用，`Waitlist` 已禁用。用此前不存在的一次性邮箱打开线上原生授权，在中文 AuthKit 托管页点击注册并设置密码，从对应的测试邮箱验证事件取得验证码，在同一个浏览器内完成验证。回调返回 HTTP 303，显示登录成功。应用协议兑换和账号查询均返回 HTTP 200，默认白名单拒绝该测试会话。退出后重放返回 HTTP 401。测试身份、D1 流程及临时路由均已清理。四个原生应用共用线上书架仍需实测。[WorkOS 邮箱验证](https://workos.com/docs/authkit/email-verification)
 
+<a id="workos-public-native-mac-android"></a>
+
+**macOS 与 Android 查看同一个线上书架** 在同一个一次性 WorkOS Staging 账号准备《workos-native-harbor》。内测 HTTPS 服务返回同一份私有 R2 原书，3,383 字节，SHA-256 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`。未登录下载返回 HTTP 401。原生测试构建仅向实际内测 API 固定同一个 0% Worker 版本，保留系统 TLS 和默认服务的邮箱白名单。
+
+| 实测客户端 | 原生结果 |
+| --- | --- |
+| macOS Release `e193f60e09cf917778bb41c05a76d3f675f601350760b33efa5a6c71c401bbfc` | 从原生账号窗口打开真实 AuthKit，回调 HTTP 303。下载后核对原书和两条书签名称，从第二章第 9–10／10 页读回末段。退出进程后从隔离 Keychain 恢复登录，再在原生窗口退出。 |
+| Android 15 Pixel 6 Release `94a6bf44aced2c500865ab7b45765d4c2f67d11fd825002f70ef0307546610bb` | 原生按钮打开模拟器内系统 Chrome，真实回调 HTTP 303。回到应用后领取会话，从 Keystore 冷启动恢复，再从账户界面下载原书。新进程打开原生书架并恢复末段，退出后再启动只显示登录入口。 |
+
+独立本地文件和数据库核对两端原书 SHA-256、UTF-16 阅读位置 3311，以及书签 1946、3311 全部一致。线上 D1 确认两个原生设备会话都已撤销。临时书库、构建、模拟器、Keychain、账号、私有原书及测试版本已清理。Windows 首轮实际停在等待授权，GitHub 的就绪行在作业结束后才可下载。iPhone 的 Safari 已启动，测试脚本在读取重装后变更的模拟器容器路径时退出。两端本轮未取得原生在线下载结果。[Windows 首轮作业](https://github.com/matthewdailytools/seareader/actions/runs/48726641846/job/149785646542)
+
 **Windows** 在书库设置中打开原生账号窗口，提供 WorkOS 注册登录、同步书目／进度／书签、处理进度冲突、逐本传输私有原书及撤销设备。会话保存在当前 Windows 用户的 DPAPI 容器。Windows Server 2025 实际运行 `c38842cc` 的 Release 便携包，打开原生账号界面并通过 DPAPI 保存、重开与删除会话。Big5 TXT 锚点和省略引文的 EPUB 章内偏移均通过。模拟协议复现了本机切换到第二账号后可能上传第一账号的进度。后续更改把云端进度、书签和下载原书绑定到来源账号，登录后由用户主动同步。[Windows 桌面首轮验收](https://github.com/matthewdailytools/seareader/actions/runs/48681629367/job/149633716101)
 
 Windows 修订便携包 `ed640f47` 的原生账号探针验证了该问题的修复。第一账号导入的进度、云书签和原书只供该账号同步或手动传输。另一账号仍能同步独立的本地书签，不能覆盖第一账号的进度或移除其云书签。[Windows 桌面复验](https://github.com/matthewdailytools/seareader/actions/runs/48682511037/job/149636741375)
