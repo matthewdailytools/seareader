@@ -306,6 +306,7 @@ class LibraryTestRunner : Instrumentation() {
                     "fixed-epub-selection-note" -> verifyFixedEpubSelectionNote(cold = false)
                     "fixed-epub-selection-note-cold" -> verifyFixedEpubSelectionNote(cold = true)
                     "fixed-svg-viewport" -> verifyFixedSvgViewport()
+                    "fixed-svg-selection-note" -> verifyFixedSvgViewport(createNote = true)
                     "reflowable-annotation-styles" -> verifyReflowableAnnotationStyles(cold = false)
                     "reflowable-annotation-styles-cold" -> verifyReflowableAnnotationStyles(cold = true)
                     "selected-text-note" -> verifySelectedTextNote()
@@ -4725,9 +4726,10 @@ class LibraryTestRunner : Instrumentation() {
             "reader position and original annotation; retry changed only the note"
     }
 
-    private fun verifyFixedSvgViewport(): String {
+    private fun verifyFixedSvgViewport(createNote: Boolean = false): String {
         val quote = "HarborArchive"
         val note = "Desktop SVG geometry note"
+        val newNote = "New note from the second SVG occurrence"
         val linkColor = 0xFFBA3465.toInt()
         val blankColor = 0xFFF8EBBE.toInt()
         val scriptColor = 0xFF1C7095.toInt()
@@ -4765,6 +4767,7 @@ class LibraryTestRunner : Instrumentation() {
                    width="100%" height="100%" viewBox="10, 20, 1200, 600">
                   <title>Standalone fixed SVG plate</title>
                   <rect x="10" y="20" width="1200" height="600" fill="#f8ebbe"/>
+                  <text id="other-copy" x="240" y="145" font-family="monospace" font-size="62" fill="#1d2330">$quote introduction</text>
                   <text id="glyphs" x="240" y="260" font-family="monospace" font-size="62" fill="#1d2330">$quote archive</text>
                   <rect id="script-marker" x="1060" y="70" width="80" height="80" fill="#1c7095"
                     onclick="this.setAttribute('fill','#ffffff')"/>
@@ -4837,11 +4840,13 @@ class LibraryTestRunner : Instrumentation() {
                         matrix.a, matrix.d, matrix.e, matrix.f, svg.viewBox.baseVal.x, svg.viewBox.baseVal.y];
                 })()
             """.trimIndent()))
-            val (pressX, pressY) = point(metrics.getDouble(4), metrics.getDouble(5))
-            val press = uiAutomation.executeShellCommand("input touchscreen swipe $pressX $pressY $pressX $pressY 850")
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
-            SystemClock.sleep(450)
-            val actualSelection = evaluateNoteJavascript(web, """
+            fun holdGlyph() {
+                val (x, y) = point(metrics.getDouble(4), metrics.getDouble(5))
+                val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 850")
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
+                SystemClock.sleep(450)
+            }
+            fun selectedGlyphs() = evaluateNoteJavascript(web, """
                 (() => {
                     const selected = window.getSelection();
                     if (!selected || !selected.rangeCount || selected.isCollapsed) return null;
@@ -4854,10 +4859,14 @@ class LibraryTestRunner : Instrumentation() {
                         point.x = x; point.y = y;
                         return point.matrixTransform(matrix);
                     });
+                    const exactNode = range.startContainer === text.firstChild && range.endContainer === text.firstChild &&
+                        range.startOffset === 0 && range.endOffset === ${quote.length};
                     return [selected.toString(), dimensions(range.getBoundingClientRect()),
-                        [corners[0].x, corners[0].y, corners[1].x, corners[1].y]];
+                        [corners[0].x, corners[0].y, corners[1].x, corners[1].y], exactNode];
                 })()
             """.trimIndent())
+            holdGlyph()
+            val actualSelection = selectedGlyphs()
             val nativeMode = web.selectionActive
             val selectionAction = activity.getString(R.string.annotation_add_selection_note)
             val menu = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(selectionAction).orEmpty()
@@ -4868,6 +4877,65 @@ class LibraryTestRunner : Instrumentation() {
                     "metrics=$metrics nativeSelection=$actualSelection nativeMode=$nativeMode noteAction=$menu webView=$provider\n")
             })
             runOnMainSync { web.finishSelection() }
+            fun openNewNote() {
+                val original = point(metrics.getDouble(4), metrics.getDouble(5))
+                tapReaderScreenPoint(original.first, original.second)
+                waitForAccessibilityNode(newNote) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$newNote" }
+                clickAccessibilityNode(activity.getString(R.string.close))
+            }
+            fun checkNewNote() {
+                Library(targetContext).use { library ->
+                    val saved = library.pdfHighlights(bookId).single { it.note == newNote }
+                    val glyph = JSONArray(actualSelection).getJSONArray(2)
+                    val actual = saved.bounds.single()
+                    check(saved.page == 1 && saved.quote == quote && saved.noteOnly)
+                    listOf(actual.left, actual.top, actual.right, actual.bottom).forEachIndexed { index, coordinate ->
+                        check(kotlin.math.abs(coordinate - glyph.getDouble(index) / metrics.getDouble(index % 2)) < .002) {
+                            "Saved SVG range $actual does not match the rendered glyphs $glyph"
+                        }
+                    }
+                }
+            }
+            if (createNote) {
+                val blank = viewportPoint(680.0, 325.0)
+                tapReaderScreenPoint(blank.first, blank.second)
+                fun activate(label: String) {
+                    dispatchNativeSelectionAction(activity, label, selectionMode = {
+                        web.javaClass.getDeclaredField("selectionMode").apply { isAccessible = true }.get(web)
+                            as? android.view.ActionMode
+                    }, requireVisibleToolbar = true) {
+                        holdGlyph()
+                        val selected = JSONArray(selectedGlyphs())
+                        check(selected.getString(0) == quote && selected.getBoolean(3)) { "Wrong native SVG selection: $selected" }
+                    }
+                }
+                activate(selectionAction)
+                waitForAccessibilityNode(quote) { it.isVisibleToUser && it.text?.toString() == quote }
+                val field = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, newNote)
+                }))
+                clickAccessibilityNode(activity.getString(R.string.save))
+                checkNewNote()
+                activate(activity.getString(android.R.string.copy))
+                var copied: String? = null
+                val deadline = SystemClock.elapsedRealtime() + 5_000
+                while (copied != quote && SystemClock.elapsedRealtime() < deadline) {
+                    runOnMainSync {
+                        if (activity.hasWindowFocus()) {
+                            copied = activity.getSystemService(ClipboardManager::class.java).primaryClip
+                                ?.getItemAt(0)?.coerceToText(activity)?.toString()
+                        }
+                    }
+                    if (copied != quote) SystemClock.sleep(100)
+                }
+                check(copied == quote) { "The native SVG Copy did not update the foreground clipboard" }
+                val other = viewportPoint(390.0, 118.0)
+                tapReaderScreenPoint(other.first, other.second)
+                SystemClock.sleep(400)
+                check(uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(newNote).orEmpty().none { it.isVisibleToUser })
+                openNewNote()
+            }
             check(intrinsic == (1200.0 to 600.0)) { "The standalone SVG used a false physical canvas: $intrinsic" }
             check(kotlin.math.abs(web.width.toDouble() / web.height - 2.0) < .02)
             check(kotlin.math.abs(metrics.getDouble(0) / metrics.getDouble(1) - 2.0) < .02)
@@ -4890,6 +4958,10 @@ class LibraryTestRunner : Instrumentation() {
             clickAccessibilityNode(activity.getString(R.string.return_to_origin))
             multilingualFolio(activity, 2)
             waitForRenderedMarker(scriptColor)
+            if (createNote) {
+                checkNewNote()
+                openNewNote()
+            }
             check(pixel(viewportPoint(710.0, 440.0)) == blankColor)
             Library(targetContext).use { library ->
                 val book = library.books().single { it.id == bookId }
@@ -4897,7 +4969,7 @@ class LibraryTestRunner : Instrumentation() {
                 val output = ReadingExchange.export(library)
                 check(output.omitted == 0)
                 val exported = JSONObject(output.bytes.decodeToString()).getJSONArray("annotations")
-                check(exported.length() == 2)
+                check(exported.length() == if (createNote) 3 else 2)
                 val geometry = (0 until exported.length()).asSequence().map(exported::getJSONObject)
                     .single { it.getString("note") == note }
                 val position = JSONObject(geometry.getString("position"))
@@ -4908,6 +4980,7 @@ class LibraryTestRunner : Instrumentation() {
                 })
             }
         }
+        if (createNote) return "PASS: Genuine Android SVG selection, Copy, new note, exact geometry and source reopening"
         return "PASS: Standalone fixed EPUB SVG physical viewport, native geometry note and authored link return"
     }
 
@@ -6665,7 +6738,8 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun dispatchNativeSelectionAction(activity: Activity, label: String,
-                                              selectionMode: () -> android.view.ActionMode?, beginSelection: () -> Unit) {
+                                              selectionMode: () -> android.view.ActionMode?,
+                                              requireVisibleToolbar: Boolean = false, beginSelection: () -> Unit) {
         val automation = uiAutomation
         val previousFlags = automation.serviceInfo.flags
         automation.serviceInfo = automation.serviceInfo.apply {
@@ -6682,16 +6756,37 @@ class LibraryTestRunner : Instrumentation() {
             .flatMap { generateSequence(it) { node -> node.parent } }
             .firstOrNull { it.isVisibleToUser && it.isClickable }
 
+        fun click(node: AccessibilityNodeInfo): Boolean {
+            if (!requireVisibleToolbar) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            val bounds = Rect().also(node::getBoundsInScreen)
+            if (bounds.isEmpty) return false
+            tapReaderScreenPoint(bounds.centerX(), bounds.centerY())
+            return true
+        }
+
         fun activate() {
             var overflowOpened = false
             repeat(16) {
                 val selectedAction = action(label)
-                if (selectedAction != null && selectedAction.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+                if (selectedAction != null && click(selectedAction)) {
+                    if (requireVisibleToolbar) sendStatus(1, Bundle().apply {
+                        putString("stream", "\nNATIVE SELECTION TOOLBAR $label overflow=$overflowOpened\n")
+                    })
+                    return
+                }
                 if (!overflowOpened) {
                     val toggle = action(overflow)
-                    overflowOpened = toggle?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                    overflowOpened = toggle?.let(::click) == true
                 }
                 SystemClock.sleep(100)
+            }
+            if (requireVisibleToolbar) {
+                var titles = emptyList<String>()
+                runOnMainSync {
+                    val menu = selectionMode()?.menu
+                    if (menu != null) titles = (0 until menu.size()).map { menu.getItem(it).title.toString() }
+                }
+                error("No visible toolbar action $label after opening overflow=$overflowOpened. Native menu: $titles")
             }
             // Some emulator builds omit the floating toolbar window from UiAutomation.
             var dispatched = false

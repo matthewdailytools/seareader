@@ -4168,9 +4168,11 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一 Rel
 
 固定版 EPUB 的独立 SVG 用有效 `viewBox` 作为原稿页幅。旧版把 `width="100%" height="100%" viewBox="10 20 1200 600"` 的宽幅原稿放进 600 × 900 的竖幅视口。Android 15 Pixel 6 模拟器上的实际 WebView 从 1028 × 1542 修正为 1028 × 514，保留原稿 2∶1 的页幅和非零坐标原点。
 
-Release APK `cbfe4570f83ed6e533abce62d6ee2e18f3a85056b1d49268e54940d4172943d4` 实测导入 Windows v1 标注后核对高亮像素及相邻未涂色像素。用触屏点回笔记，打开与另一条笔记重叠的 SVG 作者链接，再从 XHTML 目标返回原页。复验矩形和物理页导出、脚本隔离及原 EPUB 字节。实际长按已取得原 SVG 文字选区，系统选区菜单未显示「添加笔记」，从 SVG 原文新建笔记待复验。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --fixed-svg-viewport-only`。
+Release APK `cbfe4570f83ed6e533abce62d6ee2e18f3a85056b1d49268e54940d4172943d4` 实测导入 Windows v1 标注后核对高亮像素及相邻未涂色像素。用触屏点回笔记，打开与另一条笔记重叠的 SVG 作者链接，再从 XHTML 目标返回原页。复验矩形和物理页导出、脚本隔离及原 EPUB 字节。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --fixed-svg-viewport-only`。
 
-Android 14 Pixel Tablet 用同一 APK 通过页幅、笔记绘制、笔记点按、作者链接返回、导出和脚本隔离复验。实际页幅为 2464 × 1232。长按原文进入系统选区模式并选中目标词，直接新建笔记仍待核对。复跑用 `--device tablet --fixed-svg-viewport-only`。
+Android 14 Pixel Tablet 用同一 APK 通过页幅、笔记绘制、笔记点按、作者链接返回、导出和脚本隔离复验，实际页幅为 2464 × 1232。复跑用 `--device tablet --fixed-svg-viewport-only`。
+
+首轮测试只查询活动窗口，漏读系统的浮动选区菜单。修订后的验收等待可交互窗口和剪贴板内容，再通过触屏点按菜单。Android 14 Pixel Tablet（WebView 113）和 Android 15 Pixel 6（WebView 124）在同一个 Release APK 上都通过了「添加笔记」和「复制」。两端均选中 SVG 原文第二处同名词，核对实际字形坐标、原文重开、作者链接返回后再开、Windows v1 导出和原书字节。复跑用 `--device both --fixed-svg-selection-note-only`，两轮退出码均为 0。临时构建、模拟器和样书已清理。
 
 <a id="apple-fixed-svg-original-text-note"></a>
 

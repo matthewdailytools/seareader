@@ -1640,7 +1640,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
                    inline_selection_note_only=False, vertical_inline_note_only=False, vertical_authored_scroll_note_only=False,
                    pdf_selection_note_only=False, fixed_epub_geometry_note_only=False, fixed_epub_selection_note_only=False,
-                   fixed_svg_viewport_only=False,
+                   fixed_svg_viewport_only=False, fixed_svg_selection_note_only=False,
                    vertical_dock_accessibility_diagnostic=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
@@ -1665,7 +1665,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if ((system_split_assets is not None and key == "tablet35") or
                     ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only or vertical_inline_note_only
                       or vertical_authored_scroll_note_only or fixed_epub_geometry_note_only or fixed_epub_selection_note_only
-                      or fixed_svg_viewport_only)
+                      or fixed_svg_viewport_only or fixed_svg_selection_note_only)
                      and version == "android-35")):
                 # Controller crashes can steal Files and Launcher focus on this headless image.
                 # Stop the guest from restarting the controller for background scans during this run.
@@ -1696,6 +1696,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if fixed_svg_viewport_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "fixed-svg-viewport")
+                return
+            if fixed_svg_selection_note_only:
+                instrument(adb, "-e", "multilingual_reader_mode", "fixed-svg-selection-note")
                 return
             if series_overview_viewport_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "series-overview-viewport")
@@ -2171,6 +2174,8 @@ def main():
                        help="Verify account-owned originals, progress and bookmarks across a native Android account switch")
     modes.add_argument("--fixed-svg-viewport-only", action="store_true",
                        help="Verify standalone fixed EPUB SVG viewport, annotation geometry and authored links")
+    modes.add_argument("--fixed-svg-selection-note-only", action="store_true",
+                       help="Verify standalone fixed EPUB SVG text selection, Copy, note creation and source reopening")
     modes.add_argument("--reading-display-only", action="store_true", help="Verify the reader display hold and release")
     modes.add_argument("--flow-defaults-only", action="store_true", help="Verify imported EPUB and TXT reading mode defaults")
     modes.add_argument("--epub-system-exchange-only", action="store_true",
@@ -2285,6 +2290,8 @@ def main():
     default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
     sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or default_sdk).expanduser().resolve()
     selection = ("phone", "tablet") if args.device == "both" else [args.device]
+    if args.fixed_svg_selection_note_only and args.device == "both":
+        selection = ("tablet", "phone")
     if args.system_split_only and args.device == "both":
         selection = ["tablet"]
     if args.pending_reader_back_only and args.device == "both":
@@ -2402,6 +2409,7 @@ def main():
                            pending_reader_back_only=args.pending_reader_back_only,
                            cloud_account_switch_only=args.cloud_account_switch_only,
                            fixed_svg_viewport_only=args.fixed_svg_viewport_only,
+                           fixed_svg_selection_note_only=args.fixed_svg_selection_note_only,
                            catalog_refresh_position_only=args.catalog_refresh_position_only,
                            catalog_return_focus_only=args.catalog_return_focus_only,
                            download_faults_only=args.download_faults_only,
