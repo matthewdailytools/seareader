@@ -5207,3 +5207,9 @@ Android 15 Pixel 6 上以测试证书安装 Release APK `eee8e6bebac264933deca36
 ### SRC-01／SRC-02 Apple 当前候选的书源下载故障复验（2026-12-12）
 
 用 `22ae7d8e` 的源码构建 Release，在 iPhone 16 Pro（iOS 26.4）和 iPad Pro 11 英寸 M4（iPadOS 26.4）隔离模拟器对本机故障书源运行 `MobileSourceTests`，两端各 **22／22**，零失败、零跳过。覆盖真实 HTTP 订阅和入库、断流后重试、队列冷重开后的 Range 续传、ETag 变化后重新下载、拒绝无效 206、取消清除临时数据、空响应重试，以及队列状态写入失败后的完成文件恢复。两轮退出码均为 0。复跑用 [书源故障样本与 Release 测试命令](README.md#书源故障样本)。
+
+### SRC-01／SRC-02 Android 当前候选的故障下载与书源入库（2026-12-12）
+
+Android 15 Pixel 6 隔离模拟器以测试证书安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。故障服务的断流恢复、空响应重试、网页误回与大小上限 **4／4**。原生书源从真实本地 HTTP 订阅、下载、预览及入库，移除下载队列任务后冷启动。Big5 TXT、旧 MOBI、OPDS 的 AZW3 和带查询参数的 Huffman MOBI **4／4**，私有书库里的文件分别匹配服务器原件的 SHA-256。
+
+首轮书源流程完成前两本，第三本订阅时出现通用书源加载错误，服务器未记录该次请求。用同一 APK 和新隔离模拟器完整复跑，四份均通过。本轮未确认首轮断点的原因。复跑用 `--device phone --apk <当前 APK> --catalog-download-formats-only` 或使用本地故障服务加 `--download-faults-only --download-fixture-port 17831`。两项通过运行均以 0 退出。
