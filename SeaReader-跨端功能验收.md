@@ -4173,6 +4173,16 @@ Android 14 Pixel Tablet 后用当前固定版修订 APK `2c9529d8d1c26e8a5147930
 
 复跑入口为 `python3 -B native/tests/verify_android_multilingual.py --device both --vertical-authored-scroll-note-only`，可用 `--apk <APK>` 指定候选。两轮临时模拟器、应用签名、构建和样书均已清理。
 
+<a id="apple-inline-authored-scroll-note"></a>
+
+### RD-04 iPhone 与 iPad 作者指定连续滚动的日文竖排 EPUB
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4（18.1，22B81）经系统文件入口导入声明 `rendition:flow=scrolled-continuous` 的日文竖排样书。两端的 Release 可执行文件 SHA-256 均为 `e1161f515d5c82f278f9dd034f4379a6c12e0869c708014df79ab948d0c16bcb`，样书 SHA-256 为 `734f060e1440edc35950493578c42c2cfebdd8b0a96dd72aa6322b0eb943263b`。实际排版面板在书籍默认设置下显示「连续滚动」。
+
+用与作者链接重叠的已保存原文笔记测试。两端各通过 **3／3**：触摸原字编辑，从作者链接跳到第二章 UTF-16 偏移 8 后返回原字列，以及结束进程后从原文重新打开笔记。返回时同一字形的中心误差在 2 pt 内。笔记 UUID、第一章 UTF-16 `8..<25`、日文引文、无高亮状态和 EPUB 原件字节均一致。测试预置重叠笔记，本次验收覆盖定位、编辑和返回。
+
+首轮测试已保存编辑，断言因把前导空格算入预期而失败，调整测试后两端通过。iPad 系统文件交接较慢，由现有验收入口重试后成功。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --authored-vertical-note-only`。构建、样书、模拟器及对应日志均已清理。
+
 <a id="android-fixed-epub-copy-find-selection"></a>
 
 ### RD-04 Android 固定版 EPUB 带出处复制与书内查找
@@ -4428,7 +4438,7 @@ Apple 共享同步代码统一 UTF-32LE 的线上编码名。macOS 读取含图�
 
 **macOS 云书签冲突安全修订。** 旧队列中的书签请求在书目恢复后可能被拒绝。此前界面有时把快照中缺少书签当作云端已删除，用户确认后可能删掉唯一的本机书签。修订版仅在服务器明确返回删除记录时提供「接受云端删除」。云端缺项时可以明确上传本机版本。确认前重新核对账号、书目恢复版本、所见的云端记录和本机书签。
 
-macOS 26.4.1 的 ARM64 Release 构建和中、英、日资源校验通过。`native/macos/Tests/smoke.sh` 通过 **156 项**，其中 **14 项**覆盖旧队列重放、旧账本迁移、本机书签 UUID 保持、书目换代、过期选择及真实删除。测试使用隔离书库和模拟 HTTP 传输。原生账户窗口已打开，后台辅助功能树只返回容器，实际冲突按钮的点按仍待复验。临时构建和测试书库已清理。
+macOS 26.4.1 的 ARM64 Release 构建和英文、日文资源语法校验通过。`native/macos/Tests/smoke.sh` 通过 **156 项**，其中 **14 项**覆盖旧队列重放、旧账本迁移、本机书签 UUID 保持、书目换代、过期选择及真实删除。测试使用隔离书库和模拟 HTTP 传输。原生账户窗口已打开，后台辅助功能树只返回容器，实际冲突按钮的点按仍待复验。临时构建和测试书库已清理。
 
 **Android** 在设置中打开原生「账号与同步」。Android 15 隔离模拟器实际点按入口，核对 WorkOS 注册登录控件；测试版未签名 APK SHA-256 `24212012a1b04412bbe8c145424da5576c098267eee3cfbd42af13ea92deab29`。模拟协议验证浏览器地址和 PKCE、设备会话兑换、Keystore 冷启动及损坏凭据拒绝。真实书库验证 TXT 续读、书签删除、私有笔记保留、EPUB 章内偏移、PDF 物理页和原书 SHA-256。模拟丢失提交响应后重试的操作 ID 和内容一致。Release 编译、lintVital 和原生测试通过。测试签名包和模拟器数据随临时目录清理。
 

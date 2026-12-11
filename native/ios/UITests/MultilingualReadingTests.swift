@@ -308,6 +308,140 @@ final class MultilingualReadingTests: XCTestCase {
         try verifyDirectSelectionNote(title: "港の縦書き日誌", format: "EPUB", marker: "日本語の読み始め。", key: "vertical")
     }
 
+    func testAuthoredVerticalScrollNote() throws {
+        continueAfterFailure = false
+        struct Snapshot: Decodable {
+            struct Book: Decodable {
+                struct Mark: Decodable, Equatable {
+                    let id: UUID
+                    let chapter: Int
+                    let offset: Int
+                    let quote: String
+                    let note: String
+                    let noteOnly: Bool
+                    let style: String?
+                }
+                struct Position: Decodable, Equatable {
+                    let chapter: Int
+                    let offset: Int
+                }
+                let sourcePosition: Position
+                let highlights: [Mark]
+            }
+            let books: [Book]
+        }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "自动"]
+        let progress = app.buttons["Reading Progress"].firstMatch
+        let save = app.buttons["Save Selection Note"].firstMatch
+        let cancel = app.buttons["Cancel"].firstMatch
+        let noteText = app.links["読書注記冒頭"].firstMatch
+        let authorLink = app.links["原書リンク"].firstMatch
+        let destination = app.links["第二章の着地点"].firstMatch
+        let name = "Vertical Authored Scroll Note QA"
+        let quote = "読書注記冒頭 原書リンク 読み続き"
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 12), app.debugDescription, file: file, line: line)
+            element.tap()
+        }
+        func waitForVisible(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            let visible = NSPredicate { _, _ in element.exists && element.isHittable && app.frame.intersects(element.frame) }
+            let expectation = XCTNSPredicateExpectation(predicate: visible, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 22), .completed, app.debugDescription,
+                           file: file, line: line)
+        }
+        func touchGlyphs(_ element: XCUIElement) {
+            waitForVisible(element)
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        func assertChapter(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+            let status = progress.value as? String ?? ""
+            XCTAssertTrue(status.contains("Continuous Scroll"), status, file: file, line: line)
+            XCTAssertTrue(status.contains(title), status, file: file, line: line)
+        }
+        func openBook() {
+            app.launch()
+            tap(app.buttons["Library"].firstMatch)
+            tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", name, "EPUB")).firstMatch)
+            XCTAssertTrue(progress.waitForExistence(timeout: 15), app.debugDescription)
+            waitForVisible(noteText)
+            assertChapter("第一章 朝の霧")
+        }
+        func openEditor(note: String) -> XCUIElement {
+            touchGlyphs(noteText)
+            XCTAssertTrue(save.waitForExistence(timeout: 12), app.debugDescription)
+            XCTAssertTrue(app.staticTexts[quote].firstMatch.exists, app.debugDescription)
+            let multiline = app.textViews["Selection Note"].firstMatch
+            let field = multiline.exists ? multiline : app.textFields["Selection Note"].firstMatch
+            XCTAssertEqual(field.value as? String, note)
+            return field
+        }
+
+        openBook()
+        let shelf = try requestShelfDirectory("selection-direct-authored-vertical")
+        let index = shelf.appendingPathComponent("library.json")
+        func stored() throws -> Snapshot.Book {
+            let books = try JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: index)).books
+            XCTAssertEqual(books.count, 1)
+            return try XCTUnwrap(books.first)
+        }
+        let before = try stored()
+        let mark = try XCTUnwrap(before.highlights.first)
+        XCTAssertEqual(before.highlights.count, 1)
+        XCTAssertEqual(mark.id, UUID(uuidString: "C6DC61D5-C4D4-4D02-BA10-599C06C2BBBA"))
+        XCTAssertEqual(mark.chapter, 0)
+        XCTAssertEqual(mark.offset, 8)
+        XCTAssertEqual(mark.quote, quote)
+        XCTAssertTrue(mark.noteOnly)
+        XCTAssertNil(mark.style)
+        XCTAssertFalse(destination.exists && destination.isHittable && app.frame.intersects(destination.frame))
+        let originalGlyphs = noteText.frame
+        let field = openEditor(note: mark.note)
+        tap(field)
+        field.typeText("Edited")
+        let revised = try XCTUnwrap(field.value as? String).trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertTrue(revised.contains("Edited") && revised != mark.note)
+        tap(save)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 12), app.debugDescription)
+        let edited = try XCTUnwrap(stored().highlights.first)
+        XCTAssertEqual(edited.note, revised)
+        XCTAssertEqual(edited.id, mark.id)
+        XCTAssertEqual(edited.offset, mark.offset)
+        XCTAssertEqual(edited.chapter, mark.chapter)
+        XCTAssertEqual(edited.quote, mark.quote)
+        XCTAssertTrue(edited.noteOnly)
+        XCTAssertNil(edited.style)
+        XCTAssertEqual(try stored().highlights, [edited])
+        print("APPLE_MULTILINGUAL_AUTHORED_VERTICAL_NOTE_PASS warm-edit")
+
+        touchGlyphs(authorLink)
+        waitForVisible(destination)
+        XCTAssertFalse(save.exists)
+        assertChapter("第二章 夜の灯")
+        XCTAssertEqual(try stored().sourcePosition, .init(chapter: 1, offset: 8))
+        tap(app.buttons["Return"].firstMatch)
+        waitForVisible(noteText)
+        assertChapter("第一章 朝の霧")
+        XCTAssertEqual(noteText.frame.midX, originalGlyphs.midX, accuracy: 2)
+        XCTAssertEqual(noteText.frame.midY, originalGlyphs.midY, accuracy: 2)
+        XCTAssertEqual(try stored().sourcePosition, before.sourcePosition)
+        _ = openEditor(note: revised)
+        tap(cancel)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 12), app.debugDescription)
+        print("APPLE_MULTILINGUAL_AUTHORED_VERTICAL_NOTE_PASS author-link-return")
+
+        app.terminate()
+        openBook()
+        _ = openEditor(note: revised)
+        tap(cancel)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 12), app.debugDescription)
+        XCTAssertEqual(try stored().highlights, [edited])
+        XCTAssertEqual(try stored().sourcePosition, before.sourcePosition)
+        print("APPLE_MULTILINGUAL_AUTHORED_VERTICAL_NOTE_PASS cold-source")
+    }
+
     private func verifyDirectSelectionNote(title: String, format: String, marker: String, key: String) throws {
         continueAfterFailure = false
         struct Mark: Decodable, Equatable {

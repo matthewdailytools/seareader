@@ -48,7 +48,7 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, 
                         raise RuntimeError(f"{label} did not switch the system appearance to {style}")
                 if shelf_exchange and (request := re.fullmatch(
                     r"APPLE_MULTILINGUAL_REQUEST_SHELF "
-                    r"(zh-Hans|en|ja|files|selection-txt|selection-epub|selection-direct-(?:txt|epub|vertical)"
+                    r"(zh-Hans|en|ja|files|selection-txt|selection-epub|selection-direct-(?:txt|epub|vertical|authored-vertical)"
                     r"|selection-copy-(?:txt|epub|vertical|pdf)|selection-note-(?:pdf|fixed-epub))\s*", line
                 )):
                     device, directory = shelf_exchange
@@ -213,6 +213,24 @@ def reader_find_fixture(samples):
         + "The harbor chart marks the safe approach at daybreak. " * 3
         for number in range(1, 521)
     ), encoding="utf-8")
+    return source
+
+
+def authored_vertical_note_fixture(samples):
+    from dataclasses import replace
+    from FormatFeed.fixtures import archive
+    from FormatFeed.multilingual_fixtures import SAMPLES, epub_entries
+
+    sample = next(sample for sample in SAMPLES if sample.name == "ja-vertical")
+    entries = epub_entries(replace(sample, title="Vertical Authored Scroll Note QA"))
+    entries["EPUB/package.opf"] = entries["EPUB/package.opf"].replace(
+        "</metadata>", '<meta property="rendition:flow">scrolled-continuous</meta></metadata>', 1)
+    entries["EPUB/chapter-1.xhtml"] = entries["EPUB/chapter-1.xhtml"].replace(
+        "</h1>", '</h1><p>読書注記冒頭 <a href="chapter-2.xhtml#destination">原書リンク</a> 読み続き</p>', 1)
+    entries["EPUB/chapter-2.xhtml"] = entries["EPUB/chapter-2.xhtml"].replace(
+        "</h1>", '</h1><p id="destination"><a href="chapter-1.xhtml#opening">第二章の着地点</a></p>', 1)
+    source = samples / "authored-vertical-note.epub"
+    source.write_bytes(archive(list(entries.items()), first_stored=True))
     return source
 
 
@@ -786,6 +804,15 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     else:
         import_samples(device, app, samples)
         print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
+    if mode == "authored-vertical-note":
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        index = shelf / "library.json"
+        snapshot = json.loads(index.read_text())
+        book, = snapshot["books"]
+        # A note across an authored link tests the independent hit regions while keeping the original EPUB untouched.
+        book["highlights"] = [{"id": "C6DC61D5-C4D4-4D02-BA10-599C06C2BBBA", "chapter": 0, "offset": 8,
+                               "quote": "読書注記冒頭 原書リンク 読み続き", "note": "Vertical source note", "noteOnly": True}]
+        index.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
     if shared_exchange or mode in ("epub-exchange", "epub-export", "epub-roundtrip", "fixed-epub-geometry-note"):
         sim("install", device, str(work / "ExchangeFixtures.app"))
         sim("launch", device, FIXTURE_BUNDLE_ID)
@@ -806,7 +833,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book["epubReadingLayout"] = "连续滚动"
         index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
     shelf_exchange = None
-    if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note",
+    if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note", "authored-vertical-note",
                 "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note", "fixed-svg-note",
                 "fixed-svg-accessibility"):
         exchange = work / f"{device}-shelf-exchange"
@@ -820,7 +847,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
     if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
-                 "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
+                 "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility", "fixed-epub-geometry-note"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
@@ -878,6 +905,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "txt-default": "testTXTDefaultControlsNativeReader",
         "reading-display": "testReadingDisplayPreferenceSurvivesRelaunch",
         "hardware-keyboard": "testHardwareKeyboardReaderCommands",
+        "authored-vertical-note": "testAuthoredVerticalScrollNote",
         "book-details": "testBookDetailsRetainDraftAfterWriteFailure",
         "batch-shelf": "testOrganizeSelectedShelfBooks",
     }.items():
@@ -975,6 +1003,16 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             raise RuntimeError(f"{label} did not preserve vertical long and double tap selection behavior")
         if "APPLE_MULTILINGUAL_DIRECT_SELECTION_NOTE_EXISTING_PASS txt" not in output:
             raise RuntimeError(f"{label} did not verify exact original selection and paint preservation")
+        return
+    if mode == "authored-vertical-note":
+        completed = re.findall(r"^APPLE_MULTILINGUAL_AUTHORED_VERTICAL_NOTE_PASS (\S+)$", output, re.MULTILINE)
+        if completed != ["warm-edit", "author-link-return", "cold-source"]:
+            raise RuntimeError(f"{label} did not complete the authored vertical EPUB note and author-link checks")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        book, = json.loads((shelf / "library.json").read_text())["books"]
+        if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
+            raise RuntimeError(f"{label} changed the source EPUB")
+        print(f"{label} preserved the original authored vertical EPUB bytes", flush=True)
         return
     if mode == "shelf-drop":
         if re.findall(r"^APPLE_MULTILINGUAL_TYPED_DROP_PASS (\w+)$", output, re.MULTILINE) != ["PDF", "ODT"]:
@@ -1272,6 +1310,8 @@ def main():
                        help="Retry a selection-note edit after an actual library index write failure")
     modes.add_argument("--direct-selection-note-only", dest="mode", action="store_const", const="direct-selection-note",
                        help="Create notes directly from native TXT, horizontal EPUB, and vertical EPUB selections")
+    modes.add_argument("--authored-vertical-note-only", dest="mode", action="store_const", const="authored-vertical-note",
+                       help="Open notes and authored links in a continuous vertical EPUB and verify the cold source")
     modes.add_argument("--shared-exchange-fallback-only", dest="mode", action="store_const", const="shared-exchange-fallback",
                        help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
@@ -1331,6 +1371,8 @@ def main():
             samples = [fixtures / "en.txt", fixtures / "en.epub"]
         if args.mode == "direct-selection-note":
             samples = [fixtures / name for name in ("en.txt", "en.epub", "ja-vertical.epub")]
+        if args.mode == "authored-vertical-note":
+            samples = [authored_vertical_note_fixture(fixtures)]
         if args.mode == "search":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub")]
         if args.mode == "large-txt-import":
