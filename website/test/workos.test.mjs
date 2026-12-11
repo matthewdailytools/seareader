@@ -200,8 +200,13 @@ test("WorkOS availability respects the configured origin and preserves the email
     registrationOpen: true, workosAvailable: true, emailCodeAvailable: false,
   });
   assert.deepEqual(await (await call(availability, { config: emailConfig })).json(), {
-    registrationOpen: true, workosAvailable: true, emailCodeAvailable: true,
+    registrationOpen: true, workosAvailable: true, emailCodeAvailable: false,
   });
+  for (const path of ["/api/v1/auth/start", "/api/v1/auth/verify"]) {
+    const response = await call(path, { config: emailConfig, body: {} });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: "workos_required" });
+  }
   const mismatch = { ...emailConfig, WORKOS_REDIRECT_URI: "https://another.test/auth/callback" };
   assert.deepEqual(await (await call(availability, { config: mismatch })).json(), { registrationOpen: true });
   assert.deepEqual(await (await call(availability, { config: { ...env, ALLOWED_EMAILS: undefined } })).json(),

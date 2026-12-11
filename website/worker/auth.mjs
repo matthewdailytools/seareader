@@ -341,19 +341,19 @@ export async function handleAuth(request, env) {
   if (!method) return null;
   if (request.method !== method) return error("method_not_allowed", 405, { Allow: method });
   if (!checkOrigin(request)) return error("forbidden_origin", 403);
+  const workos = workosSettings(request, env);
+  const allowlist = hasAllowlist(env);
+  const workosAvailable = Boolean(env.DB && workos && (allowlist || workos.localWithoutAllowlist));
   if (path === "/auth/native/result") {
     return nativeWorkosResult(url.searchParams.get("locale"), url.searchParams.get("status") === "success");
   }
   if (path === "/api/v1/auth/availability" || path === "/api/v1/auth/workos/start" || path === "/auth/callback" ||
       path === "/auth/native" || path.startsWith("/api/v1/auth/native/")) {
-    const workos = workosSettings(request, env);
-    const allowlist = hasAllowlist(env);
-    const workosAvailable = Boolean(env.DB && workos && (allowlist || workos.localWithoutAllowlist));
     if (path === "/api/v1/auth/availability") {
+      if (workosAvailable) return json({ registrationOpen: true, workosAvailable: true, emailCodeAvailable: false });
       const emailCodeAvailable = Boolean(env.DB && hasSecret(env) && normalizeEmail(env.AUTH_FROM) &&
         typeof env.EMAIL?.send === "function" && allowlist);
-      return json(workosAvailable ? { registrationOpen: true, workosAvailable, emailCodeAvailable } :
-        { registrationOpen: emailCodeAvailable });
+      return json({ registrationOpen: emailCodeAvailable });
     }
     if (path === "/auth/callback") return signInWithWorkos(request, env, workosAvailable ? workos : null);
     if (!workosAvailable) return error("service_unavailable", 503);
@@ -370,6 +370,9 @@ export async function handleAuth(request, env) {
   }
   if (!env.DB) return error("service_unavailable", 503);
 
+  if (workosAvailable && (path === "/api/v1/auth/start" || path === "/api/v1/auth/verify")) {
+    return error("workos_required", 403);
+  }
   if (path === "/api/v1/auth/start") {
     const body = await readJson(request);
     const email = normalizeEmail(body?.email);

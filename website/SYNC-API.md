@@ -8,9 +8,9 @@ Web 客户端和原生客户端从 `/api/v1/` 发起请求，使用 `Secure`、`
 
 | 接口 | 请求或结果 |
 | --- | --- |
-| `GET /auth/availability` | 返回 `registrationOpen`。启用 WorkOS 时同时返回 `workosAvailable` 和 `emailCodeAvailable`，供账号页选择登录方式。 |
-| `POST /auth/start` | `{email, locale}` 发放验证码。受理返回 `202 {ok:true}`。 |
-| `POST /auth/verify` | `{email, code, deviceName}` 创建账号或登录同一账号，并建立独立设备会话。 |
+| `GET /auth/availability` | 返回 `registrationOpen`。启用 WorkOS 时返回 `workosAvailable:true` 和 `emailCodeAvailable:false`。 |
+| `POST /auth/start` | 旧邮件登录 `{email, locale}`。仅在未启用 WorkOS 的环境发放原验证码。受理返回 `202 {ok:true}`。 |
+| `POST /auth/verify` | 旧邮件登录 `{email, code, deviceName}`。启用 WorkOS 时，旧邮件登录接口统一返回 `403 workos_required`。 |
 | `POST /auth/workos/start` | `{locale, deviceName}` 开始 AuthKit 登录，返回 `{url}`。浏览器访问该地址后由 WorkOS 回调站点根路径下的 `/auth/callback`。成功后建立 SeaReader 设备会话并返回账号页。 |
 | `POST /auth/native/start` | `{locale, deviceName, codeChallenge}` 开始原生端 WorkOS 注册或登录，返回 `{flowId, browserUrl, expiresIn}`，有效期的单位为秒。原生端使用系统浏览器打开同源 `browserUrl`。 |
 | `POST /auth/native/redeem` | `{flowId, codeVerifier}`。授权进行中返回 `202 {status:"pending"}`。成功兑换一次设备会话，返回 `200 {account:{id,email},device:{id,name},reauthAt:null}` 和 `Set-Cookie`。过期、取消、验证失败或已兑换返回 `410 native_flow_expired`。 |
