@@ -4264,6 +4264,14 @@ iPhone 在阅读器跳至样书第二个标题，保存书签并从账户面板�
 
 同一分包通过固定 SVG 原文选字、系统复制、作者链接与返回、笔记及导出的精确坐标核对。首轮关闭笔记弹窗后即截图，邻近空白像素在同一坐标由 `#FFF9EEC7` 过渡至原稿色 `#FFF8EBBE`。验收改为在三秒内连续两帧命中同一精确像素值，复跑通过。临时 SDK、模拟器、分包和签名已清理。保留 v31 回退包，使用发布规则移除另一份约 202 MiB 的过期候选，复查无可清理项。
 
+<a id="android-v32-tablet-multilingual-and-split"></a>
+
+### SYS-01／SYS-02 Android 当前候选的平板续读及分屏（2026-12-11）
+
+在 Android 15 API 35 的 ARM64 Pixel Tablet 隔离模拟器，使用 `fc2669bc0b26e6e405005c7a4a24016580a7a7d1571f5a1ae545d8b75d878dfb` 的 Release APK，系统页 4096 字节，横屏 2560×1600 px。运行时安装文件与本轮临时签名副本哈希一致。六语种十二份 TXT／EPUB 各经系统文件导入和跳至末页，随后结束进程、删除导入副本并从书库冷重开。原末页和末句 **12／12** 一致。繁体 Big5 TXT 第 9／9 页，日文竖排 EPUB 第 7–8／8 页，阿拉伯文 RTL TXT 和 EPUB 分别第 11–12／12、9–10／10 页。
+
+另在同配置的新隔离设备用同一 APK 实测与系统「设置」并排。四份重点样书均完成 2560→1270→2560 px 的实际窗口变化。Big5 TXT、日文右起竖排 EPUB 和阿拉伯文 RTL TXT／EPUB 在分屏前后均能从目录读回第二章原文，**4／4**；日文原书第 23 页也在全宽状态核对。日文用例由脚本既有的分隔条重试恢复全宽。复跑分别使用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --cold-only --apk <当前 APK>` 与 `--system-split-only`。两个隔离模拟器、测试签名、样书和构建产物已清理，发布 APK 与 AAB 校验通过。
+
 <a id="apple-workos-multilingual-candidate"></a>
 
 ### SYS-02 Apple WorkOS 候选的六语种复验（2026-12-11）
