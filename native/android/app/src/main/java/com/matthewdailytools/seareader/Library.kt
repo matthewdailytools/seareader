@@ -336,6 +336,13 @@ class Library(
         insertPdfHighlight(writableDatabase, id, mark)
     }
 
+    internal fun savePdfSelectionHighlight(id: String, selection: PdfHighlight, style: PdfMarkStyle): Unit = bookTransaction {
+        require(selection.quote.isNotBlank() && selection.bounds.isNotEmpty())
+        val updated = update("pdf_highlights", ContentValues().apply { put("style", style.exchangeName) },
+            "book_id = ? AND page = ? AND bounds = ?", pdfHighlightKey(id, selection))
+        if (updated == 0) insertPdfHighlight(this, id, selection.copy(note = "", style = style, noteOnly = false))
+    }
+
     internal fun savePdfSelectionNote(id: String, selection: PdfHighlight, note: String,
                                       style: PdfMarkStyle?): Unit = bookTransaction {
         require(note.isNotBlank() && selection.quote.isNotBlank() && selection.bounds.isNotEmpty())

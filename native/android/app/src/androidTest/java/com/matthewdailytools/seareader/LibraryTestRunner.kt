@@ -13,6 +13,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.PointF
 import android.graphics.pdf.PdfDocument
@@ -5254,7 +5255,7 @@ class LibraryTestRunner : Instrumentation() {
                     return [selected.toString(), dimensions(range.getBoundingClientRect()),
                         [corners[0].x, corners[0].y, corners[1].x, corners[1].y], exactNode];
                 })()
-            """.trimIndent())
+            """.trimIndent(), timeoutSeconds = 8)
             holdGlyph()
             val actualSelection = selectedGlyphs()
             val nativeMode = web.selectionActive
@@ -5267,25 +5268,28 @@ class LibraryTestRunner : Instrumentation() {
                     "metrics=$metrics nativeSelection=$actualSelection nativeMode=$nativeMode noteAction=$menu webView=$provider\n")
             })
             runOnMainSync { web.finishSelection() }
-            fun openNewNote() {
+            fun tapSelectedGlyph() {
                 val original = point(metrics.getDouble(4), metrics.getDouble(5))
                 tapReaderScreenPoint(original.first, original.second)
+            }
+            fun openNewNote() {
+                tapSelectedGlyph()
                 waitForAccessibilityNode(newNote) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$newNote" }
                 clickAccessibilityNode(activity.getString(R.string.close))
             }
-            fun checkNewNote() {
-                Library(targetContext).use { library ->
-                    val saved = library.pdfHighlights(bookId).single { it.note == newNote }
-                    val glyph = JSONArray(actualSelection).getJSONArray(2)
-                    val actual = saved.bounds.single()
-                    check(saved.page == 1 && saved.quote == quote && saved.noteOnly)
-                    listOf(actual.left, actual.top, actual.right, actual.bottom).forEachIndexed { index, coordinate ->
-                        check(kotlin.math.abs(coordinate - glyph.getDouble(index) / metrics.getDouble(index % 2)) < .002) {
-                            "Saved SVG range $actual does not match the rendered glyphs $glyph"
-                        }
+            fun savedSelection(): PdfHighlight = Library(targetContext).use { library ->
+                val saved = library.pdfHighlights(bookId).single { it.quote == quote }
+                val glyph = JSONArray(actualSelection).getJSONArray(2)
+                val actual = saved.bounds.single()
+                check(saved.page == 1)
+                listOf(actual.left, actual.top, actual.right, actual.bottom).forEachIndexed { index, coordinate ->
+                    check(kotlin.math.abs(coordinate - glyph.getDouble(index) / metrics.getDouble(index % 2)) < .002) {
+                        "Saved SVG range $actual does not match the rendered glyphs $glyph"
                     }
                 }
+                saved
             }
+            fun checkNewNote() = savedSelection().also { check(it.note == newNote && it.noteOnly) }
             if (createNote) {
                 val blank = viewportPoint(680.0, 325.0)
                 tapReaderScreenPoint(blank.first, blank.second)
@@ -5294,12 +5298,32 @@ class LibraryTestRunner : Instrumentation() {
                     dispatchNativeSelectionAction(activity, label, selectionMode = {
                         selectionWeb.javaClass.getDeclaredField("selectionMode").apply { isAccessible = true }.get(selectionWeb)
                             as? android.view.ActionMode
-                    }, requireVisibleToolbar = true) {
+                    }, requireVisibleToolbar = label != selectionAction) {
                         holdGlyph()
                         val selected = JSONArray(selectedGlyphs())
                         check(selected.getString(0) == quote && selected.getBoolean(3)) { "Wrong native SVG selection: $selected" }
                     }
                 }
+                waitForRenderedMarker(scriptColor)
+                openFixedHighlightStyles(activity, ::activate)
+                clickAccessibilityNode(activity.getString(R.string.cancel))
+                Library(targetContext).use { check(it.pdfHighlights(bookId).none { mark -> mark.quote == quote }) }
+                waitForRenderedMarker(scriptColor)
+                openFixedHighlightStyles(activity, ::activate)
+                chooseVisibleReaderOption(activity.getString(PdfMarkStyle.MINT.titleResource))
+                val direct = savedSelection()
+                check(direct.note.isEmpty() && !direct.noteOnly && direct.style == PdfMarkStyle.MINT)
+                val colorPoint = direct.bounds.single().let { point(it.centerX().toDouble(), it.centerY().toDouble()) }
+                check((0 until 20).any {
+                    val color = pixel(colorPoint)
+                    val mint = Color.green(color) > Color.red(color) + 15
+                    if (!mint) SystemClock.sleep(100)
+                    mint
+                }) { "SVG direct highlight did not paint its saved range" }
+                tapSelectedGlyph()
+                waitForAccessibilityNode(quote) { it.isVisibleToUser && it.text?.toString() == quote }
+                clickAccessibilityNode(activity.getString(R.string.annotation_clear_highlight))
+                Library(targetContext).use { check(it.pdfHighlights(bookId).none { mark -> mark.quote == quote }) }
                 verifyFixedSelectionTools(activity, bookId, title, author, quote, cover, "glyphs", ::activate)
                 waitForRenderedMarker(scriptColor)
                 activate(selectionAction)
@@ -5309,7 +5333,17 @@ class LibraryTestRunner : Instrumentation() {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, newNote)
                 }))
                 clickAccessibilityNode(activity.getString(R.string.save))
-                checkNewNote()
+                val noteBefore = checkNewNote()
+                openFixedHighlightStyles(activity, ::activate)
+                chooseVisibleReaderOption(activity.getString(PdfMarkStyle.UNDERLINE.titleResource))
+                check(savedSelection() == noteBefore.copy(style = PdfMarkStyle.UNDERLINE, noteOnly = false))
+                tapSelectedGlyph()
+                waitForAccessibilityNode(newNote) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$newNote" }
+                clickAccessibilityNode(activity.getString(R.string.annotation_clear_highlight))
+                check(checkNewNote() == noteBefore)
+                sendStatus(1, Bundle().apply {
+                    putString("stream", "\nFIXED SVG DIRECT HIGHLIGHT PASS cancel, mint paint, same-range note preserved on apply and clear\n")
+                })
                 activate(activity.getString(android.R.string.copy))
                 var copied: String? = null
                 val deadline = SystemClock.elapsedRealtime() + 5_000
@@ -5387,6 +5421,15 @@ class LibraryTestRunner : Instrumentation() {
         }
         if (createNote) return "PASS: Genuine Android SVG selection, source citation, book search, Copy, new note, exact geometry and source reopening"
         return "PASS: Standalone fixed EPUB SVG physical viewport, native geometry note and authored link return"
+    }
+
+    private fun openFixedHighlightStyles(activity: Activity, activate: (String) -> Unit) {
+        activate(activity.getString(R.string.highlight_selection))
+        waitForAccessibilityNode(activity.getString(R.string.annotation_style)) { it.isVisibleToUser }
+        for (style in PdfMarkStyle.entries) {
+            waitForAccessibilityNode(activity.getString(style.titleResource)) { it.isVisibleToUser }
+        }
+        check(editableAccessibilityNode(uiAutomation.rootInActiveWindow) == null)
     }
 
     private fun verifyFixedSelectionTools(activity: Activity, bookId: String, title: String, author: String,
@@ -5506,6 +5549,7 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun verifyFixedEpubSelectionNote(cold: Boolean): String {
         val quote = "HarborArchive"
+        val directQuote = "BeaconMark"
         val title = "Fixed XHTML Citation QA"
         val author = "李 海"
         val cover = "Cover citation for $quote"
@@ -5524,6 +5568,7 @@ class LibraryTestRunner : Instrumentation() {
                     if (path == "EPUB/chapter-1.xhtml") contents.decodeToString()
                         .replace("</body>", "<p>$cover</p></body>").encodeToByteArray()
                     else if (path != "EPUB/chapter-2.xhtml") contents else contents.decodeToString().replace("</body>", """
+                        <div id="highlight-only" style="position:absolute;left:128px;top:420px;font:32px/42px monospace;">$directQuote passage</div>
                         <div id="other-copy" style="position:absolute;left:128px;top:480px;font:32px/42px monospace;">${quote.take(6)}<span>${quote.drop(6)}</span> heading!&#160;</div>
                         <div id="selected-copy" style="position:absolute;left:128px;top:540px;font:32px/42px monospace;">$quote passage</div>
                         <a href="chapter-1.xhtml" style="display:block;position:absolute;left:128px;top:640px;width:192px;height:40px;background:#d01572;">Source link</a>
@@ -5561,13 +5606,13 @@ class LibraryTestRunner : Instrumentation() {
                     return checkNotNull(location)
                 }
                 fun tap(x: Float, y: Float) = point(x, y).let { tapReaderScreenPoint(it.first, it.second) }
-                fun glyph(id: String = "selected-copy"): PointF {
+                fun glyph(id: String = "selected-copy", word: String = quote): PointF {
                     val rectangle = JSONArray(evaluateNoteJavascript(sourceWeb(), """
                         (() => {
                             const element = document.getElementById(${JSONObject.quote(id)});
                             const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
                             const range = document.createRange();
-                            let node = nodes.nextNode(), remaining = ${quote.length};
+                            let node = nodes.nextNode(), remaining = ${word.length};
                             range.setStart(node, 0);
                             while (remaining > node.length) { remaining -= node.length; node = nodes.nextNode(); }
                             range.setEnd(node, remaining);
@@ -5606,28 +5651,60 @@ class LibraryTestRunner : Instrumentation() {
                     glyph().let { tap(it.x, it.y) }
                     waitForAccessibilityNode(text) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$text" }
                 }
-                fun activateSelection(action: String, inspect: (android.webkit.WebView) -> Unit) {
+                fun activateSelection(action: String, id: String = "selected-copy", word: String = quote,
+                                      inspect: (android.webkit.WebView) -> Unit) {
                     val web = sourceWeb()
                     dispatchNativeSelectionAction(activity, action, selectionMode = {
                         runCatching { web.javaClass.getDeclaredField("selectionMode").apply { isAccessible = true }.get(web)
                             as? android.view.ActionMode }.getOrNull()
                     }) {
-                        val (x, y) = glyph().let { point(it.x, it.y) }
+                        val (x, y) = glyph(id, word).let { point(it.x, it.y) }
                         val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 800")
                         android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
                         inspect(web)
                     }
                 }
                 fun addSelectionNote(inspect: (android.webkit.WebView) -> Unit = {}) =
-                    activateSelection(activity.getString(R.string.annotation_add_selection_note), inspect)
-                fun actualMint(): Boolean {
-                    val color = glyph().let { pixel(it.x, it.y) }
+                    activateSelection(activity.getString(R.string.annotation_add_selection_note), inspect = inspect)
+                fun actualMint(id: String = "selected-copy", word: String = quote): Boolean {
+                    val color = glyph(id, word).let { pixel(it.x, it.y) }
                     return android.graphics.Color.green(color) > android.graphics.Color.red(color) + 20
                 }
-                fun savedMark(text: String, noteOnly: Boolean): PdfHighlight = library.pdfHighlights(book.id).single().also {
-                    check(it.page == 1 && it.quote == quote && it.note == text && it.noteOnly == noteOnly) { "Wrong fixed EPUB note: $it" }
-                    check(it.bounds.single().let { rect -> rect.left in 0.19f..0.21f && rect.top in 0.599f..0.622f &&
-                        rect.width() in 0.34f..0.44f && rect.height() in 0.028f..0.055f }) { "Wrong physical anchor: ${it.bounds}" }
+                fun savedMark(text: String, noteOnly: Boolean): PdfHighlight = library.pdfHighlights(book.id)
+                    .single { it.quote == quote }.also {
+                        check(it.page == 1 && it.note == text && it.noteOnly == noteOnly) { "Wrong fixed EPUB note: $it" }
+                        check(it.bounds.single().let { rect -> rect.left in 0.19f..0.21f && rect.top in 0.599f..0.622f &&
+                            rect.width() in 0.34f..0.44f && rect.height() in 0.028f..0.055f }) { "Wrong physical anchor: ${it.bounds}" }
+                    }
+                fun savedDirect(): PdfHighlight = library.pdfHighlights(book.id).single { it.quote == directQuote }.also {
+                    check(it.page == 1 && it.note.isEmpty() && !it.noteOnly && it.style == PdfMarkStyle.MINT)
+                    val bounds = it.bounds.single()
+                    check(bounds.left in 0.19f..0.21f && bounds.top in 0.46f..0.49f)
+                    val web = sourceWeb()
+                    lateinit var scroll: PointF
+                    runOnMainSync { scroll = PointF(web.scrollX.toFloat() / web.width, web.scrollY.toFloat() / web.height) }
+                    val samples = (1..5).flatMap { row ->
+                        (1..7).map { column ->
+                            point(bounds.left + bounds.width() * column / 8 - scroll.x,
+                                bounds.top + bounds.height() * row / 6 - scroll.y)
+                        }
+                    }
+                    val glyph = glyph("highlight-only", directQuote)
+                    val source = point(glyph.x, glyph.y)
+                    check(glyph.x + scroll.x in bounds.left..bounds.right && glyph.y + scroll.y in bounds.top..bounds.bottom) {
+                        "XHTML glyph $source ($glyph + $scroll) differs from the saved page rectangle $bounds"
+                    }
+                    var colors = emptyList<Int>()
+                    check((0 until 20).any {
+                        val image = checkNotNull(uiAutomation.takeScreenshot())
+                        colors = try { samples.map { (x, y) -> image.getPixel(x, y) } } finally { image.recycle() }
+                        val mint = colors.count { color -> Color.green(color) > Color.red(color) + 20 } >= samples.size / 2
+                        if (!mint) SystemClock.sleep(150)
+                        mint
+                    }) {
+                        "The note-free XHTML geometry $bounds was not painted mint at $source with scroll $scroll; " +
+                            "samples ${samples.first()}..${samples.last()}: ${colors.groupingBy { color -> color.toUInt().toString(16) }.eachCount()}"
+                    }
                 }
 
                 if (!cold) {
@@ -5647,6 +5724,14 @@ class LibraryTestRunner : Instrumentation() {
                             check(evaluateNoteJavascript(web, "window.getSelection().toString()") == JSONObject.quote(quote))
                         }
                     }
+                    openFixedHighlightStyles(activity) { action ->
+                        activateSelection(action, "highlight-only", directQuote) { web ->
+                            check(evaluateNoteJavascript(web, "window.getSelection().toString()") == JSONObject.quote(directQuote))
+                        }
+                    }
+                    chooseVisibleReaderOption(activity.getString(PdfMarkStyle.MINT.titleResource))
+                    val direct = savedDirect()
+                    check(checkpoint.edit().putString("directBounds", direct.encodedBounds()).commit())
                     val fragment = waitForRenderedMarker(fragmentMarker)
                     tapReaderScreenPoint(fragment.x.toInt(), fragment.y.toInt())
                     check(multilingualFolio(activity, 2) == opening)
@@ -5691,6 +5776,8 @@ class LibraryTestRunner : Instrumentation() {
                     openNote(note)
                     click(R.string.close)
                 } else {
+                    val direct = savedDirect()
+                    check(direct.encodedBounds() == checkpoint.getString("directBounds", null))
                     val previous = savedMark(note, noteOnly = true)
                     check(previous.encodedBounds() == checkpoint.getString("bounds", null))
                     glyph("other-copy").let { tap(it.x, it.y) }
@@ -5733,13 +5820,27 @@ class LibraryTestRunner : Instrumentation() {
                     waitForAccessibilityNode(activity.getString(R.string.zoom_value, "100%")) { it.isClickable }
                     val exported = ReadingExchange.export(library)
                     check(exported.omitted == 0)
-                    val row = JSONObject(exported.bytes.decodeToString()).getJSONArray("annotations").getJSONObject(0)
-                    check(row.getString("quotation") == quote && row.getString("note") == revised && row.getString("highlight") == "mint")
+                    val annotations = JSONObject(exported.bytes.decodeToString()).getJSONArray("annotations")
+                    val rows = List(annotations.length(), annotations::getJSONObject)
+                    val row = rows.single { it.getString("quotation") == quote }
+                    check(row.getString("note") == revised && row.getString("highlight") == "mint")
                     val position = JSONObject(row.getString("position"))
                     check(position.getInt("page") == 2 && position.getJSONArray("rects").length() == 1)
+                    val directRow = rows.single { it.getString("quotation") == directQuote }
+                    check(directRow.getString("note").isEmpty() && directRow.getString("highlight") == "mint")
                     val roundTrip = ReadingExchange.prepare(exported.bytes.inputStream(), library)
-                    check(roundTrip.unmapped == 0 && roundTrip.changes.single().pdfHighlights.single().let {
+                    val restored = roundTrip.changes.single().pdfHighlights
+                    check(roundTrip.unmapped == 0 && restored.single { it.quote == quote }.let {
                         it.page == saved.page && it.quote == saved.quote && it.note == saved.note && it.style == saved.style
+                    })
+                    val directRestored = restored.single { it.quote == directQuote }
+                    check(directRestored.copy(bounds = direct.bounds) == direct)
+                    val expected = direct.bounds.single()
+                    val actual = directRestored.bounds.single()
+                    check(listOf(actual.left - expected.left, actual.top - expected.top,
+                        actual.right - expected.right, actual.bottom - expected.bottom).all { kotlin.math.abs(it) < .00002f })
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nFIXED XHTML DIRECT HIGHLIGHT PASS cold mint paint, blank note and exact Windows v1 geometry\n")
                     })
                 }
                 val link = waitForRenderedMarker(marker)
@@ -7301,17 +7402,25 @@ class LibraryTestRunner : Instrumentation() {
 
         fun activate() {
             var overflowOpened = false
-            repeat(16) {
+            var previousBounds: Rect? = null
+            repeat(20) {
                 val selectedAction = action(label)
-                if (selectedAction != null && click(selectedAction)) {
-                    if (requireVisibleToolbar) sendStatus(1, Bundle().apply {
-                        putString("stream", "\nNATIVE SELECTION TOOLBAR $label overflow=$overflowOpened\n")
-                    })
-                    return
-                }
-                if (!overflowOpened) {
-                    val toggle = action(overflow)
-                    overflowOpened = toggle?.let(::click) == true
+                if (selectedAction != null) {
+                    val bounds = if (requireVisibleToolbar) Rect().also(selectedAction::getBoundsInScreen) else null
+                    if (bounds == previousBounds && click(selectedAction)) {
+                        if (requireVisibleToolbar) sendStatus(1, Bundle().apply {
+                            putString("stream", "\nNATIVE SELECTION TOOLBAR $label overflow=$overflowOpened\n")
+                        })
+                        return
+                    }
+                    // The physical touch must land after the floating toolbar's overflow finishes moving.
+                    previousBounds = bounds
+                } else {
+                    previousBounds = null
+                    if (!overflowOpened) {
+                        val toggle = action(overflow)
+                        overflowOpened = toggle?.let(::click) == true
+                    }
                 }
                 SystemClock.sleep(100)
             }
@@ -7357,11 +7466,11 @@ class LibraryTestRunner : Instrumentation() {
         error("Vertical reader did not expose the expected visible content")
     }
 
-    private fun evaluateNoteJavascript(web: android.webkit.WebView, script: String): String {
+    private fun evaluateNoteJavascript(web: android.webkit.WebView, script: String, timeoutSeconds: Long = 2): String {
         val result = java.util.concurrent.atomic.AtomicReference<String>()
         val ready = CountDownLatch(1)
         runOnMainSync { web.evaluateJavascript(script) { result.set(it); ready.countDown() } }
-        check(ready.await(2, TimeUnit.SECONDS))
+        check(ready.await(timeoutSeconds, TimeUnit.SECONDS)) { "Timed out waiting for the rendered selection or page state" }
         return result.get()
     }
 

@@ -4949,6 +4949,19 @@ class MainActivity : Activity() {
                         val existing = library.pdfHighlights(owner.id, index).firstOrNull { it.bounds == selected.bounds }
                         editPdfMark(owner, existing ?: selected, freshSelection = existing == null, onSaved = ::refreshAnnotations)
                     }
+                    web.onHighlightSelection = highlight@ { selected ->
+                        if (!active()) return@highlight
+                        chooseAnnotationStyle(this) { style ->
+                            if (!active()) return@chooseAnnotationStyle
+                            try {
+                                library.savePdfSelectionHighlight(owner.id, selected, style)
+                            } catch (_: android.database.sqlite.SQLiteException) {
+                                alert(getString(R.string.annotation_style), getString(R.string.annotation_save_failed))
+                                return@chooseAnnotationStyle
+                            }
+                            refreshAnnotations()
+                        }
+                    }
                     web.onCopyWithSource = { quote ->
                         if (active()) copySelectionWithSource(book, owner, index, 0, quote)
                     }

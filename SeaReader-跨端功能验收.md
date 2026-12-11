@@ -4219,6 +4219,16 @@ Android 8 的旧 WebView 在几何尚未就绪时曾返回空值。修订会在�
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --fixed-epub-selection-note-only --bundle <待测 AAB> --bundletool <可执行文件>`。发布和分包的临时目录均已清理。[候选归档及 SHA-256](#真机验收所用的本地候选包)
 
+<a id="android-fixed-epub-direct-highlight"></a>
+
+### RD-04 Android 固定版 EPUB 原文直接高亮
+
+旧发布 APK `bfea3840…` 在 Android 15 真实长按独立 SVG 页的第二个 `HarborArchive`，系统选字菜单的溢出项已有添加笔记、复制出处和书内查找，缺少直接高亮。修订后，选区菜单直接打开原生的琥珀、薄荷、淡紫、下划线选择器，取消不写入记录。给已有原文笔记选样式只修改着色，保留笔记正文及原稿坐标。
+
+Android 15 Pixel 6 ARM64 模拟器（`AE3A.240806.043`，WebView 124.0.6367.219，4 KB 内存页）实装同一未签名 Release APK `a68bc72d1000db1942ecd5a2bd054da5e5ac4f6d84d8f5d9019d6d08d8f7c396` 的测试签名副本。独立 SVG 用实际触摸长按和溢出菜单操作，核对精确文字范围、取消、无笔记的薄荷高亮、单独清除，以及给原笔记加下划线后再恢复为无高亮笔记。普通复制、复制出处、230% 下的同页查找往返及作者链接通过。
+
+固定 XHTML 的 `BeaconMark` 直接保存后，在当次阅读和新进程冷启动各核对一次原稿真实着色。Android 按 Windows v1 导出并重新读取后，仍保留薄荷样式、空笔记和原稿位置，归一化矩形各分量的差值在 0.00002 内。测试中的单点采样曾落在作者原稿的深红插图上，调整为书写范围内多点取样后通过，入库原书字节未改变。XHTML 两阶段与 SVG 专项均正常退出，临时构建、签名和模拟器已清理。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --fixed-epub-selection-note-only` 或同脚本的 `--fixed-svg-selection-note-only`。
+
 <a id="apple-fixed-epub-exact-search"></a>
 
 ### RD-02 iPhone 与 iPad 固定版 EPUB 同页精确查找
