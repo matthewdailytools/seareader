@@ -4198,6 +4198,10 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器用同一候选 
 
 **真实 WorkOS 协议联调** 用 WorkOS Staging 的一个一次性账号，在本地 HTTPS Worker 上取得四份独立的原生协议设备会话。当前 Workers 兼容配置拒绝授权码请求原用的重定向模式。修复后在真实 AuthKit 登录页完成浏览器授权、回调和一次性兑换，四个设备 ID 指向同一账号。Android 测试会话上传六语种 TXT，iOS 会话写入阅读进度，macOS 会话写入书签，Windows 会话拉取快照和增量并下载原书。原书字节和 SHA-256 一致，未登录下载失败，撤销一个设备后其他设备仍可访问。四个原生应用连接线上内测服务的实测待完成。[协议步骤及范围](website/README.md#本地-workos-登录)
 
+**Android → macOS 原生联调** 在同一个本地 HTTPS Worker 和 WorkOS Staging 账号上，Android 15 Pixel 6 的临时 Release 候选经实际 Chrome 124 页面回调并兑换设备会话，冷启动从 Keystore 恢复。用原生阅读器打开 TXT 至第 3／9 页并保存书签，通过账户窗口提交三项记录，再单独上传原书。设备收到的云端原书 SHA-256 为 `df8a3f9998b1fc33314b7de0ab3f30c5185fb6f38e962c6d3a81a6aef8613ed4`。macOS 临时 Release 可执行文件 `9e8c74c8945d38e3fdf40aced6fd7c2dcb6c7539c6522c2d76dec866ccc89ba6` 从实际书库的原生账户窗口发起 WorkOS，使用独立 Chrome 会话完成授权。在云端书架下载 Android 上传的书，核对原书字节、UTF-16 偏移 645 与一条书签。
+
+**macOS → Android 原生联调** 用一台 Mac 上的两份独立本机书库和 Keychain 测试命名空间运行实际原生窗口。发送端手动同步书目、位置和书签，并在原生确认弹窗上传多语言 TXT，冷启动继续保持会话。第二份 Mac 书库及 Android 原生账户窗口都下载了同一本，原书 SHA-256 `f21799fbf94829800c697b9aa0480005da975592f12e33bc70cc2d002314f88e`、UTF-16 进度 14 和书签 35 一致。Android 首轮未保存该书签的自定义名称，单独跟踪修复。两份 Mac 会话均在原生窗口退出，临时 Keychain 记录和构建已清理。联调用临时 HTTPS 预览和隔离的设备信任配置。
+
 **Windows** 在书库设置中打开原生账号窗口，提供 WorkOS 注册登录、同步书目／进度／书签、处理进度冲突、逐本传输私有原书及撤销设备。会话保存在当前 Windows 用户的 DPAPI 容器。Windows Server 2025 实际运行 `c38842cc` 的 Release 便携包，打开原生账号界面并通过 DPAPI 保存、重开与删除会话。Big5 TXT 锚点和省略引文的 EPUB 章内偏移均通过。模拟协议复现了本机切换到第二账号后可能上传第一账号的进度。后续更改把云端进度、书签和下载原书绑定到来源账号，登录后由用户主动同步。[Windows 桌面首轮验收](https://github.com/matthewdailytools/seareader/actions/runs/48681629367/job/149633716101)
 
 Windows 修订便携包 `ed640f47` 的原生账号探针验证了该问题的修复。第一账号导入的进度、云书签和原书只供该账号同步或手动传输。另一账号仍能同步独立的本地书签，不能覆盖第一账号的进度或移除其云书签。[Windows 桌面复验](https://github.com/matthewdailytools/seareader/actions/runs/48682511037/job/149636741375)
