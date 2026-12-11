@@ -91,14 +91,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
-当前 Apple 归档基于 `5f9e6b5e` 的生产源码，包含 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档基于 `bff3f02d` 的生产源码，包含 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 使用 `be4c2f12` 的生产源码，增加从横排和竖排 EPUB 选字直达书内术语释义。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。当前 AAB 在 Android 15 的 16 KB 环境通过全部十二份样书的冷启动续读。[当前 APK 选字实测](#android-selected-glossary-release) · [当前 AAB 的 16 KB 实测](#android-glossary-aab-16k)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `86cd0b2107b99914260d2c7674ee457d0eb605a6ac793014c3c440491310d6dc` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `a779619c632ba50e12f46377c205587112b71d425860c909e79aed120d28d5f2` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `91817a188b20013ac9c424c4a9457e86898db231e6e9b9cec62b0f609e8f876f` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `b0212b8bfab813233187c87996a1670c543a0f5c595223b7086a39f23ac1030c` |
 | Android 直接安装候选 | `release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` | `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9` |
 | Android 分发候选 | `release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.aab` | `deb3d89471beacc0c45bfddede0dfd5969beb86b76f2a3d78399182913d8f5f6` |
 
@@ -5302,3 +5302,10 @@ Android 15 Pixel 6 隔离模拟器安装 Release APK `eee8e6bebac2…`。通过�
 同一 Release APK `eee8e6bebac2…` 在 Android 8.0 Pixel 2 与 Android 15 Pixel 6 的隔离模拟器导入分行与单行两份约 14 MiB 的 TXT。原生阅读进度面板可打开，在滑杆中部点按时，页码输入框更新至有效的中间页。取消后仍为第 1 页并可读开篇。随后用目录或精确页码跳至末页、回到首屏并冷启动恢复末页，**4／4**。本轮 Android 8.0 两份均为 25,755 页，Android 15 两份均为 17,560 页。
 
 将滑杆和取消操作加入现有 scratch 验收入口。用 `python3 -B native/tests/verify_android_multilingual.py --large-txt-import-only --apk <当前 APK>` 分别指定 `--device api26` 与 `--device phone`，两轮退出码均为 0。
+
+
+### RD-02 Apple 进度滑杆的短书精度与大书复验（2026-12-12）
+
+全连续滑杆版 `5f9e6b5e` 在 iPhone 与 iPad 的 18.1 模拟器各通过四份样书。iPad 26.4 最大辅助字号下，阿拉伯文 RTL TXT 有一次拖到末端只选中第 10／11 页。修订版在 100 页以内逐页步进，超过 100 页继续使用连续滑杆及精确页码输入。
+
+修订版在 iPad Pro 11 英寸 M4、26.4 最大辅助字号下通过 Big5 TXT、日文竖排 EPUB 与阿拉伯文 RTL TXT／EPUB **4／4**，验证滑杆取消、末页跳转、精确输入及返回原位。iPhone 16 Pro、26.4 同源版另用两份约 14 MiB 的 TXT 复验，分别跳到第 28,617 页和 21,463 页并冷启动恢复，**2／2**。两轮退出码均为 0。复跑用 `--device ipad --progress-scrubber-only --maximum-text-size` 或 `--device iphone --large-txt-import-only`，运行时选 26.4。未签名 IPA 与应用 ZIP 已重建，20 个归档文件相同。
