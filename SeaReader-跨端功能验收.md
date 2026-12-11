@@ -4172,6 +4172,14 @@ Release APK `cbfe4570f83ed6e533abce62d6ee2e18f3a85056b1d49268e54940d4172943d4` �
 
 Android 14 Pixel Tablet 用同一 APK 通过页幅、笔记绘制、笔记点按、作者链接返回、导出和脚本隔离复验。实际页幅为 2464 × 1232。长按原文进入系统选区模式并选中目标词，直接新建笔记仍待核对。复跑用 `--device tablet --fixed-svg-viewport-only`。
 
+<a id="apple-fixed-svg-original-text-note"></a>
+
+### RD-04 Apple 固定版 EPUB 的独立 SVG 原文笔记（2026-12-11）
+
+实测发现 WebKit 的独立 SVG 文字选区能保存原文位置，DOM 的选区矩形却偏离实际印刷字形，冷启动后点原词打不开笔记。修订版把选区内的 SVG 字形矩形变换到固定页的原生画布，用同一坐标绘制高亮并识别点按。原文仍使用 UTF-16 锚点，作者定义的 `translate`、`viewBox` 和书内链接保持可用。
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一 Release 可执行文件 `df0583a2507fe7aca3ecb3ae8d829c4b98da2eec0a11d1d55677a47a5f56328c`。两端用真实触摸长按并保存第二个 `Harbor`，核对章节 0 和 UTF-16 偏移 26。冷启动从原文打开同一笔记，目标范围显示薄荷绿，前一个同名词保持原稿颜色；作者链接、跳转返回和原 EPUB 字节均通过。同一构建另通过 iPhone 的固定 XHTML 选区笔记回归。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --fixed-svg-note-only`。本次临时构建、模拟器与对应日志已清理，VoiceOver 和实体设备仍待验收。
+
 <a id="workos-native-cloud-sync"></a>
 
 ### 账号与在线同步 · WorkOS 接入（2026-12-11）

@@ -458,6 +458,48 @@ def file_picker_filename(source):
     return f"{source.stem}-EPUB.epub" if source.suffix == ".epub" else source.name
 
 
+def fixed_svg_epub_fixture(fixtures):
+    from FormatFeed.fixtures import archive, epub_book
+
+    with ZipFile(io.BytesIO(epub_book())) as original:
+        parts = {name: original.read(name) for name in original.namelist()}
+    title = "SVG Fixed Harbor"
+    parts["EPUB/package.opf"] = parts["EPUB/package.opf"].replace(
+        b"Harbor Notes", title.encode()
+    ).replace(
+        b"</metadata>", b'<meta property="rendition:layout">pre-paginated</meta></metadata>'
+    )
+    for page in (1, 2):
+        chapter = f"chapter-{page}"
+        parts["EPUB/package.opf"] = parts["EPUB/package.opf"].replace(
+            f'href="{chapter}.xhtml" media-type="application/xhtml+xml"'.encode(),
+            f'href="{chapter}.svg" media-type="image/svg+xml"'.encode(),
+        )
+        parts["EPUB/nav.xhtml"] = parts["EPUB/nav.xhtml"].replace(
+            f"{chapter}.xhtml".encode(), f"{chapter}.svg".encode(),
+        )
+        del parts[f"EPUB/{chapter}.xhtml"]
+    start = (
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+        'width="100%" height="100%" viewBox="20 40 480 640">'
+        '<rect x="20" y="40" width="480" height="640" fill="#fcf4e5"/>'
+        '<g font-family="serif" font-size="29" fill="#192735">'
+    )
+    parts["EPUB/chapter-1.svg"] = start + (
+        '<text x="55" y="112">Harbor chart</text><text x="55" y="198">Tidal log 📖</text>'
+        '<g transform="translate(12 18)"><text x="55" y="285">Harbor source marker.</text></g>'
+        '<a xlink:href="chapter-2.svg"><text x="55" y="390">Author’s next sheet</text></a></g></svg>'
+    )
+    parts["EPUB/chapter-2.svg"] = start + '<text x="55" y="112">Second authored SVG sheet.</text></g></svg>'
+    source = fixtures / "fixed-svg-notes.epub"
+    source.write_bytes(archive(list(parts.items()), first_stored=True))
+    manifest = fixtures / "manifest.json"
+    records = json.loads(manifest.read_text())
+    records.append({"name": source.stem, "title": title})
+    manifest.write_text(json.dumps(records))
+    return source
+
+
 def fixed_epub_geometry_fixture(work, ios, fixtures):
     from FormatFeed.fixtures import archive
 
@@ -733,7 +775,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         prepare_series_overview(device, label, app, samples[0])
     elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
-                 "rich-footnote", "fixed-epub-note", "fixed-epub-geometry-note"):
+                 "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-epub-geometry-note"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry")
     else:
         import_samples(device, app, samples)
@@ -759,7 +801,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
     shelf_exchange = None
     if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note",
-                "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note"):
+                "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note", "fixed-svg-note"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -772,7 +814,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                "-resultBundlePath", str(work / f"{device}.xcresult")]
     if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
-                 "fixed-epub-note", "fixed-epub-geometry-note"):
+                 "fixed-epub-note", "fixed-svg-note", "fixed-epub-geometry-note"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -791,8 +833,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                    "SeaReaderMultilingualUITests/PDFSelectionNoteTests")
     command.append(f"-{'only' if mode == 'rich-footnote' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/RichFootnoteAcceptance")
-    command.append(f"-{'only' if mode == 'fixed-epub-note' else 'skip'}-testing:"
-                   "SeaReaderMultilingualUITests/FixedPublicationSelectionNoteTests")
+    for specialty, test in (("fixed-epub-note", "testFixedPublicationSelectionNoteAtOriginalText"),
+                            ("fixed-svg-note", "testStandaloneSVGSelectionNoteAtOriginalText")):
+        command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
+                       f"SeaReaderMultilingualUITests/FixedPublicationSelectionNoteTests/{test}")
     command.append(f"-{'only' if mode == 'fixed-epub-geometry-note' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/FixedPublicationGeometryNoteTests")
     command.append(f"-{'only' if mode == 'cloud-account' else 'skip'}-testing:"
@@ -875,6 +919,15 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book, = json.loads((shelf / "library.json").read_text())["books"]
         if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
             raise RuntimeError(f"{label} rewrote the original fixed EPUB archive")
+        return
+    if mode == "fixed-svg-note":
+        completed = re.findall(r"^APPLE_MULTILINGUAL_FIXED_SVG_PASS (\S+)$", output, re.MULTILINE)
+        if completed != ["anchored", "cold-reopen-and-paint", "authored-link"]:
+            raise RuntimeError(f"{label} did not verify standalone SVG reader notes and navigation")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        book, = json.loads((shelf / "library.json").read_text())["books"]
+        if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
+            raise RuntimeError(f"{label} rewrote the original SVG EPUB archive")
         return
     if mode == "rich-footnote":
         completed = re.findall(r"^APPLE_MULTILINGUAL_RICH_FOOTNOTE_PASS (\S+)$", output, re.MULTILINE)
@@ -1189,6 +1242,8 @@ def main():
                        help="Verify the shared EPUB footnote through horizontal, vertical, and fixed reader links")
     modes.add_argument("--fixed-epub-note-only", dest="mode", action="store_const", const="fixed-epub-note",
                        help="Save and reopen a native fixed EPUB text selection and verify its original archive and link")
+    modes.add_argument("--fixed-svg-note-only", dest="mode", action="store_const", const="fixed-svg-note",
+                       help="Save and reopen a native standalone SVG spine selection and verify its authored link")
     modes.add_argument("--fixed-epub-geometry-note-only", dest="mode", action="store_const", const="fixed-epub-geometry-note",
                        help="Round-trip Windows fixed EPUB page regions through the native reader and Files")
     modes.add_argument("--cloud-account-only", dest="mode", action="store_const", const="cloud-account",
@@ -1304,6 +1359,8 @@ def main():
                        for layout in ("vertical", "fixed")]
         if args.mode == "fixed-epub-geometry-note":
             samples = [fixed_epub_geometry_fixture(work, ios, fixtures)]
+        if args.mode == "fixed-svg-note":
+            samples = [fixed_svg_epub_fixture(fixtures)]
         if args.mode in ("rich-footnote", "fixed-epub-note"):
             generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
             subprocess.run([sys.executable, "-B", str(generator), "--native-root", str(work / "native")],

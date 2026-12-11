@@ -36,6 +36,9 @@ struct MobileFixedPublicationAnnotations {
         const graphemes = new Intl.Segmenter(undefined, {granularity: 'grapheme'});
         const whitespace = /^\p{White_Space}/u;
         const horizontal = 'http://www.w3.org/1999/xhtml';
+        const svgNamespace = 'http://www.w3.org/2000/svg';
+        const standaloneSVG = document.documentElement.namespaceURI === svgNamespace &&
+            document.documentElement.localName === 'svg';
         const styles = {
             amber: 'background-color: #ffe394',
             mint: 'background-color: #c8efdc',
@@ -45,7 +48,7 @@ struct MobileFixedPublicationAnnotations {
         };
         const prefix = 'seareader-fixed-';
         const tapWindow = 350;
-        let projection, token, notes = [], revision;
+        let projection, token, notes = [], revision, markItems = [];
         let pendingTap, lastPointer, suppressUntil = 0;
 
         function project() {
@@ -170,6 +173,72 @@ struct MobileFixedPublicationAnnotations {
             return ranges;
         }
 
+        // WebKit's DOM Range rectangles and CSS custom highlights do not follow standalone SVG glyphs.
+        // Resolve only the already validated DOM range, then map its glyphs to client coordinates.
+        function svgRectangles(range) {
+            const node = range.startContainer;
+            const parent = node.parentElement;
+            if (parent?.namespaceURI === horizontal) return Array.from(range.getClientRects());
+            const element = parent?.closest('text, tspan, textPath');
+            if (element?.namespaceURI !== svgNamespace) return [];
+            const count = element.getNumberOfChars();
+            const transform = element.getScreenCTM();
+            if (!count || !transform || getComputedStyle(element).visibility !== 'visible') return [];
+            const prior = document.createRange();
+            prior.setStart(element, 0);
+            prior.setEnd(node, 0);
+            const text = element.textContent;
+            const prefix = prior.toString().length;
+            let lower = prefix + range.startOffset, upper = prefix + range.endOffset;
+            if (count !== text.length) {
+                const collapse = value => value.replace(/[ \t\r\n\f]+/g, ' ').replace(/^ /, '');
+                if (collapse(text).replace(/ $/, '').length !== count) return [];
+                lower = collapse(text.slice(0, lower)).length;
+                upper = collapse(text.slice(0, upper)).length;
+            }
+            const rectangles = [];
+            for (let index = lower; index < Math.min(upper, count); index++) {
+                const glyph = element.getExtentOfChar(index);
+                if (!glyph.width || !glyph.height) continue;
+                const corners = [[glyph.x, glyph.y], [glyph.x + glyph.width, glyph.y],
+                    [glyph.x, glyph.y + glyph.height], [glyph.x + glyph.width, glyph.y + glyph.height]]
+                    .map(([x, y]) => new DOMPoint(x, y).matrixTransform(transform));
+                const xs = corners.map(point => point.x), ys = corners.map(point => point.y);
+                const rect = {left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys)};
+                const previous = rectangles.at(-1);
+                const sameRow = previous && Math.abs(previous.top - rect.top) < 0.5 &&
+                    Math.abs(previous.bottom - rect.bottom) < 0.5;
+                const sameColumn = previous && Math.abs(previous.left - rect.left) < 0.5 &&
+                    Math.abs(previous.right - rect.right) < 0.5;
+                if ((sameRow && previous.right + 0.5 >= rect.left && rect.right + 0.5 >= previous.left) ||
+                    (sameColumn && previous.bottom + 0.5 >= rect.top && rect.bottom + 0.5 >= previous.top)) {
+                    previous.left = Math.min(previous.left, rect.left);
+                    previous.right = Math.max(previous.right, rect.right);
+                    previous.top = Math.min(previous.top, rect.top);
+                    previous.bottom = Math.max(previous.bottom, rect.bottom);
+                } else rectangles.push(rect);
+            }
+            return rectangles;
+        }
+
+        function svgPaint(groups) {
+            const viewport = window.visualViewport;
+            const width = viewport?.width ?? window.innerWidth, height = viewport?.height ?? window.innerHeight;
+            const originX = viewport?.offsetLeft ?? 0, originY = viewport?.offsetTop ?? 0;
+            const rectangles = [];
+            if (width > 0 && height > 0) {
+                for (const [style, bounds] of groups) {
+                    for (const rect of bounds) {
+                        rectangles.push({style, bounds: [(rect.left - originX) / width, (rect.top - originY) / height,
+                            (rect.right - rect.left) / width, (rect.bottom - rect.top) / height]});
+                        if (rectangles.length === 2048) break;
+                    }
+                    if (rectangles.length === 2048) break;
+                }
+            }
+            post('svgPaint', {rectangles});
+        }
+
         function post(type, value = {}) {
             window.webkit.messageHandlers.fixedAnnotations.postMessage({token, type, ...value});
         }
@@ -181,13 +250,43 @@ struct MobileFixedPublicationAnnotations {
             if (event.composedPath().some(node => node.nodeType === Node.ELEMENT_NODE &&
                 node.localName.toLowerCase() === 'a' && (node.hasAttribute('href') ||
                     node.hasAttributeNS('http://www.w3.org/1999/xlink', 'href')))) return;
-            return notes.find(note => note.ranges.some(range => Array.from(range.getClientRects()).some(rect =>
+            const contains = rect => (
                 rect.left <= event.clientX && event.clientX < rect.right &&
-                rect.top <= event.clientY && event.clientY < rect.bottom)));
+                rect.top <= event.clientY && event.clientY < rect.bottom);
+            return notes.find(note => note.rectangles?.some(contains) ??
+                note.ranges.some(range => Array.from(range.getClientRects()).some(contains)));
+        }
+
+        function renderMarks() {
+            const byStyle = new Map();
+            notes = [];
+            for (const item of markItems) {
+                const ranges = domRanges(item.start, item.start + item.length);
+                if (!ranges.length) continue;
+                const rectangles = standaloneSVG ? ranges.flatMap(svgRectangles) : undefined;
+                if (item.id) notes.push({...item, ranges, rectangles});
+                if (!byStyle.has(item.style)) byStyle.set(item.style, []);
+                const group = byStyle.get(item.style);
+                for (const entry of rectangles ?? ranges) group.push(entry);
+            }
+            notes.sort((a, b) => a.length - b.length || a.id.localeCompare(b.id));
+            if (standaloneSVG) svgPaint(byStyle);
+            else if (globalThis.Highlight && CSS.highlights) {
+                for (const name in styles) {
+                    const ranges = byStyle.get(name);
+                    if (ranges) CSS.highlights.set(prefix + name, new Highlight(...ranges));
+                    else CSS.highlights.delete(prefix + name);
+                }
+            }
         }
 
         function listen() {
             window.addEventListener('hashchange', cancelTap);
+            if (standaloneSVG) {
+                const refresh = () => { if (markItems.length) renderMarks(); };
+                window.visualViewport?.addEventListener('resize', refresh);
+                document.fonts?.ready.then(refresh);
+            }
             document.addEventListener('selectionchange', () => {
                 const selection = selectionRange();
                 if (selection) cancelTap();
@@ -229,7 +328,7 @@ struct MobileFixedPublicationAnnotations {
                 if (candidate.text !== source) return false;
                 token = messageToken;
                 projection = candidate;
-                if (globalThis.Highlight && CSS.highlights) {
+                if (!standaloneSVG && globalThis.Highlight && CSS.highlights) {
                     const style = document.createElementNS(document.body ? horizontal : document.documentElement.namespaceURI, 'style');
                     style.textContent = Object.entries(styles)
                         .map(([name, rules]) => `::highlight(${prefix}${name}) { ${rules} }`).join('\n');
@@ -243,23 +342,8 @@ struct MobileFixedPublicationAnnotations {
                 cancelTap();
                 if (revision !== undefined && revision !== clearRevision) window.getSelection()?.removeAllRanges();
                 revision = clearRevision;
-                const byStyle = new Map();
-                notes = [];
-                for (const item of items) {
-                    const ranges = domRanges(item.start, item.start + item.length);
-                    if (!ranges.length) continue;
-                    if (item.id) notes.push({...item, ranges});
-                    if (!byStyle.has(item.style)) byStyle.set(item.style, []);
-                    byStyle.get(item.style).push(...ranges);
-                }
-                notes.sort((a, b) => a.length - b.length || a.id.localeCompare(b.id));
-                if (globalThis.Highlight && CSS.highlights) {
-                    for (const name in styles) {
-                        const ranges = byStyle.get(name);
-                        if (ranges) CSS.highlights.set(prefix + name, new Highlight(...ranges));
-                        else CSS.highlights.delete(prefix + name);
-                    }
-                }
+                markItems = items;
+                renderMarks();
             }
         };
     })();

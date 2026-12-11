@@ -5539,6 +5539,22 @@ struct NativePublicationPage: UIViewRepresentable {
         return left.scheme == right.scheme && left.host == right.host && left.path == right.path && left.query == right.query
     }
 
+    struct SVGDecoration: Equatable {
+        let style: MobileAnnotationStyle?
+        let bounds: CGRect
+
+        init?(_ value: [String: Any]) {
+            guard let name = value["style"] as? String,
+                  let coordinates = value["bounds"] as? [Double], coordinates.count == 4,
+                  coordinates.allSatisfy(\.isFinite), coordinates[2] > 0, coordinates[3] > 0 else { return nil }
+            style = MobileAnnotationStyle(rawValue: name)
+            guard style != nil || name == "note" else { return nil }
+            bounds = CGRect(x: coordinates[0], y: coordinates[1], width: coordinates[2], height: coordinates[3])
+                .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+            guard !bounds.isNull, !bounds.isEmpty else { return nil }
+        }
+    }
+
     final class PublicationScrollView: UIScrollView, UIScrollViewDelegate {
         let web: WKWebView
         private let canvas = UIView()
@@ -5572,24 +5588,32 @@ struct NativePublicationPage: UIViewRepresentable {
         required init?(coder: NSCoder) { nil }
 
         func syncAnnotations(_ marks: [MobilePageAnnotation], focused: UUID?) {
-            guard !marks.isEmpty else {
-                annotationOverlay?.removeFromSuperview()
-                annotationOverlay = nil
-                return
-            }
-            let overlay: GeometryAnnotationOverlay
-            if let annotationOverlay {
-                overlay = annotationOverlay
-            } else {
-                overlay = GeometryAnnotationOverlay(frame: canvas.bounds)
-                annotationOverlay = overlay
-                canvas.addSubview(overlay)
-            }
+            guard let overlay = overlayIfNeeded(!marks.isEmpty || annotationOverlay?.svg.isEmpty == false) else { return }
             let focus = marks.contains { $0.id == focused } ? focused : nil
             guard overlay.marks != marks || overlay.focus != focus else { return }
             overlay.marks = marks
             overlay.focus = focus
             overlay.setNeedsDisplay()
+        }
+
+        func syncSVGAnnotations(_ rectangles: [SVGDecoration]) {
+            guard let overlay = overlayIfNeeded(!rectangles.isEmpty || annotationOverlay?.marks.isEmpty == false),
+                  overlay.svg != rectangles else { return }
+            overlay.svg = rectangles
+            overlay.setNeedsDisplay()
+        }
+
+        private func overlayIfNeeded(_ needed: Bool) -> GeometryAnnotationOverlay? {
+            guard needed else {
+                annotationOverlay?.removeFromSuperview()
+                annotationOverlay = nil
+                return nil
+            }
+            if let annotationOverlay { return annotationOverlay }
+            let overlay = GeometryAnnotationOverlay(frame: canvas.bounds)
+            annotationOverlay = overlay
+            canvas.addSubview(overlay)
+            return overlay
         }
 
         func sync(geometry: MobilePublicationGeometry?, zoom: Double) {
@@ -5754,6 +5778,7 @@ struct NativePublicationPage: UIViewRepresentable {
     private final class GeometryAnnotationOverlay: UIView {
         var marks: [MobilePageAnnotation] = []
         var focus: UUID?
+        var svg: [SVGDecoration] = []
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -5770,21 +5795,24 @@ struct NativePublicationPage: UIViewRepresentable {
             guard let context = UIGraphicsGetCurrentContext() else { return }
             for mark in marks {
                 if let style = mark.paintStyle {
-                    let rgb = style.textColor(night: false)
-                    let color = UIColor(red: CGFloat((rgb >> 16) & 255) / 255,
-                                        green: CGFloat((rgb >> 8) & 255) / 255,
-                                        blue: CGFloat(rgb & 255) / 255, alpha: style == .underline ? 1 : 0.58)
-                    context.setFillColor(color.cgColor)
                     for region in mark.regions where region.isValid {
-                        let frame = annotationFrame(region)
-                        if style == .underline {
-                            let thickness = max(1, min(2, frame.height / 5))
-                            context.fill(CGRect(x: frame.minX, y: frame.maxY - thickness,
-                                                width: frame.width, height: thickness))
-                        } else {
-                            context.fill(frame)
-                        }
+                        paint(style, in: annotationFrame(region.bounds), context: context)
                     }
+                }
+            }
+            for decoration in svg {
+                let frame = annotationFrame(decoration.bounds)
+                if let style = decoration.style {
+                    paint(style, in: frame, context: context)
+                } else {
+                    context.saveGState()
+                    context.setStrokeColor(UIColor.darkGray.cgColor)
+                    context.setLineWidth(1)
+                    context.setLineDash(phase: 0, lengths: [1, 2])
+                    context.move(to: CGPoint(x: frame.minX, y: frame.maxY - 1))
+                    context.addLine(to: CGPoint(x: frame.maxX, y: frame.maxY - 1))
+                    context.strokePath()
+                    context.restoreGState()
                 }
             }
             if let focus, let mark = marks.first(where: { $0.id == focus }) {
@@ -5792,13 +5820,26 @@ struct NativePublicationPage: UIViewRepresentable {
                 context.setLineWidth(1)
                 context.setLineDash(phase: 0, lengths: [4, 3])
                 for region in mark.regions where region.isValid {
-                    context.stroke(annotationFrame(region))
+                    context.stroke(annotationFrame(region.bounds))
                 }
             }
         }
 
-        private func annotationFrame(_ region: MobilePageAnnotation.Region) -> CGRect {
-            CGRect(x: region.x * bounds.width, y: region.y * bounds.height,
+        private func paint(_ style: MobileAnnotationStyle, in frame: CGRect, context: CGContext) {
+            let rgb = style.textColor(night: false)
+            let color = UIColor(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                                blue: CGFloat(rgb & 255) / 255, alpha: style == .underline ? 1 : 0.58)
+            context.setFillColor(color.cgColor)
+            if style == .underline {
+                let thickness = max(1, min(2, frame.height / 5))
+                context.fill(CGRect(x: frame.minX, y: frame.maxY - thickness, width: frame.width, height: thickness))
+            } else {
+                context.fill(frame)
+            }
+        }
+
+        private func annotationFrame(_ region: CGRect) -> CGRect {
+            CGRect(x: region.minX * bounds.width, y: region.minY * bounds.height,
                    width: region.width * bounds.width, height: region.height * bounds.height)
         }
     }
@@ -5827,6 +5868,7 @@ struct NativePublicationPage: UIViewRepresentable {
             annotationsReady = false
             lastAnnotations = nil
             reservedViewport = nil
+            scrollView?.syncSVGAnnotations([])
         }
 
         func webView(_ view: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -5861,9 +5903,16 @@ struct NativePublicationPage: UIViewRepresentable {
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let annotations, annotationsReady, let token = annotationToken, let scrollView,
-                  message.webView?.window != nil, message.frameInfo.isMainFrame,
+                  message.webView === scrollView.web, message.frameInfo.isMainFrame,
                   NativePublicationPage.sameResource(message.frameInfo.request.url, requested),
                   let body = message.body as? [String: Any], body["token"] as? String == token.uuidString else { return }
+            if body["type"] as? String == "svgPaint" {
+                guard document.epubMediaType(path: document.chapters[chapter].id) == "image/svg+xml",
+                      let rectangles = body["rectangles"] as? [[String: Any]], rectangles.count <= 2048 else { return }
+                scrollView.syncSVGAnnotations(rectangles.compactMap(SVGDecoration.init))
+                return
+            }
+            guard scrollView.window != nil else { return }
             switch body["type"] as? String {
             case "selection":
                 let source = document.chapters[chapter].text
