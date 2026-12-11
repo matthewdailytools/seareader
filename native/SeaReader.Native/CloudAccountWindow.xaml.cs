@@ -23,12 +23,12 @@ public partial class CloudAccountWindow : Window
 
     internal bool LibraryChanged { get; private set; }
 
-    internal CloudAccountWindow(MainWindow owner, LibraryStore library, CloudApiClient? client = null)
+    internal CloudAccountWindow(MainWindow owner, LibraryStore library, CloudApiClient? api = null)
     {
         this.library = library;
-        this.client = client ?? new();
+        client = api ?? new();
         credentials = new(library.DataDirectory);
-        sync = new(library, this.client);
+        sync = new(library, client);
         InitializeComponent();
         Owner = owner;
         Icon = owner.Icon;
