@@ -1,3 +1,4 @@
+import PDFKit
 import XCTest
 
 final class PDFSelectionNoteTests: XCTestCase {
@@ -16,6 +17,16 @@ final class PDFSelectionNoteTests: XCTestCase {
         var note: String?
         var style: String?
         var noteOnly: Bool?
+    }
+
+    private struct Shelf: Decodable {
+        struct Book: Decodable {
+            let title: String
+            let filename: String
+            let pdfHighlights: [Mark]?
+        }
+
+        let books: [Book]
     }
 
     func testPDFSelectionNoteWithoutHighlightAndColdReopen() throws {
@@ -208,12 +219,22 @@ final class PDFSelectionNoteTests: XCTestCase {
         let viewport = try pdfViewport(in: app, progress: progress)
         let beforePinch = try XCTUnwrap(zoom.value as? String)
         let startingPercent = try XCTUnwrap(Int(beforePinch.dropLast()))
+        let inputs: [(CGFloat, CGFloat)]
+        let requiredIncrease: Int
+        if #available(iOS 26, *), UIDevice.current.userInterfaceIdiom == .pad {
+            // Shorter XCTest pinches do not change the PDF scale on iPadOS 26.
+            inputs = [(2.3, 0.8), (3.0, 0.7)]
+            requiredIncrease = 12
+        } else {
+            inputs = [(1.45, 0.55), (1.7, 1.0)]
+            requiredIncrease = 5
+        }
         let zoomed = NSPredicate { _, _ in
             guard let value = zoom.value as? String, let percent = Int(value.dropLast()) else { return false }
-            return percent >= startingPercent + 5
+            return percent >= startingPercent + requiredIncrease
         }
         var notePinchChanged = false
-        for (scale, velocity) in [(1.45, 0.55), (1.7, 1.0)] {
+        for (scale, velocity) in inputs {
             viewport.pinch(withScale: scale, velocity: velocity)
             let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: zoomed, object: nil)], timeout: 4)
             let afterPinch = zoom.value as? String ?? "unavailable"
@@ -265,10 +286,19 @@ final class PDFSelectionNoteTests: XCTestCase {
         let progress = app.buttons["Reading Progress"].firstMatch
         XCTAssertTrue(progress.waitForExistence(timeout: 15), app.debugDescription)
         let viewport = try pdfViewport(in: app, progress: progress)
-        // The fixture paints the actual word around (246, 401) in a 612 × 792 PDF page.
-        let fit = min(viewport.frame.width / 612, viewport.frame.height / 792)
-        let fittedWord = CGPoint(x: viewport.frame.midX + (246 - 306) * fit,
-                                 y: viewport.frame.midY + (396 - 401) * fit)
+        let index = try requestShelfIndex()
+        let fixture = try shelfBook(in: index, title: title)
+        let pdf = try XCTUnwrap(PDFDocument(url: index.deletingLastPathComponent().appendingPathComponent(fixture.filename)))
+        let page = try XCTUnwrap(pdf.page(at: 0))
+        let text = try XCTUnwrap(page.string) as NSString
+        let range = text.range(of: quote)
+        XCTAssertNotEqual(range.location, NSNotFound)
+        let pageBounds = page.bounds(for: .cropBox)
+        let word = try XCTUnwrap(page.selection(for: range)).bounds(for: page)
+        XCTAssertFalse(word.isEmpty)
+        let fit = min(viewport.frame.width / pageBounds.width, viewport.frame.height / pageBounds.height)
+        let fittedWord = CGPoint(x: viewport.frame.midX + (word.midX - pageBounds.midX) * fit,
+                                 y: viewport.frame.midY + (pageBounds.midY - word.midY) * fit)
         func coordinate(_ point: CGPoint) -> XCUICoordinate {
             app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x - app.frame.minX,
                                                                             dy: point.y - app.frame.minY))
@@ -290,7 +320,6 @@ final class PDFSelectionNoteTests: XCTestCase {
         save.tap()
         XCTAssertTrue(save.waitForNonExistence(timeout: 10))
 
-        let index = try requestShelfIndex()
         let mark = try XCTUnwrap(marks(in: index, title: title).first)
         XCTAssertEqual(mark.quote, quote)
         XCTAssertEqual(mark.note, note)
@@ -341,16 +370,12 @@ final class PDFSelectionNoteTests: XCTestCase {
         print("APPLE_MULTILINGUAL_PDF_INLINE_NOTE_PASS clipped-text page=1 zoom=\(clippedZoom)")
     }
 
-    private func marks(in index: URL, title: String = "reader-copy-fixed") throws -> [Mark] {
-        struct Shelf: Decodable {
-            struct Book: Decodable {
-                let title: String
-                let pdfHighlights: [Mark]?
-            }
-            let books: [Book]
-        }
+    private func shelfBook(in index: URL, title: String) throws -> Shelf.Book {
         return try XCTUnwrap(JSONDecoder().decode(Shelf.self, from: Data(contentsOf: index)).books.first { $0.title == title })
-            .pdfHighlights ?? []
+    }
+
+    private func marks(in index: URL, title: String = "reader-copy-fixed") throws -> [Mark] {
+        try shelfBook(in: index, title: title).pdfHighlights ?? []
     }
 
     private func pdfViewport(in app: XCUIApplication, progress: XCUIElement) throws -> XCUIElement {
