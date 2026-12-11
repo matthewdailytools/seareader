@@ -4268,3 +4268,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一源�
 macOS 26.4.1 的 arm64 Release 原生窗口实测，旧版将含拉丁词开头的 `dir="rtl"` 段落按自然方向置左。系统无障碍树读取实际字形范围，两段首词在窗口内的横坐标都为 410.5。修订后按原稿方向为分页和正文赋予相同段落属性，右起段首词移至 676.3，相邻左起段仍为 410.5。原文锚点仍按 UTF-16 定位。
 
 修订版同一 arm64 Release 可执行文件 `aae0c3b5dc7c0697beb7b8f0e25c48da02002f9ce256431fde5993854545b01e` 通过六语种十二份 TXT／EPUB 的原生窗口入库、实际字节核对、翻页、第二章、末段和冷启动恢复。可用 `python3 -B native/macos/Tests/Window/reader_window.py --case rtl-paragraphs` 和 `--case multilingual` 复跑。
+
+<a id="windows-workos-multilingual-release"></a>
+
+### FMT-01／FMT-02 Windows 最新同步源码的十二份样书（2026-12-11）
+
+源码 `a80846f3` 的 Windows x64 Release 便携包 SHA-256 为 `15d7dda49ff6fde0a61439ecf6955a1d51766fe0d499aca8f810615868bfabf5`。Windows Server 2025 的托管私有桌面实际启动原生窗口，六语种十二份 TXT／EPUB 全部核对开篇、第二章、末段和重启续读。另验短篇 Big5 与 GB18030 自动识别、Big5 别名和 Android UTF-32 原文锚点。两份混排日文 EPUB 以 WebView2 的实际列位置、注音及直立数字核对竖排翻页，横排章节也各自通过前后翻页。样书、解包和临时书库清理检查通过。[Windows 原生多语言验收](https://github.com/matthewdailytools/seareader/actions/runs/48703105557/job/149707425413)
