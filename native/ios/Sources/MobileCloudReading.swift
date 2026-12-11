@@ -71,6 +71,12 @@ enum MobileCloudReading {
         return ReadingPosition(chapter: page.chapter, offset: page.range.location)
     }
 
+    static func samePosition(_ local: ReadingPosition?, _ resolved: ReadingPosition?, document: ReaderDocument) -> Bool {
+        guard let local, let resolved, local.chapter == resolved.chapter else { return false }
+        // The cloud anchor for a fixed EPUB identifies the physical page. Its fragment stays local.
+        return local.offset == resolved.offset || (document.format == .epub && document.fixedLayout)
+    }
+
     static func label(_ value: String, fallback: String = "") -> String {
         let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
         var length = 0

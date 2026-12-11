@@ -37,6 +37,82 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertNil(MobileCloudReading.resolve(.pdf(page: 0), document: pdf))
     }
 
+    func testFixedEPUBSyncKeepsTheLocalFragmentAndViewportOnTheSamePage() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let original = fixtures.appendingPathComponent("mobile-fixed-epub.epub")
+        let library = MobileLibrary(directory: directory)
+        let book = try await library.importFile(original)
+        let bookID = try XCTUnwrap(book.cloudID)
+        let fragment = ReadingPosition(chapter: 1, offset: 5)
+        let mark = MobileMark(chapter: fragment.chapter, offset: fragment.offset, note: "Local page bookmark")
+        let viewport = MobilePublicationViewport(zoom: 2.3, centers: [1: CGPoint(x: 0.31, y: 0.72)])
+        let saved = MobilePublicationProgress(anchor: fragment, viewport: viewport, continuousFraction: 0.375)
+        library.update(book.id) {
+            $0.location = 1
+            $0.sourcePosition = fragment
+            $0.publicationProgress = saved
+            $0.marks = [mark]
+        }
+
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        XCTAssertNotNil(mobile.identity)
+
+        await mobile.synchronize()
+        XCTAssertEqual(mobile.message, .complete)
+        let secondPage = SeaReaderCloudAnchor.epub(chapter: 1, offset: 0)
+        let uploaded = await relay.snapshot
+        XCTAssertEqual(uploaded.progress.map(\.anchor), [secondPage])
+        XCTAssertEqual(uploaded.bookmarks.map(\.anchor), [secondPage])
+        let remoteID = try XCTUnwrap(uploaded.bookmarks.first?.id)
+        XCTAssertEqual(library.books.first?.sourcePosition, fragment)
+        XCTAssertEqual(library.books.first?.publicationProgress, saved)
+        XCTAssertEqual(library.books.first?.marks, [mark])
+
+        let laterFragment = ReadingPosition(chapter: 1, offset: 8)
+        let laterViewport = MobilePublicationProgress(anchor: laterFragment, viewport: viewport, continuousFraction: 0.5)
+        let separateMark = MobileMark(chapter: 1, offset: 14, note: "Separate local note")
+        library.update(book.id) {
+            $0.sourcePosition = laterFragment
+            $0.publicationProgress = laterViewport
+            $0.marks = [separateMark, mark]
+        }
+        await relay.setProgress(bookID: bookID, anchor: secondPage)
+        try await relay.changeBookmark(remoteID, label: "Updated on the peer")
+        await mobile.synchronize()
+        XCTAssertEqual(mobile.message, .complete)
+        let samePage = await relay.snapshot
+        XCTAssertEqual(samePage.progress.first?.rev, 2)
+        XCTAssertEqual(samePage.bookmarks.map(\.id), [remoteID])
+
+        let reopened = try XCTUnwrap(MobileLibrary(directory: directory).books.first)
+        XCTAssertEqual(reopened.sourcePosition, laterFragment)
+        XCTAssertEqual(reopened.publicationProgress, laterViewport)
+        var renamed = mark
+        renamed.note = "Updated on the peer"
+        XCTAssertEqual(reopened.marks, [separateMark, renamed])
+
+        await relay.setProgress(bookID: bookID, anchor: .epub(chapter: 0, offset: 0))
+        await mobile.synchronize()
+        XCTAssertEqual(mobile.message, .complete)
+        let moved = try XCTUnwrap(MobileLibrary(directory: directory).books.first)
+        XCTAssertEqual(moved.sourcePosition, ReadingPosition(chapter: 0))
+        XCTAssertEqual(moved.location, 0)
+        XCTAssertNil(moved.publicationProgress)
+        XCTAssertEqual(moved.marks, [separateMark, renamed])
+        XCTAssertEqual(try Data(contentsOf: library.url(for: book)), try Data(contentsOf: original))
+    }
+
     func testWorkOSKeychainAndReadingSyncKeepPositionsAndBookmarksAccountScoped() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -511,15 +587,19 @@ private actor MockMobileCloud {
     }
 
     func addReadingFromAnotherDevice(bookID: String) {
-        let position = SeaReaderCloudProgress(id: bookID, bookId: bookID, rev: 2,
-                                             anchor: .txt(offset: 25, encoding: "utf-8"), percent: 70)
-        progress[bookID] = position
-        events.append(.init(kind: .progress, id: bookID, entity: .progress(position)))
+        setProgress(bookID: bookID, anchor: .txt(offset: 25, encoding: "utf-8"))
         let anchor = SeaReaderCloudAnchor.txt(offset: 32, encoding: "utf-8")
         let key = anchor.bookmarkID(bookId: bookID)
         let bookmark = SeaReaderCloudBookmark(id: key, bookId: bookID, rev: 1, anchor: anchor, label: "Remote marker")
         bookmarks[key] = bookmark
         events.append(.init(kind: .bookmark, id: key, entity: .bookmark(bookmark)))
+    }
+
+    func setProgress(bookID: String, anchor: SeaReaderCloudAnchor) {
+        let revision = (progress[bookID]?.rev ?? 0) + 1
+        let position = SeaReaderCloudProgress(id: bookID, bookId: bookID, rev: revision, anchor: anchor, percent: 70)
+        progress[bookID] = position
+        events.append(.init(kind: .progress, id: bookID, entity: .progress(position)))
     }
 
     func changeBookmark(_ id: String, label: String?) throws {

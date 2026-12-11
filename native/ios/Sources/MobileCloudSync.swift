@@ -594,7 +594,8 @@ final class MobileCloudSync: ObservableObject {
                         percent = min(100, (Double(page) + 1) / Double(count) * 100)
                     }
                     local.progress = .init(position: position, anchor: anchor, percent: percent)
-                    matchesProgress = remote.progress[id].flatMap { MobileCloudReading.resolve($0.anchor, document: source) } == position
+                    let remotePosition = remote.progress[id].flatMap { MobileCloudReading.resolve($0.anchor, document: source) }
+                    matchesProgress = MobileCloudReading.samePosition(position, remotePosition, document: source)
                 } else {
                     unavailable = true
                 }
@@ -611,9 +612,13 @@ final class MobileCloudSync: ObservableObject {
                 continue
             }
             let previous = observedIDs[mark.id]
-            let matches = existing.first { MobileCloudReading.resolve($0.anchor, document: source) == position }
+            let matches = existing.first {
+                let remotePosition = MobileCloudReading.resolve($0.anchor, document: source)
+                return MobileCloudReading.samePosition(position, remotePosition, document: source)
+            }
             let key = previous ?? matches?.id ?? anchor.bookmarkID(bookId: id)
-            if local.bookmarks[key] == nil {
+            let keepsFixedPagePairing = previous != nil && source.format == .epub && source.fixedLayout
+            if local.bookmarks[key] == nil || keepsFixedPagePairing {
                 local.bookmarks[key] = .init(id: mark.id, anchor: anchor, label: MobileCloudReading.label(mark.note))
             }
         }
@@ -763,8 +768,8 @@ final class MobileCloudSync: ObservableObject {
 
         if let progress {
             if let target = MobileCloudReading.resolve(progress.anchor, document: source) {
-                let same = target == current.sourcePosition ||
-                    (current.sourcePosition == nil && target == expected.progress?.position)
+                let localPosition = current.sourcePosition ?? expected.progress?.position
+                let same = MobileCloudReading.samePosition(localPosition, target, document: source)
                 if !same {
                     if openBooks.values.contains(current.id) || isReading(current.id) ||
                         current.sourcePosition != original.sourcePosition || current.location != original.location {
@@ -807,10 +812,12 @@ final class MobileCloudSync: ObservableObject {
                 guard let index = marks.firstIndex(where: { $0.id == saved.id }),
                       marks[index] == originalMarks[saved.id] else { continue }
                 let old = marks[index]
-                if old.chapter != target.chapter || old.offset != target.offset || saved.label != remoteMark.label {
+                let position = ReadingPosition(chapter: old.chapter, offset: old.offset)
+                let same = MobileCloudReading.samePosition(position, target, document: source)
+                if !same || saved.label != remoteMark.label {
                     let note = saved.label == remoteMark.label ? old.note : remoteMark.label
                     if old.chapter == target.chapter {
-                        marks[index].offset = target.offset
+                        if !same { marks[index].offset = target.offset }
                         marks[index].note = note
                     } else {
                         marks[index] = MobileMark(chapter: target.chapter, offset: target.offset, note: note)
@@ -820,7 +827,11 @@ final class MobileCloudSync: ObservableObject {
                 }
                 id = marks[index].id
             } else {
-                guard !marks.contains(where: { $0.chapter == target.chapter && $0.offset == target.offset }) else { continue }
+                let containsPosition = marks.contains { mark in
+                    let position = ReadingPosition(chapter: mark.chapter, offset: mark.offset)
+                    return MobileCloudReading.samePosition(position, target, document: source)
+                }
+                guard !containsPosition else { continue }
                 let mark = MobileMark(chapter: target.chapter, offset: target.offset, note: remoteMark.label)
                 owners.bookmarks[mark.id] = account
                 marks.append(mark)
