@@ -5203,3 +5203,7 @@ Android 15 Pixel 6 上以测试证书安装 Release APK `eee8e6bebac264933deca36
 设备版 IPA 与应用 ZIP 已重建并比对 20 个文件，主应用和分享扩展均为 arm64、最低 iOS 18.0。两端真实签名安装待验收。
 
 **26.4 复验。** 同一生产源码的 Release 可执行文件 `25b4fddaf7959a3496b0302ee340a6833e253738c81dc27cd48b7efc603cc07f` 在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器各通过 **6／6**。两端从 26.4 的系统选字菜单打开横排 EPUB 的单条精确释义，核对竖排 EPUB 原书释义及关闭后原页，另完成 TXT、横排 EPUB、竖排 EPUB 和 PDF 的选字查找、跳转和返回。复跑使用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --selection-find-only`，整轮退出码为 0。
+
+### SRC-01／SRC-02 Apple 当前候选的书源下载故障复验（2026-12-12）
+
+用 `22ae7d8e` 的源码构建 Release，在 iPhone 16 Pro（iOS 26.4）和 iPad Pro 11 英寸 M4（iPadOS 26.4）隔离模拟器对本机故障书源运行 `MobileSourceTests`，两端各 **22／22**，零失败、零跳过。覆盖真实 HTTP 订阅和入库、断流后重试、队列冷重开后的 Range 续传、ETag 变化后重新下载、拒绝无效 206、取消清除临时数据、空响应重试，以及队列状态写入失败后的完成文件恢复。两轮退出码均为 0。复跑用 [书源故障样本与 Release 测试命令](README.md#书源故障样本)。
