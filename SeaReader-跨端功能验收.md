@@ -4230,6 +4230,12 @@ iPhone 在阅读器跳至样书第二个标题，保存书签并从账户面板�
 
 另用独立 iPhone 模拟器复验 Safari 路径。实际账户按钮打开 WorkOS 托管页，测试域邮箱成功输入。自动化未找到可用的继续按钮，也未进入密码页。该次测试账号已删除，模拟器及本地预览已清理。
 
+<a id="apple-workos-safari-native-sync"></a>
+
+**iPhone → iPad 仅用 Safari 的补验（2026-12-11）** 在两台 18.1（22B81）隔离模拟器使用同一真实 WorkOS Staging 测试账号、本地 HTTPS Worker 和实际 D1／R2 接口。分别从 SeaReader 原生账户按钮进入模拟器 Safari，在 AuthKit 托管页完成邮箱、密码和回调。两端测试均捕获 Safari 的成功页，回到应用兑换独立设备会话，结束进程后重新打开账户仍显示已登录。复跑使用 `python3 -B native/tests/verify_apple_workos.py --root-certificate <本次本地预览根证书>`，在两台模拟器的 Safari 中完成登录。
+
+同一 Debug 模拟器可执行文件 SHA-256 `de7b76d5cef687af19fc6981a354f6fe41c75dde110e917beba295e572d48243`。iPhone 在第二个标题写入阅读位置和书签，再上传 TXT 原书。iPad 从空书库同步并下载，核对原书 SHA-256 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`、第二个标题正文、UTF-16 进度 2262 和书签 1946。两端的设备会话写入调试模拟器专用凭据沙箱。测试账号均已删除并确认不存在，模拟器、证书和本地预览已清理。发布包 Keychain 与线上四端联调仍待验收。
+
 <a id="android-workos-aab-16kb"></a>
 
 ### SYS-02 Android WorkOS 候选的 16 KB 安装及多语言回归（2026-12-11）
