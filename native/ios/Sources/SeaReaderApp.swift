@@ -3970,7 +3970,7 @@ struct MobileReader: View {
                                     let selectedPage = target ?? position + 1
                                     Slider(value: Binding(get: { Double(selectedPage) }, set: { page in
                                         pageDraft = String(Int(page.rounded()))
-                                    }), in: 1...Double(pages.entries.count), step: 1) {
+                                    }), in: 1...Double(pages.entries.count)) {
                                         Text("快速跳页")
                                     } minimumValueLabel: {
                                         Text(1, format: .number)
