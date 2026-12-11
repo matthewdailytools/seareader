@@ -89,16 +89,16 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-svg-vertical-decoration) · [当前 Android AAB 的 16 KB 运行验收](#android-talkback-aab-16kb-cold)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-cloud-offline-signout) · [当前 Android AAB 的 16 KB 运行验收](#android-talkback-aab-16kb-cold)
 
-当前 Apple 归档以 `6db1c352` 的生产源码重建，包含原生设备管理、书签冲突处理、大字号阅读页脚和 iPad 阅读工具焦点修订。打包校验通过十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。IPA 和应用 ZIP 均通过完整性检查。[设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档以 `cf29ea1a` 的生产源码重建，包含本机退出登录、原生设备管理、书签冲突处理、大字号阅读页脚和 iPad 阅读工具焦点修订。打包校验通过十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。IPA 和应用 ZIP 均通过完整性检查。[本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 以 `06e3dc86` 的生产源码重建。Release lint、APK 的 16 KB ZIP 对齐、Bundletool 结构和两份归档完整性校验均通过。APK 与固定 SVG 正文播报实测使用的未签名输入逐字节一致。[TalkBack 原文播报实测](#android-fixed-svg-talkback-audio)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `cc95bdc738f35e2b22ec0108b14faa7ac99a2851fda839e4c60d71779b31a568` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `ea69eada4fd2b348cedde7c35822f9cfd3861325ac8933ca9653babc9cbc7cbf` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `ed09a3eae7ccdeb03faea06acde545e2167d8c1b0d95deaa9b854a1310d889c3` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `7ae3dbf9fd6b9cbcd3937b8e7bc643a4f6663f0789ea811319b76430ad031a2b` |
 | Android 直接安装候选 | `release/android/cb2d185edfc2-2195c4d6ca67/SeaReader-Android-unsigned.apk` | `cb2d185edfc2a65f199646940988e85bf8f54cadfb73e116c37f5883d337e70e` |
 | Android 分发候选 | `release/android/cb2d185edfc2-2195c4d6ca67/SeaReader-Android-unsigned.aab` | `2195c4d6ca67b62663d10587bd6d29d5372e57f6c03d8080ad899bf7cabde198` |
 
@@ -4461,6 +4461,8 @@ iPhone SE 第三代 iOS 26.4（最大辅助字号）与 iPad Pro 11 英寸 M4 iP
 iPhone SE 第三代（iOS 18.1）实际使用原生账户页，签名模拟器 Debug 可执行文件 SHA-256 为 `5823afed54966e79fc241a211045c0a7cea1d5a9372ec34e70f017935f36a705`。测试传输对两个独立会话分别延迟 16 秒后提交撤销或返回断网错误。两次点按后约 2 秒即恢复可用的 WorkOS 登录入口，关闭应用并再次打开后仍只有登录入口。回环 Worker 和 D1 的 `/me` 对已在线撤销、断网退出及另一账号的会话分别返回 401、200、200。
 
 `MobileCloudSyncTests` **6／6** 通过，覆盖在线和断网退出、等待服务器期间的 Keychain 清除、模拟 Keychain 失败后保留账户、书签冲突及 TXT／EPUB／PDF 锚点。macOS 共用客户端编译及常规冒烟通过。本轮原生退出界面证据来自 iPhone。构建、测试会话、模拟器及主机日志已清理。[四端线上 WorkOS 实测](#workos-public-all-four-native)
+
+以 `bash native/ios/build-ios.sh` 重建本地设备候选。主应用和分享扩展均为 arm64、最低 iOS 18.0，iPhone 和 iPad 的十种系统文档类型与三种界面语言通过校验。IPA 和应用 ZIP 内的 20 个文件逐项一致。归档输出的临时目录已清理。[设备候选包及 SHA-256](#真机验收所用的本地候选包)
 
 <a id="apple-cloud-bookmark-conflicts"></a>
 
