@@ -95,7 +95,7 @@ public sealed partial class LibraryStore
                 AND NOT EXISTS (SELECT 1 FROM native_cloud_originals WHERE book_id=bookmarks.book_id AND account_id<>?)
                 AND (EXISTS (SELECT 1 FROM native_cloud_bookmarks WHERE bookmark_id=bookmarks.id AND account_id=? AND label=?)
                     OR (?=1 AND ?='' AND NOT EXISTS (SELECT 1 FROM native_cloud_bookmarks WHERE bookmark_id=bookmarks.id)))
-            """, id, localId, position, created, account, account, expected, explicitlyReviewed ? 1 : 0, expected);
+            """, id, localId, position, created, account, account, expected, explicitlyReviewed ? 1L : 0L, expected);
         return db.Read("SELECT changes()", row => row.Integer(0)).Single() == 1;
     });
 }
