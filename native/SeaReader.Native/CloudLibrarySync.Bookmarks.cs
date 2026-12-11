@@ -123,7 +123,8 @@ internal sealed partial class CloudLibrarySync
         {
             var existing = book.Bookmarks[index];
             if (mark.Label is null || existing.Label == label) return BookmarkApply.Unchanged;
-            if (!await store.UpdateCloudBookmarkLabelAsync(book.Book.Sha256, existing.LocalId, existing.LocalPosition, existing.CreatedAt,
+            if (existing.CreatedAt is not { } created ||
+                !await store.UpdateCloudBookmarkLabelAsync(book.Book.Sha256, existing.LocalId, existing.LocalPosition, created,
                 existing.Label, label, account, explicitlyReviewed)) return BookmarkApply.Stale;
             var changed = book.Bookmarks.ToArray();
             changed[index] = existing with { Label = label };
@@ -149,7 +150,8 @@ internal sealed partial class CloudLibrarySync
         var bookmark = LocalBookmark(local, pointer);
         if (bookmark is null) return BookmarkApply.Unchanged;
         var book = local[pointer.BookId];
-        if (!await store.RemoveCloudBookmarkAsync(book.Book.Sha256, bookmark.LocalId, bookmark.LocalPosition, bookmark.CreatedAt, bookmark.Label,
+        if (bookmark.CreatedAt is not { } created ||
+            !await store.RemoveCloudBookmarkAsync(book.Book.Sha256, bookmark.LocalId, bookmark.LocalPosition, created, bookmark.Label,
             account, explicitlyReviewed)) return BookmarkApply.Stale;
         local[pointer.BookId] = book with { Bookmarks = book.Bookmarks.Where(mark => mark.LocalId != bookmark.LocalId).ToArray() };
         return BookmarkApply.Changed;

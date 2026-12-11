@@ -65,7 +65,7 @@ public sealed partial class LibraryStore
         return bookmark is { } localId ? (localId, created) : null;
     });
 
-    internal Task<bool> UpdateCloudBookmarkLabelAsync(string id, long localId, string position, long? created, string expected,
+    internal Task<bool> UpdateCloudBookmarkLabelAsync(string id, long localId, string position, long created, string expected,
         string label, string account, bool explicitlyReviewed) => Query(db =>
     {
         if (explicitlyReviewed && expected.Length == 0)
@@ -87,7 +87,7 @@ public sealed partial class LibraryStore
         return db.Read("SELECT changes()", row => row.Integer(0)).Single() == 1;
     });
 
-    internal Task<bool> RemoveCloudBookmarkAsync(string id, long localId, string position, long? created, string expected,
+    internal Task<bool> RemoveCloudBookmarkAsync(string id, long localId, string position, long created, string expected,
         string account, bool explicitlyReviewed) => Query(db =>
     {
         db.Execute("""
