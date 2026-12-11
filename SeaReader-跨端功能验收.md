@@ -4229,6 +4229,23 @@ Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23
 
 十二份样书均通过系统文件入口导入，核对开篇后读至末页。删除下载文件、结束应用进程，再由新进程从书库打开，逐本读回同一末页和末句。书库内留存的十二份原书均通过 SHA-256 核对。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>`，需能运行 API 35 的 ARM64 16 KB 系统镜像。模拟器、临时 SDK、签名和分包已清理，发布 AAB 哈希保持一致。
 
+<a id="apple-current-in-place-preservation"></a>
+
+### SYS-02 iPhone 与 iPad 覆盖升级后保留原书、位置和标注（2026-12-11）
+
+在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 iOS／iPadOS 18.1（22B81）模拟器，从 `0032ee54` 的旧版原生书库导入四份重点样书，逐本在开篇保存书签并在末段写页笔记。结束应用后，直接将 `f2561fc3` 的 Release 覆盖安装旧版。两台设备分别在覆盖后的数据容器和实际冷启动阅读后核对四个完整原书、四个 UTF-16 位置以及八条含 UUID 的书签和笔记记录，全部保持一致。
+
+| 样书 | iPhone 恢复页码 | iPad 恢复页码 |
+| --- | --- | --- |
+| 繁体 Big5 TXT | 16／16 | 9–10／10 |
+| 日文右起竖排 EPUB | 16／16，原书页码 23 | 7–8／8，原书页码 23 |
+| 阿拉伯文 RTL TXT | 20／20 | 9–10／10 |
+| 阿拉伯文 RTL EPUB | 16／16 | 7–8／8 |
+
+两台均从原生界面读回精确的页笔记正文，点开原开篇书签，再返回同一末段。实测旧版和新版模拟器可执行文件 SHA-256 分别为 `ff0745cc11f1023dfb2317094ebf6373549aaa3d10830242532afadc5d2187c8` 和 `74047756e133b135f2e943b837595081d376666b4f0fc828a741c97ec345cc2c`。现有复跑入口为 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --replace-from-ref 0032ee54`。第四本阿拉伯文 EPUB 和逐条标注核对为本轮临时扩展。
+
+首轮在高频无障碍快照枚举时触发 `XCTAutomationSupport` 崩溃，改用逐本独立的测试进程后通过。已清理对应崩溃报告、测试模拟器、样书和临时工具目录。发布 IPA 和应用 ZIP 哈希保持一致。
+
 <a id="workos-native-cloud-sync"></a>
 
 ### 账号与在线同步 · WorkOS 接入（2026-12-11）
