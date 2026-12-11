@@ -4240,7 +4240,17 @@ Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23
 
 **WorkOS 线上内测部署（2026-12-11）** `seareader-staging.onlinefreetools.org` 运行 `d9dcd102-73fb-4dea-ac44-003818fb1fd7`，使用原有认证密钥、邮箱白名单、D1 和 R2。D1 新增 `0003_workos.sql` 和 `0004_native_workos.sql`，旧迁移仍在，前一 Worker 版本 `dd7bdf10-4c48-4229-b75f-cb7ce5cfb591` 可用于回退。实际线上接口返回 `workosAvailable: true` 与 `emailCodeAvailable: false`，简中、英文、日文账户页均返回 HTTP 200。站点本地测试、实际 Worker HTTP 冒烟和部署预检均通过。[线上内测账号页](https://seareader-staging.onlinefreetools.org/account/)
 
-用单一合成身份准备了一个 0% 流量的临时版本，默认版本始终承接 100% 流量。两轮隔离浏览器实测均完成线上原生登录发起（HTTP 200）和等待授权（HTTP 202），并到达真实 AuthKit 表单。自动化没有完成表单提交后的站点回调，线上设备兑换和四端实际同步仍待验证。两条测试流程及合成身份已清理，临时版本已从路由移除，默认版本和原白名单继续提供服务。Windows 的实际线上入口与取消另见[原生验收](#windows-hosted-workos-start)。
+用单一合成身份准备了一个 0% 流量的临时版本，默认版本始终承接 100% 流量。早期隔离浏览器到达真实 AuthKit 表单后，未完成提交和回调。使用独立、可见的 Chrome 复跑时，核对了密码输入焦点和控件的实际可点击区域，完成下列线上步骤。
+
+| 步骤 | 线上结果 |
+| --- | --- |
+| 默认 Worker 发起原生授权、首次兑换 | HTTP 200、HTTP 202 |
+| WorkOS 托管页登录、SeaReader 回调 | HTTP 303，浏览器显示 `SeaReader sign-in complete` |
+| 授权后兑换设备会话、查询账号 | 均为 HTTP 200，原测试账号及设备 ID 一致 |
+| 同一会话请求默认版本 | HTTP 401，默认白名单拒绝测试账号 |
+| 在测试版本退出、再次使用该会话 | HTTP 200、HTTP 401 |
+
+本轮从真实浏览器验证回调，从原生协议请求验证设备会话。预建账号的登录已通过，新账号注册及四个原生应用共用线上书架仍需实测。临时版本已移出部署，重新核对默认版本承接 100% 流量。测试流程、D1 账号和 WorkOS 测试身份均已清理。Windows 的实际线上入口与取消另见[原生验收](#windows-hosted-workos-start)。
 
 **Windows** 在书库设置中打开原生账号窗口，提供 WorkOS 注册登录、同步书目／进度／书签、处理进度冲突、逐本传输私有原书及撤销设备。会话保存在当前 Windows 用户的 DPAPI 容器。Windows Server 2025 实际运行 `c38842cc` 的 Release 便携包，打开原生账号界面并通过 DPAPI 保存、重开与删除会话。Big5 TXT 锚点和省略引文的 EPUB 章内偏移均通过。模拟协议复现了本机切换到第二账号后可能上传第一账号的进度。后续更改把云端进度、书签和下载原书绑定到来源账号，登录后由用户主动同步。[Windows 桌面首轮验收](https://github.com/matthewdailytools/seareader/actions/runs/48681629367/job/149633716101)
 
