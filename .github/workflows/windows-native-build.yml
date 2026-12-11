@@ -208,7 +208,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v6
-        if: ${{ !startsWith(github.ref_name, 'codex/windows-native-preview.cloud-hosted-sync-') && !startsWith(github.ref_name, 'codex/windows-native-preview.fixed-epub-geometry-') }}
+        if: ${{ !startsWith(github.ref_name, 'codex/windows-native-preview.cloud-hosted-sync-') && !startsWith(github.ref_name, 'codex/windows-native-preview.fixed-epub-geometry-') && !startsWith(github.ref_name, 'codex/windows-native-preview.cloud-fixed-epub-resume-') }}
         with:
           name: SeaReader-Windows11-x64-${{ github.sha }}
           path: |
