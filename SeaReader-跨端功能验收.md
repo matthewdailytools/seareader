@@ -4210,6 +4210,8 @@ Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23
 
 从 `66b730fc` 发布未签名 APK 与 AAB。发布 APK 与本轮实测的未签名输入逐字节一致，AAB SHA-256 为 `8cf2ab22c0bc3f464e2b72352297087c172c9f8e9320272d2f7fffb0495a66ec`。文件位于 `release/android/3bebe60f17f7-8cf2ab22c0bc/`。两份归档完整性、发布清单、Release lint 和 APK 的 16 KB 对齐通过。
 
+通用发布清理保留前一候选 `fc2669bc0b26-9a3e5fc4a414` 供回退，移除已被两份更新候选替代的 `89c275a27470-8c80c59799ff`，回收约 202 MiB。复查无可回收的遗留临时目录或 Android 候选。
+
 <a id="workos-native-cloud-sync"></a>
 
 ### 账号与在线同步 · WorkOS 接入（2026-12-11）
