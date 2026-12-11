@@ -4933,3 +4933,11 @@ Android 15 Pixel 6 的 Release 仪器测试使用与本地未签名 APK 逐字�
 首轮简体中文、英语、韩文、繁体中文的 TXT／EPUB 及日文 TXT 共九份通过。日文竖排 EPUB 到达第二章第 14／14 页后，自动化未在界面树取得末段标记。用相同 AAB 和未修改的夹具重新安装，仅复跑日文及阿拉伯文四份，结果 **4／4**。日文 TXT 和竖排 EPUB 分别恢复第 15／15、14／14 页及 `日本語の読み終わり。`。阿拉伯文 RTL TXT 和 EPUB 分别恢复第 18／18、14／14 页及 `خاتمة سجل الميناء.`。繁体 Big5 TXT 首轮恢复第 14／14 页及 `繁體中文舊編碼終點。`，繁体 EPUB 恢复第 11／11 页。两次合计覆盖 **12／12**。
 
 复跑入口为 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <AAB> --bundletool <可执行文件>`。两次的系统镜像、签名、拆分包、样书和模拟器均已清理。通用清理移除约 202 MiB 的过期候选 `bfea38400991-1482d4401835`，当前候选及上一回退候选的四份归档均通过清单校验，再次预览无可清理项。
+
+<a id="windows-android-fixed-epub-annotation-roundtrip"></a>
+
+### RD-04 Windows 绘制 Android 导出的固定版 EPUB 高亮（2026-12-11）
+
+Android 15 从原生「阅读数据交换」和系统「文件」导出高亮数据。固定 XHTML 原书 SHA-256 为 `203b04985367aee8aa6f82d90d6cbf4bdbb8fd360cbeed6fc18b1f6b6f7c025b`。Windows 旧版成功识别原稿和导入标注，但 WebView2 在用隐藏窗口创建首次渲染控制器时返回 `0x80070578`。修订版使用实际 WPF 阅读窗的句柄创建离屏合成控制器，再将原稿位图交给原生阅读器。[Windows 首帧失败作业](https://github.com/matthewdailytools/seareader/actions/runs/48798120854/job/150028579986) · [Microsoft WebView2 合成控制器](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2environment.createcorewebview2compositioncontrollerasync?view=webview2-dotnet-1.0.4255-prerelease)
+
+Windows Server 2025 私有桌面实测 Release 便携包 SHA-256 `786fc5738009df1d772d14b486541bff76db58cb043cb17ff3ffe3de3264fede`。实际从标注面板跳至第 2 页，核对 `BeaconMark` 字形与保存矩形重叠，矩形内薄荷色像素及清晰页边均通过。返回第 1 页、关闭重开、重复导入后仍只有一条对应标注。重新导出保留原书哈希、矩形、引文、空笔记与样式。Windows 工作区把测试 JSON 的 65 个 LF 转换成 CRLF，核对除换行外内容一致。验收临时目录清理通过。[Windows 渲染及往返通过作业](https://github.com/matthewdailytools/seareader/actions/runs/48800219168/job/150035938411)

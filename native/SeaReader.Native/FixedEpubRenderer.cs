@@ -2,7 +2,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
-using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
@@ -14,7 +13,7 @@ internal sealed record FixedEpubCapture(BitmapSource Bitmap, PdfTextPage? Text, 
 internal sealed record FixedEpubNavigation(IReadOnlyList<FixedEpubLink> Links, IReadOnlyDictionary<string, Rect> Anchors);
 internal sealed record FixedEpubLink(string Href, string Title, IReadOnlyList<Rect> Bounds, bool IsFootnote);
 
-internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
+internal sealed class FixedEpubRenderer(string profileDirectory, nint ownerHandle) : IDisposable
 {
     private const int MaximumOutputDimension = 4096;
     private const int MaximumCaptureDimension = 8192;
@@ -457,7 +456,6 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
     private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     private readonly SemaphoreSlim captureGate = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
-    private HwndSource? host;
     private CoreWebView2Environment? environment;
     private CoreWebView2Controller? controller;
     private Task? initialization;
@@ -661,17 +659,11 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
             var offline = EpubBrowserPolicy.OfflineOptions();
             environment = await CoreWebView2Environment.CreateAsync(userDataFolder: profileDirectory, options: offline);
             if (disposed) return;
-            // Keep the HWND hidden while allowing its child compositor to produce a frame.
-            host = new HwndSource(new HwndSourceParameters("SeaReader EPUB renderer")
-            {
-                Width = 1, Height = 1,
-                WindowStyle = unchecked((int)0x80000000), // WS_POPUP without WS_VISIBLE
-                ExtendedWindowStyle = 0x08000080 // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
-            });
             var options = environment.CreateCoreWebView2ControllerOptions();
             options.ProfileName = "SeaReaderFixedEpub";
             options.IsInPrivateModeEnabled = true;
-            controller = await environment.CreateCoreWebView2ControllerAsync(host.Handle, options);
+            // Compose offscreen against the reader window and hand only the bitmap to WPF.
+            controller = await environment.CreateCoreWebView2CompositionControllerAsync(ownerHandle, options);
             if (disposed) return;
             controller.ShouldDetectMonitorScaleChanges = false;
             controller.BoundsMode = CoreWebView2BoundsMode.UseRasterizationScale;
@@ -685,15 +677,15 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
         }
         catch (WebView2RuntimeNotFoundException error)
         {
-            CloseHost();
+            CloseController();
             throw new InvalidOperationException(InterfaceLanguage.Text("阅读固定版式 EPUB 需要 Microsoft Edge WebView2 运行时。"), error);
         }
         catch
         {
-            CloseHost();
+            CloseController();
             throw;
         }
-        finally { if (disposed) CloseHost(); }
+        finally { if (disposed) CloseController(); }
     }
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
@@ -782,16 +774,14 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
         if (disposed) return;
         disposed = true;
         lifetime.Cancel();
-        if (initialization is not { IsCompleted: false }) CloseHost();
+        if (initialization is not { IsCompleted: false }) CloseController();
         lifetime.Dispose();
     }
 
-    private void CloseHost()
+    private void CloseController()
     {
         controller?.Close();
         controller = null;
-        host?.Dispose();
-        host = null;
         environment = null;
     }
 }
