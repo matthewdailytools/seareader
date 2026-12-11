@@ -5247,3 +5247,7 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装同一 Rel
 ### SYS-01 Android 当前候选的 TalkBack 原稿批注操作（2026-12-12）
 
 Android 15 Pixel 6 隔离模拟器安装当前 Release APK `eee8e6bebac2…`。TalkBack 已绑定并开启触摸探索，固定版 EPUB 使用 WebView 124.0.6367.219。相同引文的两条笔记均可聚焦，分别通过带序号的动作打开；单独的高亮可打开，删除第一条后剩余笔记仍可打开。保存笔记数与暴露动作数均为 2，专项退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-fixed-note-actions-only --apk <当前 APK>`。本轮验收依据系统无障碍焦点和动作结果。
+
+### SYS-01 iPadOS 26.4 当前候选的键盘查找复验（2026-12-12）
+
+iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release 可执行文件 `bf10e71f8851596c74d43cf82649ebdc7f7e8a01404bdf8d52c0ec9faff527ba`。用系统文件导入英文 EPUB，书库原件 SHA-256 一致。中文界面按 Command-F 打开查找，关闭后页码保持。用原生页脚按钮向前、向后翻页并回到原页，再按 Command-F 仍能打开查找。专项退出码为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --hardware-keyboard-only`。全键盘控制的焦点往返见[独立实测](#ipad-reading-tools-full-keyboard-escape)。
