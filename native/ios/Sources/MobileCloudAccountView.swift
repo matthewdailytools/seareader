@@ -93,6 +93,7 @@ struct MobileCloudAccountView: View {
             }
         }
         .navigationTitle(Self.title)
+        .navigationBarTitleDisplayMode(.inline)
         .task { await cloud.prepare() }
         .onChange(of: cloud.message) { _, message in
             if let message { AccessibilityNotification.Announcement(message.title).post() }
