@@ -1698,7 +1698,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False, epub_footnote_styles_only=False,
-                   localized_preview_only=False, shelf_favorite_viewport=False,
+                   localized_preview_only=False, shelf_favorite_viewport=False, home_resume_cards_only=False,
                    cold_failure_evidence=None, pending_reader_back_only=False, cloud_account_switch_only=False,
                    cloud_offline_sign_out_only=False,
                    catalog_refresh_position_only=False,
@@ -1789,6 +1789,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if series_overview_viewport_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "series-overview-viewport")
+                return
+            if home_resume_cards_only:
+                instrument(adb, "-e", "home_resume_cards_only", "true")
                 return
             if reader_find_continuity_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "reader-find-continuity")
@@ -2268,6 +2271,8 @@ def main():
     modes.add_argument("--talkback-fixed-note-actions-only", action="store_true",
                        help="Verify TalkBack focus and separate actions for fixed EPUB notes with the same quotation")
     modes.add_argument("--reading-display-only", action="store_true", help="Verify the reader display hold and release")
+    modes.add_argument("--home-resume-cards-only", action="store_true",
+                       help="Verify the three home resume cards, overflow and keyboard focus on return")
     modes.add_argument("--flow-defaults-only", action="store_true", help="Verify imported EPUB and TXT reading mode defaults")
     modes.add_argument("--epub-system-exchange-only", action="store_true",
                        help="Use Files to verify EPUB data import, cancel, malformed input rejection and cold reopen")
@@ -2417,7 +2422,7 @@ def main():
             samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None
         if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
-                or args.reader_bookmark_controls_only
+                or args.reader_bookmark_controls_only or args.home_resume_cards_only
                 or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.epub_footnote_styles_only
                 or args.pdf_outline_position_only
                 or args.authored_epub_direction_only or args.epub_illustration_viewer_only
@@ -2495,6 +2500,7 @@ def main():
                                                 if args.shelf_layout_only or args.shelf_favorite_viewport_only else None),
                            shelf_evidence=args.shelf_evidence_dir,
                            shelf_favorite_viewport=args.shelf_favorite_viewport_only,
+                           home_resume_cards_only=args.home_resume_cards_only,
                            epub_link_accessibility_only=args.epub_link_accessibility_only,
                            epub_footnote_styles_only=args.epub_footnote_styles_only,
                            localized_preview_only=args.localized_preview_only,

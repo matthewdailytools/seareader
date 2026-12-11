@@ -1060,6 +1060,8 @@ class LibraryTestRunner : Instrumentation() {
                 }
                 val book = library.importBook("$title.epub", fixture.inputStream())
                 books.add(book)
+                // The resume card is tested at the same single-page location on phones and tablets.
+                library.setReadingLayout(book.id, ReaderLayout.SINGLE)
                 library.setPosition(book.id, 1, reopened = true, readingPageCount = 2)
                 SystemClock.sleep(5)
             }

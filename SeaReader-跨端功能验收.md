@@ -5255,3 +5255,9 @@ iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release 可执行文件 `bf
 ### LIB-03／LIB-04 Apple 当前候选的书库与重读回归（2026-12-12）
 
 当前 Apple 生产源码在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器运行 Release `MobileLibraryTests`，两端均 **52 通过、1 跳过、零失败**。其中首页续读模型核对最多三本、过滤隐藏、读完与缺少原书的未读候选，以及没有可推荐书时的空态。入库模型覆盖满 24 小时取消置前与标签，重读模型覆盖重启续读、取消后还原旧位置和完成次数仅记一次。可选的 KindleGen 外部样本未提供。复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileLibraryTests` 指定模拟器。
+
+### LIB-03c Android 当前候选的首页续读卡（2026-12-12）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 安装当前 Release APK `eee8e6bebac2…`。四本样书中，前三本首页横滑可达，第四本从「全部在读」打开。切换书库再回首页保留横滑位置；用 Enter 打开第三本后恢复第 2 页，系统返回后焦点仍在该卡。第四本也恢复第 2 页。最终两台隔离模拟器均通过，整轮退出码为 0。
+
+原仪器用例已接入共用 scratch 验收入口，并在本次临时构建生成所需 EPUB。首轮手机已通过，平板的自动布局未显示单页断言所需的页脚。测试夹具显式选择单页后，两台共同复跑通过。本用例覆盖首页与续读位置，双页续读另有独立回归。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --home-resume-cards-only --apk <当前 APK>`。
