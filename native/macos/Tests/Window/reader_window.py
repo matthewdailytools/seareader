@@ -5,6 +5,7 @@ Requires Accessibility permission for the terminal. Keep the test window in fron
 """
 
 import argparse
+from html import escape
 import json
 from contextlib import contextmanager
 import os
@@ -13,6 +14,7 @@ import re
 import subprocess
 import tempfile
 import time
+from zipfile import ZipFile
 
 
 class Reader:
@@ -239,11 +241,37 @@ def multilingual(app, fixtures, probe, root):
                   f"ending={ending} reopened={reopened}", flush=True)
 
 
+def rtl_paragraphs(app, fixtures, probe, root):
+    samples = json.loads((fixtures / "manifest.json").read_text(encoding="utf-8"))
+    arabic = next(sample for sample in samples if sample["name"] == "ar-rtl")
+    marker = f"<p>{escape(arabic['first'])}</p>"
+    source = fixtures / "ar-rtl.epub"
+    fixture = root / "authored-paragraph-direction.epub"
+    with ZipFile(source) as original, ZipFile(fixture, "w") as amended:
+        for entry in original.infolist():
+            content = original.read(entry)
+            if entry.filename == "EPUB/chapter-1.xhtml":
+                markup = content.decode("utf-8")
+                assert marker in markup
+                content = markup.replace(marker, '<p dir="rtl">AuthorLead هنا يبدأ الفصل الهادئ.</p>'
+                                         '<p dir="ltr">LeftControl English text.</p>', 1).encode("utf-8")
+            amended.writestr(entry, content)
+
+    with launch(app, fixture, probe, root / "rtl-epub", "单页") as reader:
+        rows = reader.run("horizontal-bounds", "AuthorLead", "LeftControl", wait=True)
+        measurements = {name: (float(x), float(width)) for name, x, width in (row.split("\t") for row in rows)}
+        rtl_x, rtl_width = measurements["AuthorLead"]
+        ltr_x, _ = measurements["LeftControl"]
+        assert rtl_x - ltr_x > rtl_width / 3, measurements
+        print(f"PASS EPUB authored RTL with a Latin opening, native text x={rtl_x:.1f} vs LTR x={ltr_x:.1f}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
     parser.add_argument("fixtures", type=Path)
-    parser.add_argument("--case", choices=("spreads", "continuous", "both", "mixed-direction", "multilingual"), default="both")
+    parser.add_argument("--case", choices=("spreads", "continuous", "both", "mixed-direction", "multilingual", "rtl-paragraphs"),
+                        default="both")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="seareader-reader-") as directory:
         root = Path(directory)
@@ -252,6 +280,9 @@ def main():
         subprocess.run(["xcrun", "swiftc", source, "-o", probe], check=True)
         if args.case == "multilingual":
             multilingual(args.app, args.fixtures, probe, root)
+            return
+        if args.case == "rtl-paragraphs":
+            rtl_paragraphs(args.app, args.fixtures, probe, root)
             return
         if args.case == "mixed-direction":
             mixed_direction(args.app, args.fixtures, probe, root)

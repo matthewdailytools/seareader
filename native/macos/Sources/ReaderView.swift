@@ -2848,15 +2848,17 @@ struct ReaderView: View {
 
     private func publicationText(_ value: String, chapter: Int, start: Int, width: CGFloat,
                                  height: CGFloat) -> NSMutableAttributedString {
-        let copy = NSMutableAttributedString(attributedString: typography.attributed(value))
-        let visible = NSRange(location: start, length: copy.length)
-        for link in document.chapters[chapter].links {
+        let source = document.chapters[chapter]
+        let visible = NSRange(location: start, length: value.utf16.count)
+        let directions = source.paragraphDirections.compactMap { $0.relative(to: visible) }
+        let copy = typography.attributed(value, directions: directions)
+        for link in source.links {
             let range = NSIntersectionRange(visible, link.range)
             guard range.length > 0 else { continue }
             copy.addAttribute(.link, value: "seareader://reader/link",
                               range: NSRange(location: range.location - start, length: range.length))
         }
-        for image in document.chapters[chapter].illustrations where NSLocationInRange(image.offset, visible) {
+        for image in source.illustrations where NSLocationInRange(image.offset, visible) {
             guard let attachment = images.attachment(for: image.path, in: document, width: width, height: height) else { continue }
             let range = NSRange(location: image.offset - start, length: 1)
             copy.addAttributes([.link: "seareader://reader/image", .attachment: attachment], range: range)
@@ -3078,15 +3080,39 @@ private struct ReaderTypography {
     let font: String
     let ink: NSColor
 
-    func attributed(_ value: String) -> NSAttributedString {
+    private func paragraphStyle(direction: ReaderParagraphDirection? = nil) -> NSParagraphStyle {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = spacing
         paragraph.paragraphSpacing = spacing / 2
+        switch direction {
+        case .rightToLeft:
+            paragraph.alignment = .right
+            paragraph.baseWritingDirection = .rightToLeft
+        case .leftToRight:
+            paragraph.alignment = .left
+            paragraph.baseWritingDirection = .leftToRight
+        case nil:
+            break
+        }
+        return paragraph
+    }
+
+    func attributed(_ value: String, directions: [ReaderParagraphDirectionSpan] = []) -> NSMutableAttributedString {
         let face = NSFont(name: font, size: size)
             ?? NSFont(descriptor: NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif)
                 ?? NSFont.systemFont(ofSize: size).fontDescriptor, size: size)
             ?? NSFont.systemFont(ofSize: size)
-        return NSAttributedString(string: value, attributes: [.font: face, .foregroundColor: ink, .paragraphStyle: paragraph])
+        let result = NSMutableAttributedString(string: value, attributes: [
+            .font: face, .foregroundColor: ink, .paragraphStyle: paragraphStyle()
+        ])
+        if !directions.isEmpty {
+            let left = paragraphStyle(direction: .leftToRight)
+            let right = paragraphStyle(direction: .rightToLeft)
+            for span in directions {
+                result.addAttribute(.paragraphStyle, value: span.direction == .rightToLeft ? right : left, range: span.range)
+            }
+        }
+        return result
     }
 
     func pageBreaks(_ value: NSAttributedString, width: CGFloat, height: CGFloat) -> [Int] {

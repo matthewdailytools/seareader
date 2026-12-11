@@ -4260,3 +4260,11 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一源�
 | 阿拉伯文 RTL EPUB | 第 16／16 页 | 第 7–8／8 页 |
 
 两台模拟器分别通过标准与大字号下三套书库外观的 6 项检查。TXT 薄荷绿和 EPUB 下划线均通过创建、保存、重开、删除及再次重开。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`。中间构建、样书、模拟器及对应日志已清理。本包的源码时间点早于[独立 SVG 笔记修订](#apple-fixed-svg-original-text-note)。
+
+<a id="macos-authored-epub-rtl-paragraphs"></a>
+
+### FMT-02 macOS 保留 EPUB 原书的段落方向（2026-12-11）
+
+macOS 26.4.1 的 arm64 Release 原生窗口实测，旧版将含拉丁词开头的 `dir="rtl"` 段落按自然方向置左。系统无障碍树读取实际字形范围，两段首词在窗口内的横坐标都为 410.5。修订后按原稿方向为分页和正文赋予相同段落属性，右起段首词移至 676.3，相邻左起段仍为 410.5。原文锚点仍按 UTF-16 定位。
+
+修订版同一 arm64 Release 可执行文件 `aae0c3b5dc7c0697beb7b8f0e25c48da02002f9ce256431fde5993854545b01e` 通过六语种十二份 TXT／EPUB 的原生窗口入库、实际字节核对、翻页、第二章、末段和冷启动恢复。可用 `python3 -B native/macos/Tests/Window/reader_window.py --case rtl-paragraphs` 和 `--case multilingual` 复跑。

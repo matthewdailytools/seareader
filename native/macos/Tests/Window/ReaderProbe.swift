@@ -139,6 +139,21 @@ case "markers":
             if !value.isEmpty { print(value) }
         }
     }
+case "horizontal-bounds":
+    for marker in args.dropFirst(2) {
+        guard let element = descendants(reader).first(where: {
+            text($0, kAXRoleAttribute) == kAXTextAreaRole && text($0, kAXValueAttribute).contains(marker)
+        }), let area = frame(element) else { exit(3) }
+        let match = (text(element, kAXValueAttribute) as NSString).range(of: marker)
+        var range = CFRange(location: match.location, length: match.length)
+        guard let value = AXValueCreate(.cfRange, &range) else { exit(4) }
+        var output: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute as CFString,
+                                                         value, &output) == .success, let output else { exit(3) }
+        var bounds = CGRect.zero
+        guard AXValueGetValue(output as! AXValue, .cgRect, &bounds), bounds.width > 0 else { exit(3) }
+        print("\(marker)\t\(bounds.minX)\t\(area.width)")
+    }
 case "press":
     guard let button = descendants(reader).first(where: {
         text($0, kAXRoleAttribute) == kAXButtonRole &&
