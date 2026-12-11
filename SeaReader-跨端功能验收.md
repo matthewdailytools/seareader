@@ -4198,6 +4198,8 @@ iPhone 16 Pro（18.1）的旧 Release `8f5670d12a84db7c4b163692a4f79e7948ff5b59f
 
 同一修订 Release `4bae09ee2fd07b3f6f57ef6efb2ba059fdc201ce30a8e9e9b8fdfecea6f984fa` 在 iPhone 18.1 读回日文右侧点线 2×479 px 与右侧实线 6×486 px。在 iPad Pro 11 英寸 M4（26.4）读回右侧点线 1×643 px 和作者指定的左侧实线 4×644 px。两端均通过实际点按原文打开对应笔记、精确核对 UTF-16 偏移、引文和 UUID，以及横排 SVG 的选字、重开、原书链接和原件 SHA-256 检查。iPhone 另通过固定版 XHTML 的笔记锚点、冷重开绘制和原书链接回归。混排 EPUB 验收样书的 SHA-256 为 `5c71973fc155f2713df5c844e5b937a3c542b6edc9d9fc3f702461d74f896a1e`。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --fixed-svg-note-only` 并指定以上设备与运行时。各轮临时构建、样书、模拟器和日志均已清理。
 
+从 `458991e2` 重建本地未签名 arm64 设备候选，主应用及分享扩展最低支持 iOS 18.0。IPA SHA-256 为 `09867228587f70b88a58902a73f75ebe14457f7151f7d5053e6aa42a3fc8db3c`，应用 ZIP 为 `5c760a12a9a89949ce11bbf47740970f157d55e73bab6b2a99bd028b5f1360b8`。二者各含 20 个一致文件，两种设备规格、十种系统文档类型和三语资源均通过校验。
+
 <a id="android-fixed-svg-vertical-decoration"></a>
 
 ### RD-04 Android 固定版 SVG 竖排批注方向（2026-12-11）
@@ -4205,6 +4207,8 @@ iPhone 16 Pro（18.1）的旧 Release `8f5670d12a84db7c4b163692a4f79e7948ff5b59f
 Android 15 的旧 Release `fc2669bc0b26…` 在 Chromium 实际渲染日文竖排时，笔记提示和下划线仍出现在文字列底部。修订版从固定版 WebView 的实际文字范围取得绘制侧，使用原书的书写方向和语言。范围无法明确归属单个方向时，沿用底部标记。Windows v1 的几何坐标、样式和本地存储格式继续通用。
 
 Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23a12eb8087fa34cc2616f13516e743b2f7d94806ff6e` 经临时签名实装为 `6edaf5c1b21e22ce0b8fcd78ccca3ab3a39fbf69880c76aa7657c6aa85b389ed`。实测日文笔记提示为右侧 6×21 px，日文下划线为右侧 14×373 px，繁中竖排下划线为左侧 15×373 px。狭长横排 `I` 的下划线仍是底部 27×15 px。此 WebView 将样书的作者侧边声明计算为 `auto`，本轮覆盖日文和繁中的语言默认侧。四条批注均核对实际原文点按、Windows v1 交换坐标及样式、原件哈希。另通过横排 SVG 原文选字、复制、作者链接和返回，以及固定 XHTML 选区笔记的原位重开和冷启动复验。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --fixed-svg-vertical-decoration-only`。临时构建、签名和模拟器均已清理。
+
+从 `66b730fc` 发布未签名 APK 与 AAB。发布 APK 与本轮实测的未签名输入逐字节一致，AAB SHA-256 为 `8cf2ab22c0bc3f464e2b72352297087c172c9f8e9320272d2f7fffb0495a66ec`。文件位于 `release/android/3bebe60f17f7-8cf2ab22c0bc/`。两份归档完整性、发布清单、Release lint 和 APK 的 16 KB 对齐通过。
 
 <a id="workos-native-cloud-sync"></a>
 
