@@ -45,7 +45,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 | 平台与实际环境 | 十二份样书结果 | 构建及证据 |
 | --- | --- | --- |
-| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | `7a085edd` Release 便携包。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48625451820/job/149434806259) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
+| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章、末段和重开续读，另通过 Big5 编码恢复、日文竖排双向翻页、阿拉伯文 RTL 及两组本地数字跳页。 | `fe0035a0` 同源码树 Release 便携包。[最新 Windows 回归](#windows-current-multilingual-fe0035a0) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 当前源码 arm64 Release 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | [本机旧版与当前源码复验](#macos-present-source-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 插图查看及 PDF 选区笔记版可执行文件 `92793ee9…`。[本轮 26.4 回归](#apple-26-4-illustration-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 插图查看及 PDF 选区笔记版可执行文件 `affd3589…`。[本轮 26.4 回归](#apple-26-4-illustration-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
@@ -4816,3 +4816,11 @@ macOS 26.4.1 在同一 arm64 签名 Release 可执行文件 `72c91252d2c26dd3625
 ### FMT-01／FMT-02 Windows 最新同步源码的十二份样书（2026-12-11）
 
 源码 `a80846f3` 的 Windows x64 Release 便携包 SHA-256 为 `15d7dda49ff6fde0a61439ecf6955a1d51766fe0d499aca8f810615868bfabf5`。Windows Server 2025 的托管私有桌面实际启动原生窗口，六语种十二份 TXT／EPUB 全部核对开篇、第二章、末段和重启续读。另验短篇 Big5 与 GB18030 自动识别、Big5 别名和 Android UTF-32 原文锚点。两份混排日文 EPUB 以 WebView2 的实际列位置、注音及直立数字核对竖排翻页，横排章节也各自通过前后翻页。样书、解包和临时书库清理检查通过。[Windows 原生多语言验收](https://github.com/matthewdailytools/seareader/actions/runs/48703105557/job/149707425413)
+
+<a id="windows-current-multilingual-fe0035a0"></a>
+
+### FMT-01／FMT-02 Windows 云书签修订后的十二份样书（2026-12-11）
+
+在 Windows Server 2025 的私有桌面解包并启动 WPF／WebView2 Release 便携包，六语种十二份 TXT／EPUB 均通过开篇、第二章、末段和重开续读。短篇繁体中文 Big5 编码自动识别，重开恢复原文，Big-5、CP950 与 Windows-950 别名均通过。日文右起竖排通过注音、直立数字、双向页缘和同页同滚动位置恢复，两种横竖混排顺序均复核。阿拉伯文验证原生 RTL 顺序、WPF 字形、`٣١` 与 `۳۱` 跳页、三种阅读区尺寸及 EPUB 的 UTF-16 原文位置 4300。
+
+验收专用提交 `6ef3b2e8` 与应用候选 `fe0035a0` 的 Git 源码树逐字节一致。工具核对 x64 便携包 185,001,599 字节，SHA-256 为 `68d8a39cf7c9fdc57625c043bc049d704d1bcda84aa0ae8fb6d48fb20e2c7cb7`。无效归档退出与十二份样书正常验收均通过临时目录清理检查。[Windows Actions 验收](https://github.com/matthewdailytools/seareader/actions/runs/48776457850/job/149953468454)
