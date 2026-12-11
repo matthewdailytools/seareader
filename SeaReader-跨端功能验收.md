@@ -5327,3 +5327,9 @@ Android 8.0 Pixel 2 隔离模拟器运行当前 Release APK `eee8e6bebac2…`。
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 使用同一个当前 Release APK `eee8e6bebac2…`。两端均验证查找面板重开恢复第二批结果及选中项、两次返回原文、保留未提交草稿，以及主动清除、换编码、换书时重置查询。流式 EPUB 在第 250／251 个命中之间用触屏跨批次往返，核对当前结果行、准确高亮和历史；已有 OCR 不参与原稿文字的相邻命中。两台隔离模拟器均以 0 退出。
 
 首次调用专用入口时缺少生成的链接 EPUB，现由同一 scratch 运行生成后再构建测试包。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-find-continuity-only --apk <当前 APK>`。
+
+### FMT-02／RD-04 Android 当前候选的富文本脚注与固定版链接（2026-12-12）
+
+Release APK `eee8e6bebac2…` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器各通过横排、竖排和固定版 EPUB 的脚注。原生面板保留行内样式，剪贴板读回纯文本，关闭后恢复三个来源位置。普通原书链接另验证支持跳转历史。首轮的固定版预检误把 WebView 总开关当作书内脚本限制，阻塞了验收。预检已改为核对可见视口、载入状态和当前页，仍通过实际触摸打开脚注。
+
+Android 15 另通过独立 SVG 原稿页的视口、矩形笔记和原书链接返回专项，并验证原书脚本没有修改可见内容。复跑分别用 `--device both --epub-footnote-styles-only` 与 `--device phone --fixed-svg-viewport-only`，并指定当前 APK。两个验收入口均以 0 退出。

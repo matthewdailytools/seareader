@@ -2961,7 +2961,7 @@ class LibraryTestRunner : Instrumentation() {
 
         val fixedAsset = uniqueEpubFixture("mobile-rich-footnote-fixed.epub") { name, bytes ->
             if (name != "EPUB/chapter-1.xhtml") bytes else {
-                // Keep a known touch target in the 480×640 fixture while leaving the actual fixed viewer script-disabled.
+                // Keep a known touch target in the 480×640 fixture without relying on DOM queries.
                 val source = bytes.toString(Charsets.UTF_8)
                 val anchor = "<a epub:type=\"noteref\" href=\"notes.xhtml#styled-note\">"
                 check(anchor in source)
@@ -2980,7 +2980,7 @@ class LibraryTestRunner : Instrumentation() {
                 val page = web.parent as? FixedPublicationView ?: return@waitForReaderView null
                 val bounds = Rect()
                 val center = page.captureCenter() ?: return@waitForReaderView null
-                if (!activity.hasWindowFocus() || web.settings.javaScriptEnabled || web.progress != 100 ||
+                if (!activity.hasWindowFocus() || web.progress != 100 ||
                     !web.getGlobalVisibleRect(bounds) || bounds.width() != web.width || bounds.height() != web.height) {
                     return@waitForReaderView null
                 }
