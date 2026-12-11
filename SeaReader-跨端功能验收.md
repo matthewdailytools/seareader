@@ -5243,3 +5243,7 @@ Android 15 Pixel 6 的隔离 Release 模拟器安装当前 APK `eee8e6bebac2…`
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装同一 Release 可执行文件 `dc0b4ea4fde2541a22438b8a94c36229ed4844ef267def72e1210ca5f4fc35a8`。两端各核对中、英、日三语原生账户入口及 WorkOS 登录按钮，整轮退出码为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --cloud-account-only`。
 
 另在 iPhone 26.4 运行 Release `MobileCloudSyncTests`，**8／8** 项通过。使用模拟传输和系统 Keychain 核对离线退出先清本机会话、Keychain 错误保留重试入口、账户隔离、固定版同页视口、移植进度及书签冲突处理。复跑通过 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileCloudSyncTests` 指定 iOS 26.4 模拟器。真实 AuthKit 登录与同步见[四端线上验收](#workos-public-all-four-native)。
+
+### SYS-01 Android 当前候选的 TalkBack 原稿批注操作（2026-12-12）
+
+Android 15 Pixel 6 隔离模拟器安装当前 Release APK `eee8e6bebac2…`。TalkBack 已绑定并开启触摸探索，固定版 EPUB 使用 WebView 124.0.6367.219。相同引文的两条笔记均可聚焦，分别通过带序号的动作打开；单独的高亮可打开，删除第一条后剩余笔记仍可打开。保存笔记数与暴露动作数均为 2，专项退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-fixed-note-actions-only --apk <当前 APK>`。本轮验收依据系统无障碍焦点和动作结果。
