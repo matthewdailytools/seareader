@@ -5974,3 +5974,9 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装当前 Release `f36f4b6c854d6a28
 Android 15 Pixel 6 隔离模拟器使用 Release APK `f378ae5e6dff06b7654f8aebb50f7dcaeede811029fb6678184b285c79120e5a`。从原生账户页实际启动系统 Chrome，读到 SeaReader Staging 的 AuthKit 邮箱输入控件。用系统返回回到 SeaReader，再点「重新打开登录网页」，Chrome 再次加载同一 AuthKit 登录表单。再次系统返回并取消登录，原生账户页恢复可点按的登录或注册入口。首次启动测试停在 Chrome 通知引导，跳过引导后完成两次实际浏览器往返。临时模拟器、签名和构建已清理。
 
 另对线上 Worker 的一次性授权做协议复验。连续打开同一流程会更新浏览器状态，模拟旧页面取消后兑换仍返回 202，新页面取消后兑换返回 410。本轮浏览器实测覆盖真实托管页、重开与原生取消，协议复验使用模拟取消回调，两者均未提交用户凭据。[真实账号授权和同步](#workos-public-all-four-native)
+
+### SYS-02 Android 实际导出经 iPhone 读取并重导（2026-12-13）
+
+Android 15 Pixel 6 使用当前 APK `f378ae5e…`，从系统保存界面生成 Windows v1 JSON，SHA-256 为 `7e36c47a1791ce8ebe969501e2fcd6a965b46c095591c11a9c4aaafda2b6f925`。把实际输出原样交给 iOS 18.1 iPhone 16 Pro 的系统文件选择器，iPhone Release 可执行文件为 `a49aae062f0a834086ae4ca8e2f163f4d9f50812da6810e166bc31c77d11e6d2`。两端都使用[同一 EPUB 原件](native/tests/FormatFeed/epub-exchange/en.epub)，SHA-256 为 `0365bbe91b0154f1b0bf8337405c1ef7f055311d792dacee1fbf8bdf3423a735`。iPhone 在合并成功后立即结束应用，冷启动后通过系统文件界面重导。对照两份 JSON，原书 ID、第一章续读位置、第二章末句书签和 EPUB 连续滚动偏好均保留。iPhone 另实际滚动正文并验证单书可切换为单页。
+
+本轮依次使用 Android 的 `--epub-system-exchange-only` 和 iPhone 的 `--epub-exchange-only`，将 Android 实际导出的 JSON 作为 iPhone 导入夹具。首轮 iPhone 使用了不同字节的同名 EPUB，复跑指定同一原件后通过。中间 JSON、临时文件夹、构建和隔离模拟器已清理。
