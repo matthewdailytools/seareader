@@ -1850,6 +1850,14 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     raise RuntimeError(f"{key} did not verify the fixed EPUB geometry note")
                 return
             if fixed_epub_fragments_only:
+                if tablet:
+                    # The single-page case pans a tall sheet at 230%, which needs a narrow viewport.
+                    ui = AndroidUI(adb)
+                    size = re.search(r"Physical size: (\d+)x(\d+)", ui.shell("wm", "size"))
+                    if size is None:
+                        raise RuntimeError("Could not determine the tablet display size")
+                    width, height = map(int, size.groups())
+                    ui.shell("wm", "user-rotation", "lock", "1" if width > height else "0")
                 output = instrument(adb, "-e", "multilingual_reader_mode", "fixed-epub-fragments")
                 if "PASS: fixed EPUB links, contents and printed pages reveal the authored destination" not in output:
                     raise RuntimeError(f"{key} did not verify fixed EPUB fragment positioning")

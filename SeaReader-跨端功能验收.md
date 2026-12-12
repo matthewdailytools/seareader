@@ -5559,7 +5559,7 @@ iPad Pro 11 英寸 M4 隔离模拟器运行当前 Release 的 `MobileSourceTests
 
 ### Android 固定版 EPUB 片段定位修订候选（2026-12-12）
 
-用 `python3 -B native/android/check.py --package-release` 生成本页所列 APK 与 AAB。清单哈希、两个归档的 ZIP 完整性、APK 的 16 KB ZIP 对齐及 Release lint 均通过。APK 与已通过 Android 8.0 定位专项的输入哈希一致，Android 15 Pixel 6 实装后也通过单页四个入口、重开视口与连续滚动。Android 14 Pixel Tablet 的横屏连续滚动通过，单页测试在准备平移时找不到横向滚动动作，未进入定位断言。该平板单页结果仍待补验。
+用 `python3 -B native/android/check.py --package-release` 生成本页所列 APK 与 AAB。清单哈希、两个归档的 ZIP 完整性、APK 的 16 KB ZIP 对齐及 Release lint 均通过。APK 与已通过 Android 8.0 定位专项的输入哈希一致，Android 15 Pixel 6 实装后也通过单页四个入口、重开视口与连续滚动。Android 14 Pixel Tablet 的横屏连续滚动通过，单页测试在准备平移时找不到横向滚动动作，未进入定位断言。该平板单页专项的补验结果见下文。
 
 打包与运行临时目录均已清理。保留此前已通过 16 KB 实际拆分安装的候选 `eee8e6bebac2-deb3d89471be` 供回退。正式签名与实体安装仍待验收。新 AAB 的运行时拆分安装见下节。
 
@@ -5570,3 +5570,9 @@ iPad Pro 11 英寸 M4 隔离模拟器运行当前 Release 的 `MobileSourceTests
 Bundletool 1.17.2 从 AAB `f571a5e3dc7953aeecea3871c2c3ae86fc8c2d3eb6fb12051f9e0ca8aad78a6e` 生成并安装基础、arm64 和 xxhdpi 三个拆分包，逐包核对设备中安装文件 SHA-256。Android 15 Pixel 6 隔离模拟器运行时页大小为 16,384 字节。经系统文件入口导入、读到末页、结束进程和移除下载副本，六语种 TXT／EPUB **12／12** 在冷启动后读回同一末页和末句。Big5 TXT 为第 15 页，日文竖排 EPUB 为第 14 页，阿拉伯文 RTL TXT 和 EPUB 分别为第 18 页和第 14 页。
 
 独立 SDK 中实际复制命令行工具后，AVD 管理器识别临时安装的镜像。使用 Gradle 缓存中的 Bundletool 1.17.2，复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.aab --bundletool <可执行文件> --cold-only`，退出码为 0。临时 SDK、镜像、拆分包、签名、样书和隔离模拟器均已清理。
+
+### RD-02 当前候选的 Android 平板固定版 EPUB 片段与返回（2026-12-12）
+
+Android 14 Pixel Tablet 以竖屏运行发布 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。在 230% 下，正文触点、本页链接、原书页码与停靠目录均定位到第 2 页同一片段，返回核对各入口原视口。关闭目录后重开仍保留视口，竖屏连续滚动的原书页码入口也通过。此前的横屏连续滚动结果保持有效。
+
+验收先将临时平板切到有横向平移空间的竖屏。目录打开后以实际变窄的视口作为跳转前基准。触点探针读到旧帧时重新采样，以当前可见字形和 DOM 命中共同确认触点。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --fixed-epub-fragments-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、签名、样书与模拟器均已清理。

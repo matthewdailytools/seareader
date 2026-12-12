@@ -2259,28 +2259,31 @@ class LibraryTestRunner : Instrumentation() {
             }
             val originalTranslation = translation()
             val fragmentResults = linkedMapOf<String, Boolean>()
-            fun verifyReturn() {
+            fun verifyReturn(expectedCenter: PointF = before, expectedTranslation: PointF = originalTranslation) {
                 waitForAccessibilityNode(target) { it.contentDescription?.toString() == target }
                 clickAccessibilityNode(activity.getString(R.string.return_to_origin))
                 waitForAccessibilityNode(source) { it.contentDescription?.toString() == source }
                 waitForAccessibilityNode(activity.getString(R.string.zoom_value, "230%")) { it.isClickable }
                 val restoredTranslation = translation()
-                check(kotlin.math.abs(restoredTranslation.x - originalTranslation.x) < 1f &&
-                    kotlin.math.abs(restoredTranslation.y - originalTranslation.y) < 1f) {
-                    "Rendered position changed from $originalTranslation to $restoredTranslation"
+                check(kotlin.math.abs(restoredTranslation.x - expectedTranslation.x) < 1f &&
+                    kotlin.math.abs(restoredTranslation.y - expectedTranslation.y) < 1f) {
+                    "Rendered position changed from $expectedTranslation to $restoredTranslation"
                 }
                 val after = checkNotNull(center())
-                check(kotlin.math.abs(before.x - after.x) < .001f && kotlin.math.abs(before.y - after.y) < .001f) {
-                    "Fixed publication viewport changed from $before to $after"
+                check(kotlin.math.abs(expectedCenter.x - after.x) < .001f && kotlin.math.abs(expectedCenter.y - after.y) < .001f) {
+                    "Fixed publication viewport changed from $expectedCenter to $after"
                 }
             }
-            fun verifyJump(route: String, open: () -> Unit) {
+            fun verifyJump(route: String, prepare: (() -> Unit)? = null, open: () -> Unit) {
                 if (fragmentLayout == null) {
                     open()
                     verifyReturn()
                     return
                 }
                 fragmentResults[route] = runCatching {
+                    prepare?.invoke()
+                    val origin = if (prepare == null) before else checkNotNull(center())
+                    val originTranslation = if (prepare == null) originalTranslation else translation()
                     open()
                     multilingualFolio(activity, 2, after = route)
                     try {
@@ -2293,7 +2296,7 @@ class LibraryTestRunner : Instrumentation() {
                         })
                         focused
                     } finally {
-                        verifyReturn()
+                        verifyReturn(origin, originTranslation)
                     }
                 }.getOrElse { failure ->
                     sendStatus(1, Bundle().apply {
@@ -2303,11 +2306,12 @@ class LibraryTestRunner : Instrumentation() {
                 }
             }
             fun tapAuthoredLink() {
-                val link = waitForRenderedMarker(markerColor)
+                var link = waitForRenderedMarker(markerColor)
                 if (fragmentLayout != null) {
                     val authoredHref = "chapter-2.xhtml#ledger%20entry"
                     var hit: String? = null
                     for (attempt in 1..12) {
+                        if (attempt > 1) link = waitForRenderedMarker(markerColor)
                         val rendered = CountDownLatch(1)
                         runOnMainSync {
                             val web = checkNotNull(findFixedPublication(activity.window.decorView, 0))
@@ -2347,7 +2351,7 @@ class LibraryTestRunner : Instrumentation() {
                     clickAccessibilityNode(activity.getString(R.string.current_page_links))
                     clickAccessibilityNode("Jump to the ledger entry")
                 }
-                verifyJump("authored touch", ::tapAuthoredLink)
+                verifyJump("authored touch", open = ::tapAuthoredLink)
             }
 
             if (fragmentLayout != null) {
@@ -2357,12 +2361,19 @@ class LibraryTestRunner : Instrumentation() {
                     val chapter = activity.getString(R.string.chapter_number, 2)
                     clickAccessibilityNode("2 · $chapter · Chapter 2: The Tide Ledger")
                 }
-                verifyJump("printed page label", ::openPrintedLabel)
+                verifyJump("printed page label", open = ::openPrintedLabel)
                 if (fragmentLayout == ReaderLayout.SINGLE) {
-                    verifyJump("contents") {
+                    verifyJump("contents", prepare = {
                         clickMultilingualControl(activity, R.string.reading_tools)
                         clickMultilingualControl(activity, R.string.contents)
+                        waitForAccessibilityNode(contentsLabel) { it.isVisibleToUser }
+                    }) {
                         clickAccessibilityNode(contentsLabel)
+                    }
+                    val closeContents = activity.getString(R.string.close_contents)
+                    if (uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(closeContents)
+                            ?.any { it.isVisibleToUser && it.isClickable } == true) {
+                        clickAccessibilityNode(closeContents)
                     }
                 }
                 check(fragmentResults.values.all { it }) { "Fixed EPUB arrived on the physical sheet without its fragment: $fragmentResults" }
