@@ -5850,3 +5850,7 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e
 iPhone 16 Pro 的 iOS 26.4 隔离模拟器安装 Release `8e61461758d3aff8577805eccc33d7ec3113738b48f1c01be91feb52808e5869`。日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 共三份，各核对原件 SHA-256、原生搜索结果、旋转后原文命中和返回原位，并以像素采样检查命中高亮及返回后清除，**3／3**。阿拉伯文 TXT／EPUB 另核对阿拉伯数字与波斯数字触发的页码跳转，**2／2**。通过 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --search-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
 
 **iPad 双页搜索复验。** iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装同一生产源码的 Release `8850ae68ebd8ac5d9962a78572e18a556fb5fc1f03ca3d12c938ed713e547190`。三份入库原件 SHA-256 一致。日文竖排 EPUB 与阿拉伯文 RTL TXT／EPUB 的命中高亮、横竖屏切换、返回原文位置及清除临时高亮 **3／3**；阿拉伯和波斯数字跳页 **2／2**。沿用上一条命令，将设备改为 `--device ipad`，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### RD-02 当前 Android 候选的跨批搜索与原文回跳（2026-12-12）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。两端均通过重开查找后恢复第二批和已选命中、连续两次返回原位、保存未提交草稿，以及主动清除、换编码和换书后重置。流式 EPUB 另通过实际触摸在第 250 与 251 条间双向跨批跳转，核对原文高亮、选中行、返回历史及跳过 OCR 命中。通过 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-find-continuity-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，四个仪器阶段均通过，退出码为 0。临时构建、样书、签名和隔离模拟器已清理。
