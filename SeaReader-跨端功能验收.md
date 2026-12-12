@@ -5680,3 +5680,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4（iOS／iPadOS 26.4）隔离模拟器安
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 iOS／iPadOS 26.4 隔离模拟器各从应用内打开系统「文件」选择器，一次选中六语种 TXT／EPUB。应用保持运行时核对书库已写入全部十二项，每份样书恰有一条书目且入库原件 SHA-256 与输入一致。两端各 **12／12**，包含繁体 Big5 TXT、日文竖排 EPUB 与阿拉伯文 RTL TXT／EPUB。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --files-import-only`，退出码为 0。临时构建、样书和隔离模拟器已清理。本轮覆盖系统选择器的有效样书批量导入。正式签名分享扩展的改名重复与损坏附件混合批次仍待真机验收。
+
+### LIB-01b Android 当前候选的重复导入和原件恢复（2026-12-12）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器均安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。原生仪器专项在两端分别通过并发 TXT 导入、改名去重和缺失私有原件后并发重导。恢复后的书目 ID、原件字节、阅读位置、收藏、带注书签和高亮保持一致。空白、空文件和不可识别字节分别返回预期错误，未新增书目或留下部分文件，超限 TXT 也被拒绝。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --import-integrity-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、签名、书库和隔离模拟器已清理。本轮直接验证原生书库导入逻辑，系统分享混合批次另有独立验收。
