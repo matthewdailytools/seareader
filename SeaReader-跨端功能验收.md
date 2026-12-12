@@ -5590,3 +5590,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器先安装回退候
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。两端均通过原书 RTL 封面、左右物理页槽、居中页、缩略图跳转及旋转后原稿页保持。手机附加的放大视口用例通过原书链接、横竖屏切换、纸色切换与双页往返，倍率和原稿位置保持。
 
 通过 `python3 -B native/tests/verify_android_multilingual.py --device both --fixed-epub-rotation-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，三个仪器阶段均通过，退出码为 0。临时构建、签名、样书和隔离模拟器已清理，实体设备旋转仍待验收。
+
+### Android 固定版 EPUB 修订候选的同步与书签冲突（2026-12-12）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。模拟同步传输下，两端固定版 EPUB 均通过物理页和书签上传、同页同步保留片段与视口、远端换页与冷启动恢复。流式 EPUB 通过原文锚点往返。SQLite v30 迁移、书签名称往返、A → B → A 账号隔离和原生冲突处置界面亦通过。
+
+用 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，两个设备各三个阶段通过，退出码为 0。临时构建、签名、书库和模拟器已清理。真实授权与服务同步另见[四端线上验收](#workos-public-all-four-native)。
