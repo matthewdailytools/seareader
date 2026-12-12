@@ -5444,3 +5444,9 @@ iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行文件 `c84be56203c
 Android 8.0（API 26）Pixel 2 隔离模拟器实装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9` 的临时签名副本。原生仪器套件通过 TXT 导入、去重及换码时标注锚点映射、损坏文件拒绝、日文竖排与 EPUB 作者链接及脚注、旧 Kindle 解压和 KF8 重组、FB2 与 FB2 ZIP 插图、PDF 缩放和 PDF／CBZ／AZW4 OCR。同时验证 RSS／OPDS 解析、EPUB 原文锚点交换、阅读目标和重读。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --native-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，仪器结果码为 −1，命令退出码为 0。临时签名、样书、构建和模拟器已清理。
+
+### iOS 18.1 当前 Release 的原生整套回归（2026-12-12）
+
+iPhone 16 Pro 隔离模拟器运行 Release `SeaReaderTests`。整套复跑共 185 项，**183 通过、2 跳过、0 失败**。八项同步、69 项排版及 22 项书源测试均通过。两项跳过为可选的真实 KindleGen 混合样本和 Android 跨页 TXT 导出夹具。
+
+首轮同一套件有一项失败。日文竖排 EPUB 的原文锚点已保存，缩窄窗口后仍可见，但重新打开后一次取样未确认锚点可见。单项隔离复跑通过，随后同一源码在新的隔离设备完整复跑通过，触发原因仍未确认。本轮通过 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -destination "platform=iOS Simulator,id=<UUID>" -parallel-testing-enabled NO -only-testing:SeaReaderTests` 运行，并按 README 配置本机 RSS 故障夹具。两次全套和单项复测的临时构建、服务与模拟器均已清理。
