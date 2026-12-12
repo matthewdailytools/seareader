@@ -5792,3 +5792,7 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 iOS／iPadOS 26.4 隔离模拟器实
 iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装含精确跳页修订的 Release `a7751dfbf15a04ba32370d0e8abb7429387e1bd30bc9c9f1a783fbd2978dae48`，启用最大辅助字号。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 的四份入库原件匹配 SHA-256。与 Safari 实际分屏，读区宽度均为 834 → 412 → 834 pt。四份样书均保持原文位置，窄窗可打开并返回临时目录，全宽恢复停靠目录和已选章节，**4／4**。
 
 通过 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only --maximum-text-size` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。实体平板分屏仍待验收。
+
+**iPadOS 18.1 分屏复验。** 当前 Release `7e0af2b4ae1f6fd9ae49f0c506cbd7ace5fb4880abd2da7cffc732884cf0d07b` 在最大辅助字号下经旧版系统多任务菜单与 Safari 分屏。四份入库原件均匹配 SHA-256。Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 的窗口均从 834 pt 缩到 504 pt，再回到全宽，原文位置、临时目录的选择和恢复后的停靠目录 **4／4**。复跑将上一条命令的 runtime 换成 `com.apple.CoreSimulator.SimRuntime.iOS-18-1`，退出码为 0。
+
+首轮前两份通过，第三份查询系统多任务菜单时连接中断。该次系统崩溃报告显示 `EXC_BAD_ACCESS`，触发线程为 `XCTAutomationSupport` 的日志故障回调，调用链包含 `__LIBTRACE_CLIENT_QUARANTINED_DUE_TO_HIGH_LOGGING_VOLUME__`；同一生产源码在全新隔离模拟器未复现。保留系统崩溃报告 `SeaReader-2026-12-12-212135.ips` 供后续诊断，临时构建、样书与隔离模拟器已清理。
