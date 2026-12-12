@@ -90,7 +90,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-2026-12-12 复核四份候选归档及真机样书包的 SHA-256，均与下列记录一致。两份候选源码基线之后的平台目录变更仅涉及测试。本机仍未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
+2026-12-12 复核四份候选归档及两份真机样书包的 SHA-256，均与下列记录一致。Apple `e3a50caf` 发布源码之后的 iOS 和 macOS 目录无变更，Android `d59fa948` 发布源码之后的 Android 目录仅变更仪器测试。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
@@ -105,7 +105,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 | Android 直接安装候选 | `release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` | `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72` |
 | Android 分发候选 | `release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.aab` | `f571a5e3dc7953aeecea3871c2c3ae86fc8c2d3eb6fb12051f9e0ca8aad78a6e` |
 
-Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
+Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
 真机样书包已生成到本地 `release/device-acceptance/SeaReader-multilingual-device-samples.zip`，SHA-256 为 `d955eb7d2577b1b3eabe132d36493dd63160776866779dad837431ab88ed68b7`。它含同一生成器的十二份原始 TXT／EPUB、`manifest.json` 中的标题与正文标记，以及逐本 `SHA256SUMS`。两次独立生成的样书逐字节相同。设备解压后可经系统文件选择器导入十二份书。仅保留 19 KB 样书包，生成及比对目录已清理。复核当前 Apple IPA 和 ZIP 内的 20 个应用文件一致，Android APK 和 AAB 校验和与发布清单一致。
 
