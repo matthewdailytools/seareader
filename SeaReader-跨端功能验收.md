@@ -5967,6 +5967,8 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装当前 Release `f36f4b6c854d6a28
 
 **Android 8.0 最低版本复验。** Pixel 2 隔离模拟器安装同一 Release APK，从旧版系统文件选择器导入 iOS 导出的 Windows v1 阅读数据。取消合并后原书库保持初始状态，正式合并后冷启动恢复第 7 页及偏移 339。截断和超限文件均被拒绝，纯文本及未知二进制类型的等价 JSON 可进入预览或合并，重复合并保留本机续读及唯一原书签。连续滚动偏好在成功提示后立即强制停止，冷启动再导入分页偏好，磁盘记录与原生布局所选仍为连续滚动，原书 SHA-256 一致。复跑沿用手机命令，指定 `--device api26`，退出码为 0。临时构建、签名、样书和模拟器已清理。
 
+**Android 15 Windows v1 系统文件导出。** 在同一 Pixel 6 Release 候选的导入、重导和偏好持久化验收后，从原生「阅读数据交换」打开系统保存界面，将 JSON 存到 Downloads。直接读取导出文件确认 Windows v1 架构、EPUB 连续滚动 `scroll`、匹配原书 SHA-256 的书目 ID、第一章本机续读位置及第二章书签均保留。本轮含浏览、合并、强制停止、导出和冷重开，退出码为 0。沿用 `--device phone --epub-system-exchange-only --apk <当前 APK>` 复跑。临时导出文件、签名、构建和模拟器已清理。
+
 ### Android 当前候选的线上 WorkOS 浏览器往返（2026-12-13）
 
 Android 15 Pixel 6 隔离模拟器使用 Release APK `f378ae5e6dff06b7654f8aebb50f7dcaeede811029fb6678184b285c79120e5a`。从原生账户页实际启动系统 Chrome，读到 SeaReader Staging 的 AuthKit 邮箱输入控件。用系统返回回到 SeaReader，再点「重新打开登录网页」，Chrome 再次加载同一 AuthKit 登录表单。再次系统返回并取消登录，原生账户页恢复可点按的登录或注册入口。首次启动测试停在 Chrome 通知引导，跳过引导后完成两次实际浏览器往返。临时模拟器、签名和构建已清理。

@@ -468,11 +468,14 @@ def verify_epub_system_exchange(adb, work):
     for source in (valid, invalid, oversized, generic, plain):
         run(*adb, "push", str(source), f"/sdcard/Download/{source.name}", stdout=subprocess.DEVNULL)
 
-    def open_exchange_file(filename):
+    def open_exchange_settings():
         ui.shell("am", "force-stop", APP)
         ui.launch()
         ui.button("Settings", "设置")
         ui.button("Reading Data Transfer", "阅读数据交换")
+
+    def open_exchange_file(filename):
+        open_exchange_settings()
         ui.button("Import Reading Data", "导入阅读数据")
 
         def is_document(node):
@@ -582,6 +585,32 @@ def verify_epub_system_exchange(adb, work):
             raise RuntimeError(f"Continuous EPUB preference was lost after merging {imported_mode}")
         if snapshot(f"layout-{imported_mode}") != (local_position, local_marks):
             raise RuntimeError(f"Importing the {imported_mode} preference changed the local reading data")
+
+    open_exchange_settings()
+    ui.button("Export Reading Data", "导出阅读数据")
+    ui.button("Show roots", "Open navigation drawer", "显示根目录", "打开导航抽屉")
+    ui.button("Downloads", "下载")
+    ui.button("Save", "保存")
+    ui.exact("Export complete.", "已导出。")
+    exported = json.loads(ui.shell("cat", "/sdcard/Download/SeaReader-reading-data.json"))
+    if (exported["schema"], exported["version"], exported["preferences"].get("epub-reading-mode")) != (
+        "seareader.windows.reading-data", 1, "scroll"
+    ):
+        raise RuntimeError("System export did not retain the Windows v1 EPUB layout")
+    exported_book, = exported["books"]
+    bookmark, = exported["bookmarks"]
+    position, = exported["nativeEpubPositions"]
+    if not all(key == digest for key in (exported_book["id"], bookmark["bookId"], position["bookId"])):
+        raise RuntimeError("Exported EPUB data does not match the original book")
+    prefix = "native-epub:"
+    if not bookmark["position"].startswith(prefix) or not position["position"].startswith(prefix):
+        raise RuntimeError("System export did not retain native EPUB anchors")
+    bookmark_anchor = json.loads(bookmark["position"].removeprefix(prefix))
+    local_anchor = json.loads(position["position"].removeprefix(prefix))
+    if bookmark_anchor["chapter"] != 1 or local_anchor["chapter"] != 0:
+        raise RuntimeError("System export did not retain the bookmark and local reading chapters")
+    ui.shell("am", "force-stop", APP)
+    print("PASS: system export retained Windows v1 EPUB layout, local position and bookmark", flush=True)
     reopen_at(opening)
     def find_layout_or_tools(nodes):
         for labels, is_layout in ((("Layout", "排版"), True), (("Reading Tools", "阅读工具"), False)):
