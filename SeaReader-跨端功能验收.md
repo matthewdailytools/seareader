@@ -5432,3 +5432,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装同一 Relea
 通过 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` 复跑，两个仪器结果码均为 −1，整轮退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
 
 同一候选在最低支持版本 Android 8.0（API 26）Pixel 2 隔离模拟器通过 TXT、EPUB、PDF 的触控和键盘书签操作，以及 SQLite v29 迁移。TXT／EPUB 分别恢复 UTF-16 锚点 341、412，PDF 恢复物理第 2 页，独立页注保留。将上述命令的 `--device both` 改为 `--device api26` 可复跑，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
+
+### SYS-01a iPadOS 18.1 当前候选的阅读查找快捷键（2026-12-12）
+
+iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行文件 `c84be56203c4773bfbcfc25564b07dd177820f687f3363d12bdfa283980dcd22`，经系统文件入口导入英文 EPUB，原件与入库副本 SHA-256 一致。中文界面通过 Command-F 打开查找，触控关闭后保留页码。用原生按钮向前、向后翻页回到原页后，再次按 Command-F 仍可打开查找。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --hardware-keyboard-only`，退出码为 0。此项验证查找快捷键及原位返回，实体键盘与全键盘控制见[焦点专项](#ipad-reading-tools-full-keyboard-escape)。构建、样书和隔离模拟器已清理。
