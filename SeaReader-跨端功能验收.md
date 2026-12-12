@@ -5512,3 +5512,9 @@ Android 8.0 Pixel 2 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9
 完整套件首轮在英文 TXT、日文竖排 EPUB 和阿拉伯文 EPUB 的滑杆草稿检查中发现旧系统触控拖动可停在倒数一页。修订后的取消用例要求拖动已改变页码且滑杆和输入框一致；确认跳转仍精确核对末页及末段。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，方向专项加 `--direction-only`。两项均以 0 退出，临时构建、签名、样书和隔离模拟器已清理。
 
 同一 APK 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器完整复跑，六语种 TXT／EPUB 各 **12／12**，五项旧编码各通过。两端的英文 TXT、日文竖排 EPUB、阿拉伯文 RTL EPUB 均通过滑杆取消、精确末页跳转及原位返回。日文与阿拉伯文旋转后搜索和返回、繁体 Big5 换码锚点、阿拉伯文系统滑动均通过。平板另通过固定版 RTL 封面、物理页槽、单页居中、缩略图跳转及旋转后原页保持。将上面的 `--device api26` 改为 `--device both` 复跑，整轮退出码为 0。临时目录随运行清理。
+
+### FMT-01／FMT-02 iPadOS 18.1 当前候选的六语种双页阅读（2026-12-12）
+
+iPad Pro 11 英寸 M4 隔离模拟器运行 Release 可执行文件 `80f8ce96c16c4fb949d75358bb4f0f390f4827cfd3d469e3c92ac97a0a04fd39`。通过系统文件入口导入十二份六语种 TXT／EPUB，逐本匹配原件 SHA-256，双页阅读的开篇、第二章、末段及冷启动续读 **12／12**。繁体 Big5 TXT 和阿拉伯文 RTL TXT 恢复第 9–10／10 页，日文竖排 EPUB 和阿拉伯文 RTL EPUB 恢复第 7–8／8 页，日文同时保留原书第 23 页。
+
+两档字号的三套书库外观、格式筛选和取消导入通过。日文界面另通过 TXT 薄荷色及 EPUB 下划线的保存、重开、删除和再次重开。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`，退出码为 0。临时构建、样书和隔离模拟器已清理。
