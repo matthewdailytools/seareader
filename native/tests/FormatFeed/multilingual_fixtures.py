@@ -136,19 +136,27 @@ def write_base_fixtures(target: Path) -> None:
                                           encoding="utf-8")
 
 
-def write_device_archive(output: Path) -> None:
+def write_device_archive(output: Path, *, mixed_share: bool = False) -> None:
     archive_bytes = BytesIO()
     with TemporaryDirectory(prefix="seareader-device-books-") as directory:
         target = Path(directory)
         write_base_fixtures(target)
+        if mixed_share:
+            (target / "mixed-share").mkdir()
+            for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.epub"):
+                (target / "mixed-share" / name).write_bytes((target / name).read_bytes())
+            (target / "mixed-share" / "renamed-big5.txt").write_bytes((target / "zh-hant-big5.txt").read_bytes())
+            # A truncated local ZIP header fails EPUB parsing without a misleading file extension.
+            (target / "mixed-share" / "truncated.epub").write_bytes(b"PK\x03\x04")
         checksums = []
         with ZipFile(archive_bytes, "w") as archive:
-            for book in sorted(target.glob("*")):
-                if book.name == "manifest.json":
+            for book in sorted(target.rglob("*")):
+                if not book.is_file() or book.name == "manifest.json":
                     continue
                 data = book.read_bytes()
-                checksums.append(f"{sha256(data).hexdigest()}  {book.name}\n")
-                archive.writestr(ZipInfo(book.name), data, compress_type=ZIP_DEFLATED)
+                name = book.relative_to(target).as_posix()
+                checksums.append(f"{sha256(data).hexdigest()}  {name}\n")
+                archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
             archive.writestr(ZipInfo("manifest.json"), (target / "manifest.json").read_bytes(), compress_type=ZIP_DEFLATED)
             archive.writestr(ZipInfo("SHA256SUMS"), "".join(checksums).encode("ascii"), compress_type=ZIP_DEFLATED)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -160,17 +168,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="Fixture directory, or a new ZIP path with --device-archive")
     parser.add_argument("--device-archive", action="store_true", help="Write the twelve device samples and their checksums to a ZIP")
+    parser.add_argument("--mixed-share", action="store_true", help="Add a five-attachment system share batch to the device ZIP")
     parser.add_argument("--mixed-default-direction", action="store_true", help="Add an EPUB with horizontal and vertical chapters and an implicit spine direction")
     parser.add_argument("--direction-variants", action="store_true", help="Add Japanese EPUBs with LTR spines")
     parser.add_argument("--mixed-vertical-first", action="store_true", help="Add the implicit-direction EPUB with a vertical first chapter")
     args = parser.parse_args()
     target = args.output
+    if args.mixed_share and not args.device_archive:
+        parser.error("--mixed-share requires --device-archive")
     if args.device_archive:
         if args.direction_variants or args.mixed_default_direction or args.mixed_vertical_first:
             parser.error("--device-archive includes only the twelve standard samples")
         if target.exists():
             parser.error(f"Archive already exists: {target}")
-        write_device_archive(target)
+        write_device_archive(target, mixed_share=args.mixed_share)
         return
     write_base_fixtures(target)
     if args.direction_variants:

@@ -115,6 +115,8 @@ Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩
 python3 -B native/tests/FormatFeed/multilingual_fixtures.py release/device-acceptance/SeaReader-multilingual-device-samples.zip --device-archive
 ```
 
+真机混合分享包位于 `release/device-acceptance/SeaReader-mixed-share-device-samples.zip`，SHA-256 为 `0f8f6a3703dd81b56f9744b7f5f0220eda6cb45e5160a0052c6d923af9ac57f9`。用同一生成命令指定新 ZIP 路径并追加 `--mixed-share` 可重建。解压后从系统文件管理器同时分享 `mixed-share/` 的五个附件到空书库。期望导入 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL EPUB 共三条书目，改名 Big5 副本不新增书目，截断的 `truncated.epub` 单独报错。重复分享核对书目数量及已有阅读位置。用根目录的 `SHA256SUMS` 核对三个入库原件。两次生成的混合 ZIP 逐字节一致，17 个附件条目全部匹配清单；两个 Big5 文件逐字节一致，截断 EPUB 无法解压。临时生成和比对目录已清理，真机系统交接尚待实测。
+
 **SYS-02 Android 覆盖安装后续读。** Android 15 Pixel 6 和 Android 14 Pixel Tablet 的隔离模拟器先安装 `2343a7e` Release，通过系统文件选择器导入繁体 Big5 TXT、阿拉伯文 TXT 和日文竖排 EPUB，分别读到末页。结束旧版进程并删除下载目录里的原件后，用同一测试签名覆盖安装 `234e4ed` Release，核对设备上的 APK 哈希。两种设备均从原书库恢复三本书的末页和对应原句，合计六组通过。两次构建的包版本均为 0.1.0（1）。可用 `--cold-only --upgrade-from <旧APK> --apk <新APK>` 复跑。[覆盖安装实测](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
 
 **SYS-02 iOS／iPadOS 覆盖安装后续读。** iPhone 16 Pro 和 iPad Pro M4 的 18.1 Release 模拟器先安装 `e922a87`，经系统文件入口导入繁体 Big5 TXT、阿拉伯文 TXT 和日文竖排 EPUB，核对入库哈希并逐本保存末页。覆盖安装当前 Release 后核对设备中的可执行文件哈希及原书库三个原文锚点，再打开书目核对末页和原句。两台设备共六组通过。两次构建的版本均为 0.1.0（1）。可用 `--replace-from-ref e922a87` 复跑。[覆盖安装实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)
