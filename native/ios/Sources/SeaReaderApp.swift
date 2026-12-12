@@ -2530,10 +2530,13 @@ struct MobileReader: View {
                                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                                 .lineLimit(1)
                             let detail = [original, chapter].compactMap { $0 }.joined(separator: " · ")
-                            if !detail.isEmpty {
+                            // Original page labels can wrap differently on adjacent pages at large type sizes.
+                            // Keep their height from changing the viewport used to paginate reflowable EPUB.
+                            let reserveDetail = compactAccessibilityLayout && document.format == .epub && !document.fixedLayout
+                            if !detail.isEmpty || reserveDetail {
                                 Text(detail)
                                     .font(.caption)
-                                    .lineLimit(compactAccessibilityLayout ? 3 : 1)
+                                    .lineLimit(compactAccessibilityLayout ? 3 : 1, reservesSpace: reserveDetail)
                                     .multilineTextAlignment(.center)
                                     .fixedSize(horizontal: false, vertical: compactAccessibilityLayout)
                             }

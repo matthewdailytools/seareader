@@ -5636,3 +5636,9 @@ Android 15 Pixel Tablet 隔离模拟器实装 APK `064e6e03907a9de254ac1231804a7
 Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，确认系统字号为 200%。六语种 TXT／EPUB **12／12** 均通过系统文件入口、末段阅读、删除下载副本及冷启动续读。繁体 Big5 TXT 保留第 35 页与跨页末句，日文竖排 EPUB 保留第 60 页，阿拉伯文 RTL TXT 和 EPUB 分别保留第 43、38 页及原末句。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --large-text-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时样书、签名和隔离模拟器已清理。
+
+### RD-01／SYS-01 小屏最大辅助字号的流式 EPUB 翻页修订（2026-12-12）
+
+iPhone SE 第三代的 iOS 26.4 隔离模拟器复现简中 EPUB 原书页标换行时页脚高度变化，翻页触发重分页后停在开篇。修订为在窄屏辅助字号下为流式 EPUB 预留稳定的页脚说明高度。测试分别核对实际正反翻页和返回的原文，再以稳定页数验证跳至末页和冷启动。
+
+修订 Release 可执行文件 `3a135bb3ae8f44a10b384d4aeb574d251ea2351f38edbc96e19d780de21ef361`，最大辅助字号下系统导入十二份并逐本校验原件，六语种 TXT／EPUB **12／12** 通过。简中 EPUB 冷启动恢复第 26 页，繁体 Big5 TXT 第 25 页，日文竖排 EPUB 第 30 页并保留原书第 23 页，阿拉伯文 RTL TXT 与 EPUB 分别恢复第 38、34 页。通过 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --large-text-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。

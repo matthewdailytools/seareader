@@ -2472,10 +2472,12 @@ final class MultilingualReadingTests: XCTestCase {
         func totalPages(_ value: String) -> String? {
             value.range(of: #"共 [0-9]+ 页"#, options: .regularExpression).map { value[$0].filter(\.isNumber) }
         }
-        func waitForStatus(_ predicate: @escaping (String) -> Bool) -> String {
+        func waitForStatus(file: StaticString = #filePath, line: UInt = #line,
+                           _ predicate: @escaping (String) -> Bool) -> String {
             let match = NSPredicate { _, _ in progress.exists && predicate(status()) }
             let expectation = XCTNSPredicateExpectation(predicate: match, object: nil)
-            XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 20), .completed, app.debugDescription)
+            XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 20), .completed,
+                           "Reading progress: \(status())\n\(app.debugDescription)", file: file, line: line)
             return status()
         }
         func waitForMarker(_ marker: String, textViewOnly: Bool = false) {
@@ -2684,7 +2686,7 @@ final class MultilingualReadingTests: XCTestCase {
                 print("APPLE_MULTILINGUAL_START \(filename)")
                 if searchOnly { rotate(.portrait) }
                 open(title, format: format)
-                let origin = waitForStatus { totalPages($0) != nil }
+                var origin = waitForStatus { totalPages($0) != nil }
                 waitForMarker(sample.first)
                 if scrubOnly {
                     let total = try XCTUnwrap(totalPages(origin))
@@ -2794,10 +2796,13 @@ final class MultilingualReadingTests: XCTestCase {
                     print("APPLE_MULTILINGUAL_SEARCH_PASS \(filename)")
                     continue
                 }
+                let openingFolio = origin.prefix { $0 != "，" }
                 tap(app.buttons["下一页"].firstMatch)
-                _ = waitForStatus { $0 != origin && totalPages($0) != nil }
+                _ = waitForStatus { !$0.hasPrefix(openingFolio + "，") && totalPages($0) != nil }
                 tap(app.buttons["上一页"].firstMatch)
-                _ = waitForStatus { $0 == origin }
+                // The first display can repaginate when the original-page label changes the footer height.
+                origin = waitForStatus { $0.hasPrefix(openingFolio + "，") && totalPages($0) != nil }
+                waitForMarker(sample.first)
 
                 tap(app.buttons["阅读工具"].firstMatch)
                 tap(app.buttons["目录"].firstMatch)
