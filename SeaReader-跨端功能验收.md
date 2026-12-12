@@ -5542,3 +5542,9 @@ Android 8.0 Pixel 2 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9
 Android 8.0 Pixel 2 隔离模拟器通过本机 HTTP 故障书源执行原生下载，使用 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。断流后的 EPUB 从非零 HTTP Range 续传，完成后字节与原件一致。下载取消、重试、队列写入失败与清理中断恢复、空响应重试、网页误响应和大小限制均通过。
 
 按 README 启动本机故障夹具，用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --native-only --download-fixture-port 17831 --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时 HTTP 服务、样书、构建、签名和模拟器已清理。实体蜂窝与 Wi-Fi 切换仍待验收。
+
+### SRC-01／SRC-02 iPadOS 26.4 当前候选的书源与下载恢复（2026-12-12）
+
+iPad Pro 11 英寸 M4 隔离模拟器运行当前 Release 的 `MobileSourceTests`，**22／22** 通过，零跳过。使用本机 HTTP 故障书源验证 EPUB 断流后跨重开续传、错误 Range 丢弃残片、取消后清除残片、空响应重试和超限停止。另通过无扩展名 Kindle 书源的下载、预览及入库，PDF 预览搜索位置与视口恢复，以及 TXT 显式编码与原文位置恢复。
+
+按 README 启动本机故障夹具，通过 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -destination "platform=iOS Simulator,id=<UUID>" -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileSourceTests` 复跑，退出码为 0。临时服务、样书、构建和隔离模拟器已清理。
