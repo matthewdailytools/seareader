@@ -5510,3 +5510,5 @@ Android 14 Pixel Tablet 隔离模拟器安装 Release APK `eee8e6bebac264933deca
 Android 8.0 Pixel 2 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。完整多语言套件通过六语种 TXT／EPUB **12／12** 和五项旧编码检查。繁体 TXT 换码往返保留 UTF-16 偏移 1712。日文竖排核对注音、行内横排数字和页缘翻页；阿拉伯文核对 RTL 与拉丁混排、本地数字跳页、旋转后的搜索及两级返回，EPUB 另通过系统触摸滑动。方向专项的四份日文样书均通过，包括显式从左到右翻页及横竖混排跨章。
 
 完整套件首轮在英文 TXT、日文竖排 EPUB 和阿拉伯文 EPUB 的滑杆草稿检查中发现旧系统触控拖动可停在倒数一页。修订后的取消用例要求拖动已改变页码且滑杆和输入框一致；确认跳转仍精确核对末页及末段。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，方向专项加 `--direction-only`。两项均以 0 退出，临时构建、签名、样书和隔离模拟器已清理。
+
+同一 APK 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器完整复跑，六语种 TXT／EPUB 各 **12／12**，五项旧编码各通过。两端的英文 TXT、日文竖排 EPUB、阿拉伯文 RTL EPUB 均通过滑杆取消、精确末页跳转及原位返回。日文与阿拉伯文旋转后搜索和返回、繁体 Big5 换码锚点、阿拉伯文系统滑动均通过。平板另通过固定版 RTL 封面、物理页槽、单页居中、缩略图跳转及旋转后原页保持。将上面的 `--device api26` 改为 `--device both` 复跑，整轮退出码为 0。临时目录随运行清理。
