@@ -5796,3 +5796,7 @@ iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装含精确跳页修订
 **iPadOS 18.1 分屏复验。** 当前 Release `7e0af2b4ae1f6fd9ae49f0c506cbd7ace5fb4880abd2da7cffc732884cf0d07b` 在最大辅助字号下经旧版系统多任务菜单与 Safari 分屏。四份入库原件均匹配 SHA-256。Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 的窗口均从 834 pt 缩到 504 pt，再回到全宽，原文位置、临时目录的选择和恢复后的停靠目录 **4／4**。复跑将上一条命令的 runtime 换成 `com.apple.CoreSimulator.SimRuntime.iOS-18-1`，退出码为 0。
 
 首轮前两份通过，第三份查询系统多任务菜单时连接中断。该次系统崩溃报告显示 `EXC_BAD_ACCESS`，触发线程为 `XCTAutomationSupport` 的日志故障回调，调用链包含 `__LIBTRACE_CLIENT_QUARANTINED_DUE_TO_HIGH_LOGGING_VOLUME__`；同一生产源码在全新隔离模拟器未复现。保留系统崩溃报告 `SeaReader-2026-12-12-212135.ips` 供后续诊断，临时构建、样书与隔离模拟器已清理。
+
+### SYS-01 当前 Android 平板候选的竖排正文无障碍节点（2026-12-12）
+
+Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，使用 WebView 113.0.5672.136。分别在无障碍服务早接入、晚接入和持续接入的情况下关闭停靠目录。重排后 **16／16** 页保留同一个 WebView 和文档，并在稳定后暴露正文节点。一次重排前初次取样为零，重排后连续两次取样均读到 33 个正文节点。可用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --vertical-dock-accessibility-diagnostic --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。本轮覆盖关闭应用内停靠目录，系统分屏中的焦点与实际播报另待实测。
