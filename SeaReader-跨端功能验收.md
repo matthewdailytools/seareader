@@ -5930,3 +5930,9 @@ Android 8.0 Pixel 2、Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模�
 当前 AAB `a99091d060bc1e4b5464176cd7d5a63c223af7308509831eabd4897ef56a72eb` 由 Bundletool 1.17.2 在 Android 15 Pixel 6 隔离模拟器实际安装。运行时内存页为 16,384 字节，基础、arm64 和 xxhdpi 三份分包均匹配设备端 SHA-256。逐本从系统文件入口打开样书，跳末页，结束应用进程并移除下载副本。简中、英语、韩文、繁体中文、日文和阿拉伯文 TXT／EPUB 从书库冷启动均读回末句，**12／12**。Big5 TXT 第 15 页，日文竖排 EPUB 第 14 页，阿拉伯文 RTL TXT／EPUB 分别第 18、14 页。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>`，退出码为 0。本轮临时 SDK 使用独立的命令行工具及模拟器，连接共享平台和构建工具，在临时目录安装 Android 35 的 16 KB 镜像。镜像、签名、分包、样书和模拟器已清理。正式签名及实体安装仍待验收。
+
+### Android WorkOS 修订候选的覆盖安装（2026-12-13）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 先安装回退 APK `064e6e03907a-f571a5e3dc79`，从系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT，逐本读至末页并移除下载副本。用同一测试证书覆盖安装当前 APK `f378ae5e6dff-a99091d060bc`，两个设备均核对实际安装的签名 APK SHA-256 `330a904b5b5b74e23766183857ca5b0daf864c8587f71af1f3ae37fd0002c6f1`。从原书库冷启动续读 **6／6**，手机版分别恢复第 15、14、18 页，平板分别恢复第 13–14、10、13–14 页，均读回原文末句。手机测试期间有一次系统界面树为空，测试重试后继续执行并通过。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --cold-only --upgrade-from <回退 APK> --apk <当前 APK>`，退出码为 0。临时签名、样书、构建及模拟器已清理。本轮验证书库和续读，正式签名真机与账户会话的覆盖安装仍待验收。
