@@ -5950,3 +5950,9 @@ iPad Pro 11 英寸 M4 隔离模拟器从系列筛选修订前的 `fcc7cff1` Rele
 **iPhone iOS 18.1 书签覆盖安装复验。** iPhone 16 Pro 隔离模拟器从 `fcc7cff1` 覆盖安装当前 Release `bd754d8a9ab3a943a9f13cc0fa3c489ed63a9efd8a36d7101116b7ed10d78d48`。三份原书 SHA-256、原文位置和书签 UUID 全部保留。逐本从新版标注面板点开旧书签，读到开篇，再跳回同一末段，**3／3**。Big5 TXT 与日文竖排 EPUB 均保持第 16 页，后者保留原书页标 23，阿拉伯文 RTL TXT 保持第 20 页。
 
 首轮在查找书签按钮时触发 iOS 18.1 的 `XCTAutomationSupport` 日志回调崩溃。改为每份样书在独立 XCTest 进程执行，保留升级前后的所有断言，复跑退出码为 0。使用上一小节命令，设备改为 `--device iphone`，运行时改为 `com.apple.CoreSimulator.SimRuntime.iOS-18-1`。临时构建、样书、模拟器及本轮崩溃报告已清理。
+
+### SYS-02 iOS 合并 EPUB 默认布局后立即结束进程（2026-12-13）
+
+iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装当前 Release `f36f4b6c854d6a28f7904c3c0518e7ae1154770418e05a0360d358e41c3744a7`。从系统文件选择器导入声明 EPUB 默认连续滚动的 Windows v1 阅读数据。出现「已合并阅读数据」后，测试直接终止应用进程，未先按 Home 或关闭提示。重开后导入声明分页的另一份数据，确认已有偏好仍优先，从系统文件选择器导出的 Windows v1 JSON 仍为 `epub-reading-mode: scroll`。原 EPUB 实测可连续滚动，重开仍使用连续滚动，并可单独改为单页。原件 SHA-256 一致。
+
+使用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --epub-exchange-only` 复跑，退出码为 0。当前版本未复现历史记录中的终止后偏好丢失。本轮使用 XCTest 的进程终止，正式签名真机待复验。临时构建、样书、导入导出文件和模拟器已清理。

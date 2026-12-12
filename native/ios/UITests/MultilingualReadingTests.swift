@@ -2018,7 +2018,7 @@ final class MultilingualReadingTests: XCTestCase {
                 folder.tap()
             }
 
-            func importDefaults(_ file: String) {
+            func importDefaults(_ file: String, terminateAfterMerge: Bool = false) {
                 tap(app.buttons["导入阅读数据"].firstMatch)
                 let filename = NSPredicate(format: "label IN %@", [file, file + ".json"])
                 let document = app.cells.containing(.staticText, identifier: file + ".json").firstMatch
@@ -2034,7 +2034,13 @@ final class MultilingualReadingTests: XCTestCase {
                 XCTAssertTrue(merge.waitForExistence(timeout: 120), app.debugDescription)
                 merge.tap()
                 XCTAssertTrue(app.alerts.staticTexts["已合并阅读数据。"].waitForExistence(timeout: 15))
-                tap(app.alerts.buttons["好"].firstMatch)
+                if terminateAfterMerge {
+                    app.terminate()
+                    app.launch()
+                    openExchange()
+                } else {
+                    tap(app.alerts.buttons["好"].firstMatch)
+                }
             }
             func exportDefaults() {
                 tap(app.buttons["导出阅读数据"].firstMatch)
@@ -2048,7 +2054,7 @@ final class MultilingualReadingTests: XCTestCase {
 
             openExchange()
             if exchange == .importThenExport {
-                importDefaults("QA-EPUB-Scroll")
+                importDefaults("QA-EPUB-Scroll", terminateAfterMerge: true)
                 importDefaults("QA-EPUB-Page")
             }
             exportDefaults()
