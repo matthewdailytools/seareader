@@ -3979,7 +3979,8 @@ struct MobileReader: View {
                                     layout {
                                         TextField(settled ? LocalizedStringKey("1–\(pages.entries.count)") : LocalizedStringKey("页码"),
                                                   text: $pageDraft)
-                                            .keyboardType(.numberPad)
+                                            .keyboardType(UIDevice.current.userInterfaceIdiom == .pad &&
+                                                          dynamicType.isAccessibilitySize ? .numbersAndPunctuation : .numberPad)
                                             .submitLabel(.go)
                                             .onSubmit(goToPage)
                                             .accessibilityLabel("页码")
