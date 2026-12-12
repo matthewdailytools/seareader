@@ -5818,3 +5818,7 @@ Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f49
 ### 当前 iPad 候选的 WorkOS 原生入口（2026-12-12）
 
 iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装含精确跳页修订的 Release `4761ef645e6f15f3b43404ceac01611a295db910a1130299a26c4366e3001f6d`。从原生设置分别核对简体中文、英语、日语中的账号界面和 WorkOS 登录或注册入口，**3／3**。用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --cloud-account-only` 复跑，退出码为 0，临时构建与隔离模拟器已清理。本轮未使用真实账号。[四端线上认证与同步](#workos-public-all-four-native)
+
+### Android 当前候选的签名后归档校验（2026-12-12）
+
+在受控临时目录中用一次性测试证书签署当前发布 APK，签名前后应用负载一致。Android Build Tools 35.0.0 验证 API 26 起的 APK 签名，v2、v3 校验通过，签名后的 16 KB ZIP 对齐也通过。临时签名和测试 APK 已清理。真机验收仍需正式分发密钥及实体设备。操作见[构建与签名说明](README.md)。

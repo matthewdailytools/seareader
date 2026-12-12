@@ -103,6 +103,8 @@ iPhone／iPad 真机内测使用 Xcode 的 Release Testing 分发。用 `project
 
 Android 脚本在临时目录构建 Release APK、AAB 并运行 lint。通过后将两个未签名包和 SHA-256 校验清单一同发布到 `release/android/` 下的哈希目录。每次成功发布后保留当前候选及最近一个回退候选，自动清理超过 24 小时且目录内容和校验清单符合发布格式的旧候选。需要长期保留某个候选时，在该候选目录内创建 `.keep` 文件。真机安装和分发需要对应签名。
 
+Android 真机直接安装使用分发签名的 APK。先对未签名 APK 执行 `zipalign -c -P 16 4`。如需重新对齐，在签名之前完成。用对应分发密钥执行 `apksigner sign --ks <密钥库> --out <签名APK> <未签名APK>`，在提示时输入密码。再用 `apksigner verify --verbose --min-sdk-version 26` 和 `zipalign -c -P 16 4` 检查签名 APK。覆盖安装前确认签名证书与设备上的版本匹配，以保留书库和阅读数据。[APK 签名](https://developer.android.com/tools/apksigner) · [16 KB ZIP 对齐](https://developer.android.com/tools/zipalign)
+
 默认测试使用仓库附带及本地生成的样本，包括 Android 实际导出的 PDF 选区高亮。需要真实 KindleGen 样本的额外用例在缺少样本时跳过。可把共用的 KindleGen 样本放入 `native/android/app/src/androidTest/assets/`，运行 `native/ios/check.sh` 时会在临时测试工程中补齐相应样本。 如需在 Android 回读 iOS 的 PDF 高亮测试导出，可在执行 `xcodebuild` 时设置 `TEST_RUNNER_SEAREADER_KEEP_PDF_EXCHANGE_FIXTURE=1`，在模拟器应用缓存中取得各标注样式的 JSON。
 
 当前工程覆盖文件导入、书库、基础阅读与续读，以及 RSS／OPDS 订阅、下载预览和独立入库。iOS 测试复用 TXT、EPUB、PDF、FB2／ZIP、HTML、DOCX、ODT、CBZ 和 AZW4 样本；Android 已接入 TXT、PDF、基础横排 EPUB、FB2／ZIP、HTML、DOCX、ODT、CBZ、无 DRM 的旧版 MOBI／AZW／PRC、AZW3／KF8 重排正文和 AZW4 Print Replica。解析样本通过只证明相应格式可识别和读取。各端的排版、手势、高级格式、书源下载和数据交换仍按跨端功能清单逐项验证。
