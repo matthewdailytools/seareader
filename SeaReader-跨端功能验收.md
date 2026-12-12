@@ -49,9 +49,9 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 系列筛选修订后的 Release `731628b5…`。[当前 26.4 回归](#apple-series-filtered-viewport-fix) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。最大辅助字号下核对系统文件交接、章节跳转、末段及冷启动续读，另通过系统分屏 4／4。 | 系列筛选修订后的 Release `cb5a8c6c…`，分屏专项 `96f73581…`。[当前 26.4 回归](#apple-current-ipad-accessibility) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | Pixel 6 的当前 APK 通过 12／12，当前 AAB 在 16 KB 环境通过 12／12 系统导入与冷启动。Pixel Tablet 使用当前 APK 通过四份样书的系统分屏。 | [当前 APK](#android-fragment-multilingual-release) · [当前 16 KB AAB](#android-fixed-fragment-aab-16k) · [当前平板系统分屏](#android-fragment-release-system-split) |
-| Android 8.0 Pixel 2 原生 Release 模拟器 | 当前 APK 完整多语言与冷启动各通过 12／12，另外通过旧编码 5／5 和覆盖安装续读 3／3。 | [当前多语言实测](#android-current-api26-full-multilingual) · [当前覆盖安装](#android-fragment-upgrade) · [当前片段定位](#android-fixed-fragment-release) · [当前选区验收](#android-fragment-selection) |
-| Android 14 Pixel Tablet 原生 Release 模拟器 | 当前 APK 通过 12／12 和 RTL 固定版旋转，另通过竖屏固定版片段定位。上一候选通过冷启动 12／12。 | [当前 APK](#android-fragment-multilingual-release) · [当前平板片段定位](#android-tablet-fragment-return) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | Pixel 6 的 `064e6e03…` APK 通过 12／12，同版 AAB 在 16 KB 环境通过 12／12 系统导入与冷启动。Pixel Tablet 使用同版 APK 通过四份样书的系统分屏。 | [当前 APK](#android-fragment-multilingual-release) · [当前 16 KB AAB](#android-fixed-fragment-aab-16k) · [当前平板系统分屏](#android-fragment-release-system-split) |
+| Android 8.0 Pixel 2 原生 Release 模拟器 | `064e6e03…` APK 完整多语言与冷启动各通过 12／12，另外通过旧编码 5／5 和覆盖安装续读 3／3。 | [当前多语言实测](#android-current-api26-full-multilingual) · [当前覆盖安装](#android-fragment-upgrade) · [当前片段定位](#android-fixed-fragment-release) · [当前选区验收](#android-fragment-selection) |
+| Android 14 Pixel Tablet 原生 Release 模拟器 | `064e6e03…` APK 通过 12／12 和 RTL 固定版旋转，另通过竖屏固定版片段定位。上一候选通过冷启动 12／12。 | [当前 APK](#android-fragment-multilingual-release) · [当前平板片段定位](#android-tablet-fragment-return) |
 
 Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两种退出均清除了便携包解压目录、样书与测试数据。另一套完整冒烟连续两次在阅读器「更多」菜单的滚轮消息探针超时。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48306307060/job/148313567892)
 
@@ -90,20 +90,20 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-2026-12-13 复核四份候选归档及两份真机样书包的 SHA-256，均与下列记录一致。Android APK 再次通过 16 KB ZIP 对齐。Apple 包基于[系列筛选位置修订](#apple-series-filtered-viewport-fix)的生产源码，Android `d59fa948` 发布源码之后的 Android 目录仅变更仪器测试。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
+2026-12-13 复核四份候选归档及两份真机样书包的 SHA-256，均与下列记录一致。Android APK 再次通过 16 KB ZIP 对齐。Apple 包基于[系列筛选位置修订](#apple-series-filtered-viewport-fix)的生产源码，Android 包包含[重新打开 WorkOS 登录页的修订](#android-workos-reopen)。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
 当前 Apple 归档包含[最大辅助字号下的 iPad 精确跳页修订](#ipad-accessibility-precise-page-fix)，以及[窄屏辅助字号下的流式 EPUB 翻页修订](#apple-stable-accessibility-epub-footer)，以及 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
-当前 Android APK 和 AAB 使用 `d59fa948` 的生产源码，包含旧 WebView 的固定版 EPUB 片段定位修订。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。Android 8.0 和 15 的手机模拟器已通过片段定位，当前 AAB 已在 Android 15 的 16 KB 环境实际拆分安装并通过十二份样书的冷启动续读。[候选校验与实测](#android-fixed-fragment-release) · [16 KB 分包实测](#android-fixed-fragment-aab-16k)
+当前 Android APK 和 AAB 包含 WorkOS 登录页重开和取消操作。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。回退候选 `064e6e03907a-f571a5e3dc79` 包含旧 WebView 的固定版 EPUB 片段定位修订，曾在 Android 15 的 16 KB 环境实际拆分安装并通过十二份样书的冷启动续读。两组归档中的八个原生库逐字节一致。[候选校验与实测](#android-fixed-fragment-release) · [16 KB 分包实测](#android-fixed-fragment-aab-16k)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `b1bc535daaa3c84e784cce35f89831f0cd56ca05eaf91172d3df7eb5453baa47` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `f3640a87fdb1b5762433132db48122d698f6e7e3371f99f2fd9368eaf0668e5d` |
-| Android 直接安装候选 | `release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` | `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72` |
-| Android 分发候选 | `release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.aab` | `f571a5e3dc7953aeecea3871c2c3ae86fc8c2d3eb6fb12051f9e0ca8aad78a6e` |
+| Android 直接安装候选 | `release/android/f378ae5e6dff-a99091d060bc/SeaReader-Android-unsigned.apk` | `f378ae5e6dff06b7654f8aebb50f7dcaeede811029fb6678184b285c79120e5a` |
+| Android 分发候选 | `release/android/f378ae5e6dff-a99091d060bc/SeaReader-Android-unsigned.aab` | `a99091d060bc1e4b5464176cd7d5a63c223af7308509831eabd4897ef56a72eb` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
@@ -5916,3 +5916,9 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release `
 ### Android 原生设备撤销与失效会话（2026-12-13）
 
 Android 8.0 Pixel 2、Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装当前 Release APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。通过原生账户弹窗，三端均识别本机设备，取消撤销后继续显示另一台设备，确认撤销后收起该设备且保留本机凭据。模拟服务对本机下一次设备列表请求返回 401 后，应用清除 Keystore 保护的会话并恢复登录入口。同期本机同步记录恢复和离线退出通过。复跑使用 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only --apk <当前 APK>`，最低版本另指定 `--device api26`，两轮退出码为 0。本轮使用模拟传输，临时构建、签名和模拟器已清理。
+
+<a id="android-workos-reopen"></a>
+
+### Android 原生 WorkOS 登录页重开和取消（2026-12-13）
+
+从浏览器返回原生账户页时，可以重新打开同一次 WorkOS 授权，也可以取消后发起新授权。Android 8.0 Pixel 2、Android 15 Pixel 6 和 Android 14 Pixel Tablet 实装新 Release APK。原生仪器拦截系统浏览器 Intent，并通过模拟传输核对重开复用原服务端授权请求、取消后发起第二条独立请求，**3／3**。会话恢复、离线退出和设备撤销同时通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only --apk <当前 APK>`，最低版本另指定 `--device api26`。真实托管登录见[线上四端验收](#workos-public-all-four-native)。本轮临时构建、签名和模拟器已清理。

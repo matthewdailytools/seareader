@@ -468,6 +468,8 @@
     <string name="cloud_sign_in">Sign in or register with WorkOS</string>
     <string name="cloud_opening_browser">Opening the browser…</string>
     <string name="cloud_complete_in_browser">Finish signing in with WorkOS in the browser, then return to SeaReader.</string>
+    <string name="cloud_reopen_browser">Reopen sign-in page</string>
+    <string name="cloud_cancel_sign_in">Cancel sign-in</string>
     <string name="cloud_browser_unavailable">The browser could not be opened.</string>
     <string name="cloud_flow_expired">The sign-in request expired. Start again.</string>
     <string name="cloud_workos_retrying">Could not check sign-in. Retrying…</string>

@@ -464,6 +464,8 @@
     <string name="cloud_sign_in">WorkOS でサインイン・登録</string>
     <string name="cloud_opening_browser">ブラウザを開いています…</string>
     <string name="cloud_complete_in_browser">ブラウザで WorkOS のサインインを完了し、SeaReader に戻ってください。</string>
+    <string name="cloud_reopen_browser">サインインページを開き直す</string>
+    <string name="cloud_cancel_sign_in">サインインをキャンセル</string>
     <string name="cloud_browser_unavailable">ブラウザを開けませんでした。</string>
     <string name="cloud_flow_expired">サインインの有効期限が切れました。もう一度開始してください。</string>
     <string name="cloud_workos_retrying">サインイン結果を確認できませんでした。再試行中…</string>

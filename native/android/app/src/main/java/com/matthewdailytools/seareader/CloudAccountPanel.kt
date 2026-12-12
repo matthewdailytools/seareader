@@ -112,17 +112,23 @@ internal class CloudAccountPanel(
         val name = cloudTextLimit(Build.MODEL.replace(Regex("[\\p{Cc}\\p{Cf}]"), "").trim(), 60).ifEmpty { "Android" }
         runTask({ api.startWorkOs(locale, name) }) { started ->
             flow = started
-            waitingForBrowser = true
-            status = R.string.cloud_complete_in_browser
-            render()
-            try {
-                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(started.browserUrl))
-                    .addCategory(Intent.CATEGORY_BROWSABLE))
-            } catch (_: android.content.ActivityNotFoundException) {
-                stopWorkOs(R.string.cloud_browser_unavailable)
-            } catch (_: SecurityException) {
-                stopWorkOs(R.string.cloud_browser_unavailable)
-            }
+            openWorkOsBrowser(started)
+        }
+    }
+
+    private fun openWorkOsBrowser(current: CloudWorkOsFlow) {
+        if (busy || current !== flow) return
+        handler.removeCallbacks(poll)
+        waitingForBrowser = true
+        status = R.string.cloud_complete_in_browser
+        render()
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(current.browserUrl))
+                .addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: android.content.ActivityNotFoundException) {
+            stopWorkOs(R.string.cloud_browser_unavailable)
+        } catch (_: SecurityException) {
+            stopWorkOs(R.string.cloud_browser_unavailable)
         }
     }
 
@@ -463,8 +469,10 @@ internal class CloudAccountPanel(
         val result = automation
         if (result != null) content.addView(text(activity.getString(R.string.cloud_sync_result,
             result.sent, result.received, result.conflicts.size + bookmarkReviews.size, result.pending, result.rejected, result.unavailable)))
-        if (flow != null) {
-            content.addView(button(R.string.cancel, true) { stopWorkOs(0) })
+        val authorization = flow
+        if (authorization != null) {
+            content.addView(button(R.string.cloud_reopen_browser, true) { openWorkOsBrowser(authorization) })
+            content.addView(button(R.string.cloud_cancel_sign_in, true) { stopWorkOs(0) })
         } else if (current == null) {
             content.addView(button(R.string.cloud_sign_in, !busy, ::startWorkOs))
         } else {

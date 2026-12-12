@@ -470,6 +470,8 @@
     <string name="cloud_sign_in">通过 WorkOS 登录或注册</string>
     <string name="cloud_opening_browser">正在打开浏览器…</string>
     <string name="cloud_complete_in_browser">请在浏览器中完成 WorkOS 登录，再返回 SeaReader。</string>
+    <string name="cloud_reopen_browser">重新打开登录网页</string>
+    <string name="cloud_cancel_sign_in">取消登录</string>
     <string name="cloud_browser_unavailable">无法打开浏览器。</string>
     <string name="cloud_flow_expired">登录请求已过期，请重新发起。</string>
     <string name="cloud_workos_retrying">暂时无法检查登录结果，正在重试…</string>

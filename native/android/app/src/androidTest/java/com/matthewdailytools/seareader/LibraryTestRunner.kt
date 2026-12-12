@@ -1570,6 +1570,7 @@ class LibraryTestRunner : Instrumentation() {
         val remote = "macOS test peer"
         val revoked = java.util.concurrent.atomic.AtomicBoolean()
         val sessionEnded = java.util.concurrent.atomic.AtomicBoolean()
+        val authorizationStarts = java.util.concurrent.atomic.AtomicInteger()
         val api = CloudApiClient(connect = { url -> object : javax.net.ssl.HttpsURLConnection(url) {
             private val reply by lazy {
                 when (requestMethod to url.path) {
@@ -1584,10 +1585,16 @@ class LibraryTestRunner : Instrumentation() {
                         check(revoked.compareAndSet(false, true))
                         JSONObject().put("ok", true)
                     }
+                    "POST" to "/api/v1/auth/native/start" -> {
+                        val flow = authorizationStarts.incrementAndGet().toString().padStart(43, 'a')
+                        JSONObject().put("flowId", flow)
+                            .put("browserUrl", "$SEA_READER_CLOUD_ORIGIN/auth/native?flow=$flow").put("expiresIn", 600)
+                    }
                     else -> error("Unexpected device request: $requestMethod ${url.path}")
                 }
             }
-            override fun getResponseCode() = if (sessionEnded.get()) 401 else 200
+            override fun getResponseCode() = if (sessionEnded.get() && url.path == "/api/v1/devices") 401 else 200
+            override fun getOutputStream() = java.io.ByteArrayOutputStream()
             override fun getContentType() = "application/json"
             override fun getInputStream() = reply.toString().byteInputStream()
             override fun getErrorStream() = """{"error":"unauthenticated"}""".byteInputStream()
@@ -1634,6 +1641,35 @@ class LibraryTestRunner : Instrumentation() {
                     clickAccessibilityNode(devices)
                     waitForAccessibilityNode(activity.getString(R.string.cloud_sign_in)) { it.isVisibleToUser && it.isEnabled }
                     check(store.load() == null)
+                    val filter = android.content.IntentFilter(Intent.ACTION_VIEW).apply {
+                        addCategory(Intent.CATEGORY_BROWSABLE)
+                        addDataScheme("https")
+                        addDataAuthority(android.net.Uri.parse(SEA_READER_CLOUD_ORIGIN).host, null)
+                        addDataPath("/auth/native", android.os.PatternMatcher.PATTERN_LITERAL)
+                    }
+                    val browser = addMonitor(filter, null, true)
+                    try {
+                        val signIn = activity.getString(R.string.cloud_sign_in)
+                        val reopen = activity.getString(R.string.cloud_reopen_browser)
+                        val cancel = activity.getString(R.string.cloud_cancel_sign_in)
+                        clickAccessibilityNode(signIn)
+                        waitForAccessibilityNode(reopen) { it.isVisibleToUser }
+                        waitForIdleSync()
+                        check(browser.hits == 1 && authorizationStarts.get() == 1)
+                        clickAccessibilityNode(reopen)
+                        waitForIdleSync()
+                        check(browser.hits == 2 && authorizationStarts.get() == 1)
+                        clickAccessibilityNode(cancel)
+                        waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled }
+                        clickAccessibilityNode(signIn)
+                        waitForAccessibilityNode(reopen) { it.isVisibleToUser }
+                        waitForIdleSync()
+                        check(browser.hits == 3 && authorizationStarts.get() == 2)
+                        clickAccessibilityNode(cancel)
+                        waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled }
+                    } finally {
+                        removeMonitor(browser)
+                    }
                 } finally {
                     runOnMainSync(panel::close)
                 }
@@ -1643,7 +1679,8 @@ class LibraryTestRunner : Instrumentation() {
             if (previous != null) store.save(previous)
             runOnMainSync(activity::finish)
         }
-        return "ANDROID CLOUD DEVICE REVOCATION PASS cancel preserved peer; confirmed DELETE removed peer; 401 cleared local session"
+        return "ANDROID CLOUD DEVICE REVOCATION PASS cancel preserved peer; confirmed DELETE removed peer; " +
+            "401 cleared local session; browser reopened the same flow and cancel allowed a new flow"
     }
 
     private fun verifyLocalizedPreviewRecovery(): String {
