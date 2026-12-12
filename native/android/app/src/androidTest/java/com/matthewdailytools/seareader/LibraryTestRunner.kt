@@ -5895,7 +5895,9 @@ class LibraryTestRunner : Instrumentation() {
                             const range = document.createRange();
                             range.setStart(node, start);
                             range.setEnd(node, start + 6);
-                            const box = range.getBoundingClientRect(), viewport = window.visualViewport;
+                            const box = range.getBoundingClientRect();
+                            const viewport = window.visualViewport ||
+                                { offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight };
                             return [(box.left + box.width / 2 - viewport.offsetLeft) / viewport.width,
                                 (box.top + box.height / 2 - viewport.offsetTop) / viewport.height];
                         })()
@@ -7871,13 +7873,24 @@ class LibraryTestRunner : Instrumentation() {
             "string", "android")
         check(more != 0)
         val overflow = activity.getString(more)
+        val closeMore = android.content.res.Resources.getSystem().getIdentifier("floating_toolbar_close_overflow_description",
+            "string", "android")
 
-        fun action(name: String): AccessibilityNodeInfo? = automation.windows.asSequence()
+        fun toolbarRoots() = automation.windows.asSequence()
             .filter { !requireVisibleToolbar || it.id != readerWindow }.mapNotNull { it.root }
+
+        fun action(name: String): AccessibilityNodeInfo? = toolbarRoots()
             .flatMap { it.findAccessibilityNodeInfosByText(name).asSequence() }
-            .filter { it.text?.toString() == name || it.contentDescription?.toString() == name }
+            .filter { name.equals(it.text?.toString(), ignoreCase = true) || it.contentDescription?.toString() == name }
             .flatMap { generateSequence(it) { node -> node.parent } }
-            .firstOrNull { it.isVisibleToUser && it.isClickable }
+            .firstOrNull { node ->
+                // Older floating toolbars can report clipped accessibility visibility after scrolling.
+                node.isClickable && (node.isVisibleToUser || requireVisibleToolbar && toolbarRoots().any { root ->
+                    val button = Rect().also(node::getBoundsInScreen)
+                    val popup = Rect().also(root::getBoundsInScreen)
+                    root.windowId == node.windowId && !button.isEmpty && popup.contains(button)
+                })
+            }
 
         fun click(node: AccessibilityNodeInfo): Boolean {
             if (!requireVisibleToolbar) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -7889,7 +7902,12 @@ class LibraryTestRunner : Instrumentation() {
 
         fun activate() {
             var overflowOpened = false
+            var overflowPolls = 0
             var previousBounds: Rect? = null
+            fun overflowList(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+                if (node.className == "android.widget.ListView" && node.isVisibleToUser) return node
+                return (0 until node.childCount).firstNotNullOfOrNull { node.getChild(it)?.let(::overflowList) }
+            }
             repeat(20) {
                 val selectedAction = action(label)
                 if (selectedAction != null) {
@@ -7907,6 +7925,28 @@ class LibraryTestRunner : Instrumentation() {
                     if (!overflowOpened) {
                         val toggle = action(overflow)
                         overflowOpened = toggle?.let(::click) == true
+                    } else if (requireVisibleToolbar && ++overflowPolls % 4 == 0) {
+                        val list = toolbarRoots().firstNotNullOfOrNull(::overflowList)
+                        val bounds = list?.let { Rect().also(it::getBoundsInScreen) }
+                            ?: if (closeMore != 0) {
+                                val close = action(activity.getString(closeMore))
+                                val root = close?.let { button -> toolbarRoots().firstOrNull { it.windowId == button.windowId } }
+                                root?.let {
+                                    val popup = Rect().also(it::getBoundsInScreen)
+                                    val button = Rect().also(close::getBoundsInScreen)
+                                    if (button.centerY() > popup.centerY()) popup.bottom = button.top
+                                    else popup.top = button.bottom
+                                    popup
+                                }
+                            } else null
+                        if (bounds != null && !bounds.isEmpty) {
+                            val x = bounds.centerX()
+                            val start = bounds.bottom - bounds.height() / 6
+                            val end = bounds.top + bounds.height() / 6
+                            val swipe = "input touchscreen swipe $x $start $x $end 300"
+                            android.os.ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(swipe))
+                                .use { it.readBytes() }
+                        }
                     }
                 }
                 SystemClock.sleep(100)
