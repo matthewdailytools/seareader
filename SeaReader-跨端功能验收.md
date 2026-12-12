@@ -5576,3 +5576,9 @@ Bundletool 1.17.2 从 AAB `f571a5e3dc7953aeecea3871c2c3ae86fc8c2d3eb6fb12051f9e0
 Android 14 Pixel Tablet 以竖屏运行发布 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。在 230% 下，正文触点、本页链接、原书页码与停靠目录均定位到第 2 页同一片段，返回核对各入口原视口。关闭目录后重开仍保留视口，竖屏连续滚动的原书页码入口也通过。此前的横屏连续滚动结果保持有效。
 
 验收先将临时平板切到有横向平移空间的竖屏。目录打开后以实际变窄的视口作为跳转前基准。触点探针读到旧帧时重新采样，以当前可见字形和 DOM 命中共同确认触点。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --fixed-epub-fragments-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、签名、样书与模拟器均已清理。
+
+### SYS-02 Android 固定版 EPUB 修订候选的覆盖安装（2026-12-12）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器先安装回退候选 `eee8e6bebac2-deb3d89471be`，经系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT，逐本读到末页并移除下载副本。用同一临时签名覆盖安装新候选 `064e6e03907a-f571a5e3dc79`。两个设备均核对替换后的安装哈希 `acd95532dfbe85d51eb213a55eed50be67d1d8d161ba1543aa532e10ca996f1d`，并在新进程从原书库恢复三本书的末页和末句，**6／6**。
+
+用 `python3 -B native/tests/verify_android_multilingual.py --device both --cold-only --upgrade-from <回退 APK> --apk <当前 APK>` 复跑，退出码为 0。临时签名、样书、构建与模拟器已清理。正式签名的真机覆盖安装仍待验收。
