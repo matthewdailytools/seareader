@@ -5786,3 +5786,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e
 ### RD-03 当前 Apple 候选的阅读时暂缓熄屏（2026-12-12）
 
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 iOS／iPadOS 26.4 隔离模拟器实装同一 Release `eb963ae54f6439beb92ca5ef2e3e7fed58dc80488707a76f0e62493949bb5fe3`。两端各导入一份原件哈希一致的样书，从原生排版菜单核对暂缓熄屏默认关闭、开启、终止并重新打开后保留启用，以及再次关闭，**2／2**。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --reading-display-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。实体设备的实际熄屏时间仍待验收。
+
+### SYS-01 当前 iPad 候选的最大辅助字号分屏（2026-12-12）
+
+iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装含精确跳页修订的 Release `a7751dfbf15a04ba32370d0e8abb7429387e1bd30bc9c9f1a783fbd2978dae48`，启用最大辅助字号。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 的四份入库原件匹配 SHA-256。与 Safari 实际分屏，读区宽度均为 834 → 412 → 834 pt。四份样书均保持原文位置，窄窗可打开并返回临时目录，全宽恢复停靠目录和已选章节，**4／4**。
+
+通过 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only --maximum-text-size` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。实体平板分屏仍待验收。
