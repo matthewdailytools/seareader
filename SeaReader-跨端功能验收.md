@@ -5834,3 +5834,7 @@ Android 15 Pixel 6 隔离模拟器实装 APK `064e6e03907a9de254ac1231804a788f49
 ### SRC-01／SRC-02 当前 Apple 候选的 Big5 书源往返（2026-12-12）
 
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release `e3b8f43dec8bea81e6bf068e2473931c1081270bd2763bd5c6e43b682cbf0ee9`。两端实测读取 HTTP 声明 Big5 的 RSS，下载以 `.html` 结尾的 Big5 TXT，预览、入库并清除下载后冷启动续读，**2／2**。iPhone 恢复第 16／16 页，iPad 恢复第 8／8 页，均读到第二章末段。两份入库原件 SHA-256 均为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`。用 `python3 -B native/tests/verify_apple_big5_rss.py --device iphone --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --html-endpoint` 复跑，退出码为 0。临时服务、构建、样书和隔离模拟器已清理。
+
+### SRC-01 当前 Apple 候选的 OPDS 长目录返回（2026-12-12）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release `52a37a2744111dc852eddcecb6a7b589a518db82d839907ad26444eb664c5129`。两端从原生订阅界面打开长目录，实测滚动到第 31 卷并进入子目录。返回与冷启动后可在原视口重新打开同一卷。每端服务端均记录一次目录、四次第 31 卷子目录和一次下一页请求，全部返回 HTTP 200。以 `python3 -B native/tests/verify_apple_catalog_return.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 复跑，退出码为 0。临时服务、构建和隔离模拟器已清理。
