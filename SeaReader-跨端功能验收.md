@@ -5740,3 +5740,5 @@ iPadOS 26.4 的 iPad Pro 11 英寸 M4 隔离模拟器安装 Release `08ab1c65d00
 iPhone 16 Pro 的 iOS 26.4 隔离模拟器用当前生产源码运行 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -parallel-testing-enabled NO -only-testing:SeaReaderTests`，目标为本次创建的设备 UUID。185 项中 **175 通过、10 跳过、0 失败**，退出码为 0。跳过项依赖额外夹具，包括 Android 跨页 TXT 交换与本机 HTTP 故障服务。同步组件八项均通过。本轮证据为原生 XCTest，实际系统文件入口、精确跳页和 WorkOS 托管授权另见对应实测。临时构建、样书和隔离模拟器已清理。
 
 **补跑本地 HTTP 书源。** 同一 iPhone Release 源码在 iOS 26.4 新建隔离模拟器，按 README 启动临时故障书源并设置 `TEST_RUNNER_SEAREADER_SOURCE_FIXTURE_URL` 和 `TEST_RUNNER_SEAREADER_QUEUE_FAULTS`。以 `-only-testing:SeaReaderTests/MobileSourceTests` 复跑，**22／22** 通过，此前默认跳过的八项 HTTP 夹具用例均执行。实测覆盖断流重试、重开后的非零 Range 续传、错误范围清理、空响应重试、取消清前缀、超限中断和书源下载入库。首次主机就绪探测未连接到回环服务，使用明确绕过代理的回环探测后完整通过，退出码为 0。临时服务、构建、样书和隔离模拟器已清理。
+
+**补跑 Android ↔ iPhone 跨页 TXT 交换。** Android 15 Pixel 6 用当前候选 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72` 导出跨页 TXT 和 Windows v1 阅读数据。iPhone 16 Pro 的 iOS 26.4 隔离模拟器用当前 Release 在 `MobileExchangeTests/testCrossPageTXTExchangeFromAndroid` 实际合并两次，冷重开后仍只有一条标注，引文与附注一致，随后重新导出。Android 读取 iOS 导出文件，核对原有两页分段和唯一标注，往返各阶段退出码为 0。按 README 的跨页 TXT 往返入口复跑。临时签名、交换样本、构建和隔离模拟器已清理。
