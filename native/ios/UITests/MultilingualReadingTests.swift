@@ -1035,6 +1035,48 @@ final class MultilingualReadingTests: XCTestCase {
         }
     }
 
+    func testHomeResumeCardsAndReturn() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
+        app.launch()
+        let all = app.buttons["home-resume-all"].firstMatch
+        XCTAssertTrue(all.waitForExistence(timeout: 15))
+        let cards = app.buttons.matching(NSPredicate(format:
+            "identifier BEGINSWITH %@ AND NOT (identifier BEGINSWITH %@) AND identifier != %@",
+            "home-resume-", "home-resume-hide-", "home-resume-all"))
+        XCTAssertEqual(cards.count, 3)
+        let third = cards.matching(NSPredicate(format: "label BEGINSWITH %@", "Resume Volume 3")).firstMatch
+        let first = cards.matching(NSPredicate(format: "label BEGINSWITH %@", "Resume Volume 1")).firstMatch
+        XCTAssertTrue(first.exists)
+        XCTAssertTrue(third.exists, cards.debugDescription)
+        let centerY = first.frame.midY / app.frame.height
+        let startX = (first.frame.maxX - 12) / app.frame.width
+        let endX = (first.frame.minX + 12) / app.frame.width
+        for _ in 0..<3 where !third.isHittable {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: startX, dy: centerY))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: endX, dy: centerY))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        XCTAssertTrue(third.isHittable, cards.debugDescription)
+        third.tap()
+        let progress = app.buttons["阅读进度"].firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 15))
+        let onSecondPage = NSPredicate(format: "value BEGINSWITH %@", "第 2 页")
+        let second = XCTNSPredicateExpectation(predicate: onSecondPage, object: progress)
+        XCTAssertEqual(XCTWaiter.wait(for: [second], timeout: 15), .completed, progress.debugDescription)
+        app.buttons["返回"].firstMatch.tap()
+        let returned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in third.isHittable }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: 15), .completed)
+        all.tap()
+        let fourth = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Resume Volume 4")).firstMatch
+        XCTAssertTrue(fourth.waitForExistence(timeout: 15))
+        fourth.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: onSecondPage, object: progress)],
+                                      timeout: 15), .completed)
+        print("APPLE_MULTILINGUAL_HOME_RESUME_PASS")
+    }
+
     func testReadingPageEdges() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

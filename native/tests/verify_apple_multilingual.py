@@ -184,7 +184,7 @@ def import_samples(device, app, samples):
     sim("terminate", device, BUNDLE_ID)
 
 
-def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False):
+def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False, home_resume=False):
     # Keep tests of the loaded library independent of the simulator's file-delivery service.
     sim("install", device, str(app))
     shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
@@ -202,6 +202,8 @@ def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False
         book = {"id": digest, "filename": destination.name,
                 "title": details["title"] if source.suffix == ".epub" else source.stem,
                 "author": details.get("author", ""), "format": source.suffix[1:].upper(), "imported": 0, "favorite": False}
+        if home_resume:
+            book.update(opened=100 - len(books), location=1, readingPageCount=2)
         if selection_notes:
             book["highlights"] = [{"id": str(uuid.uuid4()), "chapter": 0, "offset": 0, "quote": "Chapter",
                                    "note": f"Original {book['format']} note"}]
@@ -950,10 +952,11 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         prepare_shelf_drop_files(device, app, samples)
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
-    elif geometry_mode or mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
+    elif geometry_mode or mode in ("home-resume", "progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility"):
-        prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry")
+        prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry",
+                               home_resume=mode == "home-resume")
     else:
         import_samples(device, app, samples)
         print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
@@ -1047,6 +1050,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "directory-scroll": "testReaderDirectoryRestoresScrolledChapterContext",
         "shelf-drop": "testDropsTypedBookRepresentationsIntoShelf",
         "series-overview": "testSeriesOverviewRestoresViewportThroughVolumeAndColdReturn",
+        "home-resume": "testHomeResumeCardsAndReturn",
         "big5": "testBig5ManualEncodingSurvivesColdReopen",
         "direction": "testReadingPageEdges",
         "study-cards": "testEPUBStudyCardsAcrossLayouts",
@@ -1262,6 +1266,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
             raise RuntimeError(f"{label} changed the source EPUB")
         print(f"{label} preserved the original authored vertical EPUB bytes", flush=True)
+        return
+    if mode == "home-resume":
+        if "APPLE_MULTILINGUAL_HOME_RESUME_PASS" not in output.splitlines():
+            raise RuntimeError(f"{label} did not verify home resume and return")
         return
     if mode == "shelf-drop":
         if re.findall(r"^APPLE_MULTILINGUAL_TYPED_DROP_PASS (\w+)$", output, re.MULTILINE) != ["PDF", "ODT"]:
@@ -1562,6 +1570,8 @@ def main():
                        help="Create a note directly from a PDFKit selection, retry, and reopen the saved anchor")
     modes.add_argument("--shelf-drop-only", dest="mode", action="store_const", const="shelf-drop",
                        help="Drag typed book attachments into the native shelf from disposable sources")
+    modes.add_argument("--home-resume-only", dest="mode", action="store_const", const="home-resume",
+                       help="Open the third home resume card and the fourth book from the full list")
     modes.add_argument("--series-overview-only", dest="mode", action="store_const", const="series-overview",
                        help="Restore a filtered series viewport after normal and cold reading return")
     modes.add_argument("--selection-note-retry-only", dest="mode", action="store_const", const="selection-note-retry",
@@ -1623,6 +1633,15 @@ def main():
             samples = [pdf, pdf_note_fallback_fixture(pdf.parent)] if args.mode == "pdf-selection-note" else copy_fixtures
         if args.mode == "shelf-drop":
             samples = prepare_shelf_drop_sources(ios)
+        if args.mode == "home-resume":
+            from FormatFeed.fixtures import pdf_book
+
+            samples = []
+            for number in range(1, 5):
+                title = f"Resume Volume {number}"
+                sample = fixtures / f"{title}.pdf"
+                sample.write_bytes(pdf_book(title, [(f"{title} opening", ()), (f"{title} ending", ())]))
+                samples.append(sample)
         if args.mode == "series-overview":
             samples = [fixtures / "en.epub"]
         if args.mode == "selection-note-retry":

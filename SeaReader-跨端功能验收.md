@@ -5870,3 +5870,7 @@ iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装 Release `9e2270ba5f7
 ### LIB-03 当前 Android 候选的首页续读与焦点（2026-12-13）
 
 Android 15 Pixel 6 及 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。两端均核对首页三张可横滑续读卡、第四本从「全部在读」打开，以及阅读返回后的书卡位置与输入焦点。首轮手机仪器异常退出，输出不足以定位原因；同一 APK 在新建隔离模拟器完整复跑，两端均通过，退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --home-resume-cards-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`。临时构建、样书、签名和模拟器已清理。
+
+### LIB-03 当前 Apple 候选的首页多书续读（2026-12-13）
+
+新增可重复的原生界面验收，用四份两页 PDF 在隔离书库预置第 2 页。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 模拟器安装同一 Release `492b7e45a0df41611541c2aa3c2bc416199553a6ffd6aa0da78d749e0fb3de7e`，每端四份夹具均匹配 SHA-256。两端从首页三张续读卡横滑到第三本，打开第 2 页并返回，原书卡仍可直接点按。再从「全部在读」打开第四本，同样恢复第 2 页，**2／2**。通过 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --home-resume-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
