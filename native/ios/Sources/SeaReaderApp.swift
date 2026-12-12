@@ -217,6 +217,7 @@ private struct MobileShelf: View {
     @State private var showingContinueList = false
     @State private var continueListSelection: MobileBook?
     @SceneStorage("mobileLibrarySearch") private var search = ""
+    @State private var librarySearchPresented = false
     @SceneStorage("mobileShelfFilter") private var shelfFilter = MobileShelfFilter.all
     @SceneStorage("mobileLibraryFormat") private var shelfFormatKey = ""
     @SceneStorage("mobileSeriesID") private var seriesID: String?
@@ -962,7 +963,7 @@ private struct MobileShelf: View {
                              String(localized: String.LocalizationValue(shelfFilter.title)))
             .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize && horizontalSizeClass == .compact
                                            ? .inline : .automatic)
-            .searchable(text: $search, prompt: Text(LocalizedStringKey(
+            .searchable(text: $search, isPresented: $librarySearchPresented, prompt: Text(LocalizedStringKey(
                 showsSeriesOverview ? "系列、书名或作者" : "书名或作者"
             )))
             .toolbar {
@@ -1001,7 +1002,10 @@ private struct MobileShelf: View {
             let matching = filteredSeries
             ScrollViewReader { scroll in
                 ScrollView { seriesOverview(matching).padding(20) }
-                    .scrollPosition(id: $visibleSeriesOverviewAtTop, anchor: .top)
+                    .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
+                        let visible = Set(ids)
+                        visibleSeriesOverviewAtTop = matching.first { visible.contains($0.id) }?.id
+                    }
                     .task(id: pendingSeriesOverviewAnchor) {
                         guard let anchor = pendingSeriesOverviewAnchor else { return }
                         await Task.yield()
@@ -1243,6 +1247,7 @@ private struct MobileShelf: View {
                     Button {
                         seriesOverviewAtTop = visibleSeriesOverviewAtTop ?? group.id
                         seriesOverviewSearch = search
+                        librarySearchPresented = false
                         search = ""
                         seriesID = group.id
                         libraryBookAtTop = nil

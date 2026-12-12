@@ -90,7 +90,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-2026-12-12 复核四份候选归档及两份真机样书包的 SHA-256，均与下列记录一致。Apple `e3a50caf` 发布源码之后的 iOS 和 macOS 目录无变更，Android `d59fa948` 发布源码之后的 Android 目录仅变更仪器测试。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
+2026-12-12 复核四份候选归档及两份真机样书包的 SHA-256，均与下列记录一致。Apple 包基于[系列筛选位置修订](#apple-series-filtered-viewport-fix)的生产源码，Android `d59fa948` 发布源码之后的 Android 目录仅变更仪器测试。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
@@ -100,8 +100,8 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `c88242d307d93c2ed15c285ac02fd78c03c096fca9415e817aedef73e687bcd4` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `925acbe80e8059176916061956c6653905b5fdb1fa8d5182e5c94aa109df53f5` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `b1bc535daaa3c84e784cce35f89831f0cd56ca05eaf91172d3df7eb5453baa47` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `f3640a87fdb1b5762433132db48122d698f6e7e3371f99f2fd9368eaf0668e5d` |
 | Android 直接安装候选 | `release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` | `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72` |
 | Android 分发候选 | `release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.aab` | `f571a5e3dc7953aeecea3871c2c3ae86fc8c2d3eb6fb12051f9e0ca8aad78a6e` |
 
@@ -5878,3 +5878,13 @@ Android 15 Pixel 6 及 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e
 **18.1 兼容复验。** 旧版 XCTest 查询屏外书卡是否可点按时报告无有效触点。测试改为核对书卡可见范围，滚动后在卡片内部点按。iPhone 16 Pro（iOS 18.1 和 26.4）与 iPad Pro 11 英寸 M4（iPadOS 18.1）均通过第三本续读、返回原卡位置及从完整列表打开第四本第 2 页。本轮 iPhone 两套系统使用同一 Release `1108a5d3fc2546df8107820c90441c7962f5c2b68ca3531c1b8eceb48adea031`，iPad 使用相同生产源码的 `2cb147ef13b299d70d20060923b2495404ea5cb9f7a4df8d6311ff2e3d91622c`，四份样书各运行均核对 SHA-256。复跑沿用 `--home-resume-only`，可重复指定两个 runtime。临时构建、样书和隔离模拟器已清理。
 
 **iPadOS 26.4 复验新版续读测试。** iPad Pro 11 英寸 M4 隔离模拟器使用 Release `0994fa7a9527cefa13e207a1ac4dceb91608648db3b03ebe183c4f310c450e16`，核对四份 PDF 原件 SHA-256，用修订后的卡片可见范围断言及内部触点通过第三本续读和返回、第四本完整列表续读。以 `--device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --home-resume-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+<a id="apple-series-filtered-viewport-fix"></a>
+
+### LIB-02 Apple 系列筛选后的返回位置修订（2026-12-13）
+
+iOS 26.4 的 iPhone 模拟器复现从筛选结果进入系列卷册后，活动的系统搜索遮住返回入口。结束搜索再返回时，可见首行偏移五项。修订在进入卷册时先保存筛选文本并关闭搜索界面，使用实际可见的第一项作为返回锚点。返回时恢复筛选与列表位置。
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release `7a3d9f2200dea98969ec2662ae06b96190ccc8981ddd474436ff4d07234c4104`，18.1 隔离模拟器安装同一生产源码的 `57444d417800c028e23fa12d73d59596e503813311d527d051f7fd7df95835fd`。四次均打开筛选列表的深处卷册，验证普通返回、冷启动恢复原文、再次返回原筛选视口，并核对续读检查点保存筛选及锚点。以 `python3 -B native/tests/verify_apple_multilingual.py --device both --series-overview-only` 分别指定两种系统运行时复跑，两轮退出码均为 0。
+
+同一生产源码重建上表未签名设备包，IPA 与应用 ZIP 的 20 个应用文件逐一一致。临时构建、样书和隔离模拟器已清理。

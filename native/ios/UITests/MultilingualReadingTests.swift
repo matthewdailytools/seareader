@@ -1559,8 +1559,10 @@ final class MultilingualReadingTests: XCTestCase {
         }
         func restoreOverview(_ originalRows: [Int], selected: XCUIElement, path: String) {
             let back = app.navigationBars.buttons["系列"].firstMatch
-            let cancelSearch = app.buttons["取消"].firstMatch
+            let cancelSearch = app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@",
+                ["取消", "关闭"])).firstMatch
             if !back.exists && cancelSearch.exists { tap(cancelSearch) }
+            XCTAssertTrue(back.waitForExistence(timeout: 15), app.debugDescription)
             tap(back)
             let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in selected.isHittable }, object: nil)
             if XCTWaiter.wait(for: [restored], timeout: 10) != .completed {
@@ -1568,7 +1570,7 @@ final class MultilingualReadingTests: XCTestCase {
             }
             let returnedRows = visibleRows().map(seriesNumber)
             XCTAssertLessThanOrEqual(abs((returnedRows.first ?? 0) - (originalRows.first ?? 0)), 1,
-                                     "Series overview did not return to the leading row after \(path)")
+                                     "Series overview did not return to the leading row after \(path): \(originalRows) → \(returnedRows)")
             XCTAssertGreaterThanOrEqual(Set(returnedRows).intersection(originalRows).count, 2)
         }
 
