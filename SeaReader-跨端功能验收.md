@@ -5890,3 +5890,5 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release `
 同一生产源码重建上表未签名设备包，IPA 与应用 ZIP 的 20 个应用文件逐一一致。临时构建、样书和隔离模拟器已清理。
 
 **系列修订后的小屏书库回归。** iPhone SE 第三代 iOS 26.4 隔离模拟器安装 Release `1d3166ae172c3375cc3a2f4656a57b7e55f3fb14807e9a02c2f3a8a404320125`，十二份原件 SHA-256 均一致。标准与最大辅助字号下三套外观 **6／6**，格式筛选、同书列表操作与收藏增删、取消导入后返回书库均通过。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only`，退出码为 0。临时构建、样书及隔离模拟器已清理。
+
+**Android 系列位置对照。** Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，筛选后打开第 18 项。工具栏返回、系统返回与冷启动续读后，均保留第 16 项的 y=-11 px 锚点及全部可见条目，手机 14 项、平板 13 项，**2／2**。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --series-overview-viewport-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、样书、签名及模拟器已清理。
