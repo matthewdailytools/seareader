@@ -5596,3 +5596,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。模拟同步传输下，两端固定版 EPUB 均通过物理页和书签上传、同页同步保留片段与视口、远端换页与冷启动恢复。流式 EPUB 通过原文锚点往返。SQLite v30 迁移、书签名称往返、A → B → A 账号隔离和原生冲突处置界面亦通过。
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，两个设备各三个阶段通过，退出码为 0。临时构建、签名、书库和模拟器已清理。真实授权与服务同步另见[四端线上验收](#workos-public-all-four-native)。
+
+### RD-04 Android 固定版 EPUB 修订候选的选区、笔记和翻译入口（2026-12-12）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器实装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，各通过暖读、冷启动和下载预览三个阶段。原生选区通过带出处复制、翻译原文交接、相邻查找和返回、230% 下重选高亮、笔记编辑及冷启动恢复。薄荷色高亮保存原稿矩形并可按 Windows v1 导出，下载预览的翻译仅接收选中文字且书库未入库。
+
+Android 8.0 Pixel 2 的相同专项停在系统选字溢出菜单。原生 ActionMode 包含「翻译」，但测试未在可见节点中找到该项。测试性溢出滚动也未解决，已撤回。API 26 的这一入口仍待验收。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --fixed-epub-selection-note-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，手机和平板整轮退出码为 0。各轮临时产物已清理。
