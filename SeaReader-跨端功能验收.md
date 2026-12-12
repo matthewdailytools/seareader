@@ -5888,3 +5888,5 @@ iOS 26.4 的 iPhone 模拟器复现从筛选结果进入系列卷册后，活动
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release `7a3d9f2200dea98969ec2662ae06b96190ccc8981ddd474436ff4d07234c4104`，18.1 隔离模拟器安装同一生产源码的 `57444d417800c028e23fa12d73d59596e503813311d527d051f7fd7df95835fd`。四次均打开筛选列表的深处卷册，验证普通返回、冷启动恢复原文、再次返回原筛选视口，并核对续读检查点保存筛选及锚点。以 `python3 -B native/tests/verify_apple_multilingual.py --device both --series-overview-only` 分别指定两种系统运行时复跑，两轮退出码均为 0。
 
 同一生产源码重建上表未签名设备包，IPA 与应用 ZIP 的 20 个应用文件逐一一致。临时构建、样书和隔离模拟器已清理。
+
+**系列修订后的小屏书库回归。** iPhone SE 第三代 iOS 26.4 隔离模拟器安装 Release `1d3166ae172c3375cc3a2f4656a57b7e55f3fb14807e9a02c2f3a8a404320125`，十二份原件 SHA-256 均一致。标准与最大辅助字号下三套外观 **6／6**，格式筛选、同书列表操作与收藏增删、取消导入后返回书库均通过。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only`，退出码为 0。临时构建、样书及隔离模拟器已清理。
