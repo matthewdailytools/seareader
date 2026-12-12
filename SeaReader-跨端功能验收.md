@@ -5524,3 +5524,9 @@ iPad Pro 11 英寸 M4 隔离模拟器运行 Release 可执行文件 `80f8ce96c16
 Android 15 Pixel Tablet 隔离模拟器使用 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。开启 TalkBack、触摸探索和 200% 系统字号后，长标题阿拉伯文 TXT 与日文竖排 EPUB 的书架动作均可独立获得焦点并激活。核对完整书名标签、动作菜单及收藏增删后只更新目标书目，两组均通过。
 
 通过 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-shelf-actions-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。本轮覆盖无障碍节点及焦点动作，实体设备语音播报仍待验收。临时构建、签名、样书和隔离模拟器已清理。
+
+### RD-04 iPadOS 26.4 当前候选的 PDF 原文笔记与缩放（2026-12-12）
+
+iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行文件 `a08115f2f40387c3e92e3887cd5319f8e7d8be7bb93097be0aa97e2a3880e42c`，两份原稿的入库字节均经 SHA-256 校验。两项原生触控测试 **2／2**。冷启动后从 PDF 第 2 页原文打开无高亮笔记，在实际捏合到 144% 后从同一页原文编辑薄荷色笔记。密排原稿在 294% 下直接点按原字打开笔记，退出后保留倍率及原字屏幕位置。
+
+首轮密排样书长按后系统选字菜单出现，但未观察到「添加选区笔记」按钮。同一源码在新隔离模拟器完整复跑通过，触发原因仍未确认。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --pdf-selection-note-only`，退出码为 0。两轮临时构建、样书和隔离模拟器均已清理。
