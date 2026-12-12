@@ -96,7 +96,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 当前 Apple 归档基于 `bff3f02d` 的生产源码，包含 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
-当前 Android APK 和 AAB 使用 `d59fa948` 的生产源码，包含旧 WebView 的固定版 EPUB 片段定位修订。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。Android 8.0 和 15 的手机模拟器已通过片段定位，当前 AAB 的实际拆分安装仍待复验。[候选校验与实测](#android-fixed-fragment-release)
+当前 Android APK 和 AAB 使用 `d59fa948` 的生产源码，包含旧 WebView 的固定版 EPUB 片段定位修订。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。Android 8.0 和 15 的手机模拟器已通过片段定位，当前 AAB 已在 Android 15 的 16 KB 环境实际拆分安装并通过十二份样书的冷启动续读。[候选校验与实测](#android-fixed-fragment-release) · [16 KB 分包实测](#android-fixed-fragment-aab-16k)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
@@ -5561,4 +5561,12 @@ iPad Pro 11 英寸 M4 隔离模拟器运行当前 Release 的 `MobileSourceTests
 
 用 `python3 -B native/android/check.py --package-release` 生成本页所列 APK 与 AAB。清单哈希、两个归档的 ZIP 完整性、APK 的 16 KB ZIP 对齐及 Release lint 均通过。APK 与已通过 Android 8.0 定位专项的输入哈希一致，Android 15 Pixel 6 实装后也通过单页四个入口、重开视口与连续滚动。Android 14 Pixel Tablet 的横屏连续滚动通过，单页测试在准备平移时找不到横向滚动动作，未进入定位断言。该平板单页结果仍待补验。
 
-打包与运行临时目录均已清理。保留此前已通过 16 KB 实际拆分安装的候选 `eee8e6bebac2-deb3d89471be` 供回退。正式签名、实体安装和新 AAB 的运行时拆分安装仍待验收。
+打包与运行临时目录均已清理。保留此前已通过 16 KB 实际拆分安装的候选 `eee8e6bebac2-deb3d89471be` 供回退。正式签名与实体安装仍待验收。新 AAB 的运行时拆分安装见下节。
+
+<a id="android-fixed-fragment-aab-16k"></a>
+
+### Android 固定版 EPUB 修订 AAB 的 16 KB 拆分安装与冷启动（2026-12-12）
+
+Bundletool 1.17.2 从 AAB `f571a5e3dc7953aeecea3871c2c3ae86fc8c2d3eb6fb12051f9e0ca8aad78a6e` 生成并安装基础、arm64 和 xxhdpi 三个拆分包，逐包核对设备中安装文件 SHA-256。Android 15 Pixel 6 隔离模拟器运行时页大小为 16,384 字节。经系统文件入口导入、读到末页、结束进程和移除下载副本，六语种 TXT／EPUB **12／12** 在冷启动后读回同一末页和末句。Big5 TXT 为第 15 页，日文竖排 EPUB 为第 14 页，阿拉伯文 RTL TXT 和 EPUB 分别为第 18 页和第 14 页。
+
+独立 SDK 中实际复制命令行工具后，AVD 管理器识别临时安装的镜像。使用 Gradle 缓存中的 Bundletool 1.17.2，复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.aab --bundletool <可执行文件> --cold-only`，退出码为 0。临时 SDK、镜像、拆分包、签名、样书和隔离模拟器均已清理。
