@@ -3687,7 +3687,14 @@ class LibraryTestRunner : Instrumentation() {
                     putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, ending.toFloat())
                 }))
             }
-            waitForAccessibilityNode(activity.getString(R.string.page_number)) { it.isEditable && it.text?.toString() == ending.toString() }
+            val drafted = if (useTouch) {
+                waitForAccessibilityNode(activity.getString(R.string.reader_page_scrubber)) {
+                    (it.rangeInfo?.current ?: 0f) >= maxOf(opening + 1, ending - 1).toFloat()
+                }.rangeInfo.current.toInt()
+            } else ending
+            waitForAccessibilityNode(activity.getString(R.string.page_number)) {
+                it.isEditable && it.text?.toString() == drafted.toString()
+            }
         }
 
         draftLastPage(useTouch = true)

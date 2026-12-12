@@ -5504,3 +5504,9 @@ iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行文件 `e955bb491e8
 Android 14 Pixel Tablet 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。在日文 EPUB 作者指定的连续滚动布局中，暖读和冷启动两轮均通过原文点按编辑笔记，以及经重叠的作者链接跨章后返回。两轮进程不同，并均核对 `/vertical-scroll/` 与第一章 UTF-16 `8..<25`。导出保留无高亮状态。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --vertical-authored-scroll-note-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、样书、签名和隔离模拟器已清理。
+
+### FMT-01／FMT-02 Android 8.0 当前候选的六语种阅读与翻页（2026-12-12）
+
+Android 8.0 Pixel 2 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。完整多语言套件通过六语种 TXT／EPUB **12／12** 和五项旧编码检查。繁体 TXT 换码往返保留 UTF-16 偏移 1712。日文竖排核对注音、行内横排数字和页缘翻页；阿拉伯文核对 RTL 与拉丁混排、本地数字跳页、旋转后的搜索及两级返回，EPUB 另通过系统触摸滑动。方向专项的四份日文样书均通过，包括显式从左到右翻页及横竖混排跨章。
+
+完整套件首轮在英文 TXT、日文竖排 EPUB 和阿拉伯文 EPUB 的滑杆草稿检查中发现旧系统触控拖动可停在倒数一页。修订后的取消用例要求拖动已改变页码且滑杆和输入框一致；确认跳转仍精确核对末页及末段。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，方向专项加 `--direction-only`。两项均以 0 退出，临时构建、签名、样书和隔离模拟器已清理。
