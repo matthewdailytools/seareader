@@ -4479,6 +4479,8 @@ Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23
 
 <a id="workos-seareader-dashboard-preview"></a>
 
+**配置复验（2026-12-13）** 按指定命令启动本地 HTTPS 预览。在本地和线上内测分别发起网页授权，确认使用同一个 WorkOS Client ID，分别带各自的 HTTPS 回调和 PKCE S256，跟随跳转后 AuthKit 托管页均返回 HTTP 200。线上能力接口确认已开放 WorkOS 注册，旧邮件验证码入口关闭。官网自动测试、HTTP 冒烟及部署预检退出码为 0。本次复验覆盖授权入口。真实账号注册和原生同步结果见下文。
+
 **SeaReader 控制台与本地预览复核** 2026-12-11 在已登录的 Chrome 中切换到独立的 SeaReader Staging 项目，核对应用已登记本地和线上两条 HTTPS 回调，线上为默认。邮箱密码登录和自助注册已启用，候补名单关闭。线上内测账户页实际跳转到 SeaReader 的 AuthKit 中文登录页，从该页可继续打开注册表单。现有配置已满足本地和内测的入口要求，控制台本轮只读。
 
 以 `scripts/with-scratch.sh node website/workflow.mjs preview` 启动，Wrangler 四条 D1 迁移全部应用于临时数据库。用本次 Wrangler 自带的开发证书校验本地 HTTPS。三语账户页返回 200，认证能力显示 WorkOS 可用，未登录访问账号接口返回 401。网页授权和原生浏览器授权均指向与线上相同的 SeaReader AuthKit，使用已登记的本地回调。原生兑换覆盖待授权 202、验证器错误 410、取消回调 303 和取消后兑换 410。预览退出后删除了临时数据库和配置副本。官网 `check` 的自动测试、本地 HTTP 冒烟与部署预检通过。本轮覆盖配置及入口，完整注册和四端登录同步见此前的真实账号验收。[四端线上验收](#workos-public-all-four-native)
