@@ -5668,3 +5668,9 @@ iPhone SE 第三代隔离模拟器使用 Release 可执行文件 `d86ed97f3a13a2
 Android 15 Pixel 6 和 Pixel Tablet 隔离模拟器实装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。TalkBack 与触摸探索启用后，用阿拉伯文 RTL TXT 和日文竖排 EPUB 验证系统浅色、深色、独立暖色纸张、浅色系统下保持暖色纸张，以及恢复跟随系统。仪器检查逐步核对正文可访问、焦点和纸色，手机和平板各 **10／10**。
 
 Android 14 平板镜像缺少 TalkBack，该轮未执行读屏断言。验收脚本现在会在缺包时给出明确原因。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-theme-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，手机使用 `--device phone`。临时构建、签名、样书和隔离模拟器已清理。
+
+### SYS-01 Apple 当前候选的主题切换（2026-12-12）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4（iOS／iPadOS 26.4）隔离模拟器安装同一 Release 可执行文件 `308e8e7f0e3521f11d9888ec70be7860daaec2f649170fd33aae2b581bd5d80e`。两端均核对阿拉伯文 RTL TXT 与日文竖排 EPUB 的入库文件 SHA-256。两份样书分别通过系统浅色、系统深色、独立护眼纸色、切回系统浅色并保留护眼纸色、恢复跟随系统。每阶段检查可访问正文、阅读位置和读区实际纸色，两端各 **10／10**。实体设备的 VoiceOver 播报与焦点交接仍待验收。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-theme-only`，退出码为 0。临时构建、样书和隔离模拟器已清理。
