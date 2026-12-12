@@ -424,7 +424,7 @@ class AndroidUI:
         self.button("Go", "前往")
 
 
-def verify_epub_system_exchange(adb, work):
+def verify_epub_system_exchange(adb, work, exchange_output=None):
     ui = AndroidUI(adb)
     run(*adb, "root", timeout=15)
     run(*adb, "wait-for-device", timeout=30)
@@ -592,7 +592,9 @@ def verify_epub_system_exchange(adb, work):
     ui.button("Downloads", "下载")
     ui.button("Save", "保存")
     ui.exact("Export complete.", "已导出。")
-    exported = json.loads(ui.shell("cat", "/sdcard/Download/SeaReader-reading-data.json"))
+    export_bytes = subprocess.check_output([*adb, "exec-out", "cat", "/sdcard/Download/SeaReader-reading-data.json"],
+                                           timeout=30)
+    exported = json.loads(export_bytes)
     if (exported["schema"], exported["version"], exported["preferences"].get("epub-reading-mode")) != (
         "seareader.windows.reading-data", 1, "scroll"
     ):
@@ -631,6 +633,10 @@ def verify_epub_system_exchange(adb, work):
           f"page {page}, offset {offset}", flush=True)
     print("PASS: Android retained the imported continuous EPUB default through immediate force-stop and a conflicting import",
           flush=True)
+    if exchange_output is not None:
+        with exchange_output.open("xb") as output:
+            output.write(export_bytes)
+        print(f"Android system export SHA-256 {hashlib.sha256(export_bytes).hexdigest()}", flush=True)
 
 
 def verify_image_ocr_files(adb, work):
@@ -1776,7 +1782,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    split_archive=None, upgrade_to_splits=False, verify_upgrade_session=False,
                    bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
-                   kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False,
+                   kindlegen_port=None, epub_system_exchange_only=False, epub_exchange_output=None,
+                   catalog_assets=None, wifi_policy=False,
                    image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False, epub_footnote_styles_only=False,
@@ -2087,7 +2094,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     raise RuntimeError(f"{key} did not verify download rejection and retry")
                 return
             if epub_system_exchange_only:
-                verify_epub_system_exchange(adb, work)
+                verify_epub_system_exchange(adb, work, epub_exchange_output)
                 return
             if system_split_assets is not None:
                 verify_system_split(adb, system_split_assets)
@@ -2450,8 +2457,18 @@ def main():
     parser.add_argument("--wifi-download-policy", action="store_true",
                         help="Switch the isolated Android 14/15 emulator from cellular to Wi-Fi during download tests")
     parser.add_argument("--cross-page-txt-return", type=Path, help="Verify a TXT annotation re-exported by iOS")
+    parser.add_argument("--epub-exchange-output", type=Path,
+                        help="Stage the system EPUB exchange export for Apple in the shared scratch directory")
     parser.add_argument("--kindlegen-fixture-port", type=int, help="Host port serving the pinned sample-multimedia.mobi")
     args = parser.parse_args()
+    if args.epub_exchange_output is not None:
+        args.epub_exchange_output = args.epub_exchange_output.resolve()
+        if not args.epub_system_exchange_only or args.device == "both":
+            parser.error("--epub-exchange-output requires --epub-system-exchange-only and one device")
+        if not args.epub_exchange_output.is_relative_to(Path(os.environ["SEAREADER_SCRATCH"]).resolve()):
+            parser.error("--epub-exchange-output must be in SEAREADER_SCRATCH")
+        if args.epub_exchange_output.exists():
+            parser.error("--epub-exchange-output must be a new file")
     if args.cold_failure_evidence_dir is not None and not (args.cold_only or args.large_text_only):
         parser.error("--cold-failure-evidence-dir requires --cold-only or --large-text-only")
     if args.shelf_evidence_dir is not None and (not args.shelf_layout_only or args.device not in ("phone", "tablet", "tablet35", "both")):
@@ -2598,6 +2615,7 @@ def main():
                            cross_page_return=args.cross_page_txt_return,
                            kindlegen_port=args.kindlegen_fixture_port,
                            epub_system_exchange_only=args.epub_system_exchange_only,
+                           epub_exchange_output=args.epub_exchange_output,
                            catalog_assets=(android / "app/src/androidTest/assets"
                                            if args.catalog_download_formats_only else None),
                            wifi_policy=args.wifi_download_policy,

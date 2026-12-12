@@ -711,7 +711,7 @@ def prepare_fixed_geometry_notes(device, records):
     index.write_text(json.dumps(library), encoding="utf-8")
 
 
-def build_exchange_fixture_provider(work, *, books=(), fixed_epub=None):
+def build_exchange_fixture_provider(work, *, books=(), fixed_epub=None, epub_exchange_input=None):
     app = work / "ExchangeFixtures.app"
     app.mkdir()
     (app / "Info.plist").write_bytes(plistlib.dumps({
@@ -730,6 +730,8 @@ def build_exchange_fixture_provider(work, *, books=(), fixed_epub=None):
             "readingGoals": {"days": [], "finishes": []},
             "preferences": {"epub-reading-mode": value},
         }), encoding="utf-8")
+    if epub_exchange_input is not None:
+        shutil.copyfile(epub_exchange_input, app / "QA-EPUB-Scroll.json")
     from_android = json.loads((ROOT / "native/tests/FormatFeed/epub-exchange/from-android.json").read_text())
     from_android["preferences"]["epub-reading-mode"] = "scroll"
     (app / "QA-Android-Reading.json").write_text(json.dumps(from_android), encoding="utf-8")
@@ -940,7 +942,7 @@ def test_plan_with_environment(test_plan, suffix, environment):
 
 
 def verify_device(device, label, app, test_plan, samples, work, mode, previous=None, *, shelf_evidence=None,
-                  evidence_prefix=None, maximum_text_size=False):
+                  evidence_prefix=None, maximum_text_size=False, epub_exchange_input=None):
     if previous is not None:
         verify_update(device, label, app, test_plan, previous, samples, work)
         return
@@ -1427,6 +1429,24 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                     exported.get("preferences", {}).get("epub-reading-mode")) != ("seareader.windows.reading-data", 1, "scroll"):
                 raise RuntimeError(f"{label} did not export the continuous EPUB default as Windows v1")
             print(f"{label} exported Windows v1 EPUB default scroll through the system file picker", flush=True)
+        if epub_exchange_input is not None:
+            original = epub_exchange_input.read_bytes()
+            if (documents / "QA-EPUB-Scroll.json").read_bytes() != original:
+                raise RuntimeError(f"{label} did not import the unmodified Android system export")
+            incoming = json.loads(original)
+            for section in ("nativeEpubPositions", "bookmarks"):
+                before, = incoming[section]
+                after, = exported[section]
+                before_anchor = json.loads(before["position"].removeprefix("native-epub:"))
+                after_anchor = json.loads(after["position"].removeprefix("native-epub:"))
+                if before["bookId"] != after["bookId"] or before_anchor["chapter"] != after_anchor["chapter"]:
+                    raise RuntimeError(f"{label} changed the Android EPUB book or chapter in {section}")
+                if section == "bookmarks" and any(
+                    "English closing marker." not in anchor.get("context", "")
+                    for anchor in (before_anchor, after_anchor)
+                ):
+                    raise RuntimeError(f"{label} changed the Android EPUB bookmark context")
+            print(f"{label} preserved Android EPUB reading and bookmark chapters on system re-export", flush=True)
         if mode != "txt-default" and book.get("epubReadingLayout") != "单页":
             raise RuntimeError(f"{label} did not persist the single-page choice for this book")
         return
@@ -1512,14 +1532,15 @@ def booted_simulator(name, device_type, runtime):
 
 
 def verify_runtime(runtime, selection, app, test_plan, samples, work, mode, previous=None, *, shelf_evidence=None,
-                   maximum_text_size=False):
+                   maximum_text_size=False, epub_exchange_input=None):
     print(f"Testing {runtime}", flush=True)
     for key in selection:
         label, device_type = DEVICES[key]
         prefix = f"{key}-{runtime.split('.')[-1].lower()}"
         with booted_simulator(f"SeaReader Multilingual QA {label}", device_type, runtime) as device:
             verify_device(device, label, app, test_plan, samples, work, mode, previous,
-                          shelf_evidence=shelf_evidence, evidence_prefix=prefix, maximum_text_size=maximum_text_size)
+                          shelf_evidence=shelf_evidence, evidence_prefix=prefix, maximum_text_size=maximum_text_size,
+                          epub_exchange_input=epub_exchange_input)
 
 
 def build_for_testing(ios, work, name):
@@ -1596,9 +1617,13 @@ def main():
                        help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
+    parser.add_argument("--epub-exchange-input", type=Path,
+                        help="Import and re-export the Android system EPUB data from the same scratch run")
     parser.add_argument("--maximum-text-size", action="store_true",
                         help="Use maximum system text size for split-screen, page slider, reading direction, or rich footnote checks")
     args = parser.parse_args()
+    if args.epub_exchange_input is not None and args.mode != "epub-exchange":
+        parser.error("--epub-exchange-input requires --epub-exchange-only")
     if args.maximum_text_size and args.mode not in ("system-split", "progress-scrubber", "direction", "rich-footnote"):
         parser.error("--maximum-text-size requires --system-split-only, --progress-scrubber-only, --direction-only, or --rich-footnote-only")
     if args.shelf_evidence_dir is not None and args.mode != "shelf-layout":
@@ -1629,6 +1654,11 @@ def main():
         elif args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip",
                            "reading-display", "hardware-keyboard"):
             samples = [fixtures / "en.epub"]
+        if args.epub_exchange_input is not None:
+            samples = [ROOT / "native/tests/FormatFeed/epub-exchange/en.epub"]
+            original, = json.loads(args.epub_exchange_input.read_bytes())["books"]
+            if hashlib.sha256(samples[0].read_bytes()).hexdigest() != original["id"]:
+                parser.error("--epub-exchange-input does not match the shared original EPUB")
         if args.mode in ("txt-default", "book-details"):
             samples = [fixtures / "en.txt"]
         if args.mode == "batch-shelf":
@@ -1767,7 +1797,8 @@ def main():
         if (shared_exchange or args.mode in FIXED_GEOMETRY_MODES or
                 args.mode in ("files-import", "epub-exchange", "epub-export", "epub-roundtrip")):
             build_exchange_fixture_provider(work, books=samples if args.mode == "files-import" else (),
-                                            fixed_epub=samples[0] if args.mode in FIXED_GEOMETRY_MODES else None)
+                                            fixed_epub=samples[0] if args.mode in FIXED_GEOMETRY_MODES else None,
+                                            epub_exchange_input=args.epub_exchange_input)
         app, test_plan = build_for_testing(ios, work, "current")
         if shared_exchange:
             entitlements = ios / "Shared/AppGroup.entitlements"
@@ -1788,7 +1819,8 @@ def main():
             return
         for runtime in runtimes:
             verify_runtime(runtime, selection, app, test_plan, samples, work, args.mode, previous,
-                           shelf_evidence=shelf_evidence, maximum_text_size=args.maximum_text_size)
+                           shelf_evidence=shelf_evidence, maximum_text_size=args.maximum_text_size,
+                           epub_exchange_input=args.epub_exchange_input)
         if shelf_evidence is not None:
             shutil.copytree(shelf_evidence, args.shelf_evidence_dir)
 

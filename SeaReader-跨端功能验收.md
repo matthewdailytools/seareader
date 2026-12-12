@@ -5979,4 +5979,14 @@ Android 15 Pixel 6 隔离模拟器使用 Release APK `f378ae5e6dff06b7654f8aebb5
 
 Android 15 Pixel 6 使用当前 APK `f378ae5e…`，从系统保存界面生成 Windows v1 JSON，SHA-256 为 `7e36c47a1791ce8ebe969501e2fcd6a965b46c095591c11a9c4aaafda2b6f925`。把实际输出原样交给 iOS 18.1 iPhone 16 Pro 的系统文件选择器，iPhone Release 可执行文件为 `a49aae062f0a834086ae4ca8e2f163f4d9f50812da6810e166bc31c77d11e6d2`。两端都使用[同一 EPUB 原件](native/tests/FormatFeed/epub-exchange/en.epub)，SHA-256 为 `0365bbe91b0154f1b0bf8337405c1ef7f055311d792dacee1fbf8bdf3423a735`。iPhone 在合并成功后立即结束应用，冷启动后通过系统文件界面重导。对照两份 JSON，原书 ID、第一章续读位置、第二章末句书签和 EPUB 连续滚动偏好均保留。iPhone 另实际滚动正文并验证单书可切换为单页。
 
-本轮依次使用 Android 的 `--epub-system-exchange-only` 和 iPhone 的 `--epub-exchange-only`，将 Android 实际导出的 JSON 作为 iPhone 导入夹具。首轮 iPhone 使用了不同字节的同名 EPUB，复跑指定同一原件后通过。中间 JSON、临时文件夹、构建和隔离模拟器已清理。
+首轮 iPhone 使用了不同字节的同名 EPUB，指定同一原件后通过。复跑时用一个临时目录串联两端，将命令末尾的路径替换为当前未签名 APK。Android 验收入口仅把系统导出的原字节交给共享临时目录，iPhone 入口先核对书目 ID 与共用原书的 SHA-256，再检查重导文件中的原文章节及书签。
+
+```sh
+scripts/with-scratch.sh sh -eu -c '
+  export_json="$SEAREADER_SCRATCH/android-epub-reading-data.json"
+  python3 -B native/tests/verify_android_multilingual.py --device phone --epub-system-exchange-only --apk "$1" --epub-exchange-output "$export_json"
+  python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --epub-exchange-only --epub-exchange-input "$export_json"
+' sh '<当前未签名 APK>'
+```
+
+使用上述串联入口在 Android 15 Pixel 6 与 iOS 18.1 iPhone 16 Pro 复跑，Android 输出 SHA-256 为 `6335aafa8a274ddcbf79b3543c9786c03e15466c3f0726eabb94ada706aa6bf0`，iPhone 采用 Release `7f9f81ecfb818476ff4b0a10f43e9a0bb7a8da078bb4f9644103dd11646b6b0c`。重导确认续读章节及书签原文，退出码为 0。启动检查拒绝写到临时目录之外。一次 ADB 数据库拉取失败后的临时目录和成功复跑的 JSON、构建、模拟器均已清理。
