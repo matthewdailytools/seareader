@@ -5730,3 +5730,7 @@ iPad 在辅助字号下使用系统数字与标点键盘输入页码，已有页
 ### LIB-01／SYS-02 当前 Apple 候选的混合附件组件复验（2026-12-12）
 
 iPadOS 26.4 隔离模拟器从当前源码构建 Release，用 `native/ios/check.sh` 运行五项 `MobileLibraryTests`。多附件拖放去重及报坏、有效与损坏文件混合导入、分享暂存队列发布、书库写入失败后重试、分享发布时拒绝不可读与超限附件均通过，**5／5**。临时构建、样书和隔离模拟器已清理。该轮覆盖组件中的输入和交接，正式签名扩展从系统分享面板接收真机混合样书包仍待验收。
+
+### LIB-01 iPad 当前候选的原生书架拖放复验（2026-12-12）
+
+iPadOS 26.4 的 iPad Pro 11 英寸 M4 隔离模拟器安装 Release `08ab1c65d0081f62da0d8f17a93d5066d92164124eb73089e1cf2fc0b267159f`。从同窗口的原生测试拖动源分别把类型明确的 PDF 和 ODT 拖入书架，**2／2**，入库原件 SHA-256 与输入一致。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-drop-only`，退出码为 0。临时构建、样书和隔离模拟器已清理。实体 iPad 的跨应用拖放仍待实测。
