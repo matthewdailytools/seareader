@@ -5582,3 +5582,5 @@ Android 14 Pixel Tablet 以竖屏运行发布 APK `064e6e03907a9de254ac1231804a7
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器先安装回退候选 `eee8e6bebac2-deb3d89471be`，经系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT，逐本读到末页并移除下载副本。用同一临时签名覆盖安装新候选 `064e6e03907a-f571a5e3dc79`。两个设备均核对替换后的安装哈希 `acd95532dfbe85d51eb213a55eed50be67d1d8d161ba1543aa532e10ca996f1d`，并在新进程从原书库恢复三本书的末页和末句，**6／6**。
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --cold-only --upgrade-from <回退 APK> --apk <当前 APK>` 复跑，退出码为 0。临时签名、样书、构建与模拟器已清理。正式签名的真机覆盖安装仍待验收。
+
+同一覆盖安装在最低支持版本 Android 8.0（API 26）Pixel 2 隔离模拟器复验，**3／3**。替换后的临时签名 APK 在设备上核对 SHA-256 `9475fff4826346100b9136ce493ffc1f983940bc211c77f27fe84d067e70cdc8`。移除下载副本后，繁体 Big5 TXT、日文竖排 EPUB 与阿拉伯文 RTL TXT 分别恢复第 20／20、16／16、25／25 页及原末句。复跑将设备参数改为 `--device api26`，退出码为 0。临时目录及隔离模拟器已清理。
