@@ -5854,3 +5854,7 @@ iPhone 16 Pro 的 iOS 26.4 隔离模拟器安装 Release `8e61461758d3aff8577805
 ### RD-02 当前 Android 候选的跨批搜索与原文回跳（2026-12-12）
 
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。两端均通过重开查找后恢复第二批和已选命中、连续两次返回原位、保存未提交草稿，以及主动清除、换编码和换书后重置。流式 EPUB 另通过实际触摸在第 250 与 251 条间双向跨批跳转，核对原文高亮、选中行、返回历史及跳过 OCR 命中。通过 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-find-continuity-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，四个仪器阶段均通过，退出码为 0。临时构建、样书、签名和隔离模拟器已清理。
+
+### RD-02 当前 Apple 候选的跨批搜索与连续回跳
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装同一 Release `26d7dfb86fd6fb840fdfcfb25e8deeba3d7a7e1bb823110632b2be4aa41abdbe`。两端各校验样书原件 SHA-256，从第 271 条命中重新打开查找，确认该条仍可见且选中。选择第 291 条后连续两次返回原位，依次恢复第 271 条与最初的正文位置，**2／2**。通过 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --reader-find-continuity-only` 复跑，退出码为 0。临时构建、样书和模拟器已清理。
