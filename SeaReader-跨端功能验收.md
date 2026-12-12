@@ -5518,3 +5518,9 @@ Android 8.0 Pixel 2 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9
 iPad Pro 11 英寸 M4 隔离模拟器运行 Release 可执行文件 `80f8ce96c16c4fb949d75358bb4f0f390f4827cfd3d469e3c92ac97a0a04fd39`。通过系统文件入口导入十二份六语种 TXT／EPUB，逐本匹配原件 SHA-256，双页阅读的开篇、第二章、末段及冷启动续读 **12／12**。繁体 Big5 TXT 和阿拉伯文 RTL TXT 恢复第 9–10／10 页，日文竖排 EPUB 和阿拉伯文 RTL EPUB 恢复第 7–8／8 页，日文同时保留原书第 23 页。
 
 两档字号的三套书库外观、格式筛选和取消导入通过。日文界面另通过 TXT 薄荷色及 EPUB 下划线的保存、重开、删除和再次重开。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### SYS-01 Android 平板当前候选的大字号 TalkBack 书架操作（2026-12-12）
+
+Android 15 Pixel Tablet 隔离模拟器使用 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。开启 TalkBack、触摸探索和 200% 系统字号后，长标题阿拉伯文 TXT 与日文竖排 EPUB 的书架动作均可独立获得焦点并激活。核对完整书名标签、动作菜单及收藏增删后只更新目标书目，两组均通过。
+
+通过 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-shelf-actions-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。本轮覆盖无障碍节点及焦点动作，实体设备语音播报仍待验收。临时构建、签名、样书和隔离模拟器已清理。
