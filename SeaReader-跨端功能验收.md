@@ -5674,3 +5674,9 @@ Android 14 平板镜像缺少 TalkBack，该轮未执行读屏断言。验收脚
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4（iOS／iPadOS 26.4）隔离模拟器安装同一 Release 可执行文件 `308e8e7f0e3521f11d9888ec70be7860daaec2f649170fd33aae2b581bd5d80e`。两端均核对阿拉伯文 RTL TXT 与日文竖排 EPUB 的入库文件 SHA-256。两份样书分别通过系统浅色、系统深色、独立护眼纸色、切回系统浅色并保留护眼纸色、恢复跟随系统。每阶段检查可访问正文、阅读位置和读区实际纸色，两端各 **10／10**。实体设备的 VoiceOver 播报与焦点交接仍待验收。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-theme-only`，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### LIB-01 Apple 当前候选的系统文件批量导入（2026-12-12）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 iOS／iPadOS 26.4 隔离模拟器各从应用内打开系统「文件」选择器，一次选中六语种 TXT／EPUB。应用保持运行时核对书库已写入全部十二项，每份样书恰有一条书目且入库原件 SHA-256 与输入一致。两端各 **12／12**，包含繁体 Big5 TXT、日文竖排 EPUB 与阿拉伯文 RTL TXT／EPUB。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --files-import-only`，退出码为 0。临时构建、样书和隔离模拟器已清理。本轮覆盖系统选择器的有效样书批量导入。正式签名分享扩展的改名重复与损坏附件混合批次仍待真机验收。
