@@ -5830,3 +5830,7 @@ iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装含精确跳页修订
 ### SRC-01／SRC-02 当前 Android 候选的旧编码与旧格式书源（2026-12-12）
 
 Android 15 Pixel 6 隔离模拟器实装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。从原生 RSS／OPDS 书源对 Big5 TXT、旧 MOBI、AZW3/KF8 和带查询参数的 Huffman MOBI 执行目录系统返回、下载、预览、正式入库、移除下载任务后冷启动，**4／4**。四份私有库原件的 SHA-256 均与 HTTP 服务样本一致。通过 `python3 -B native/tests/verify_android_multilingual.py --device phone --catalog-download-formats-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时服务、签名、样书和隔离模拟器已清理。
+
+### SRC-01／SRC-02 当前 Apple 候选的 Big5 书源往返（2026-12-12）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release `e3b8f43dec8bea81e6bf068e2473931c1081270bd2763bd5c6e43b682cbf0ee9`。两端实测读取 HTTP 声明 Big5 的 RSS，下载以 `.html` 结尾的 Big5 TXT，预览、入库并清除下载后冷启动续读，**2／2**。iPhone 恢复第 16／16 页，iPad 恢复第 8／8 页，均读到第二章末段。两份入库原件 SHA-256 均为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`。用 `python3 -B native/tests/verify_apple_big5_rss.py --device iphone --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --html-endpoint` 复跑，退出码为 0。临时服务、构建、样书和隔离模拟器已清理。
