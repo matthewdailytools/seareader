@@ -5456,3 +5456,9 @@ iPhone 16 Pro 隔离模拟器运行 Release `SeaReaderTests`。整套复跑共 1
 Android 15 Pixel 6 以 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9` 从原生阅读器导出 Windows-1252 TXT 的跨页高亮。原书 SHA-256 为 `09e8412524dbf2d084ab41d3619cb1a327c7cb9e6f1fa4f6c2f60411d13eec97`，导出包含 UTF-16 范围 `1296..<1306`、引文、附注及琥珀色样式。
 
 iPhone 16 Pro 的 iOS 18.1 Release 运行 `MobileExchangeTests/testCrossPageTXTExchangeFromAndroid`，连续合并两次、重开书库后仍为单条标注，摘录和附注一致。iOS 重导出后，Android 再次导入并核对恢复原来的两页分段和唯一标注，整轮退出码为 0。首轮在系统关闭模拟器后无法写入 iOS 缓存；复跑先显式启动并等待模拟器就绪。本轮使用 README 的跨页 TXT 往返入口，两轮临时构建、夹具和隔离设备均已清理。
+
+### FMT-04 iOS 18.1 当前候选的真实 KindleGen 混合样书（2026-12-12）
+
+在 iPhone 16 Pro 的 iOS 18.1 Release 隔离模拟器补跑 `MobileLibraryTests/testNativeHybridKindleGenSample`，**1／1** 通过，零跳过。应用从本机 HTTP 取得 libmobi 固定版本的 MOBI，原书 SHA-256 为 `a301cce8187f1f1ea9562196c46328ca75585da280d4b742827cebd4698697c9`。通过书库导入后默认识别为 AZW3，验证书名、正文和「Main page」目录。另读取同一书的旧 MOBI 版，两版均能解码同一张原始 JPEG，图片 SHA-256 为 `cfb90f94b22a45507c67d8442a55f05cf963cdc77bc8db16ea3a3cdaada5c5ce`。[固定样本](https://github.com/bfabiszewski/libmobi/blob/906274205c11944b628da1c553b255acb1af7c55/tests/samples/sample-multimedia.mobi)
+
+复跑时将 `TEST_RUNNER_SEAREADER_HYBRID_FIXTURE_URL` 指向临时本机 HTTP 服务，通过 `native/ios/check.sh` 指定上述单项。服务、原书、构建与隔离模拟器已清理。
