@@ -5412,3 +5412,9 @@ Android 14 Pixel Tablet ARM64 隔离模拟器安装 Release APK `eee8e6bebac2649
 iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行文件 `baf34be71d5d0b578d11c9d61f2a7678e87ab5831e28d5aa5d8968c53533ba20`。测试确认系统处于最大辅助字号，并核对繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 的导入 SHA-256。与 Safari 并排再恢复全宽，四份样书的实际窗口宽度均为 834 → 504 → 834 pt。四份均通过分屏中的原文位置及恢复后的停靠目录检查。
 
 通过 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --system-split-only --maximum-text-size --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 复跑，退出码为 0。构建、样书和隔离模拟器已清理，实体 iPad 待验收。
+
+### SYS-02 Android 平板的 iOS EPUB 阅读数据交换（2026-12-12）
+
+Android 14 Pixel Tablet 隔离模拟器使用 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9` 的临时签名副本。通过系统文件选择器打开 iOS 导出的 Windows v1 数据。取消预览、有效合并、重复合并和冷启动原文恢复均通过，核对书签页索引 7、原文偏移 339。纯文本附件可进入合并预览，以二进制类型提交同一数据再次合并时保留本机进度。截断和超限文件均被拒绝，原书与已有阅读记录保持。
+
+通过 `python3 -B native/tests/verify_android_multilingual.py --device tablet --epub-system-exchange-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时签名、样书、构建和隔离模拟器已清理。
