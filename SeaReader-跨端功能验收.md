@@ -86,8 +86,11 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 | 正式签名安装与系统交接 | 在 iPhone、iPad 安装包含 App Group 配置的正式候选包，在 Android 安装正式签名的分发包。用系统文件入口或分享面板批量导入有效、改名重复及损坏附件，核对有效文件字节、去重、错误提示及续读。 |
 | 触屏、读屏与大小变化 | 用日文竖排 EPUB、阿拉伯文 TXT／EPUB 和繁体 Big5 TXT 验证页缘与反向翻页、原文搜索、系统大字号、结束进程后续读。启用 VoiceOver／TalkBack 后切换系统深浅色和独立纸色，检查正文可读及焦点恢复。iPad 和 Android 平板进入及退出系统分屏，核对原文锚点。 |
 | 平台网络能力 | Android 在 Wi-Fi 与蜂窝间切换时验证下载继续及仅 Wi-Fi 限制。Apple 在支持的实体设备上复验翻译模型下载、实际译文和断网缓存。 |
+| WorkOS 与跨端同步 | 从签名后的 iPhone、iPad 与 Android 原生账户界面打开系统浏览器，完成同一内测账号的授权，回应用兑换各自设备会话。用 Windows 或 macOS 先同步一份测试原书、进度与书签。移动端下载并核对原书 SHA-256、正文位置和书签，再从移动端改写进度和书签，由桌面端读回。冷启动核对会话恢复及阅读位置。逐端退出并核对该设备会话撤销。记录授权和同步各阶段，复用[四端线上验收](#workos-public-all-four-native)的测试数据口径。 |
 
 ### 真机验收所用的本地候选包
+
+2026-12-12 复核四份候选归档及真机样书包的 SHA-256，均与下列记录一致。两份候选源码基线之后的平台目录变更仅涉及测试。本机仍未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
