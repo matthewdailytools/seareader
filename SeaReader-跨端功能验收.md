@@ -5630,3 +5630,9 @@ Android 8.0 选字工具栏新增失败诊断，记录菜单注册项、阅读�
 Android 15 Pixel Tablet 隔离模拟器实装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。繁体 Big5 TXT、日文右起竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 各与系统「设置」并排，再通过系统分隔条恢复全宽。四份窗口宽度均为 2560 → 1270 → 2560 px，第二章原文锚点均保留，**4／4**。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时样书、签名和模拟器已清理，实体平板待验收。
+
+### SYS-01／RD-02 Android 15 当前候选的 200% 系统字号冷启动（2026-12-12）
+
+Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，确认系统字号为 200%。六语种 TXT／EPUB **12／12** 均通过系统文件入口、末段阅读、删除下载副本及冷启动续读。繁体 Big5 TXT 保留第 35 页与跨页末句，日文竖排 EPUB 保留第 60 页，阿拉伯文 RTL TXT 和 EPUB 分别保留第 43、38 页及原末句。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --large-text-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时样书、签名和隔离模拟器已清理。
