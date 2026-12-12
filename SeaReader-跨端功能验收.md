@@ -5536,3 +5536,9 @@ iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行文件 `a08115f2f40
 Android 8.0 Pixel 2 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。暖读和冷启动在不同进程完成，均核对物理第 2 页和相同原文矩形。暖读验证原文点按、段旁按钮、空白页缘及无障碍动作；冷启动验证放大和平移后的视口、系统返回、连续滚动及实际双页布局。四种已有高亮样式和 Windows v1 数据往返也通过。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --pdf-selection-note-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，两轮仪器结果码均为 −1，命令退出码为 0。临时构建、样书、签名和隔离模拟器已清理。
+
+### SRC-02 Android 8.0 当前候选的下载断流和续传（2026-12-12）
+
+Android 8.0 Pixel 2 隔离模拟器通过本机 HTTP 故障书源执行原生下载，使用 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。断流后的 EPUB 从非零 HTTP Range 续传，完成后字节与原件一致。下载取消、重试、队列写入失败与清理中断恢复、空响应重试、网页误响应和大小限制均通过。
+
+按 README 启动本机故障夹具，用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --native-only --download-fixture-port 17831 --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时 HTTP 服务、样书、构建、签名和模拟器已清理。实体蜂窝与 Wi-Fi 切换仍待验收。
