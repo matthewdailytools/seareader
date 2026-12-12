@@ -5766,3 +5766,9 @@ Android 8.0 Pixel 2 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f4
 ### FMT-01／FMT-02 当前 Android 候选在最低系统的六语种冷启动（2026-12-12）
 
 Android 8.0 Pixel 2 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。六语种 TXT／EPUB 逐本经系统文件入口打开，移除下载副本后结束进程并从书库重开，末页及原文 **12／12**。繁体 Big5 TXT 恢复第 20 页，日文竖排 EPUB 恢复第 16 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 25、20 页。用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cold-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时签名、样书和隔离模拟器已清理。
+
+### VIS-01 当前 Android 候选的原生书架外观（2026-12-12）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。暖纸、清透、墨色在标准与 200% 字号下共 **12／12**；标准字号手机为 3／2／3 列，平板为 5／4／5 列，200% 时手机均为两列、平板均为三列。两端两档字号的列表与封面切换、收藏增删及取消系统导入均通过。平板 200% 从全宽缩至 1700 px 时仍可从菜单进入书架管理，恢复后管理回到侧栏。
+
+通过 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-layout-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时样书、签名和隔离模拟器已清理。
