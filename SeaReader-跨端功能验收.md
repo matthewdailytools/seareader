@@ -5772,3 +5772,9 @@ Android 8.0 Pixel 2 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f4
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。暖纸、清透、墨色在标准与 200% 字号下共 **12／12**；标准字号手机为 3／2／3 列，平板为 5／4／5 列，200% 时手机均为两列、平板均为三列。两端两档字号的列表与封面切换、收藏增删及取消系统导入均通过。平板 200% 从全宽缩至 1700 px 时仍可从菜单进入书架管理，恢复后管理回到侧栏。
 
 通过 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-layout-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时样书、签名和隔离模拟器已清理。
+
+### VIS-01 当前 Apple 候选的原生书架外观（2026-12-12）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 iOS／iPadOS 26.4 隔离模拟器安装同一 Release `b3a12ad8edde0414f0a8eb0dfd00484ce8bcc451fa51c6b7914b155b840546dc`。每端逐本导入十二份样书并核对原件 SHA-256。两端在标准和最大辅助字号下分别通过暖纸、清透和墨色书架网格检查，合计 **12／12**。同一本书的列表菜单、收藏增删、格式筛选、取消系统导入后返回书架均通过。
+
+通过 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
