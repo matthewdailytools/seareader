@@ -5848,3 +5848,5 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e
 ### RD-02 当前 iPhone 候选的竖排及 RTL 搜索回跳（2026-12-12）
 
 iPhone 16 Pro 的 iOS 26.4 隔离模拟器安装 Release `8e61461758d3aff8577805eccc33d7ec3113738b48f1c01be91feb52808e5869`。日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 共三份，各核对原件 SHA-256、原生搜索结果、旋转后原文命中和返回原位，并以像素采样检查命中高亮及返回后清除，**3／3**。阿拉伯文 TXT／EPUB 另核对阿拉伯数字与波斯数字触发的页码跳转，**2／2**。通过 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --search-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+**iPad 双页搜索复验。** iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装同一生产源码的 Release `8850ae68ebd8ac5d9962a78572e18a556fb5fc1f03ca3d12c938ed713e547190`。三份入库原件 SHA-256 一致。日文竖排 EPUB 与阿拉伯文 RTL TXT／EPUB 的命中高亮、横竖屏切换、返回原文位置及清除临时高亮 **3／3**；阿拉伯和波斯数字跳页 **2／2**。沿用上一条命令，将设备改为 `--device ipad`，退出码为 0。临时构建、样书和隔离模拟器已清理。
