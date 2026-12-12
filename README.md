@@ -156,7 +156,7 @@ Android 模拟器运行上述仪器测试命令时，在运行器名称前加入
 
 保留上述服务运行时，可用 `python3 -B native/tests/verify_android_multilingual.py --device phone --download-faults-only --download-fixture-port 17831` 在隔离 Release 模拟器单独复跑中断恢复、空文件重试、网页误回和大小上限。使用 `--device api26` 可在最低支持版本复跑。
 
-运行 `python3 -B native/tests/verify_android_multilingual.py --native-only --download-fixture-port 17831 --wifi-download-policy` 会在隔离的 Android 14 和 15 模拟器上核对仅 Wi-Fi 下载与重试策略。脚本先确认默认网络为蜂窝，受限任务进入等待后再开启 Wi-Fi，并核对这些任务完成。
+保持上述书源故障夹具服务运行，再执行 `python3 -B native/tests/verify_android_multilingual.py --native-only --download-fixture-port 17831 --wifi-download-policy` 会在隔离的 Android 14 和 15 模拟器上核对仅 Wi-Fi 下载与重试策略。脚本先确认默认网络为蜂窝，受限任务进入等待后再开启 Wi-Fi，并核对这些任务完成。
 
 从 Android 原生书源验证后台续传时，在模拟器中订阅 `http://10.0.2.2:17831/faults/background-qa/retry-feed.xml`，点下载后回到系统桌面。服务器仅发送前 512 字节，记录系统是否在应用回到前台前发出非零 Range 请求。返回 SeaReader 后打开预览，核对 EPUB 内容。另可订阅 `http://10.0.2.2:17831/faults/handoff-qa/handoff-feed.xml`，服务器发送前 128 KiB 后保持连接约 30 秒，便于在后台切换 Wi-Fi 和蜂窝网络。复跑时换用新的路径标识，方便区分服务端日志。
 

@@ -2412,6 +2412,12 @@ def main():
             parser.error("--download-fixture-port requires --native-only or --download-faults-only")
         if not 1 <= args.download_fixture_port <= 65535:
             parser.error("--download-fixture-port must be between 1 and 65535")
+        try:
+            with socket.create_connection(("127.0.0.1", args.download_fixture_port), timeout=3):
+                pass
+        except OSError as error:
+            parser.error(f"Download fixture server is unavailable on 127.0.0.1:{args.download_fixture_port} ({error}). "
+                         "Start the source fixture server documented in README.md.")
     elif args.download_faults_only:
         parser.error("--download-faults-only requires --download-fixture-port")
     default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")

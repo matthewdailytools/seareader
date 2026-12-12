@@ -5692,3 +5692,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器均安装 APK `064
 Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。五个仪器阶段全部通过，从未下载模型时的提示开始，联网获取模型后核对英译中、英译日、日译英的实际译文，再关闭 Wi-Fi 与移动数据、确认无活动默认网络并结束应用进程。冷启动后三种方向均从已下载模型获得译文。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --translation-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时模型、模拟器、构建和签名已清理。支持本地翻译的 Apple 实体设备仍待验证。
+
+### SRC-02 当前 Android 发布候选的仅 Wi-Fi 下载（2026-12-12）
+
+用 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72` 在 Android 15 Pixel 6 及 Android 14 Pixel Tablet 隔离模拟器通过下载策略仪器测试。两端确认默认网络从已验证蜂窝切到已验证 Wi-Fi，受限任务从等待转为完成，重试策略与原生回归通过。正式运营商网络仍待真机实测。
+
+首轮缺少本地书源服务，停在等待检查点。启动 README 中的临时书源后，以 `python3 -B native/tests/verify_android_multilingual.py --device both --native-only --download-fixture-port 17831 --wifi-download-policy --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 完整复跑，退出码为 0。脚本现会在构建前检查本地主机端口，已验证关闭端口时会直接提示启动书源。临时服务、构建、签名及隔离模拟器已清理。
