@@ -5450,3 +5450,9 @@ Android 8.0（API 26）Pixel 2 隔离模拟器实装 Release APK `eee8e6bebac264
 iPhone 16 Pro 隔离模拟器运行 Release `SeaReaderTests`。整套复跑共 185 项，**183 通过、2 跳过、0 失败**。八项同步、69 项排版及 22 项书源测试均通过。两项跳过为可选的真实 KindleGen 混合样本和 Android 跨页 TXT 导出夹具。
 
 首轮同一套件有一项失败。日文竖排 EPUB 的原文锚点已保存，缩窄窗口后仍可见，但重新打开后一次取样未确认锚点可见。单项隔离复跑通过，随后同一源码在新的隔离设备完整复跑通过，触发原因仍未确认。本轮通过 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -destination "platform=iOS Simulator,id=<UUID>" -parallel-testing-enabled NO -only-testing:SeaReaderTests` 运行，并按 README 配置本机 RSS 故障夹具。两次全套和单项复测的临时构建、服务与模拟器均已清理。
+
+### SYS-02 当前 Android 与 iOS 18.1 的跨页 TXT 标注往返（2026-12-12）
+
+Android 15 Pixel 6 以 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9` 从原生阅读器导出 Windows-1252 TXT 的跨页高亮。原书 SHA-256 为 `09e8412524dbf2d084ab41d3619cb1a327c7cb9e6f1fa4f6c2f60411d13eec97`，导出包含 UTF-16 范围 `1296..<1306`、引文、附注及琥珀色样式。
+
+iPhone 16 Pro 的 iOS 18.1 Release 运行 `MobileExchangeTests/testCrossPageTXTExchangeFromAndroid`，连续合并两次、重开书库后仍为单条标注，摘录和附注一致。iOS 重导出后，Android 再次导入并核对恢复原来的两页分段和唯一标注，整轮退出码为 0。首轮在系统关闭模拟器后无法写入 iOS 缓存；复跑先显式启动并等待模拟器就绪。本轮使用 README 的跨页 TXT 往返入口，两轮临时构建、夹具和隔离设备均已清理。
