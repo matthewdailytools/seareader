@@ -5397,3 +5397,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器使用同一 Release 可�
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行文件 `c201d47631aaa1555c57124ace0e03f1dd6ca732a693dc266abc76f4af4ba560`，各通过三个阶段。用作者指定连续滚动的日文竖排 EPUB，点原文编辑与作者链接重叠的既有笔记，经作者链接跨章并返回原字列，再结束进程并冷重开，从原文重新打开同一笔记。两端均核对导入 SHA-256，完成后 EPUB 原件字节保持一致。用例预置笔记，验收范围为定位、编辑和返回。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --authored-vertical-note-only`，退出码为 0。临时构建、样书和模拟器已清理，实体设备待验收。
+
+### FMT-01／FMT-02 Android 平板六语种系统导入与冷启动（2026-12-12）
+
+Android 14 Pixel Tablet ARM64 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9` 的临时签名副本。简中、英文、韩文、繁中、日文和阿拉伯文各一份 TXT 和 EPUB，逐本经系统文件选择器导入，读到末页后结束进程并移除下载副本，从书库冷启动恢复，原末页和末句 **12／12** 一致。繁体 Big5 TXT 恢复第 13–14／14 页，日文竖排 EPUB 第 10／10 页，阿拉伯文 RTL TXT 与 EPUB 分别第 13–14／14 和 9–10／10 页。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk --cold-only`，退出码为 0。临时签名、样书和模拟器随运行清理，实体平板待验收。
