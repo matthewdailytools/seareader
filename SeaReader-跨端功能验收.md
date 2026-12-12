@@ -5406,3 +5406,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行�
 Android 14 Pixel Tablet ARM64 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9` 的临时签名副本。简中、英文、韩文、繁中、日文和阿拉伯文各一份 TXT 和 EPUB，逐本经系统文件选择器导入，读到末页后结束进程并移除下载副本，从书库冷启动恢复，原末页和末句 **12／12** 一致。繁体 Big5 TXT 恢复第 13–14／14 页，日文竖排 EPUB 第 10／10 页，阿拉伯文 RTL TXT 与 EPUB 分别第 13–14／14 和 9–10／10 页。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk --cold-only`，退出码为 0。临时签名、样书和模拟器随运行清理，实体平板待验收。
+
+### RD-02／SYS-01 iPadOS 18.1 最大辅助字号与 Safari 分屏（2026-12-12）
+
+iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行文件 `baf34be71d5d0b578d11c9d61f2a7678e87ab5831e28d5aa5d8968c53533ba20`。测试确认系统处于最大辅助字号，并核对繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 的导入 SHA-256。与 Safari 并排再恢复全宽，四份样书的实际窗口宽度均为 834 → 504 → 834 pt。四份均通过分屏中的原文位置及恢复后的停靠目录检查。
+
+通过 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --system-split-only --maximum-text-size --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 复跑，退出码为 0。构建、样书和隔离模拟器已清理，实体 iPad 待验收。
