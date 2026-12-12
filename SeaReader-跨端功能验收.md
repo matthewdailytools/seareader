@@ -5866,3 +5866,7 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装同一 Rel
 ### SYS-01／RD-02 当前 iPad 候选的查找快捷键（2026-12-13）
 
 iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装 Release `9e2270ba5f731137b9e9af4c47b30394db41eaa087e08f35109e9800f6c7ff9c`，导入英文 EPUB 后核对原件 SHA-256。用注入的 Command-F 打开查找，触控关闭后保持原页；通过阅读器原生按钮前后翻页并返回，随后再次用 Command-F 打开查找。以 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --hardware-keyboard-only` 复跑，退出码为 0。临时构建、样书和模拟器已清理。实体外接键盘操作仍待验证。
+
+### LIB-03 当前 Android 候选的首页续读与焦点（2026-12-13）
+
+Android 15 Pixel 6 及 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。两端均核对首页三张可横滑续读卡、第四本从「全部在读」打开，以及阅读返回后的书卡位置与输入焦点。首轮手机仪器异常退出，输出不足以定位原因；同一 APK 在新建隔离模拟器完整复跑，两端均通过，退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --home-resume-cards-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`。临时构建、样书、签名和模拟器已清理。
