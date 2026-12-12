@@ -5762,3 +5762,7 @@ iPhone 16 Pro iOS 26.4 隔离模拟器的 Release `MobileOCRTests` **3／3**，�
 Android 8.0 Pixel 2 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。借助模拟传输和系统 Keystore 验证本机同步记录读取失败时保留日志及凭据，恢复后沿用原设备会话，无需重新打开 WorkOS。离线退出先清理本机会话，再尝试在线撤销。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-offline-sign-out-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、测试签名和隔离模拟器已清理。[实际线上四端授权与同步](#workos-public-all-four-native)
 
 **Android 8.0 账号切换复验。** 同一发布 APK 使用模拟同步传输，在 Pixel 2 隔离模拟器通过固定版 EPUB 物理页与书签上传、同页同步保留片段与视口、远端换页、冷启动 SQLite 恢复，以及流式 EPUB 原文锚点往返。SQLite v30 迁移、书签名称、A → B → A 隔离和原生书签冲突处理均通过，含输入过期、书目恢复和旧队列重放。复跑将上述命令的专项参数换成 `--cloud-account-switch-only`，三个仪器阶段均通过，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
+
+### FMT-01／FMT-02 当前 Android 候选在最低系统的六语种冷启动（2026-12-12）
+
+Android 8.0 Pixel 2 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。六语种 TXT／EPUB 逐本经系统文件入口打开，移除下载副本后结束进程并从书库重开，末页及原文 **12／12**。繁体 Big5 TXT 恢复第 20 页，日文竖排 EPUB 恢复第 16 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 25、20 页。用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cold-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时签名、样书和隔离模拟器已清理。
