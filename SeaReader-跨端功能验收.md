@@ -5706,3 +5706,9 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装 Release 可执行文件 `d03a25
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`，退出码为 0。临时构建、样书和隔离模拟器已清理。
 
 **iPadOS 18.1 双页复验。** iPad Pro 11 英寸 M4 隔离模拟器安装同一生产源码的 Release 可执行文件 `83b35054316180fa2399c920d8cadaaff5ece75cd9cc720a7c4ea5ac8b8769a9`。十二份原件均匹配 SHA-256。六语种 TXT／EPUB 的开篇、双页正反翻页、第二章、末段及冷启动续读 **12／12**。繁体 Big5 TXT、阿拉伯文 RTL TXT 均恢复第 9–10／10 页，日文竖排 EPUB 和阿拉伯文 RTL EPUB 均恢复第 7–8／8 页，日文同时保留原书页标 23。标准和大字号书架筛选通过，日文界面下的 EPUB 下划线和 TXT 薄荷绿标注 **2／2**。沿用前一轮命令，将 `--device iphone` 改为 `--device ipad`，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### RD-02 iPadOS 26.4 最大辅助字号的精确跳页待查（2026-12-12）
+
+iPad Pro 11 英寸 M4 隔离模拟器启用最大辅助字号，当前原生 Release 导入十二份样书并全部匹配 SHA-256。首份简中 TXT 通过开篇、双页正反翻页和第二章跳转。精确跳末页时，自动化确认输入框为有效页码 11、「前往」已启用且可命中，但点按后面板仍在，软键盘保持显示。测试中止，其余十一份的最大字号精确跳页未执行。保留输入值、按钮状态和面板关闭断言，以便复现并区分翻页入口与末句加载失败。
+
+尝试调整按钮样式和位置，以及在测试中通过系统键盘按钮收键盘，均未解决，试改已撤回。尚未确认是否能在人工触屏中复现。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --large-text-only`。临时构建、样书和隔离模拟器已清理。

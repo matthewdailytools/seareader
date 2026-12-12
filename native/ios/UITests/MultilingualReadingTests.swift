@@ -2557,7 +2557,11 @@ final class MultilingualReadingTests: XCTestCase {
             tap(field)
             let existing = try XCTUnwrap(field.value as? String)
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) + page)
-            tap(app.buttons["前往"].firstMatch)
+            XCTAssertEqual(field.value as? String, page, "Entered page did not match requested page")
+            let confirm = app.buttons["前往"].firstMatch
+            XCTAssertTrue(confirm.isEnabled && confirm.isHittable, "Page confirmation unavailable for \(page)")
+            tap(confirm)
+            XCTAssertTrue(field.waitForNonExistence(timeout: 8), "Page panel remained open for \(page)")
         }
 
         func checkSystemSplit(marker: String, filename: String, chapter: String) {
