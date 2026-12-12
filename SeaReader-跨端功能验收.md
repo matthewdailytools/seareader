@@ -5462,3 +5462,9 @@ iPhone 16 Pro 的 iOS 18.1 Release 运行 `MobileExchangeTests/testCrossPageTXTE
 在 iPhone 16 Pro 的 iOS 18.1 Release 隔离模拟器补跑 `MobileLibraryTests/testNativeHybridKindleGenSample`，**1／1** 通过，零跳过。应用从本机 HTTP 取得 libmobi 固定版本的 MOBI，原书 SHA-256 为 `a301cce8187f1f1ea9562196c46328ca75585da280d4b742827cebd4698697c9`。通过书库导入后默认识别为 AZW3，验证书名、正文和「Main page」目录。另读取同一书的旧 MOBI 版，两版均能解码同一张原始 JPEG，图片 SHA-256 为 `cfb90f94b22a45507c67d8442a55f05cf963cdc77bc8db16ea3a3cdaada5c5ce`。[固定样本](https://github.com/bfabiszewski/libmobi/blob/906274205c11944b628da1c553b255acb1af7c55/tests/samples/sample-multimedia.mobi)
 
 复跑时将 `TEST_RUNNER_SEAREADER_HYBRID_FIXTURE_URL` 指向临时本机 HTTP 服务，通过 `native/ios/check.sh` 指定上述单项。服务、原书、构建与隔离模拟器已清理。
+
+### iOS／iPadOS 18.1 当前候选的三语 WorkOS 入口（2026-12-12）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的隔离模拟器使用同一 Release 可执行文件 `7f82270667d3fa490d1b700814897fdfc9522fc6e8d1fa2bc3fbaa1f42e5a480`。两端从原生设置打开账户页，分别核对简体中文、英文和日文的登录前界面与 WorkOS 登录或注册按钮，**6／6** 通过。本轮覆盖原生入口，真实登录、设备会话与同步见[四端线上验收](#workos-public-all-four-native)。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --cloud-account-only`，退出码为 0。构建与隔离模拟器已清理。
