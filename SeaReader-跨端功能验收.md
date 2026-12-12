@@ -5964,3 +5964,9 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装当前 Release `f36f4b6c854d6a28
 **Android 15 EPUB 偏好终止和重导复验。** Pixel 6 隔离模拟器安装含 WorkOS 登录恢复的 Release APK `f378ae5e6dff06b7654f8aebb50f7dcaeede811029fb6678184b285c79120e5a`。由系统文件选择器合并 Windows v1 EPUB 连续滚动偏好，在成功提示仍显示时强制停止应用。重启再合并分页偏好，第二次强制停止后，磁盘偏好仍为 `CONTINUOUS`。两次读取书库均核对原书 SHA-256、已有书签与本机续读位置未变，从原生书库重新打开后读回原文。同期覆盖取消、截断和超限文件拒绝、以纯文本或不可识别二进制类型提交 JSON，以及重复导入保留本机进度。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --epub-system-exchange-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。
 
 **Android 14 平板复验。** Pixel Tablet 隔离模拟器安装同一 Release APK，经系统文件导入连续滚动偏好，合并成功后立即停止，重开并导入冲突的分页偏好。两次读回磁盘设置均为 `CONTINUOUS`，原书 SHA-256、本机续读锚点和已有书签均保持。冷打开英文 EPUB 后读回开篇原句，在原生「排版 → 阅读布局」核对「连续滚动」已选中。先前试跑的读盘检查通过，自动化分别卡在布局菜单的关闭操作与工具栏展开判断。修订测试按可见控件进入布局菜单，读取其实际选中项；完整复跑退出码为 0。命令沿用上一段，将设备改为 `--device tablet`。临时构建、签名、样书及模拟器已清理。
+
+### Android 当前候选的线上 WorkOS 浏览器往返（2026-12-13）
+
+Android 15 Pixel 6 隔离模拟器使用 Release APK `f378ae5e6dff06b7654f8aebb50f7dcaeede811029fb6678184b285c79120e5a`。从原生账户页实际启动系统 Chrome，读到 SeaReader Staging 的 AuthKit 邮箱输入控件。用系统返回回到 SeaReader，再点「重新打开登录网页」，Chrome 再次加载同一 AuthKit 登录表单。再次系统返回并取消登录，原生账户页恢复可点按的登录或注册入口。首次启动测试停在 Chrome 通知引导，跳过引导后完成两次实际浏览器往返。临时模拟器、签名和构建已清理。
+
+另对线上 Worker 的一次性授权做协议复验。连续打开同一流程会更新浏览器状态，模拟旧页面取消后兑换仍返回 202，新页面取消后兑换返回 410。本轮浏览器实测覆盖真实托管页、重开与原生取消，协议复验使用模拟取消回调，两者均未提交用户凭据。[真实账号授权和同步](#workos-public-all-four-native)
