@@ -5704,3 +5704,5 @@ Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f49
 iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装 Release 可执行文件 `d03a257b7bbf6a3426b0667e180b70e199cc05c02444856695193d67bce15ce4`。六语种 TXT／EPUB **12／12** 经系统文件入口导入并逐本核对 SHA-256，均通过开篇、前后翻页、第二章、末段和冷启动原位续读。繁体 Big5 TXT 恢复第 16／16 页，日文竖排 EPUB 恢复第 16／16 页及原书页标 23，阿拉伯文 RTL TXT／EPUB 分别恢复第 20／20、16／16 页。标准和大字号书架筛选通过，英文 EPUB 下划线和 TXT 薄荷绿选区标注保存、重开、删除及再重开 **2／2**。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+**iPadOS 18.1 双页复验。** iPad Pro 11 英寸 M4 隔离模拟器安装同一生产源码的 Release 可执行文件 `83b35054316180fa2399c920d8cadaaff5ece75cd9cc720a7c4ea5ac8b8769a9`。十二份原件均匹配 SHA-256。六语种 TXT／EPUB 的开篇、双页正反翻页、第二章、末段及冷启动续读 **12／12**。繁体 Big5 TXT、阿拉伯文 RTL TXT 均恢复第 9–10／10 页，日文竖排 EPUB 和阿拉伯文 RTL EPUB 均恢复第 7–8／8 页，日文同时保留原书页标 23。标准和大字号书架筛选通过，日文界面下的 EPUB 下划线和 TXT 薄荷绿标注 **2／2**。沿用前一轮命令，将 `--device iphone` 改为 `--device ipad`，退出码为 0。临时构建、样书和隔离模拟器已清理。
