@@ -373,6 +373,11 @@ document.addEventListener('keydown', event => {
     sort:'最近', tools:false, panel:'', placement:'浮动', mark:{}, note:{}, subscriptions:[], jobs:[], history:[], query:'', feedDraft:'', message:''};
   let platform = 'windows', gesture;
   const contacts = new Map();
+  const cloudDemo = {
+    ios: {phase:'signed-out', synced:false},
+    android: {phase:'signed-out', synced:false}
+  };
+  const cloudTitle = () => platform==='ios' ? '账户与云同步' : '阅读云同步';
   const button = (action,text,attrs='') => '<button type="button" data-action="'+action+'" '+attrs+'>'+text+'</button>';
   const libraryRoutes = ['全部书籍','系列','想读','已读完','收藏'];
   const sourceRoutes = ['订阅','下载'];
@@ -490,7 +495,8 @@ document.addEventListener('keydown', event => {
       return continuing.length ? '<div class="demo-resume-list">'+continuing.map(resumeCard).join('')+'</div>' : '<p>暂无在读书籍。</p>';
     }
     if (state.view==='阅读目标') return '<section class="demo-card"><label>每日目标分钟数 <input data-setting="goal" type="number" min="1" max="1440" value="'+state.goal+'"></label><label>年度目标本数 <input data-setting="annual" type="number" min="1" value="'+state.annual+'"></label><h3>今年读完的书</h3>'+cards(books.filter(book=>book.finished))+'</section>';
-    if (state.view==='设置') return '<section class="demo-card">'+(mobile?select('mobileTheme','书库外观',mobileThemes):select('mode','主题',['浅色','护眼','深色']))+select('language','界面语言',['简体中文','English','日本語'])+select('downloadPolicy','下载网络',['任何网络','仅 Wi-Fi'])+'<p class="demo-status">语言偏好演示；完整文案以应用实现为准。</p></section>';
+    if (state.view==='设置') return '<section class="demo-card">'+(mobile?select('mobileTheme','书库外观',mobileThemes):select('mode','主题',['浅色','护眼','深色']))+select('language','界面语言',['简体中文','English','日本語'])+select('downloadPolicy','下载网络',['任何网络','仅 Wi-Fi'])+(mobile?button('route',cloudTitle(),'data-value="cloud-account"'):'')+'</section>';
+    if (mobile && state.view==='cloud-account') return cloudAccount();
     if (state.view==='订阅') return '<form data-form="subscribe"><label>RSS / OPDS 地址 <input name="url" type="url" required value="'+escape(state.feedDraft)+'" placeholder="https://example.org/feed.xml"></label><button>添加订阅</button></form>'+
       (state.subscriptions.length? state.subscriptions.map(url=>'<section class="demo-card"><strong>'+escape(url)+'</strong><p>示例书目 · 港口笔记.epub</p>'+button('queue','下载并预览')+' '+button('queue-add','下载并导入')+'</section>').join(''):'<p class="demo-status">添加地址后显示示例书目。</p>');
     if (state.view==='下载') return ''+ (state.jobs.length ? state.jobs.map((job,i)=>'<section class="demo-card"><strong>'+escape(job.name)+'</strong><p>'+job.status+'</p><div class="demo-actions">'+
@@ -500,6 +506,17 @@ document.addEventListener('keydown', event => {
       button('clear-search','清除搜索',state.query?'':'hidden')+'</form>'+
       select('format','格式',['全部格式',...new Set(state.books.map(book=>book.format))])+select('booksView','显示',['封面','列表'])+select('sort','排序',['最近','书名'])+'</div>'+
       '<div data-results aria-live="polite">'+cards(shelfBooks())+'</div>';
+  }
+  function cloudAccount() {
+    const {phase,synced} = cloudDemo[platform];
+    if (phase==='pending') return '<section class="demo-card"><p role="status">等待在浏览器中完成 WorkOS 登录</p>'+
+      '<div class="demo-actions">'+button('cloud-complete','模拟授权完成')+button('cloud-reset','取消登录')+'</div></section>';
+    const signIn = platform==='ios' ? '使用 WorkOS 登录或注册' : '通过 WorkOS 登录或注册';
+    if (phase==='signed-out') return '<section class="demo-card">'+button('cloud-start',signIn)+
+      '<p class="demo-status">原型使用示例账户。</p></section>';
+    return '<section class="demo-card"><h3>WorkOS 账户</h3><p>reader@example.com</p>'+button('cloud-reset','退出登录')+'</section>'+
+      '<section class="demo-card"><h3>阅读数据</h3><p>同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可按书上传。</p>'+
+      button('cloud-sync','立即同步')+'<p class="demo-status" role="status">'+(synced?'示例书目、阅读位置与书签已同步。':'')+'</p></section>';
   }
   function findResults(book) {
     const term=book.find;
@@ -602,9 +619,10 @@ document.addEventListener('keydown', event => {
       'data-value="'+name+'" data-section aria-pressed="'+(currentSection()===name)+'"');
     const isSource=sourceRoutes.includes(state.view);
     const isLibrary=libraryRoutes.includes(state.view);
-    const parent=(isSource||isLibrary||state.view==='首页') ? '' : '首页';
-    const title=isSource?'书源':(labels[state.view]||state.view);
-    const head='<header class="library-top">'+(parent?button('route','‹ 首页','data-value="'+parent+'"'):'')+
+    const isCloud=mobile && state.view==='cloud-account';
+    const parent=isCloud?'设置':(isSource||isLibrary||state.view==='首页')?'':'首页';
+    const title=isCloud?cloudTitle():isSource?'书源':(labels[state.view]||state.view);
+    const head='<header class="library-top">'+(parent?button('route','‹ '+parent,'data-value="'+parent+'"'):'')+
       '<h2>'+title+'</h2>'+
       (isLibrary?button('import',models[platform].import)+'<input type="file" data-import multiple hidden accept="'+accept+'">':
         state.view==='首页'?button('route','设置','data-value="设置"'):'')+'</header>';
@@ -684,6 +702,7 @@ document.addEventListener('keydown', event => {
   }).observe(area);
   function changePlatform(next) {
     rememberShelfOffset();
+    if (!cloudDemo[next] && state.view==='cloud-account') state.view='设置';
     platform=next; contacts.clear(); gesture=null;
     document.querySelector('#windows-demo').hidden=next!=='windows';
     area.hidden=next==='windows';
@@ -712,6 +731,10 @@ document.addEventListener('keydown', event => {
     const {action,value,id}=btn.dataset; const book=active(); const number=Number(id);
     rememberShelfOffset();
     switch(action) {
+      case 'cloud-start': cloudDemo[platform].phase='pending'; break;
+      case 'cloud-complete': cloudDemo[platform].phase='signed-in'; break;
+      case 'cloud-sync': cloudDemo[platform].synced=true; break;
+      case 'cloud-reset': cloudDemo[platform]={phase:'signed-out',synced:false}; break;
       case 'route':
         state.view=btn.hasAttribute('data-section') ?
           (value==='订阅'?state.sourceRoute:value==='全部书籍'?state.libraryRoute:value) : value;
