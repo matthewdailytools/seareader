@@ -5778,3 +5778,7 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 iOS／iPadOS 26.4 隔离模拟器安装同一 Release `b3a12ad8edde0414f0a8eb0dfd00484ce8bcc451fa51c6b7914b155b840546dc`。每端逐本导入十二份样书并核对原件 SHA-256。两端在标准和最大辅助字号下分别通过暖纸、清透和墨色书架网格检查，合计 **12／12**。同一本书的列表菜单、收藏增删、格式筛选、取消系统导入后返回书架均通过。
 
 通过 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### RD-03 当前 Android 候选的阅读时暂缓熄屏（2026-12-12）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。两端均从原生排版菜单操作暂缓熄屏，核对窗口标记默认关闭、开启后应用到正文、打开排版面板或返回书架时释放、关闭面板及重新进入阅读时恢复。再次关闭后设置持久化，**2／2**。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --reading-display-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、签名和隔离模拟器已清理。实体设备的实际熄屏时间仍待验收。
