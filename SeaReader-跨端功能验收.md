@@ -5474,3 +5474,9 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的隔离模拟器使用同一 Release �
 Android 8.0 Pixel 2 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。使用模拟同步传输，验证 A → B → A 切换时阅读数据隔离、SQLite v30 迁移、书签名称往返。固定版 EPUB 核对物理页、书签上行、同页保留局部位置和视口、远端换页及 SQLite 冷重开；流式 EPUB 核对原文锚点往返。原生冲突处理界面验证保留本机、采用云端、确认删除、快照缺失、过期选择和旧队列恢复。
 
 通过 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-account-switch-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` 复跑，三个阶段均通过，退出码为 0。临时构建、签名和隔离模拟器已清理。真实服务授权见[四端线上验收](#workos-public-all-four-native)。
+
+### Android 8.0 当前候选的本机同步状态恢复与离线退出（2026-12-12）
+
+Android 8.0 Pixel 2 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。通过原生账户入口和模拟传输验证本机同步状态不可读时保留待同步记录及设备凭据，恢复可读后继续使用原设备会话。退出先清除本机会话，再尝试服务器撤销。模拟网络失败后冷启动仍维持退出状态，服务器撤销结果未获确认。
+
+通过 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-offline-sign-out-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时构建、签名和隔离模拟器已清理。
