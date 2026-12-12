@@ -5734,3 +5734,7 @@ iPadOS 26.4 隔离模拟器从当前源码构建 Release，用 `native/ios/check
 ### LIB-01 iPad 当前候选的原生书架拖放复验（2026-12-12）
 
 iPadOS 26.4 的 iPad Pro 11 英寸 M4 隔离模拟器安装 Release `08ab1c65d0081f62da0d8f17a93d5066d92164124eb73089e1cf2fc0b267159f`。从同窗口的原生测试拖动源分别把类型明确的 PDF 和 ODT 拖入书架，**2／2**，入库原件 SHA-256 与输入一致。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-drop-only`，退出码为 0。临时构建、样书和隔离模拟器已清理。实体 iPad 的跨应用拖放仍待实测。
+
+### 当前 iPhone Release 原生 XCTest 回归（2026-12-12）
+
+iPhone 16 Pro 的 iOS 26.4 隔离模拟器用当前生产源码运行 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -parallel-testing-enabled NO -only-testing:SeaReaderTests`，目标为本次创建的设备 UUID。185 项中 **175 通过、10 跳过、0 失败**，退出码为 0。跳过项依赖额外夹具，包括 Android 跨页 TXT 交换与本机 HTTP 故障服务。同步组件八项均通过。本轮证据为原生 XCTest，实际系统文件入口、精确跳页和 WorkOS 托管授权另见对应实测。临时构建、样书和隔离模拟器已清理。
