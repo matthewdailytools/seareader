@@ -5990,3 +5990,9 @@ scripts/with-scratch.sh sh -eu -c '
 ```
 
 使用上述串联入口在 Android 15 Pixel 6 与 iOS 18.1 iPhone 16 Pro 复跑，Android 输出 SHA-256 为 `6335aafa8a274ddcbf79b3543c9786c03e15466c3f0726eabb94ada706aa6bf0`，iPhone 采用 Release `7f9f81ecfb818476ff4b0a10f43e9a0bb7a8da078bb4f9644103dd11646b6b0c`。重导确认续读章节及书签原文，退出码为 0。启动检查拒绝写到临时目录之外。一次 ADB 数据库拉取失败后的临时目录和成功复跑的 JSON、构建、模拟器均已清理。
+
+### VIS-01 iPhone SE iOS 18.1 三套书库外观（2026-12-13）
+
+iPhone SE 第三代 375 pt 隔离模拟器安装 Release `4f4629fd7255706c48337ce6373f5b1bab2618c55b7d6e3716f6929ae94373ab`，导入十二份样书并核对 SHA-256。标准字号下暖纸、清透及墨色分别为 3／2／3 列，最大辅助字号均为两列，卡片宽 160.5 pt，**6／6**。两档字号均通过工具栏与筛选区无重叠、格式筛选、取消系统导入、同书菜单、加入及移出收藏和切回封面后首位保持。实际画面核对暖纸大字号下搜索、四个工具入口、首排封面和底栏可见，长标题通过书库滚动继续查看。[iPhone SE 最大辅助字号原生截图](native/ios/验收/2026-12-13/iphone-se-ios18-large-warm-paper.jpg)
+
+首轮在 iOS 18.1 的 XCTest 无障碍日志回调崩溃。逐套外观独立运行后，清透首轮读到了此前列表操作留下的状态。修订测试为纯外观阶段显式指定封面布局，保留暖纸阶段的真实列表往返。完整复跑用 `--device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --shelf-layout-only` 加 `--shelf-evidence-dir`，退出码为 0。保留一张验收图，临时构建、原始截图、模拟器与本轮崩溃报告已清理。

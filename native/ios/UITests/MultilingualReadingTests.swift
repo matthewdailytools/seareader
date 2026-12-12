@@ -793,8 +793,12 @@ final class MultilingualReadingTests: XCTestCase {
     private func checkShelfGrid(accessibilitySize: Bool) {
         continueAfterFailure = false
         let app = XCUIApplication()
-        for theme in ["暖纸书房", "清透浅色", "墨色夜读"] {
+        let themes = ["暖纸书房", "清透浅色", "墨色夜读"]
+        let requested = ProcessInfo.processInfo.environment["SEAREADER_TEST_SHELF_THEME"]
+        XCTAssertTrue(requested.map(themes.contains) ?? true)
+        for theme in themes where requested == nil || requested == theme {
             app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO", "-libraryTheme", theme]
+            if theme != "暖纸书房" { app.launchArguments += ["-mobileLibraryRows", "NO"] }
             app.launch()
             let shelf = app.buttons["书库"].firstMatch
             XCTAssertTrue(shelf.waitForExistence(timeout: 15), app.debugDescription)

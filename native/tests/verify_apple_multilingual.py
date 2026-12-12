@@ -877,28 +877,22 @@ int main(int argc, char **argv) {
     subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
 
 
-def export_shelf_screenshots(result, directory, prefix, work):
+def export_shelf_screenshot(result, directory, prefix, work, theme):
     output = work / f"{prefix}-attachments"
     subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", str(result),
                     "--output-path", str(output)], check=True, capture_output=True)
-    themes = {"暖纸书房": "warm-paper", "清透浅色": "cool-light", "墨色夜读": "ink-dark"}
     entries = json.loads((output / "manifest.json").read_text())
-    captured = set()
-    for test in entries:
-        for attachment in test["attachments"]:
-            name = attachment["suggestedHumanReadableName"]
-            for theme, slug in themes.items():
-                if name.startswith(f"Shelf-{theme}"):
-                    source = output / attachment["exportedFileName"]
-                    if source.suffix.lower() != ".png" or slug in captured:
-                        raise RuntimeError(f"Unexpected shelf screenshot: {name}")
-                    shutil.copyfile(source, directory / f"{prefix}-{slug}.png")
-                    captured.add(slug)
-    if captured != set(themes.values()):
-        raise RuntimeError(f"Incomplete shelf screenshots for {prefix}: {sorted(captured)}")
+    matches = [output / attachment["exportedFileName"] for test in entries for attachment in test["attachments"]
+               if attachment["suggestedHumanReadableName"].startswith(f"Shelf-{theme}")]
+    if len(matches) != 1 or matches[0].suffix.lower() != ".png":
+        raise RuntimeError(f"Expected one shelf screenshot for {prefix}: {matches}")
+    shutil.copyfile(matches[0], directory / f"{prefix}.png")
 
 
 def verify_shelf_layout(device, label, command, work, shelf_evidence=None, evidence_prefix=None):
+    plan_index = command.index("-xctestrun") + 1
+    base_plan = Path(command[plan_index])
+    themes = {"暖纸书房": "warm-paper", "清透浅色": "cool-light", "墨色夜读": "ink-dark"}
     for phase, category, test in (
         ("standard", "large", "testStandardShelfGrid"),
         ("large", "accessibility-extra-extra-extra-large", "testAccessibleShelfGrid"),
@@ -906,24 +900,25 @@ def verify_shelf_layout(device, label, command, work, shelf_evidence=None, evide
         sim("ui", device, "content_size", category)
         if sim("ui", device, "content_size") != category:
             raise RuntimeError(f"{label} did not retain the {category} system text size")
-        phase_log = work / f"{device}-{phase}.log"
-        result = work / f"{device}-{phase}.xcresult"
-        phase_command = [*command[:-1], str(result),
-                         f"-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}"]
-        recorded_run(phase_command, phase_log, label=label)
-        output = phase_log.read_text()
-        styles = re.findall(rf"^APPLE_MULTILINGUAL_SHELF_GRID {phase} (\S+) \d+ [\d.,]+$",
-                            output, re.MULTILINE)
-        if sorted(styles) != sorted(["暖纸书房", "清透浅色", "墨色夜读"]):
-            raise RuntimeError(f"{label} did not verify all three shelves at {category}")
-        if f"APPLE_MULTILINGUAL_SHELF_IMPORT_CANCEL {phase}" not in output.splitlines():
-            raise RuntimeError(f"{label} did not return to the bookshelf after cancelling import at {category}")
-        if f"APPLE_MULTILINGUAL_SHELF_LIST_MENU {phase}" not in output.splitlines():
-            raise RuntimeError(f"{label} did not retain the same book through the shelf list menu at {category}")
-        if f"APPLE_MULTILINGUAL_SHELF_LIST_FAVORITE {phase}" not in output.splitlines():
-            raise RuntimeError(f"{label} did not add and remove the same favorite from its list at {category}")
-        if shelf_evidence is not None:
-            export_shelf_screenshots(result, shelf_evidence, f"{evidence_prefix}-{phase}", work)
+        for theme, slug in themes.items():
+            run_id = f"{device}-{phase}-{slug}"
+            phase_log = work / f"{run_id}.log"
+            result = work / f"{run_id}.xcresult"
+            phase_command = [*command[:-1], str(result),
+                             f"-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}"]
+            phase_command[plan_index] = str(test_plan_with_environment(base_plan, run_id, {"SEAREADER_TEST_SHELF_THEME": theme}))
+            recorded_run(phase_command, phase_log, label=label)
+            output = phase_log.read_text()
+            styles = re.findall(rf"^APPLE_MULTILINGUAL_SHELF_GRID {phase} (\S+) \d+ [\d.,]+$", output, re.MULTILINE)
+            if styles != [theme]:
+                raise RuntimeError(f"{label} did not verify {theme} at {category}")
+            if slug == "warm-paper":
+                required = ["IMPORT_CANCEL", "FILTERS_PASS", "BOOK_MENU", "LIST_MENU", "LIST_FAVORITE"]
+                missing = [step for step in required if f"APPLE_MULTILINGUAL_SHELF_{step} {phase}" not in output.splitlines()]
+                if missing:
+                    raise RuntimeError(f"{label} did not complete the bookshelf actions at {category}: {missing}")
+            if shelf_evidence is not None:
+                export_shelf_screenshot(result, shelf_evidence, f"{evidence_prefix}-{phase}-{slug}", work, theme)
 
 
 def test_plan_with_environment(test_plan, suffix, environment):
