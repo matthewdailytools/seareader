@@ -5810,3 +5810,7 @@ Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f49
 ### SYS-01／LIB-02 当前 Android 候选的 TalkBack 书架操作（2026-12-12）
 
 Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，启用 TalkBack、触摸探索和 200% 系统字号。两本长标题样书的列表行操作按钮均可通过完整书名分别取得无障碍焦点并打开菜单。逐本加入和移出收藏后检查书库记录，确认操作指向正确书目。通过 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-shelf-actions-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时构建、样书、签名和隔离模拟器已清理。
+
+### SYS-01 当前 Android 候选的 TalkBack 正文焦点恢复（2026-12-12）
+
+Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，启用 TalkBack 与触摸探索。阿拉伯文 RTL TXT 在系统浅色、深色、独立暖色纸张、切回浅色保留暖色及恢复跟随系统的五个检查点均通过，包含系统主题变化后自动恢复原正文焦点。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-text-focus-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
