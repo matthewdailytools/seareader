@@ -7917,7 +7917,15 @@ class LibraryTestRunner : Instrumentation() {
                     val menu = selectionMode()?.menu
                     if (menu != null) titles = (0 until menu.size()).map { menu.getItem(it).title.toString() }
                 }
-                error("No visible toolbar action $label after opening overflow=$overflowOpened. Native menu: $titles")
+                val matchingNodes = automation.windows.mapNotNull { window ->
+                    window.root?.findAccessibilityNodeInfosByText(label)?.takeIf { it.isNotEmpty() }?.let { nodes ->
+                        "window=${window.id} ${nodes.map { node ->
+                            "${node.className}: text=${node.text}, visible=${node.isVisibleToUser}, clickable=${node.isClickable}"
+                        }}"
+                    }
+                }
+                error("No visible toolbar action $label after opening overflow=$overflowOpened. " +
+                    "Native menu: $titles. Reader window=$readerWindow, matches=$matchingNodes")
             }
             // Some emulator builds omit the floating toolbar window from UiAutomation.
             var dispatched = false

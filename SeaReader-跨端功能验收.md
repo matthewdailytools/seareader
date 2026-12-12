@@ -5602,3 +5602,5 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器实装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，各通过暖读、冷启动和下载预览三个阶段。原生选区通过带出处复制、翻译原文交接、相邻查找和返回、230% 下重选高亮、笔记编辑及冷启动恢复。薄荷色高亮保存原稿矩形并可按 Windows v1 导出，下载预览的翻译仅接收选中文字且书库未入库。
 
 Android 8.0 Pixel 2 的相同专项停在系统选字溢出菜单。原生 ActionMode 包含「翻译」，但测试未在可见节点中找到该项。测试性溢出滚动也未解决，已撤回。API 26 的这一入口仍待验收。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --fixed-epub-selection-note-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，手机和平板整轮退出码为 0。各轮临时产物已清理。
+
+Android 8.0 选字工具栏新增失败诊断，记录菜单注册项、阅读器窗口及匹配节点的可见性。当前候选复现「翻译」已注册但打开溢出后无匹配节点。临时调整菜单顺序后，系统在独立弹窗暴露大写 `TRANSLATE` 节点，仍标记为不可见；另一种将翻译设为有空间则显示的尝试也未通过。两种生产试验和测试滚动试验均已撤回，保留诊断，原生触摸入口待实测。临时产物已清理。
