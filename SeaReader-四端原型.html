@@ -373,11 +373,11 @@ document.addEventListener('keydown', event => {
     sort:'最近', tools:false, panel:'', placement:'浮动', mark:{}, note:{}, subscriptions:[], jobs:[], history:[], query:'', feedDraft:'', message:''};
   let platform = 'windows', gesture;
   const contacts = new Map();
-  const cloudDemo = {
-    ios: {phase:'signed-out', synced:false},
-    android: {phase:'signed-out', synced:false}
-  };
+  const cloudSession = () => ({phase:'signed-out', synced:false, uploaded:false, downloaded:false,
+    otherDevice:true, confirmation:''});
+  const cloudDemo = {ios:cloudSession(), android:cloudSession()};
   const cloudTitle = () => platform==='ios' ? '账户与云同步' : '阅读云同步';
+  const cloudDevicesTitle = () => platform==='ios' ? '已登录设备' : '已登录的设备';
   const button = (action,text,attrs='') => '<button type="button" data-action="'+action+'" '+attrs+'>'+text+'</button>';
   const libraryRoutes = ['全部书籍','系列','想读','已读完','收藏'];
   const sourceRoutes = ['订阅','下载'];
@@ -497,6 +497,7 @@ document.addEventListener('keydown', event => {
     if (state.view==='阅读目标') return '<section class="demo-card"><label>每日目标分钟数 <input data-setting="goal" type="number" min="1" max="1440" value="'+state.goal+'"></label><label>年度目标本数 <input data-setting="annual" type="number" min="1" value="'+state.annual+'"></label><h3>今年读完的书</h3>'+cards(books.filter(book=>book.finished))+'</section>';
     if (state.view==='设置') return '<section class="demo-card">'+(mobile?select('mobileTheme','书库外观',mobileThemes):select('mode','主题',['浅色','护眼','深色']))+select('language','界面语言',['简体中文','English','日本語'])+select('downloadPolicy','下载网络',['任何网络','仅 Wi-Fi'])+(mobile?button('route',cloudTitle(),'data-value="cloud-account"'):'')+'</section>';
     if (mobile && state.view==='cloud-account') return cloudAccount();
+    if (mobile && state.view==='cloud-devices') return cloudDevices();
     if (state.view==='订阅') return '<form data-form="subscribe"><label>RSS / OPDS 地址 <input name="url" type="url" required value="'+escape(state.feedDraft)+'" placeholder="https://example.org/feed.xml"></label><button>添加订阅</button></form>'+
       (state.subscriptions.length? state.subscriptions.map(url=>'<section class="demo-card"><strong>'+escape(url)+'</strong><p>示例书目 · 港口笔记.epub</p>'+button('queue','下载并预览')+' '+button('queue-add','下载并导入')+'</section>').join(''):'<p class="demo-status">添加地址后显示示例书目。</p>');
     if (state.view==='下载') return ''+ (state.jobs.length ? state.jobs.map((job,i)=>'<section class="demo-card"><strong>'+escape(job.name)+'</strong><p>'+job.status+'</p><div class="demo-actions">'+
@@ -508,15 +509,33 @@ document.addEventListener('keydown', event => {
       '<div data-results aria-live="polite">'+cards(shelfBooks())+'</div>';
   }
   function cloudAccount() {
-    const {phase,synced} = cloudDemo[platform];
+    const {phase,synced,uploaded,downloaded,confirmation} = cloudDemo[platform];
     if (phase==='pending') return '<section class="demo-card"><p role="status">等待在浏览器中完成 WorkOS 登录</p>'+
       '<div class="demo-actions">'+button('cloud-complete','模拟授权完成')+button('cloud-reset','取消登录')+'</div></section>';
     const signIn = platform==='ios' ? '使用 WorkOS 登录或注册' : '通过 WorkOS 登录或注册';
     if (phase==='signed-out') return '<section class="demo-card">'+button('cloud-start',signIn)+
       '<p class="demo-status">原型使用示例账户。</p></section>';
-    return '<section class="demo-card"><h3>WorkOS 账户</h3><p>reader@example.com</p>'+button('cloud-reset','退出登录')+'</section>'+
+    const transfer = synced?'<section class="demo-card"><h3>'+(platform==='ios'?'云端书架':'原书传输')+'</h3>'+
+      '<p>潮汐手记 · EPUB</p>'+(uploaded?'<p role="status">原书已上传</p>':button('cloud-confirm','上传原书','data-value="upload"'))+
+      '<p>海港测绘 · PDF</p>'+(downloaded?'<p role="status">原书已下载</p>':button('cloud-confirm','下载原书','data-value="download"'))+
+      (confirmation==='upload'?cloudConfirmation('将《潮汐手记》的示例原书上传到此云账号？','确认上传'):
+        confirmation==='download'?cloudConfirmation('下载《海港测绘》的示例原书？','确认下载'):'')+'</section>':'';
+    return '<section class="demo-card"><h3>WorkOS 账户</h3><p>reader@example.com</p><div class="demo-actions">'+
+      button('route',cloudDevicesTitle(),'data-value="cloud-devices"')+button('cloud-reset','退出登录')+'</div></section>'+
       '<section class="demo-card"><h3>阅读数据</h3><p>同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可按书上传。</p>'+
-      button('cloud-sync','立即同步')+'<p class="demo-status" role="status">'+(synced?'示例书目、阅读位置与书签已同步。':'')+'</p></section>';
+      button('cloud-sync','立即同步')+'<p class="demo-status" role="status">'+(synced?'示例书目、阅读位置与书签已同步。':'')+'</p></section>'+transfer;
+  }
+  function cloudConfirmation(prompt, label) {
+    return '<p role="status">'+prompt+'</p><div class="demo-actions">'+
+      button('cloud-apply',label)+button('cloud-confirm','取消','data-value=""')+'</div>';
+  }
+  function cloudDevices() {
+    const {otherDevice,confirmation} = cloudDemo[platform];
+    const current = platform==='ios' ? (state.device==='平板'?'iPad':'iPhone') : 'Android';
+    return '<section class="demo-card"><p>'+current+' · 本设备</p>'+
+      (otherDevice?'<p>macOS</p>'+button('cloud-confirm',platform==='ios'?'撤销登录':'退出该设备','data-value="revoke"'):
+        '<p role="status">已结束 macOS 的示例会话</p>')+
+      (confirmation==='revoke'?cloudConfirmation('结束 macOS 的登录会话？','确认撤销'):'')+'</section>';
   }
   function findResults(book) {
     const term=book.find;
@@ -620,9 +639,10 @@ document.addEventListener('keydown', event => {
     const isSource=sourceRoutes.includes(state.view);
     const isLibrary=libraryRoutes.includes(state.view);
     const isCloud=mobile && state.view==='cloud-account';
-    const parent=isCloud?'设置':(isSource||isLibrary||state.view==='首页')?'':'首页';
-    const title=isCloud?cloudTitle():isSource?'书源':(labels[state.view]||state.view);
-    const head='<header class="library-top">'+(parent?button('route','‹ '+parent,'data-value="'+parent+'"'):'')+
+    const isDevices=mobile && state.view==='cloud-devices';
+    const parent=isDevices?'cloud-account':isCloud?'设置':(isSource||isLibrary||state.view==='首页')?'':'首页';
+    const title=isDevices?cloudDevicesTitle():isCloud?cloudTitle():isSource?'书源':(labels[state.view]||state.view);
+    const head='<header class="library-top">'+(parent?button('route','‹ '+(isDevices?cloudTitle():parent),'data-value="'+parent+'"'):'')+
       '<h2>'+title+'</h2>'+
       (isLibrary?button('import',models[platform].import)+'<input type="file" data-import multiple hidden accept="'+accept+'">':
         state.view==='首页'?button('route','设置','data-value="设置"'):'')+'</header>';
@@ -702,6 +722,7 @@ document.addEventListener('keydown', event => {
   }).observe(area);
   function changePlatform(next) {
     rememberShelfOffset();
+    if (state.view==='cloud-devices') state.view='cloud-account';
     if (!cloudDemo[next] && state.view==='cloud-account') state.view='设置';
     platform=next; contacts.clear(); gesture=null;
     document.querySelector('#windows-demo').hidden=next!=='windows';
@@ -734,8 +755,18 @@ document.addEventListener('keydown', event => {
       case 'cloud-start': cloudDemo[platform].phase='pending'; break;
       case 'cloud-complete': cloudDemo[platform].phase='signed-in'; break;
       case 'cloud-sync': cloudDemo[platform].synced=true; break;
-      case 'cloud-reset': cloudDemo[platform]={phase:'signed-out',synced:false}; break;
+      case 'cloud-reset': cloudDemo[platform]=cloudSession(); break;
+      case 'cloud-confirm': cloudDemo[platform].confirmation=value; break;
+      case 'cloud-apply': {
+        const account = cloudDemo[platform];
+        if (account.confirmation==='upload') account.uploaded=true;
+        if (account.confirmation==='download') account.downloaded=true;
+        if (account.confirmation==='revoke') account.otherDevice=false;
+        account.confirmation='';
+        break;
+      }
       case 'route':
+        if (cloudDemo[platform]) cloudDemo[platform].confirmation='';
         state.view=btn.hasAttribute('data-section') ?
           (value==='订阅'?state.sourceRoute:value==='全部书籍'?state.libraryRoute:value) : value;
         if (libraryRoutes.includes(state.view)) state.libraryRoute=state.view;
