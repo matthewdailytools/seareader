@@ -5498,3 +5498,9 @@ Android 8.0 Pixel 2 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9
 iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行文件 `e955bb491e85101985e78062af6812b5ffffcf7f6207e4b0884b6ee9e62bf25a`。四份样书通过 SHA-256 校验。从原生选字菜单实际执行 TXT、横排 EPUB、日文竖排 EPUB 和 PDF 的普通复制与带出处复制。系统剪贴板检查 **8／8**，原页与标注保留。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --selection-copy-only`，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### RD-04 Android 平板当前候选的原书连续竖排笔记（2026-12-12）
+
+Android 14 Pixel Tablet 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。在日文 EPUB 作者指定的连续滚动布局中，暖读和冷启动两轮均通过原文点按编辑笔记，以及经重叠的作者链接跨章后返回。两轮进程不同，并均核对 `/vertical-scroll/` 与第一章 UTF-16 `8..<25`。导出保留无高亮状态。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --vertical-authored-scroll-note-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、样书、签名和隔离模拟器已清理。
