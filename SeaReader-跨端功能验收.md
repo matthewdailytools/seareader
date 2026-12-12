@@ -5747,6 +5747,8 @@ iPhone 16 Pro 的 iOS 26.4 隔离模拟器用当前生产源码运行 `native/io
 
 Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。从系统文件选择器选取三份图片，正常图片识别后复制，前台进程读取系统剪贴板与识别文本一致。空白 PNG 和截断 PNG 均显示相应错误并禁用复制，**3／3**。通过 `python3 -B native/tests/verify_android_multilingual.py --device phone --image-ocr-files-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时构建、签名、图片和隔离模拟器已清理。
 
+**最低系统复验。** Android 8.0 Pixel 2 隔离模拟器实装同一发布 APK。系统文件选图后，正常图片的识别结果与前台读取的剪贴板一致，空白与截断 PNG 均显示相应错误并禁用复制，**3／3**。沿用上一条命令改为 `--device api26`，退出码为 0。临时签名、构建、图片和模拟器已清理。
+
 ### RD-04 当前 Apple 候选的图片 OCR（2026-12-12）
 
 iPhone 16 Pro iOS 26.4 隔离模拟器的 Release `MobileOCRTests` **3／3**，覆盖正常、空白和损坏图片，扫描 PDF 保存及搜索，以及 CBZ／AZW4 原稿页 OCR 往返。iPad Pro 11 英寸 M4 的 iPadOS 26.4 模拟器从原生设置使用系统「文件」选取三张样图，**3／3**。正常图的识别结果写入剪贴板后独立回读为 `SILVER LIGHTHOUSE`，空白和截断样图分别提示原因，均无复制入口。
