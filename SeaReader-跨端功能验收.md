@@ -5844,3 +5844,7 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release `
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。两端通过原生输入焦点打开 OPDS 第 17 卷、下一页和订阅，再逐次用系统返回。手机第 17 卷与下一页焦点恢复在 y=2043 px，订阅 y=422 px；平板分别为 y=1384 和 y=272 px。三个返回入口在两端均通过。通过 `python3 -B native/tests/verify_android_multilingual.py --device both --catalog-return-focus-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时服务、签名、构建及隔离模拟器已清理。
 
 **OPDS 刷新位置复验。** 同一发布 APK 在 Android 15 手机和 Android 14 平板隔离模拟器上刷新长目录。服务端插入九条同名条目后，手机可见的第 19–28 卷、平板可见的第 18–26 卷保持原列表坐标；同名新增条目未挤走当前条目的定位。将上一条命令的专项参数换为 `--catalog-refresh-position-only` 即可复跑，两端均通过，退出码为 0。临时服务、构建、签名和隔离模拟器已清理。
+
+### RD-02 当前 iPhone 候选的竖排及 RTL 搜索回跳（2026-12-12）
+
+iPhone 16 Pro 的 iOS 26.4 隔离模拟器安装 Release `8e61461758d3aff8577805eccc33d7ec3113738b48f1c01be91feb52808e5869`。日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 共三份，各核对原件 SHA-256、原生搜索结果、旋转后原文命中和返回原位，并以像素采样检查命中高亮及返回后清除，**3／3**。阿拉伯文 TXT／EPUB 另核对阿拉伯数字与波斯数字触发的页码跳转，**2／2**。通过 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --search-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
