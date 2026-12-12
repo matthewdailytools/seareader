@@ -2032,8 +2032,13 @@ final class MultilingualReadingTests: XCTestCase {
                 }
                 let merge = app.buttons["合并到本机"].firstMatch
                 XCTAssertTrue(merge.waitForExistence(timeout: 120), app.debugDescription)
-                merge.tap()
-                XCTAssertTrue(app.alerts.staticTexts["已合并阅读数据。"].waitForExistence(timeout: 15))
+                let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in merge.isHittable }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, app.debugDescription)
+                let center = merge.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                center.tap()
+                if !merge.waitForNonExistence(timeout: 2), merge.isHittable { center.tap() }
+                XCTAssertTrue(merge.waitForNonExistence(timeout: 15), app.debugDescription)
+                XCTAssertTrue(app.alerts.staticTexts["已合并阅读数据。"].waitForExistence(timeout: 15), app.debugDescription)
                 if terminateAfterMerge {
                     app.terminate()
                     app.launch()

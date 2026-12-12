@@ -5956,3 +5956,7 @@ iPad Pro 11 英寸 M4 隔离模拟器从系列筛选修订前的 `fcc7cff1` Rele
 iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装当前 Release `f36f4b6c854d6a28f7904c3c0518e7ae1154770418e05a0360d358e41c3744a7`。从系统文件选择器导入声明 EPUB 默认连续滚动的 Windows v1 阅读数据。出现「已合并阅读数据」后，测试直接终止应用进程，未先按 Home 或关闭提示。重开后导入声明分页的另一份数据，确认已有偏好仍优先，从系统文件选择器导出的 Windows v1 JSON 仍为 `epub-reading-mode: scroll`。原 EPUB 实测可连续滚动，重开仍使用连续滚动，并可单独改为单页。原件 SHA-256 一致。
 
 使用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --epub-exchange-only` 复跑，退出码为 0。当前版本未复现历史记录中的终止后偏好丢失。本轮使用 XCTest 的进程终止，正式签名真机待复验。临时构建、样书、导入导出文件和模拟器已清理。
+
+**iPadOS 26.4 复验。** iPad Pro 11 英寸 M4 隔离模拟器安装 Release `09f39df6bfb7450aa81124604f48982373a869b60ea704c8c28f61391d7f917f`。从系统文件导入连续滚动偏好后，出现合并成功提示即终止应用。重开后再导入分页偏好，导出的 Windows v1 JSON 仍为 `scroll`。同一原 EPUB 可连续滚动，重开后保持设置，也可单独改为单页。原书 SHA-256 一致。
+
+最初两轮测试点按合并按钮后，iPad 的嵌套表单停在预览。测试改为等待按钮可点按、使用按钮中心触点，并仅在原表单仍显示时重试一次，完整复验通过。生产代码无改动。复跑沿用上一小节命令，指定 `--device ipad` 和 `com.apple.CoreSimulator.SimRuntime.iOS-26-4`，退出码为 0。临时构建、文件和模拟器已清理。
