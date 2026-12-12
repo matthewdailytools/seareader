@@ -518,11 +518,12 @@ def verify_epub_system_exchange(adb, work):
         ui.exact("Matched books: 1 · Missing originals: 0 · Unmapped locations: 0 · Reading days: 0.",
                  "匹配 1 本，缺少原书 0 本，无法定位 0 条，文件含 0 天阅读统计。")
 
-    def merge(source=valid):
+    def merge(source=valid, *, stop_after_confirmation=False):
         show_preview(source)
         ui.button("Merge on This Device", "合并到本机")
         ui.exact("Reading data merged.", "已合并阅读数据。")
-        ui.button("OK", "好")
+        if not stop_after_confirmation:
+            ui.button("OK", "好")
         ui.shell("am", "force-stop", APP)
 
     def reopen_at(marker):
@@ -567,9 +568,25 @@ def verify_epub_system_exchange(adb, work):
     if snapshot("repeated") != (local_position, local_marks):
         raise RuntimeError("Reimporting the same EPUB data altered local progress or duplicated its bookmark")
     print("PASS: Windows v1 JSON offered as an opaque binary retained local reading data on repeat merge", flush=True)
+    layout_key = "reader_epub_default_layout"
+    preferences_path = f"/data/user/0/{APP}/shared_prefs/reading.xml"
+    for imported_mode in ("scroll", "page"):
+        source = work / f"reading-layout-{imported_mode}.json"
+        data = json.loads(valid.read_text())
+        data["preferences"]["epub-reading-mode"] = imported_mode
+        source.write_text(json.dumps(data), encoding="utf-8")
+        run(*adb, "push", str(source), f"/sdcard/Download/{source.name}", stdout=subprocess.DEVNULL)
+        merge(source, stop_after_confirmation=True)
+        saved = ET.fromstring(ui.shell("cat", preferences_path)).find(f"string[@name='{layout_key}']")
+        if saved is None or saved.text != "CONTINUOUS":
+            raise RuntimeError(f"Continuous EPUB preference was lost after merging {imported_mode}")
+        if snapshot(f"layout-{imported_mode}") != (local_position, local_marks):
+            raise RuntimeError(f"Importing the {imported_mode} preference changed the local reading data")
     reopen_at(opening)
     print(f"PASS: iOS EPUB exchange cancel, merge, malformed-file rejection, repeat merge and cold reopen, "
           f"page {page}, offset {offset}", flush=True)
+    print("PASS: Android retained the imported continuous EPUB default through immediate force-stop and a conflicting import",
+          flush=True)
 
 
 def verify_image_ocr_files(adb, work):

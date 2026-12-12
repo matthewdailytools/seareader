@@ -5960,3 +5960,5 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装当前 Release `f36f4b6c854d6a28
 **iPadOS 26.4 复验。** iPad Pro 11 英寸 M4 隔离模拟器安装 Release `09f39df6bfb7450aa81124604f48982373a869b60ea704c8c28f61391d7f917f`。从系统文件导入连续滚动偏好后，出现合并成功提示即终止应用。重开后再导入分页偏好，导出的 Windows v1 JSON 仍为 `scroll`。同一原 EPUB 可连续滚动，重开后保持设置，也可单独改为单页。原书 SHA-256 一致。
 
 最初两轮测试点按合并按钮后，iPad 的嵌套表单停在预览。测试改为等待按钮可点按、使用按钮中心触点，并仅在原表单仍显示时重试一次，完整复验通过。生产代码无改动。复跑沿用上一小节命令，指定 `--device ipad` 和 `com.apple.CoreSimulator.SimRuntime.iOS-26-4`，退出码为 0。临时构建、文件和模拟器已清理。
+
+**Android 15 EPUB 偏好终止和重导复验。** Pixel 6 隔离模拟器安装含 WorkOS 登录恢复的 Release APK `f378ae5e6dff06b7654f8aebb50f7dcaeede811029fb6678184b285c79120e5a`。由系统文件选择器合并 Windows v1 EPUB 连续滚动偏好，在成功提示仍显示时强制停止应用。重启再合并分页偏好，第二次强制停止后，磁盘偏好仍为 `CONTINUOUS`。两次读取书库均核对原书 SHA-256、已有书签与本机续读位置未变，从原生书库重新打开后读回原文。同期覆盖取消、截断和超限文件拒绝、以纯文本或不可识别二进制类型提交 JSON，以及重复导入保留本机进度。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --epub-system-exchange-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。
