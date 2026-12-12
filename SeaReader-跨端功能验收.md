@@ -5838,3 +5838,7 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release `
 ### SRC-01 当前 Apple 候选的 OPDS 长目录返回（2026-12-12）
 
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release `52a37a2744111dc852eddcecb6a7b589a518db82d839907ad26444eb664c5129`。两端从原生订阅界面打开长目录，实测滚动到第 31 卷并进入子目录。返回与冷启动后可在原视口重新打开同一卷。每端服务端均记录一次目录、四次第 31 卷子目录和一次下一页请求，全部返回 HTTP 200。以 `python3 -B native/tests/verify_apple_catalog_return.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 复跑，退出码为 0。临时服务、构建和隔离模拟器已清理。
+
+### SRC-01 当前 Android 候选的 OPDS 返回焦点（2026-12-12）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。两端通过原生输入焦点打开 OPDS 第 17 卷、下一页和订阅，再逐次用系统返回。手机第 17 卷与下一页焦点恢复在 y=2043 px，订阅 y=422 px；平板分别为 y=1384 和 y=272 px。三个返回入口在两端均通过。通过 `python3 -B native/tests/verify_android_multilingual.py --device both --catalog-return-focus-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时服务、签名、构建及隔离模拟器已清理。
