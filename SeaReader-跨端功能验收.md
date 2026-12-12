@@ -5944,3 +5944,5 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 先安装回退 APK `064e6e03907a
 iPad Pro 11 英寸 M4 隔离模拟器从系列筛选修订前的 `fcc7cff1` Release 原地升级，旧、新可执行文件 SHA-256 分别为 `e62fc69cde3ff4e5587cd7b2fc4a176f77b090d9793befaab403beb0b8032425` 与 `236cebf98d5436da9783c34d12029218a6b6535c827477f13b2dd262f2d9f5f2`。三份原书升级前后均匹配入库 SHA-256，保存的原文锚点一致，冷启动从原书库读回末句 **3／3**。Big5 繁体 TXT 和阿拉伯文 RTL TXT 均保持第 9–10 页，日文竖排 EPUB 保持第 7–8 页及原书页标 23。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref fcc7cff1`，退出码为 0。临时构建、样书与模拟器已清理。本次覆盖原书和续读，书签与笔记的覆盖安装证据见[此前专项](#apple-current-in-place-preservation)。
+
+**iPadOS 26.4 书签覆盖安装复验。** 同一复跑入口用旧版为三份样书各在开篇添加一条书签，再读到末段。覆盖安装后先检查三份原书的 SHA-256、续读锚点与完整的书签记录，包括 UUID。在新版阅读器的原生标注面板中，三本书均可点按旧版第 1 页书签，读到开篇原文，再跳回原末段，**3／3**。本轮替换的模拟器 Release 可执行文件为 `469968efe41f39354402abc47b8a44935aaa31c5c78c1be6ad44e5326d0b0132`。测试退出码为 0，临时构建、样书和模拟器已清理。

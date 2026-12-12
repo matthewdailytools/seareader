@@ -475,22 +475,29 @@ def verify_update(device, label, app, test_plan, previous, samples, work):
 
     def saved_books():
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
-        return {row["id"]: row.get("sourcePosition") for row in json.loads((shelf / "library.json").read_text())["books"]}
+        books = json.loads((shelf / "library.json").read_text())["books"]
+        for book in books:
+            with (shelf / book["filename"]).open("rb") as original:
+                if hashlib.file_digest(original, "sha256").hexdigest() != book["id"]:
+                    raise RuntimeError(f"{label} changed the imported original {book['filename']}")
+        return {book["id"]: (book.get("sourcePosition"), book.get("marks", [])) for book in books}
 
     import_samples(device, previous_app, samples)
     print(f"{label} imported {len(samples)} files into the previous app with matching SHA-256", flush=True)
     before = test_phase(previous_plan, "testPrepareReadingForInPlaceUpdate", "BEFORE")
     previous_positions = saved_books()
     expected_ids = {hashlib.sha256(source.read_bytes()).hexdigest() for source in samples}
-    if set(previous_positions) != expected_ids or not all(previous_positions.values()):
-        raise RuntimeError(f"{label} did not save the three source anchors in the old library")
+    if set(previous_positions) != expected_ids or not all(
+        anchor and len(marks) == 1 and marks[0].get("id") for anchor, marks in previous_positions.values()
+    ):
+        raise RuntimeError(f"{label} did not save the source anchors and bookmarks in the old library")
 
     sim("install", device, str(app))
     digest = installed_executable_hash(device, app)
     if digest == hashlib.sha256((previous_app / "SeaReader").read_bytes()).hexdigest():
         raise RuntimeError("Replacement must have a different executable")
     if saved_books() != previous_positions:
-        raise RuntimeError(f"{label} did not retain saved anchors across installation")
+        raise RuntimeError(f"{label} did not retain saved anchors and bookmarks across installation")
     print(f"{label} installed replacement executable SHA-256 {digest}", flush=True)
 
     after = test_phase(test_plan, "testRestoreReadingAfterInPlaceUpdate", "AFTER")

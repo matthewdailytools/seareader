@@ -2614,6 +2614,12 @@ final class MultilingualReadingTests: XCTestCase {
             XCTAssertTrue(field.waitForNonExistence(timeout: 8), "Page panel remained open for \(page)")
         }
 
+        func openSavedMarks() {
+            let marks = app.buttons["标注"].firstMatch
+            if !marks.exists { tap(app.buttons["阅读工具"].firstMatch) }
+            tap(marks)
+        }
+
         func checkSystemSplit(marker: String, filename: String, chapter: String) {
             let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
@@ -2730,6 +2736,10 @@ final class MultilingualReadingTests: XCTestCase {
                     if updatePhase == "BEFORE" {
                         let opening = waitForStatus { totalPages($0) != nil }
                         waitForMarker(sample.first)
+                        openSavedMarks()
+                        tap(app.buttons["添加书签"].firstMatch)
+                        XCTAssertTrue(app.buttons["保存笔记"].firstMatch.waitForExistence(timeout: 8))
+                        tap(app.buttons["完成"].firstMatch)
                         try jump(to: XCTUnwrap(totalPages(opening)))
                     }
                     let marker = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", sample.last, sample.last)
@@ -2739,6 +2749,14 @@ final class MultilingualReadingTests: XCTestCase {
                     XCTAssertTrue(body.waitForExistence(timeout: 20), "Missing final text in \(filename)")
                     XCTAssertTrue(app.frame.intersects(body.frame))
                     let ending = waitForStatus { totalPages($0) != nil }
+                    if updatePhase == "AFTER" {
+                        openSavedMarks()
+                        tap(app.buttons["第 1 页"].firstMatch)
+                        waitForMarker(sample.first)
+                        try jump(to: XCTUnwrap(totalPages(ending)))
+                        waitForMarker(sample.last)
+                        _ = waitForStatus { $0 == ending }
+                    }
                     app.terminate()
                     print("APPLE_MULTILINGUAL_UPDATE_\(updatePhase) \(filename) \(ending)")
                     app.launch()
