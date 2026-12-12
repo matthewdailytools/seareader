@@ -39,7 +39,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | SYS-01 | 中英日静态和动态文案、错误消息、键盘或触屏焦点、系统读屏。桌面测试全屏进出和窗口管理；移动端测试系统返回及平板分屏。 | 部分 | 部分 | 部分 | 部分。[TalkBack 英文播报及触摸](#android-talkback-english-audio) · [阿拉伯文正文播报](#android-talkback-arabic-audio) · [固定 SVG 正文播报](#android-fixed-svg-talkback-audio) |
 | SYS-02 | 设置持久化；阅读数据可导出和恢复，失败可提示且保护已有数据；重启后恢复书库与阅读位置。 | 部分 | 部分 | 部分 | 部分 |
 
-### 四端十二份多语言样书验收汇总（2026-12-11）
+### 四端十二份多语言样书验收汇总（更新于 2026-12-12）
 
 四端实际运行原生阅读器，使用同一脚本生成简体中文、英语、韩文、繁体中文、日文和阿拉伯文各一份 TXT 和一份 EPUB。繁体中文旧编码用 Big5 TXT 验证，同语种 EPUB 内文为 UTF-8。日文 TXT 验证横排，日文 EPUB 验证右起竖排、注音及直排数字。阿拉伯文样书包含从右往左的正文、拉丁字母和数字，EPUB 另声明右起翻页方向。[样书生成脚本](native/tests/FormatFeed/multilingual_fixtures.py)
 
@@ -49,9 +49,9 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 加入选字直达释义前的 Release 构建 `103e54f4…`。[当前 26.4 回归](#iphone-current-glossary-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 与 iPhone 安装同一 Release 可执行文件 `103e54f4…`。[当前 26.4 回归](#ipad-current-glossary-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过横排、竖排 EPUB 选字释义及四种版式的选字查找。当前 AAB 在 16 KB 环境通过十二份样书的系统导入与冷启动续读。当前 APK 在平板通过系统分屏 4／4。 | [选字验收](#android-selected-glossary-release) · [16 KB AAB 验收](#android-glossary-aab-16k) · [当前 APK 平板系统分屏](#android-glossary-tablet-system-split) |
-| Android 8.0 Pixel 2 原生 Release 模拟器 | 当前 APK 覆盖安装续读 3／3、原生选字释义及查找 6／6。此前 APK 六语种冷启动续读 12／12。 | [当前 APK 最低版本验收](#android-glossary-api26-upgrade) · [此前多语言验收](#android-vertical-accessibility-candidate) |
-| Android 14 Pixel Tablet 原生 Release 模拟器 | 多语言回归 APK 通过 12／12 和 RTL 固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [冷启动复验](#android-vertical-accessibility-candidate) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | Pixel 6 的当前 APK 通过 12／12，当前 AAB 在 16 KB 环境通过 12／12 系统导入与冷启动。Pixel Tablet 系统分屏的四份样书由上一候选验证。 | [当前 APK](#android-fragment-multilingual-release) · [当前 16 KB AAB](#android-fixed-fragment-aab-16k) · [平板系统分屏](#android-glossary-tablet-system-split) |
+| Android 8.0 Pixel 2 原生 Release 模拟器 | 当前 APK 覆盖安装续读 3／3，固定版 EPUB 原稿片段与选区三阶段通过。上一候选完整多语言通过 12／12。 | [当前覆盖安装](#android-fragment-upgrade) · [当前片段定位](#android-fixed-fragment-release) · [当前选区验收](#android-fragment-selection) |
+| Android 14 Pixel Tablet 原生 Release 模拟器 | 当前 APK 通过 12／12 和 RTL 固定版旋转，另通过竖屏固定版片段定位。上一候选通过冷启动 12／12。 | [当前 APK](#android-fragment-multilingual-release) · [当前平板片段定位](#android-tablet-fragment-return) |
 
 Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两种退出均清除了便携包解压目录、样书与测试数据。另一套完整冒烟连续两次在阅读器「更多」菜单的滚轮消息探针超时。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48306307060/job/148313567892)
 
@@ -5571,11 +5571,15 @@ Bundletool 1.17.2 从 AAB `f571a5e3dc7953aeecea3871c2c3ae86fc8c2d3eb6fb12051f9e0
 
 独立 SDK 中实际复制命令行工具后，AVD 管理器识别临时安装的镜像。使用 Gradle 缓存中的 Bundletool 1.17.2，复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.aab --bundletool <可执行文件> --cold-only`，退出码为 0。临时 SDK、镜像、拆分包、签名、样书和隔离模拟器均已清理。
 
+<a id="android-tablet-fragment-return"></a>
+
 ### RD-02 当前候选的 Android 平板固定版 EPUB 片段与返回（2026-12-12）
 
 Android 14 Pixel Tablet 以竖屏运行发布 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。在 230% 下，正文触点、本页链接、原书页码与停靠目录均定位到第 2 页同一片段，返回核对各入口原视口。关闭目录后重开仍保留视口，竖屏连续滚动的原书页码入口也通过。此前的横屏连续滚动结果保持有效。
 
 验收先将临时平板切到有横向平移空间的竖屏。目录打开后以实际变窄的视口作为跳转前基准。触点探针读到旧帧时重新采样，以当前可见字形和 DOM 命中共同确认触点。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --fixed-epub-fragments-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、签名、样书与模拟器均已清理。
+
+<a id="android-fragment-upgrade"></a>
 
 ### SYS-02 Android 固定版 EPUB 修订候选的覆盖安装（2026-12-12）
 
@@ -5597,6 +5601,8 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，两个设备各三个阶段通过，退出码为 0。临时构建、签名、书库和模拟器已清理。真实授权与服务同步另见[四端线上验收](#workos-public-all-four-native)。
 
+<a id="android-fragment-selection"></a>
+
 ### RD-04 Android 固定版 EPUB 修订候选的选区、笔记和翻译入口（2026-12-12）
 
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器实装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，各通过暖读、冷启动和下载预览三个阶段。原生选区通过带出处复制、翻译原文交接、相邻查找和返回、230% 下重选高亮、笔记编辑及冷启动恢复。薄荷色高亮保存原稿矩形并可按 Windows v1 导出，下载预览的翻译仅接收选中文字且书库未入库。
@@ -5608,3 +5614,11 @@ Android 8.0 选字工具栏新增失败诊断，记录菜单注册项、阅读�
 **Android 8.0 补验。** 模拟器截图确认系统溢出列表可滚动且裁切首屏以下选项。修订仪器测试在弹窗列表内注入触摸滑动，匹配旧系统的大写标签，在节点的操作矩形位于弹窗之内时实际点按，并核对出现翻译面板及精确原文。预览的选区坐标探针也兼容缺少 `visualViewport` 的旧 WebView。沿用同一发布 APK，Android 8.0 暖读、冷启动与下载预览三阶段均通过。书内原文为 `HarborArchive`，下载预览为 `Ledger`，两次均保持第 2 页，预览未把书加入书库。以同一命令改用 `--device api26`，退出码为 0。各轮临时产物均已清理。
 
 **修订仪器的 Android 14／15 复验。** Android 15 Pixel 6 和 Android 14 Pixel Tablet 使用同一发布 APK，各通过暖读、冷启动和下载预览三阶段。原书通过系统溢出菜单实际点按「翻译」，预览通过首屏动作点按，原文分别为 `HarborArchive` 和 `Ledger`，原稿位置均保持第 2 页。带出处复制、230% 查找回跳、冷启动笔记及 Windows v1 原稿矩形也通过。以本节 `--device both` 命令复跑，六个仪器阶段均通过，退出码为 0，临时构建、签名、样书与模拟器已清理。
+
+<a id="android-fragment-multilingual-release"></a>
+
+### Android 固定版 EPUB 修订候选的六语种整套复验（2026-12-12）
+
+当前 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器各通过六语种 TXT／EPUB **12／12**、五项旧编码和滑杆取消及精确末页跳转。繁体 TXT 换码保留 UTF-16 偏移 1712，日文竖排和阿拉伯文 RTL 通过旋转后原文搜索与返回，阿拉伯文 EPUB 另通过系统触摸滑动和本地数字跳页。平板的固定版 RTL 跨页同时通过。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、样书、签名和隔离模拟器已清理。再次核对四份正式签名前的本地候选和真机样书包哈希均一致，本机仍未检测到实体设备或有效的 Apple 签名身份。
