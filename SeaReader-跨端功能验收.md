@@ -5722,3 +5722,5 @@ iPad 在辅助字号下使用系统数字与标点键盘输入页码，已有页
 以同一生产源码重建上表 IPA 与应用 ZIP，两份归档的 20 个应用文件逐一一致，主应用和分享扩展均为 arm64、最低 iOS 18.0。构建、样书和隔离模拟器已清理。
 
 **iPadOS 18.1 页码控制复验。** iPad Pro 11 英寸 M4 隔离模拟器以最大辅助字号运行同一生产源码的 Release `bb3c248ac837e2944fde599a21868358d7a7a0dc4c5b848248d0d674815ab9f9`。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 的原件四份均匹配 SHA-256。拖动取消、确认跳转、返回原位及精确页码输入 **4／4**，TXT 均到第 11 页，EPUB 均到第 7–8 页，日文保留原书页标 23。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --progress-scrubber-only --maximum-text-size`，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+**iPadOS 26.4 页码控制复验。** 同一生产源码的 Release `93c07ed35df15a840d272afcffb523262ad000522098c6eeda144f56e888b9a9` 在 iPad Pro 11 英寸 M4 隔离模拟器上启用最大辅助字号。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 四份原件均匹配 SHA-256。拖动取消、确认跳末页、返回原位和精确页码输入 **4／4**。TXT 均跳到第 11 页，EPUB 均跳到第 7–8 页，日文原书页标仍为 23。将上面的 runtime 改为 `com.apple.CoreSimulator.SimRuntime.iOS-26-4` 即可复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
