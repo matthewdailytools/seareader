@@ -5418,3 +5418,9 @@ iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行文件 `baf34be71d5
 Android 14 Pixel Tablet 隔离模拟器使用 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9` 的临时签名副本。通过系统文件选择器打开 iOS 导出的 Windows v1 数据。取消预览、有效合并、重复合并和冷启动原文恢复均通过，核对书签页索引 7、原文偏移 339。纯文本附件可进入合并预览，以二进制类型提交同一数据再次合并时保留本机进度。截断和超限文件均被拒绝，原书与已有阅读记录保持。
 
 通过 `python3 -B native/tests/verify_android_multilingual.py --device tablet --epub-system-exchange-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时签名、样书、构建和隔离模拟器已清理。
+
+### SYS-02 iPhone 26.4 通过系统分享处理损坏的阅读数据（2026-12-12）
+
+iPhone 16 Pro 隔离模拟器使用 Release 可执行文件 `b986c8645973da2eafc0b552420990f12a9171f57ca0ff9f0d3a57199774b995`。通过独立发送应用打开 iOS 系统分享面板，SeaReader 拒绝截断的阅读数据。有效的 Windows v1 数据仍可经同一路径合并，核对 EPUB 第二章续读位置、一条分享书签及书籍默认布局。
+
+首轮 XCTest 在系统分享面板找不到操作项，未将附件交给应用；使用新的隔离模拟器和相同源码完整复跑通过，退出码为 0。命令为 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shared-exchange-invalid-only`。两轮临时文件与隔离设备均已清理。
