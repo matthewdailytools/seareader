@@ -5756,3 +5756,7 @@ iPhone 16 Pro iOS 26.4 隔离模拟器的 Release `MobileOCRTests` **3／3**，�
 首轮系统选择器返回时 XCTest 查询跨进程无障碍节点中断。测试改为先确认识别结果元素出现，再用 XCTest 元素谓词验证内容。通过 `python3 -B native/tests/verify_apple_ocr_files.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 复跑，退出码为 0。样图、临时文件提供应用、构建和隔离模拟器已清理。
 
 **iPhone 系统照片复验。** iPhone 16 Pro 的 iOS 26.4 隔离模拟器使用当前 Release，从设置打开图片文字识别，经系统「照片」选择大尺寸 JPEG，识别并复制 `SILVER LIGHTHOUSE`，独立回读剪贴板一致。扫描应用数据容器，未找到与源照片逐字节相同的副本。复跑用 `python3 -B native/tests/verify_apple_ocr_files.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --photos-only`，退出码为 0。临时图片、构建和隔离模拟器已清理。
+
+### Android 8.0 当前候选的账户恢复与离线退出（2026-12-12）
+
+Android 8.0 Pixel 2 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。借助模拟传输和系统 Keystore 验证本机同步记录读取失败时保留日志及凭据，恢复后沿用原设备会话，无需重新打开 WorkOS。离线退出先清理本机会话，再尝试在线撤销。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-offline-sign-out-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、测试签名和隔离模拟器已清理。[实际线上四端授权与同步](#workos-public-all-four-native)
