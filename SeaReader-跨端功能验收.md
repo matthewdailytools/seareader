@@ -5752,3 +5752,5 @@ Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f49
 iPhone 16 Pro iOS 26.4 隔离模拟器的 Release `MobileOCRTests` **3／3**，覆盖正常、空白和损坏图片，扫描 PDF 保存及搜索，以及 CBZ／AZW4 原稿页 OCR 往返。iPad Pro 11 英寸 M4 的 iPadOS 26.4 模拟器从原生设置使用系统「文件」选取三张样图，**3／3**。正常图的识别结果写入剪贴板后独立回读为 `SILVER LIGHTHOUSE`，空白和截断样图分别提示原因，均无复制入口。
 
 首轮系统选择器返回时 XCTest 查询跨进程无障碍节点中断。测试改为先确认识别结果元素出现，再用 XCTest 元素谓词验证内容。通过 `python3 -B native/tests/verify_apple_ocr_files.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 复跑，退出码为 0。样图、临时文件提供应用、构建和隔离模拟器已清理。
+
+**iPhone 系统照片复验。** iPhone 16 Pro 的 iOS 26.4 隔离模拟器使用当前 Release，从设置打开图片文字识别，经系统「照片」选择大尺寸 JPEG，识别并复制 `SILVER LIGHTHOUSE`，独立回读剪贴板一致。扫描应用数据容器，未找到与源照片逐字节相同的副本。复跑用 `python3 -B native/tests/verify_apple_ocr_files.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --photos-only`，退出码为 0。临时图片、构建和隔离模拟器已清理。
