@@ -5726,3 +5726,7 @@ iPad 在辅助字号下使用系统数字与标点键盘输入页码，已有页
 **iPadOS 18.1 页码控制复验。** iPad Pro 11 英寸 M4 隔离模拟器以最大辅助字号运行同一生产源码的 Release `bb3c248ac837e2944fde599a21868358d7a7a0dc4c5b848248d0d674815ab9f9`。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 的原件四份均匹配 SHA-256。拖动取消、确认跳转、返回原位及精确页码输入 **4／4**，TXT 均到第 11 页，EPUB 均到第 7–8 页，日文保留原书页标 23。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --progress-scrubber-only --maximum-text-size`，退出码为 0。临时构建、样书和隔离模拟器已清理。
 
 **iPadOS 26.4 页码控制复验。** 同一生产源码的 Release `93c07ed35df15a840d272afcffb523262ad000522098c6eeda144f56e888b9a9` 在 iPad Pro 11 英寸 M4 隔离模拟器上启用最大辅助字号。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 四份原件均匹配 SHA-256。拖动取消、确认跳末页、返回原位和精确页码输入 **4／4**。TXT 均跳到第 11 页，EPUB 均跳到第 7–8 页，日文原书页标仍为 23。将上面的 runtime 改为 `com.apple.CoreSimulator.SimRuntime.iOS-26-4` 即可复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### LIB-01／SYS-02 当前 Apple 候选的混合附件组件复验（2026-12-12）
+
+iPadOS 26.4 隔离模拟器从当前源码构建 Release，用 `native/ios/check.sh` 运行五项 `MobileLibraryTests`。多附件拖放去重及报坏、有效与损坏文件混合导入、分享暂存队列发布、书库写入失败后重试、分享发布时拒绝不可读与超限附件均通过，**5／5**。临时构建、样书和隔离模拟器已清理。该轮覆盖组件中的输入和交接，正式签名扩展从系统分享面板接收真机混合样书包仍待验收。
