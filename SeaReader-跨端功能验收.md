@@ -96,14 +96,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 当前 Apple 归档基于 `bff3f02d` 的生产源码，包含 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
-当前 Android APK 和 AAB 使用 `be4c2f12` 的生产源码，增加从横排和竖排 EPUB 选字直达书内术语释义。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。当前 AAB 在 Android 15 的 16 KB 环境通过全部十二份样书的冷启动续读。[当前 APK 选字实测](#android-selected-glossary-release) · [当前 AAB 的 16 KB 实测](#android-glossary-aab-16k)
+当前 Android APK 和 AAB 使用 `d59fa948` 的生产源码，包含旧 WebView 的固定版 EPUB 片段定位修订。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。Android 8.0 和 15 的手机模拟器已通过片段定位，当前 AAB 的实际拆分安装仍待复验。[候选校验与实测](#android-fixed-fragment-release)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `91817a188b20013ac9c424c4a9457e86898db231e6e9b9cec62b0f609e8f876f` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `b0212b8bfab813233187c87996a1670c543a0f5c595223b7086a39f23ac1030c` |
-| Android 直接安装候选 | `release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` | `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9` |
-| Android 分发候选 | `release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.aab` | `deb3d89471beacc0c45bfddede0dfd5969beb86b76f2a3d78399182913d8f5f6` |
+| Android 直接安装候选 | `release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` | `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72` |
+| Android 分发候选 | `release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.aab` | `f571a5e3dc7953aeecea3871c2c3ae86fc8c2d3eb6fb12051f9e0ca8aad78a6e` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -5554,3 +5554,11 @@ iPad Pro 11 英寸 M4 隔离模拟器运行当前 Release 的 `MobileSourceTests
 旧候选在 Android 8.0 Pixel 2 上，经原书页码进入单页第 2 页时未定位到页内片段。当前修订在旧 WebView 尚未返回片段几何时做有限重试。测试的链接触点探针也兼容了旧 WebView 缺少 `visualViewport` 的情况。
 
 修订 Release APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72` 上，本页链接列表、正文触点、原书页码和目录四条单页入口均在 230% 定位第 2 页同一原稿片段，视口中心为 `(0.9140625, 0.9027778)`。重开保留视口，连续滚动的原书页码入口也到达同一片段。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --fixed-epub-fragments-only`，退出码为 0。临时构建、签名、样书和模拟器已清理。
+
+<a id="android-fixed-fragment-release"></a>
+
+### Android 固定版 EPUB 片段定位修订候选（2026-12-12）
+
+用 `python3 -B native/android/check.py --package-release` 生成本页所列 APK 与 AAB。清单哈希、两个归档的 ZIP 完整性、APK 的 16 KB ZIP 对齐及 Release lint 均通过。APK 与已通过 Android 8.0 定位专项的输入哈希一致，Android 15 Pixel 6 实装后也通过单页四个入口、重开视口与连续滚动。Android 14 Pixel Tablet 的横屏连续滚动通过，单页测试在准备平移时找不到横向滚动动作，未进入定位断言。该平板单页结果仍待补验。
+
+打包与运行临时目录均已清理。保留此前已通过 16 KB 实际拆分安装的候选 `eee8e6bebac2-deb3d89471be` 供回退。正式签名、实体安装和新 AAB 的运行时拆分安装仍待验收。
