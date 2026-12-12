@@ -5468,3 +5468,9 @@ iPhone 16 Pro 的 iOS 18.1 Release 运行 `MobileExchangeTests/testCrossPageTXTE
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的隔离模拟器使用同一 Release 可执行文件 `7f82270667d3fa490d1b700814897fdfc9522fc6e8d1fa2bc3fbaa1f42e5a480`。两端从原生设置打开账户页，分别核对简体中文、英文和日文的登录前界面与 WorkOS 登录或注册按钮，**6／6** 通过。本轮覆盖原生入口，真实登录、设备会话与同步见[四端线上验收](#workos-public-all-four-native)。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --cloud-account-only`，退出码为 0。构建与隔离模拟器已清理。
+
+### Android 8.0 当前候选的云同步账号隔离（2026-12-12）
+
+Android 8.0 Pixel 2 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。使用模拟同步传输，验证 A → B → A 切换时阅读数据隔离、SQLite v30 迁移、书签名称往返。固定版 EPUB 核对物理页、书签上行、同页保留局部位置和视口、远端换页及 SQLite 冷重开；流式 EPUB 核对原文锚点往返。原生冲突处理界面验证保留本机、采用云端、确认删除、快照缺失、过期选择和旧队列恢复。
+
+通过 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-account-switch-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` 复跑，三个阶段均通过，退出码为 0。临时构建、签名和隔离模拟器已清理。真实服务授权见[四端线上验收](#workos-public-all-four-native)。
