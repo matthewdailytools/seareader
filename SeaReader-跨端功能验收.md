@@ -5814,3 +5814,7 @@ Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f49
 ### SYS-01 当前 Android 候选的 TalkBack 正文焦点恢复（2026-12-12）
 
 Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，启用 TalkBack 与触摸探索。阿拉伯文 RTL TXT 在系统浅色、深色、独立暖色纸张、切回浅色保留暖色及恢复跟随系统的五个检查点均通过，包含系统主题变化后自动恢复原正文焦点。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-text-focus-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
+
+### 当前 iPad 候选的 WorkOS 原生入口（2026-12-12）
+
+iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装含精确跳页修订的 Release `4761ef645e6f15f3b43404ceac01611a295db910a1130299a26c4366e3001f6d`。从原生设置分别核对简体中文、英语、日语中的账号界面和 WorkOS 登录或注册入口，**3／3**。用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --cloud-account-only` 复跑，退出码为 0，临时构建与隔离模拟器已清理。本轮未使用真实账号。[四端线上认证与同步](#workos-public-all-four-native)
