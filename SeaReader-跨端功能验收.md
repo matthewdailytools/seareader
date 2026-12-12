@@ -94,14 +94,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
-当前 Apple 归档基于 `bff3f02d` 的生产源码，包含 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档基于 `a90e4fbc` 的生产源码，包含[窄屏辅助字号下的流式 EPUB 翻页修订](#apple-stable-accessibility-epub-footer)，以及 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 使用 `d59fa948` 的生产源码，包含旧 WebView 的固定版 EPUB 片段定位修订。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。Android 8.0 和 15 的手机模拟器已通过片段定位，当前 AAB 已在 Android 15 的 16 KB 环境实际拆分安装并通过十二份样书的冷启动续读。[候选校验与实测](#android-fixed-fragment-release) · [16 KB 分包实测](#android-fixed-fragment-aab-16k)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `91817a188b20013ac9c424c4a9457e86898db231e6e9b9cec62b0f609e8f876f` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `b0212b8bfab813233187c87996a1670c543a0f5c595223b7086a39f23ac1030c` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `12cccb5140523029e76ea408d93210692147804f7be50f040b485e5cf3e672fc` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `f1a86f5f5e874f2a8452e6c912b05f9e383f935fcf43047e8661ec4384e6a290` |
 | Android 直接安装候选 | `release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` | `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72` |
 | Android 分发候选 | `release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.aab` | `f571a5e3dc7953aeecea3871c2c3ae86fc8c2d3eb6fb12051f9e0ca8aad78a6e` |
 
@@ -5637,8 +5637,14 @@ Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f49
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --large-text-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时样书、签名和隔离模拟器已清理。
 
+<a id="apple-stable-accessibility-epub-footer"></a>
+
 ### RD-01／SYS-01 小屏最大辅助字号的流式 EPUB 翻页修订（2026-12-12）
 
 iPhone SE 第三代的 iOS 26.4 隔离模拟器复现简中 EPUB 原书页标换行时页脚高度变化，翻页触发重分页后停在开篇。修订为在窄屏辅助字号下为流式 EPUB 预留稳定的页脚说明高度。测试分别核对实际正反翻页和返回的原文，再以稳定页数验证跳至末页和冷启动。
 
 修订 Release 可执行文件 `3a135bb3ae8f44a10b384d4aeb574d251ea2351f38edbc96e19d780de21ef361`，最大辅助字号下系统导入十二份并逐本校验原件，六语种 TXT／EPUB **12／12** 通过。简中 EPUB 冷启动恢复第 26 页，繁体 Big5 TXT 第 25 页，日文竖排 EPUB 第 30 页并保留原书第 23 页，阿拉伯文 RTL TXT 与 EPUB 分别恢复第 38、34 页。通过 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --large-text-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+**设备候选重建。** 以相同生产源码运行 `bash native/ios/build-ios.sh`，生成上表所列未签名通用 IPA 与应用 ZIP。20 个应用归档文件逐一匹配，两份 ZIP 完整性校验均通过，主应用与分享扩展均为 arm64、最低 iOS 18.0，核对了 iPhone 和 iPad 的十种文档类型及三种界面语言。
+
+**iPad 分屏复验。** iPad Pro 11 英寸 M4 的 iPadOS 26.4 Release 隔离模拟器以最大辅助字号实装 `23c6013bbff8274c41755b6ba6e682f22fc598a5f4a36ae5029052de0b07cc8f`。Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 逐本校验原件并与 Safari 实际分屏。四份窗口宽度均为 834 → 412 → 834 pt，原文位置与停靠目录均保持，**4／4**。复跑参数为 `--device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only --maximum-text-size`，退出码为 0。打包与测试临时目录、样书和隔离模拟器已清理，正式签名与实体设备仍待验收。
