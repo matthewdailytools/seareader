@@ -583,6 +583,21 @@ def verify_epub_system_exchange(adb, work):
         if snapshot(f"layout-{imported_mode}") != (local_position, local_marks):
             raise RuntimeError(f"Importing the {imported_mode} preference changed the local reading data")
     reopen_at(opening)
+    def find_layout_or_tools(nodes):
+        for labels, is_layout in ((("Layout", "排版"), True), (("Reading Tools", "阅读工具"), False)):
+            for node in reversed(nodes):
+                if any(label.startswith(labels) for label in ui.labels(node)):
+                    return node, is_layout
+        return None
+
+    control, layout_visible = ui.wait_for_match(find_layout_or_tools)
+    if not layout_visible:
+        ui.tap(control)
+    ui.button("Layout", "排版")
+    ui.button("Reading Layout", "阅读布局")
+    selected_layout = ui.exact("Continuous Scroll", "连续滚动")
+    if selected_layout.get("checked") != "true":
+        raise RuntimeError("The reopened EPUB did not select the imported continuous layout")
     print(f"PASS: iOS EPUB exchange cancel, merge, malformed-file rejection, repeat merge and cold reopen, "
           f"page {page}, offset {offset}", flush=True)
     print("PASS: Android retained the imported continuous EPUB default through immediate force-stop and a conflicting import",
