@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 系列筛选修订后的 Release `731628b5…`。[当前 26.4 回归](#apple-series-filtered-viewport-fix) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。最大辅助字号下核对系统文件交接、章节跳转、末段及冷启动续读，另通过系统分屏 4／4。 | 系列筛选修订后的 Release `cb5a8c6c…`，分屏专项 `96f73581…`。[当前 26.4 回归](#apple-current-ipad-accessibility) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | Pixel 6 的 `064e6e03…` APK 通过 12／12，同版 AAB 在 16 KB 环境通过 12／12 系统导入与冷启动。Pixel Tablet 使用同版 APK 通过四份样书的系统分屏。 | [当前 APK](#android-fragment-multilingual-release) · [当前 16 KB AAB](#android-fixed-fragment-aab-16k) · [当前平板系统分屏](#android-fragment-release-system-split) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | Pixel 6 的 `064e6e03…` APK 通过 12／12，当前 WorkOS 修订 AAB 在 16 KB 环境通过 12／12 系统导入与冷启动。Pixel Tablet 使用同版 APK 通过四份样书的系统分屏。 | [当前 APK](#android-fragment-multilingual-release) · [当前 16 KB AAB](#android-workos-aab-16k) · [当前平板系统分屏](#android-fragment-release-system-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | `064e6e03…` APK 完整多语言与冷启动各通过 12／12，另外通过旧编码 5／5 和覆盖安装续读 3／3。 | [当前多语言实测](#android-current-api26-full-multilingual) · [当前覆盖安装](#android-fragment-upgrade) · [当前片段定位](#android-fixed-fragment-release) · [当前选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | `064e6e03…` APK 通过 12／12 和 RTL 固定版旋转，另通过竖屏固定版片段定位。上一候选通过冷启动 12／12。 | [当前 APK](#android-fragment-multilingual-release) · [当前平板片段定位](#android-tablet-fragment-return) |
 
@@ -5922,3 +5922,11 @@ Android 8.0 Pixel 2、Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模�
 ### Android 原生 WorkOS 登录页重开和取消（2026-12-13）
 
 从浏览器返回原生账户页时，可以重新打开同一次 WorkOS 授权，也可以取消后发起新授权。Android 8.0 Pixel 2、Android 15 Pixel 6 和 Android 14 Pixel Tablet 实装新 Release APK。原生仪器拦截系统浏览器 Intent，并通过模拟传输核对重开复用原服务端授权请求、取消后发起第二条独立请求，**3／3**。会话恢复、离线退出和设备撤销同时通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only --apk <当前 APK>`，最低版本另指定 `--device api26`。真实托管登录见[线上四端验收](#workos-public-all-four-native)。本轮临时构建、签名和模拟器已清理。
+
+<a id="android-workos-aab-16k"></a>
+
+### Android WorkOS 修订 AAB 的 16 KB 分包验收（2026-12-13）
+
+当前 AAB `a99091d060bc1e4b5464176cd7d5a63c223af7308509831eabd4897ef56a72eb` 由 Bundletool 1.17.2 在 Android 15 Pixel 6 隔离模拟器实际安装。运行时内存页为 16,384 字节，基础、arm64 和 xxhdpi 三份分包均匹配设备端 SHA-256。逐本从系统文件入口打开样书，跳末页，结束应用进程并移除下载副本。简中、英语、韩文、繁体中文、日文和阿拉伯文 TXT／EPUB 从书库冷启动均读回末句，**12／12**。Big5 TXT 第 15 页，日文竖排 EPUB 第 14 页，阿拉伯文 RTL TXT／EPUB 分别第 18、14 页。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>`，退出码为 0。本轮临时 SDK 使用独立的命令行工具及模拟器，连接共享平台和构建工具，在临时目录安装 Android 35 的 16 KB 镜像。镜像、签名、分包、样书和模拟器已清理。正式签名及实体安装仍待验收。
