@@ -5391,3 +5391,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 使用 Release APK `eee8e6bebac2�
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器使用同一 Release 可执行文件 `166c410d403bca8b8b90180306f11714cf7e1e6d16518f71f8932c519ed1a860`，各通过七份方向样书。两份书脊显式指定从左到右翻页的日文 EPUB 分别使用左起和右起竖排，均验证右缘前进和左缘返回。两份横竖混排 EPUB 验证跨章后按该章的版式切换页缘与滑动方向。另验证默认日文竖排、阿拉伯语从右向左 EPUB、英文从左向右 TXT，以及关闭选字菜单后恢复页缘翻页。iPad 同时验证双页往返。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --direction-only`，整轮退出码为 0。实体设备的触控手势仍待验收。
+
+### RD-04 Apple 26.4 日文连续竖排的原文笔记与返回（2026-12-12）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行文件 `c201d47631aaa1555c57124ace0e03f1dd6ca732a693dc266abc76f4af4ba560`，各通过三个阶段。用作者指定连续滚动的日文竖排 EPUB，点原文编辑与作者链接重叠的既有笔记，经作者链接跨章并返回原字列，再结束进程并冷重开，从原文重新打开同一笔记。两端均核对导入 SHA-256，完成后 EPUB 原件字节保持一致。用例预置笔记，验收范围为定位、编辑和返回。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --authored-vertical-note-only`，退出码为 0。临时构建、样书和模拟器已清理，实体设备待验收。
