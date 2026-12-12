@@ -5862,3 +5862,7 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装同一 Rel
 ### RD-02 当前 Apple 候选的 EPUB 相邻搜索命中（2026-12-13）
 
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装同一 Release `2ad6055c732f5a6ad8c72aa8ca4fd6de76e5213b157d8381720f9439e643eba6`。两端各导入并校验两份原件的 SHA-256，通过固定版 EPUB 同页及跨页相邻命中触摸操作，以及流式 EPUB 跨批次命中导航，共 **4／4**。通过 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --epub-find-step-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### SYS-01／RD-02 当前 iPad 候选的查找快捷键（2026-12-13）
+
+iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装 Release `9e2270ba5f731137b9e9af4c47b30394db41eaa087e08f35109e9800f6c7ff9c`，导入英文 EPUB 后核对原件 SHA-256。用注入的 Command-F 打开查找，触控关闭后保持原页；通过阅读器原生按钮前后翻页并返回，随后再次用 Command-F 打开查找。以 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --hardware-keyboard-only` 复跑，退出码为 0。临时构建、样书和模拟器已清理。实体外接键盘操作仍待验证。
