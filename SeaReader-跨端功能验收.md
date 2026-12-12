@@ -5782,3 +5782,7 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 iOS／iPadOS 26.4 隔离模拟器安
 ### RD-03 当前 Android 候选的阅读时暂缓熄屏（2026-12-12）
 
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。两端均从原生排版菜单操作暂缓熄屏，核对窗口标记默认关闭、开启后应用到正文、打开排版面板或返回书架时释放、关闭面板及重新进入阅读时恢复。再次关闭后设置持久化，**2／2**。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --reading-display-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、签名和隔离模拟器已清理。实体设备的实际熄屏时间仍待验收。
+
+### RD-03 当前 Apple 候选的阅读时暂缓熄屏（2026-12-12）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 iOS／iPadOS 26.4 隔离模拟器实装同一 Release `eb963ae54f6439beb92ca5ef2e3e7fed58dc80488707a76f0e62493949bb5fe3`。两端各导入一份原件哈希一致的样书，从原生排版菜单核对暂缓熄屏默认关闭、开启、终止并重新打开后保留启用，以及再次关闭，**2／2**。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --reading-display-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。实体设备的实际熄屏时间仍待验收。
