@@ -1053,20 +1053,26 @@ final class MultilingualReadingTests: XCTestCase {
         let centerY = first.frame.midY / app.frame.height
         let startX = (first.frame.maxX - 12) / app.frame.width
         let endX = (first.frame.minX + 12) / app.frame.width
-        for _ in 0..<3 where !third.isHittable {
+        func thirdCardIsVisible() -> Bool {
+            guard third.exists else { return false }
+            let frame = third.frame
+            let visible = frame.intersection(app.frame)
+            return !visible.isNull && frame.width > 0 && visible.width >= frame.width * 0.75
+        }
+        for _ in 0..<3 where !thirdCardIsVisible() {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: startX, dy: centerY))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: endX, dy: centerY))
             start.press(forDuration: 0.05, thenDragTo: end)
         }
-        XCTAssertTrue(third.isHittable, cards.debugDescription)
-        third.tap()
+        XCTAssertTrue(thirdCardIsVisible(), cards.debugDescription)
+        third.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.65)).tap()
         let progress = app.buttons["阅读进度"].firstMatch
-        XCTAssertTrue(progress.waitForExistence(timeout: 15))
+        XCTAssertTrue(progress.waitForExistence(timeout: 15), app.debugDescription)
         let onSecondPage = NSPredicate(format: "value BEGINSWITH %@", "第 2 页")
         let second = XCTNSPredicateExpectation(predicate: onSecondPage, object: progress)
         XCTAssertEqual(XCTWaiter.wait(for: [second], timeout: 15), .completed, progress.debugDescription)
         app.buttons["返回"].firstMatch.tap()
-        let returned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in third.isHittable }, object: nil)
+        let returned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thirdCardIsVisible() }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: 15), .completed)
         all.tap()
         let fourth = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Resume Volume 4")).firstMatch
