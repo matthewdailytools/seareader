@@ -5438,3 +5438,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装同一 Relea
 iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行文件 `c84be56203c4773bfbcfc25564b07dd177820f687f3363d12bdfa283980dcd22`，经系统文件入口导入英文 EPUB，原件与入库副本 SHA-256 一致。中文界面通过 Command-F 打开查找，触控关闭后保留页码。用原生按钮向前、向后翻页回到原页后，再次按 Command-F 仍可打开查找。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --hardware-keyboard-only`，退出码为 0。此项验证查找快捷键及原位返回，实体键盘与全键盘控制见[焦点专项](#ipad-reading-tools-full-keyboard-escape)。构建、样书和隔离模拟器已清理。
+
+### Android 8.0 当前候选的原生整套仪器回归（2026-12-12）
+
+Android 8.0（API 26）Pixel 2 隔离模拟器实装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9` 的临时签名副本。原生仪器套件通过 TXT 导入、去重及换码时标注锚点映射、损坏文件拒绝、日文竖排与 EPUB 作者链接及脚注、旧 Kindle 解压和 KF8 重组、FB2 与 FB2 ZIP 插图、PDF 缩放和 PDF／CBZ／AZW4 OCR。同时验证 RSS／OPDS 解析、EPUB 原文锚点交换、阅读目标和重读。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --native-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，仪器结果码为 −1，命令退出码为 0。临时签名、样书、构建和模拟器已清理。
