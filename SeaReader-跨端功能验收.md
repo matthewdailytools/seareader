@@ -5424,3 +5424,9 @@ Android 14 Pixel Tablet 隔离模拟器使用 Release APK `eee8e6bebac264933deca
 iPhone 16 Pro 隔离模拟器使用 Release 可执行文件 `b986c8645973da2eafc0b552420990f12a9171f57ca0ff9f0d3a57199774b995`。通过独立发送应用打开 iOS 系统分享面板，SeaReader 拒绝截断的阅读数据。有效的 Windows v1 数据仍可经同一路径合并，核对 EPUB 第二章续读位置、一条分享书签及书籍默认布局。
 
 首轮 XCTest 在系统分享面板找不到操作项，未将附件交给应用；使用新的隔离模拟器和相同源码完整复跑通过，退出码为 0。命令为 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shared-exchange-invalid-only`。两轮临时文件与隔离设备均已清理。
+
+### RD-04 Android 当前候选的键盘与触控书签（2026-12-12）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装同一 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。两端各通过 TXT、EPUB、PDF 原生菜单与系统键盘事件的书签操作，保留原文位置与独立页注。TXT／EPUB 的 UTF-16 锚点在手机分别为 518、582，在平板分别为 1044、460。两端 PDF 均为物理第 2 页，SQLite v29 迁移也各通过一次。
+
+通过 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk` 复跑，两个仪器结果码均为 −1，整轮退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
