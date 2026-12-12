@@ -5486,3 +5486,9 @@ Android 8.0 Pixel 2 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9
 iPhone 16 Pro 的 iOS 26.4 隔离模拟器使用 Release 可执行文件 `90c0f5812956a260347b349bbdb9c23437aed5023e44fe34e07b2233b786ccbc`，预置四份逐本通过 SHA-256 校验的样书。从原生选字菜单执行普通复制和带出处复制，读回系统剪贴板。TXT、横排 EPUB、日文竖排 EPUB 和 PDF 均通过两种复制，并核对原阅读位置和标注。
 
 通过 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --selection-copy-only` 复跑，八次复制检查均通过，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### RD-04 Android 8.0 当前候选的普通复制与带出处复制（2026-12-12）
+
+Android 8.0 Pixel 2 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。TXT、横排 EPUB、日文竖排 EPUB 和 PDF 的普通复制及带出处复制均通过。系统剪贴板核对引文及对应的原文位置、章节或物理页，复制后阅读位置保持，未新增阅读标记。
+
+首轮测试从仪器后台线程首次初始化系统剪贴板服务，Android 8.0 要求该线程有 Looper，测试因此提前中止。将测试中的服务获取移入现有主线程读取后，四种格式均通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --selection-copy-with-source-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，退出码为 0。两轮临时构建、签名和隔离模拟器已清理。

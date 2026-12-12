@@ -4547,7 +4547,6 @@ class LibraryTestRunner : Instrumentation() {
                     }
                     if (pdf) multilingualFolio(activity, 2)
                     val before = position()
-                    val clipboard = activity.getSystemService(ClipboardManager::class.java)
                     fun copy(label: String) {
                         if (pdf) {
                             longPressFixedReaderText(activity, 1, checkNotNull(pdfPoint))
@@ -4557,6 +4556,7 @@ class LibraryTestRunner : Instrumentation() {
                     }
                     fun verifyClipboard(expected: String) {
                         waitForReaderView(activity, "$format clipboard text '$expected'") {
+                            val clipboard = activity.getSystemService(ClipboardManager::class.java)
                             Unit.takeIf { activity.hasWindowFocus() && clipboard.primaryClip?.getItemAt(0)?.text?.toString() == expected }
                         }
                         check(position() == before) { "$format copying changed the reader location" }
