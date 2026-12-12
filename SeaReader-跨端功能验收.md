@@ -5912,3 +5912,7 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release `
 **iPad 最大辅助字号下的系统分屏。** 同一系列修订后的生产源码在 iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器构建 Release `96f73581fd08a562f33e9f646ce396d0772d426d43aff5bb3d0001f32908800e`。确认最大辅助字号及四份原件 SHA-256。Big5 繁体 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 均与 Safari 实际分屏，经过 834 → 412 → 834 pt，保持阅读位置与章节，恢复全宽后重现停靠目录，**4／4**。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only --maximum-text-size`，退出码为 0。临时构建、样书与模拟器已清理。
 
 **iPhone SE 在旧版系统和最大辅助字号下的整套回归。** iPhone SE 第三代的 iOS 18.1 隔离模拟器安装系列筛选修订后的 Release `30c53e50dca46a3a2ad86e7c37893e47fab8a2c9fc0bb46b4482fe57f63c941b`。十二份样书经系统文件入口导入并匹配 SHA-256，开篇、翻页、章节跳转、末段和冷启动续读 **12／12**。Big5 繁体 TXT 恢复第 25 页，日文竖排 EPUB 恢复第 30 页及原书页标 23，阿拉伯文 RTL TXT／EPUB 分别恢复第 38／34 页。以 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --large-text-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### Android 原生设备撤销与失效会话（2026-12-13）
+
+Android 8.0 Pixel 2、Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装当前 Release APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。通过原生账户弹窗，三端均识别本机设备，取消撤销后继续显示另一台设备，确认撤销后收起该设备且保留本机凭据。模拟服务对本机下一次设备列表请求返回 401 后，应用清除 Keystore 保护的会话并恢复登录入口。同期本机同步记录恢复和离线退出通过。复跑使用 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only --apk <当前 APK>`，最低版本另指定 `--device api26`，两轮退出码为 0。本轮使用模拟传输，临时构建、签名和模拟器已清理。

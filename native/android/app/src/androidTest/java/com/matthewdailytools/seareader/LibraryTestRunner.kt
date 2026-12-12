@@ -286,7 +286,8 @@ class LibraryTestRunner : Instrumentation() {
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns),
                         verifyCloudBookmarkConflicts(targetContext, ::exerciseBookmarkReviewPanel)
                     ).joinToString("\n")
-                    "cloud-offline-sign-out" -> listOf(verifyCloudAccountRecovery(), verifyCloudOfflineSignOut()).joinToString("\n")
+                    "cloud-offline-sign-out" -> listOf(verifyCloudAccountRecovery(), verifyCloudOfflineSignOut(),
+                        verifyCloudDeviceRevocation()).joinToString("\n")
                     "series-overview-viewport" -> verifySeriesOverviewViewport()
                     "shelf-batch-actions" -> verifyShelfBatchActions()
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
@@ -1559,6 +1560,90 @@ class LibraryTestRunner : Instrumentation() {
             runOnMainSync(activity::finish)
         }
         return "Device sign-out preceded networking and persisted after network failure"
+    }
+
+    private fun verifyCloudDeviceRevocation(): String {
+        val store = CloudSessionStore(targetContext)
+        val previous = store.load()
+        val session = CloudSession(CloudIdentity("device-account", "current-device", "devices@example.test", null),
+            "c".repeat(64), System.currentTimeMillis() + 120_000)
+        val remote = "macOS test peer"
+        val revoked = java.util.concurrent.atomic.AtomicBoolean()
+        val sessionEnded = java.util.concurrent.atomic.AtomicBoolean()
+        val api = CloudApiClient(connect = { url -> object : javax.net.ssl.HttpsURLConnection(url) {
+            private val reply by lazy {
+                when (requestMethod to url.path) {
+                    "GET" to "/api/v1/devices" -> {
+                        val devices = JSONArray().put(JSONObject().put("id", "current-device")
+                            .put("name", "Android QA").put("isCurrent", true).put("createdAt", 1).put("lastSeenAt", 2))
+                        if (!revoked.get()) devices.put(JSONObject().put("id", "peer-device").put("name", remote)
+                            .put("isCurrent", false).put("createdAt", 1).put("lastSeenAt", 2))
+                        JSONObject().put("devices", devices)
+                    }
+                    "DELETE" to "/api/v1/devices/peer-device" -> {
+                        check(revoked.compareAndSet(false, true))
+                        JSONObject().put("ok", true)
+                    }
+                    else -> error("Unexpected device request: $requestMethod ${url.path}")
+                }
+            }
+            override fun getResponseCode() = if (sessionEnded.get()) 401 else 200
+            override fun getContentType() = "application/json"
+            override fun getInputStream() = reply.toString().byteInputStream()
+            override fun getErrorStream() = """{"error":"unauthenticated"}""".byteInputStream()
+            override fun connect() = Unit
+            override fun disconnect() = Unit
+            override fun usingProxy() = false
+            override fun getCipherSuite() = "test"
+            override fun getLocalCertificates(): Array<java.security.cert.Certificate>? = null
+            override fun getServerCertificates(): Array<java.security.cert.Certificate>? = null
+        } })
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            store.save(session)
+            Library(targetContext).use { library ->
+                val panel = CloudAccountPanel(activity, library, api) {}
+                try {
+                    val devices = activity.getString(R.string.cloud_devices)
+                    val revoke = activity.getString(R.string.cloud_revoke_device)
+                    fun choosePeer() {
+                        val node = waitForAccessibilityNode(remote) { it.isVisibleToUser && it.text?.toString() == remote }
+                        check(generateSequence(node) { it.parent }.first { it.isClickable }
+                            .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                        waitForAccessibilityNode(activity.getString(R.string.cloud_revoke_device_confirmation, remote)) {
+                            it.isVisibleToUser
+                        }
+                    }
+                    runOnMainSync(panel::show)
+                    clickAccessibilityNode(devices)
+                    waitForAccessibilityNode(activity.getString(R.string.cloud_current_device, "Android QA")) { it.isVisibleToUser }
+                    choosePeer()
+                    clickAccessibilityNode(activity.getString(R.string.cancel))
+                    check(!revoked.get() && store.load()?.token == session.token)
+                    clickAccessibilityNode(devices)
+                    choosePeer()
+                    clickAccessibilityNode(revoke)
+                    waitForAccessibilityNode(activity.getString(R.string.cloud_device_revoked)) { it.isVisibleToUser }
+                    check(revoked.get() && store.load()?.token == session.token)
+                    clickAccessibilityNode(devices)
+                    waitForAccessibilityNode(activity.getString(R.string.cloud_current_device, "Android QA")) { it.isVisibleToUser }
+                    check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(remote).isEmpty())
+                    clickAccessibilityNode(activity.getString(R.string.close))
+                    sessionEnded.set(true)
+                    clickAccessibilityNode(devices)
+                    waitForAccessibilityNode(activity.getString(R.string.cloud_sign_in)) { it.isVisibleToUser && it.isEnabled }
+                    check(store.load() == null)
+                } finally {
+                    runOnMainSync(panel::close)
+                }
+            }
+        } finally {
+            store.clear(session)
+            if (previous != null) store.save(previous)
+            runOnMainSync(activity::finish)
+        }
+        return "ANDROID CLOUD DEVICE REVOCATION PASS cancel preserved peer; confirmed DELETE removed peer; 401 cleared local session"
     }
 
     private fun verifyLocalizedPreviewRecovery(): String {
