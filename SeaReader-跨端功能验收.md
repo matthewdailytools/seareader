@@ -5936,3 +5936,5 @@ Android 8.0 Pixel 2、Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模�
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 先安装回退 APK `064e6e03907a-f571a5e3dc79`，从系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT，逐本读至末页并移除下载副本。用同一测试证书覆盖安装当前 APK `f378ae5e6dff-a99091d060bc`，两个设备均核对实际安装的签名 APK SHA-256 `330a904b5b5b74e23766183857ca5b0daf864c8587f71af1f3ae37fd0002c6f1`。从原书库冷启动续读 **6／6**，手机版分别恢复第 15、14、18 页，平板分别恢复第 13–14、10、13–14 页，均读回原文末句。手机测试期间有一次系统界面树为空，测试重试后继续执行并通过。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --cold-only --upgrade-from <回退 APK> --apk <当前 APK>`，退出码为 0。临时签名、样书、构建及模拟器已清理。本轮验证书库和续读，正式签名真机与账户会话的覆盖安装仍待验收。
+
+**覆盖安装后的 Android 账户会话。** 在 Android 8.0 Pixel 2、Android 15 Pixel 6 和 Android 14 Pixel Tablet 的隔离模拟器上，从上一段的回退 APK 覆盖安装同一个当前候选。旧版把测试会话写入系统 Keystore 保护的本地存储，新版冷启动读回同一账户、设备和凭据，原生账户页显示邮箱及可用的同步按钮，**3／3**。每端同时核对替换包哈希、Big5 繁体 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 的原末页与末句，**9／9**。使用同一覆盖安装命令加 `--verify-upgrade-session`，最低版本另指定 `--device api26`。测试会话为本地夹具，未访问 WorkOS。临时构建、签名、样书和模拟器已清理。

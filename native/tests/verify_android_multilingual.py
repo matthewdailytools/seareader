@@ -1531,7 +1531,7 @@ def capture_cold_failure(adb, destination, profile):
             print(f"Could not capture {name} for {profile}: {error}", file=sys.stderr)
 
 
-def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=None):
+def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=None, verify_upgrade_session=False):
     ui = AndroidUI(adb)
 
     def show_folio(marker=None, last=False):
@@ -1624,7 +1624,13 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
     prepared = [read_to_end(sample, kinds[sample["name"]]) for sample in samples if sample["name"] in kinds]
     if len(prepared) != len(kinds):
         raise RuntimeError("Missing upgrade fixtures")
+    if verify_upgrade_session:
+        instrument(adb, "-e", "multilingual_reader_mode", "cloud-upgrade-seed")
     install_replacement()
+    if verify_upgrade_session:
+        output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-upgrade-restore")
+        if "ANDROID CLOUD UPGRADE SESSION RESTORED" not in output:
+            raise RuntimeError("Upgrade did not verify the restored cloud session")
     for fixture in prepared:
         verify_retained(fixture)
 
@@ -1706,7 +1712,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    vertical_reflow_only=False, epub_illustration_viewer_only=False, large_txt_index_only=False,
                    measured_txt_only=False, authored_epub_direction_only=False,
                    large_txt_import_only=False, import_integrity_only=False, system_split_assets=None, replacement=None,
-                   split_archive=None, upgrade_to_splits=False, bundletool=None, native_only=False, reading_display_only=False,
+                   split_archive=None, upgrade_to_splits=False, verify_upgrade_session=False,
+                   bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False,
                    image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
@@ -2135,7 +2142,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 elif replacement is not None:
                     install_replacement = partial(install_replacement_apk, adb, replacement)
                 try:
-                    verify_cold_reopen(adb, cold_assets, large_text=large_text, install_replacement=install_replacement)
+                    verify_cold_reopen(adb, cold_assets, large_text=large_text, install_replacement=install_replacement,
+                                       verify_upgrade_session=verify_upgrade_session)
                 except Exception:
                     if cold_failure_evidence is not None:
                         capture_cold_failure(adb, cold_failure_evidence, key)
@@ -2249,6 +2257,8 @@ def main():
     packages.add_argument("--bundle", type=Path, help="Existing Release AAB to verify as device-specific APK splits")
     parser.add_argument("--upgrade-from", type=Path,
                         help="Previous unsigned APK for --cold-only in-place upgrade to the current APK or --bundle splits")
+    parser.add_argument("--verify-upgrade-session", action="store_true",
+                        help="Check Keystore session retention when both upgrade candidates support WorkOS")
     parser.add_argument("--bundletool", default="bundletool", help="Bundletool command for split installation")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
@@ -2397,6 +2407,8 @@ def main():
         parser.error("--wifi-download-policy requires --native-only, --download-fixture-port and an Android 14/15 profile")
     if args.upgrade_from and not args.cold_only:
         parser.error("--upgrade-from requires --cold-only")
+    if args.verify_upgrade_session and not args.upgrade_from:
+        parser.error("--verify-upgrade-session requires --upgrade-from")
     if args.kindlegen_fixture_port is not None:
         if not args.native_only:
             parser.error("--kindlegen-fixture-port requires --native-only")
@@ -2516,6 +2528,7 @@ def main():
                                                 if args.system_split_only else None),
                            replacement=replacement,
                            split_archive=archive, upgrade_to_splits=previous is not None and archive is not None,
+                           verify_upgrade_session=args.verify_upgrade_session,
                            bundletool=args.bundletool, native_only=args.native_only,
                            reading_display_only=args.reading_display_only,
                            flow_defaults_only=args.flow_defaults_only,

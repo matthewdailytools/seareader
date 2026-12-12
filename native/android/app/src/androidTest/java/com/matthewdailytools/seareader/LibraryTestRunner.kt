@@ -288,6 +288,8 @@ class LibraryTestRunner : Instrumentation() {
                     ).joinToString("\n")
                     "cloud-offline-sign-out" -> listOf(verifyCloudAccountRecovery(), verifyCloudOfflineSignOut(),
                         verifyCloudDeviceRevocation()).joinToString("\n")
+                    "cloud-upgrade-seed" -> verifyCloudUpgradeSession(seed = true)
+                    "cloud-upgrade-restore" -> verifyCloudUpgradeSession(seed = false)
                     "series-overview-viewport" -> verifySeriesOverviewViewport()
                     "shelf-batch-actions" -> verifyShelfBatchActions()
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
@@ -1450,6 +1452,37 @@ class LibraryTestRunner : Instrumentation() {
             runOnMainSync { panel.close(); activity.finish() }
             waitForIdleSync()
         }
+    }
+
+    private fun verifyCloudUpgradeSession(seed: Boolean): String {
+        val store = CloudSessionStore(targetContext)
+        val identity = CloudIdentity("upgrade-account", "upgrade-device", "upgrade@example.test", null)
+        val token = "d".repeat(64)
+        if (seed) {
+            check(store.load() == null)
+            store.save(CloudSession(identity, token, System.currentTimeMillis() + TimeUnit.HOURS.toMillis(1)))
+        }
+        val saved = checkNotNull(store.load()) { "The upgraded installation lost the stored device session" }
+        check(saved.identity == identity && saved.token == token)
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            Library(targetContext).use { library ->
+                val api = CloudApiClient(connect = { error("Unexpected network request while restoring the device session") })
+                val panel = CloudAccountPanel(activity, library, api) {}
+                try {
+                    runOnMainSync(panel::show)
+                    waitForAccessibilityNode(identity.email) { it.isVisibleToUser }
+                    waitForAccessibilityNode(activity.getString(R.string.cloud_sync_now)) { it.isVisibleToUser && it.isEnabled }
+                } finally {
+                    runOnMainSync(panel::close)
+                }
+            }
+        } finally {
+            runOnMainSync(activity::finish)
+            if (!seed) store.clear(saved)
+        }
+        return if (seed) "ANDROID CLOUD UPGRADE SESSION SEEDED" else "ANDROID CLOUD UPGRADE SESSION RESTORED"
     }
 
     private fun verifyCloudAccountRecovery(): String {
