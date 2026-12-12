@@ -1575,10 +1575,10 @@ def main():
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--maximum-text-size", action="store_true",
-                        help="Use maximum system text size for split-screen, page slider, or rich footnote checks")
+                        help="Use maximum system text size for split-screen, page slider, reading direction, or rich footnote checks")
     args = parser.parse_args()
-    if args.maximum_text_size and args.mode not in ("system-split", "progress-scrubber", "rich-footnote"):
-        parser.error("--maximum-text-size requires --system-split-only, --progress-scrubber-only, or --rich-footnote-only")
+    if args.maximum_text_size and args.mode not in ("system-split", "progress-scrubber", "direction", "rich-footnote"):
+        parser.error("--maximum-text-size requires --system-split-only, --progress-scrubber-only, --direction-only, or --rich-footnote-only")
     if args.shelf_evidence_dir is not None and args.mode != "shelf-layout":
         parser.error("--shelf-evidence-dir requires --shelf-layout-only")
     if args.shelf_evidence_dir is not None and args.shelf_evidence_dir.exists():

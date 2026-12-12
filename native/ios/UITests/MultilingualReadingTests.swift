@@ -1085,7 +1085,9 @@ final class MultilingualReadingTests: XCTestCase {
             tap(app.buttons["书库"].firstMatch)
             let predicate = "label CONTAINS %@ AND label CONTAINS %@" +
                 (name == "ja-vertical" ? " AND NOT (label CONTAINS '(vertical-')" : "")
-            tap(app.buttons.matching(NSPredicate(format: predicate, title, format)).firstMatch)
+            let book = app.buttons.matching(NSPredicate(format: predicate, title, format)).firstMatch
+            for _ in 0..<7 where !book.isHittable { app.swipeUp() }
+            tap(book)
             let cover = waitForFolio { $0.hasPrefix(facing ? "第 1–2 页，共 " : "第 1 页，共 ") }
             let mixed = name.hasPrefix("ja-mixed-")
             let y = app.frame.height * 0.52
@@ -1154,8 +1156,13 @@ final class MultilingualReadingTests: XCTestCase {
                 for _ in 0..<3 where !highlight.waitForExistence(timeout: 2) {
                     let more = app.buttons.matching(NSPredicate(format: "label IN %@",
                                                                 ["Forward", "Next", "前进", "進む"])).firstMatch
-                    if !more.exists { break }
-                    more.tap()
+                    if more.exists {
+                        more.tap()
+                    } else {
+                        let actions = app.collectionViews.containing(.button, identifier: "查找选中文字").firstMatch
+                        guard actions.exists else { break }
+                        actions.swipeUp(velocity: .slow)
+                    }
                 }
             }
             activateSelection(at: word)

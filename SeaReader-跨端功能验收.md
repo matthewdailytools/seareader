@@ -5654,3 +5654,9 @@ iPhone SE 第三代的 iOS 26.4 隔离模拟器复现简中 EPUB 原书页标换
 iPhone SE 第三代隔离模拟器使用包含窄屏 EPUB 页脚修订的 Release `44e0be3910b187027e4e5d4065f9b9d9b764c20b46fb62506b8ddaa01641159c`，确认系统为最大辅助字号。四份原件通过 SHA-256 校验。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 的拖动取消、确认跳末页、返回原位和精确页码输入 **4／4**。末页依次为第 25、30、38、34 页，日文保留原书第 23 页。
 
 通过 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --progress-scrubber-only --maximum-text-size` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### RD-01 iPhone SE iOS 26.4 最大辅助字号的翻页方向（2026-12-12）
+
+iPhone SE 第三代隔离模拟器使用 Release 可执行文件 `d86ed97f3a13a24d0ac1919ce89356aa2d0995a6eda5b955594cb3cc448bfe88`。七份原件通过 SHA-256 校验。五份日文 EPUB（含两份横竖混排）、阿拉伯文 RTL EPUB 和英文 TXT 的页面边缘正反翻页及文字选区防误翻 **7／7**。两份日文混排另通过首章方向与第二章双向滑动，返回后保留原文位置与原书页标。
+
+测试现在可滚动定位大字号书架中的样书，也可滚动系统选区操作面板，直至高亮按钮可访问。本轮修改限于验收工具。通过 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --direction-only --maximum-text-size` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
