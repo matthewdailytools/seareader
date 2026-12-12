@@ -5584,3 +5584,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器先安装回退候
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --cold-only --upgrade-from <回退 APK> --apk <当前 APK>` 复跑，退出码为 0。临时签名、样书、构建与模拟器已清理。正式签名的真机覆盖安装仍待验收。
 
 同一覆盖安装在最低支持版本 Android 8.0（API 26）Pixel 2 隔离模拟器复验，**3／3**。替换后的临时签名 APK 在设备上核对 SHA-256 `9475fff4826346100b9136ce493ffc1f983940bc211c77f27fe84d067e70cdc8`。移除下载副本后，繁体 Big5 TXT、日文竖排 EPUB 与阿拉伯文 RTL TXT 分别恢复第 20／20、16／16、25／25 页及原末句。复跑将设备参数改为 `--device api26`，退出码为 0。临时目录及隔离模拟器已清理。
+
+### RD-02 Android 固定版 EPUB 修订候选的旋转与视口（2026-12-12）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。两端均通过原书 RTL 封面、左右物理页槽、居中页、缩略图跳转及旋转后原稿页保持。手机附加的放大视口用例通过原书链接、横竖屏切换、纸色切换与双页往返，倍率和原稿位置保持。
+
+通过 `python3 -B native/tests/verify_android_multilingual.py --device both --fixed-epub-rotation-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，三个仪器阶段均通过，退出码为 0。临时构建、签名、样书和隔离模拟器已清理，实体设备旋转仍待验收。
