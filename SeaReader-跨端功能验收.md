@@ -5530,3 +5530,9 @@ Android 15 Pixel Tablet 隔离模拟器使用 Release APK `eee8e6bebac264933deca
 iPad Pro 11 英寸 M4 隔离模拟器使用 Release 可执行文件 `a08115f2f40387c3e92e3887cd5319f8e7d8be7bb93097be0aa97e2a3880e42c`，两份原稿的入库字节均经 SHA-256 校验。两项原生触控测试 **2／2**。冷启动后从 PDF 第 2 页原文打开无高亮笔记，在实际捏合到 144% 后从同一页原文编辑薄荷色笔记。密排原稿在 294% 下直接点按原字打开笔记，退出后保留倍率及原字屏幕位置。
 
 首轮密排样书长按后系统选字菜单出现，但未观察到「添加选区笔记」按钮。同一源码在新隔离模拟器完整复跑通过，触发原因仍未确认。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --pdf-selection-note-only`，退出码为 0。两轮临时构建、样书和隔离模拟器均已清理。
+
+### RD-04 Android 8.0 当前候选的 PDF 选区笔记与视口保持（2026-12-12）
+
+Android 8.0 Pixel 2 隔离模拟器安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。暖读和冷启动在不同进程完成，均核对物理第 2 页和相同原文矩形。暖读验证原文点按、段旁按钮、空白页缘及无障碍动作；冷启动验证放大和平移后的视口、系统返回、连续滚动及实际双页布局。四种已有高亮样式和 Windows v1 数据往返也通过。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --pdf-selection-note-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，两轮仪器结果码均为 −1，命令退出码为 0。临时构建、样书、签名和隔离模拟器已清理。
