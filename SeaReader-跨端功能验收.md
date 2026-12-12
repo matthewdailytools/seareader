@@ -5858,3 +5858,7 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 模拟器安装 APK `064e6e03907a
 ### RD-02 当前 Apple 候选的跨批搜索与连续回跳
 
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装同一 Release `26d7dfb86fd6fb840fdfcfb25e8deeba3d7a7e1bb823110632b2be4aa41abdbe`。两端各校验样书原件 SHA-256，从第 271 条命中重新打开查找，确认该条仍可见且选中。选择第 291 条后连续两次返回原位，依次恢复第 271 条与最初的正文位置，**2／2**。通过 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --reader-find-continuity-only` 复跑，退出码为 0。临时构建、样书和模拟器已清理。
+
+### RD-02 当前 Apple 候选的 EPUB 相邻搜索命中（2026-12-13）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装同一 Release `2ad6055c732f5a6ad8c72aa8ca4fd6de76e5213b157d8381720f9439e643eba6`。两端各导入并校验两份原件的 SHA-256，通过固定版 EPUB 同页及跨页相邻命中触摸操作，以及流式 EPUB 跨批次命中导航，共 **4／4**。通过 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --epub-find-step-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
