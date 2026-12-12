@@ -5802,3 +5802,7 @@ iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装含精确跳页修订
 Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，使用 WebView 113.0.5672.136。分别在无障碍服务早接入、晚接入和持续接入的情况下关闭停靠目录。重排后 **16／16** 页保留同一个 WebView 和文档，并在稳定后暴露正文节点。一次重排前初次取样为零，重排后连续两次取样均读到 33 个正文节点。可用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --vertical-dock-accessibility-diagnostic --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。本轮覆盖关闭应用内停靠目录，系统分屏中的焦点与实际播报另待实测。
 
 **Android 15 平板复验。** 同一发布 APK 装入 Pixel Tablet 隔离模拟器，WebView 为 124.0.6367.219。无障碍服务早接入、晚接入、持续接入分别验收 2、2、12 页。十六页在重排前均有正文节点，关闭停靠目录后仍保有同一文档及可读正文，系统树和已取样的本地树无空页，**16／16**。将上述命令的设备参数换为 `--device tablet35` 即可复跑，退出码为 0。临时签名、构建、样书和隔离模拟器已清理。
+
+### SYS-01／RD-04 当前 Android 候选的固定 EPUB 读屏标注操作（2026-12-12）
+
+Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，启用 TalkBack 和触摸探索。原生仪器使用系统无障碍操作分别激活两条引文相同的固定版 EPUB 笔记和一个独立高亮，删除一条笔记后验证剩余笔记仍可单独激活。以 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-fixed-note-actions-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时签名、构建、样书和隔离模拟器已清理。本轮核对目标焦点与动作，分屏焦点和语音不在本次专项内。
