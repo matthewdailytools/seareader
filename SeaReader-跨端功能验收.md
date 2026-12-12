@@ -47,8 +47,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章、末段和重开续读，另通过 Big5 编码恢复、日文竖排双向翻页、阿拉伯文 RTL 及两组本地数字跳页。 | `fe0035a0` 同源码树 Release 便携包。[最新 Windows 回归](#windows-current-multilingual-fe0035a0) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
-| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 加入选字直达释义前的 Release 构建 `103e54f4…`。[当前 26.4 回归](#iphone-current-glossary-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 与 iPhone 安装同一 Release 可执行文件 `103e54f4…`。[当前 26.4 回归](#ipad-current-glossary-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 系列筛选修订后的 Release `731628b5…`。[当前 26.4 回归](#apple-series-filtered-viewport-fix) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。最大辅助字号下核对系统文件交接、章节跳转、末段及冷启动续读，另通过系统分屏 4／4。 | 系列筛选修订后的 Release `cb5a8c6c…`，分屏专项 `96f73581…`。[当前 26.4 回归](#apple-current-ipad-accessibility) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | Pixel 6 的当前 APK 通过 12／12，当前 AAB 在 16 KB 环境通过 12／12 系统导入与冷启动。Pixel Tablet 使用当前 APK 通过四份样书的系统分屏。 | [当前 APK](#android-fragment-multilingual-release) · [当前 16 KB AAB](#android-fixed-fragment-aab-16k) · [当前平板系统分屏](#android-fragment-release-system-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 当前 APK 覆盖安装续读 3／3，固定版 EPUB 原稿片段与选区三阶段通过。上一候选完整多语言通过 12／12。 | [当前覆盖安装](#android-fragment-upgrade) · [当前片段定位](#android-fixed-fragment-release) · [当前选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 当前 APK 通过 12／12 和 RTL 固定版旋转，另通过竖屏固定版片段定位。上一候选通过冷启动 12／12。 | [当前 APK](#android-fragment-multilingual-release) · [当前平板片段定位](#android-tablet-fragment-return) |
@@ -90,7 +90,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-2026-12-12 复核四份候选归档及两份真机样书包的 SHA-256，均与下列记录一致。Apple 包基于[系列筛选位置修订](#apple-series-filtered-viewport-fix)的生产源码，Android `d59fa948` 发布源码之后的 Android 目录仅变更仪器测试。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
+2026-12-13 复核四份候选归档及两份真机样书包的 SHA-256，均与下列记录一致。Android APK 再次通过 16 KB ZIP 对齐。Apple 包基于[系列筛选位置修订](#apple-series-filtered-viewport-fix)的生产源码，Android `d59fa948` 发布源码之后的 Android 目录仅变更仪器测试。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
@@ -5900,6 +5900,8 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release `
 **系列修订后的 iPad Release XCTest。** iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -parallel-testing-enabled NO -only-testing:SeaReaderTests` 运行当前源码，目标指定该设备 UUID。185 项中 **174 通过、11 跳过、0 失败**；69 项布局、八项同步和三项 OCR 均通过。跳过项为八项外部 HTTP 夹具、Android 跨页交换、独立 KindleGen 样本与仅适用于 iPhone 的竖排页边距测试。退出码为 0，临时构建、样书和隔离模拟器已清理。
 
 **系列修订后的 iPhone 六语种整套回归。** iPhone 16 Pro 的 iOS 26.4 隔离模拟器安装 Release `731628b52a8e13de228036388523bcd718f22e2d2cbf895d0cd96f292e840a99`。十二份样书均经系统文件入口导入并匹配 SHA-256，逐本通过开篇、正反翻页、章节、末段和冷启动续读，**12／12**。Big5 TXT 恢复第 16 页，日文竖排 EPUB 恢复第 16 页与原书页标 23，阿拉伯文 RTL TXT／EPUB 分别恢复第 20／16 页。两档字号的书架检查与 EPUB 下划线、TXT 薄荷绿标注回归也通过。以 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+<a id="apple-current-ipad-accessibility"></a>
 
 **系列修订后的 iPad 最大辅助字号整套回归。** iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装包含精确跳页与系列返回位置修订的 Release `cb5a8c6c18cce7c27a79060343f5b8de0d8af4dd69c4a14e4b3e1cb2eccfd13d`。确认系统使用最大辅助字号，十二份 TXT 和 EPUB 样书经系统文件入口导入并匹配 SHA-256，开篇、翻页、跨章、末段与冷启动续读 **12／12** 通过。Big5 TXT 与阿拉伯文 RTL TXT 均恢复到第 11 页，日文竖排和阿拉伯文 RTL EPUB 均恢复到第 7–8 页，日文竖排 EPUB 同时恢复原书页标 23。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --large-text-only`，退出码为 0。临时构建、样书和隔离模拟器已清理。
 
