@@ -5686,3 +5686,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 iOS／iPadOS 26.4 隔离模拟器各
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器均安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。原生仪器专项在两端分别通过并发 TXT 导入、改名去重和缺失私有原件后并发重导。恢复后的书目 ID、原件字节、阅读位置、收藏、带注书签和高亮保持一致。空白、空文件和不可识别字节分别返回预期错误，未新增书目或留下部分文件，超限 TXT 也被拒绝。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --import-integrity-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时构建、签名、书库和隔离模拟器已清理。本轮直接验证原生书库导入逻辑，系统分享混合批次另有独立验收。
+
+### RD-04 Android 当前候选的翻译模型与断网缓存（2026-12-12）
+
+Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。五个仪器阶段全部通过，从未下载模型时的提示开始，联网获取模型后核对英译中、英译日、日译英的实际译文，再关闭 Wi-Fi 与移动数据、确认无活动默认网络并结束应用进程。冷启动后三种方向均从已下载模型获得译文。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --translation-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，退出码为 0。临时模型、模拟器、构建和签名已清理。支持本地翻译的 Apple 实体设备仍待验证。
