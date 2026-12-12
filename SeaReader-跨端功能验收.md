@@ -5806,3 +5806,7 @@ Android 14 Pixel Tablet 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a7
 ### SYS-01／RD-04 当前 Android 候选的固定 EPUB 读屏标注操作（2026-12-12）
 
 Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，启用 TalkBack 和触摸探索。原生仪器使用系统无障碍操作分别激活两条引文相同的固定版 EPUB 笔记和一个独立高亮，删除一条笔记后验证剩余笔记仍可单独激活。以 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-fixed-note-actions-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时签名、构建、样书和隔离模拟器已清理。本轮核对目标焦点与动作，分屏焦点和语音不在本次专项内。
+
+### SYS-01／LIB-02 当前 Android 候选的 TalkBack 书架操作（2026-12-12）
+
+Android 15 Pixel 6 隔离模拟器安装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`，启用 TalkBack、触摸探索和 200% 系统字号。两本长标题样书的列表行操作按钮均可通过完整书名分别取得无障碍焦点并打开菜单。逐本加入和移出收藏后检查书库记录，确认操作指向正确书目。通过 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-shelf-actions-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk` 复跑，退出码为 0。临时构建、样书、签名和隔离模拟器已清理。
