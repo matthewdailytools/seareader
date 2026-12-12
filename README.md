@@ -99,6 +99,8 @@ python3 -B native/android/check.py --package-release
 
 iOS 脚本用 `project.yml` 在临时目录生成工程，构建 arm64 Release，并核对主应用和分享扩展的版本、最低系统版本、iPhone／iPad 支持、系统打开与分享类型、三种界面语言及两个压缩包内的文件。未签名的应用 ZIP 和 `SeaReader-unsigned.ipa` 均输出到 `release/ios/`。设备安装需要有效签名和对应配置。
 
+iPhone／iPad 真机内测使用 Xcode 的 Release Testing 分发。用 `project.yml` 在临时源码目录生成工程，为 `SeaReader` 和 `SeaReaderShareExtension` 选择同一 Apple Developer 团队。两个 App ID 的配置描述文件均需允许 `group.com.matthewdailytools.seareader`，并覆盖本次登记的设备。以 `SeaReader` scheme 和通用 iOS 设备目标归档，再由 Xcode Organizer 导出签名 IPA。工程、归档及 DerivedData 都放在本次临时目录中，只将交付的签名 IPA 留在 `release/ios/`。安装后按[真机验收表](SeaReader-跨端功能验收.md#真机验收所用的本地候选包)记录签名包哈希，实际验证分享扩展和主应用可通过 App Group 交接文件。[Apple 注册设备分发指南](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)
+
 Android 脚本在临时目录构建 Release APK、AAB 并运行 lint。通过后将两个未签名包和 SHA-256 校验清单一同发布到 `release/android/` 下的哈希目录。每次成功发布后保留当前候选及最近一个回退候选，自动清理超过 24 小时且目录内容和校验清单符合发布格式的旧候选。需要长期保留某个候选时，在该候选目录内创建 `.keep` 文件。真机安装和分发需要对应签名。
 
 默认测试使用仓库附带及本地生成的样本，包括 Android 实际导出的 PDF 选区高亮。需要真实 KindleGen 样本的额外用例在缺少样本时跳过。可把共用的 KindleGen 样本放入 `native/android/app/src/androidTest/assets/`，运行 `native/ios/check.sh` 时会在临时测试工程中补齐相应样本。 如需在 Android 回读 iOS 的 PDF 高亮测试导出，可在执行 `xcodebuild` 时设置 `TEST_RUNNER_SEAREADER_KEEP_PDF_EXCHANGE_FIXTURE=1`，在模拟器应用缓存中取得各标注样式的 JSON。
