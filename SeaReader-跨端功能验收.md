@@ -5662,3 +5662,9 @@ iPhone SE 第三代隔离模拟器使用 Release 可执行文件 `d86ed97f3a13a2
 测试现在可滚动定位大字号书架中的样书，也可滚动系统选区操作面板，直至高亮按钮可访问。本轮修改限于验收工具。通过 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --direction-only --maximum-text-size` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
 
 **iPad 双页复验。** iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器启用最大辅助字号，安装 Release 可执行文件 `0749072feb7b3d2cb31de1f1a65925c403a817c1e1569cecd1d1fe669ab0ae0c`，七份原件均通过 SHA-256 校验。五份日文 EPUB、阿拉伯文 RTL EPUB 与英文 TXT 的双页正反翻页和选区防误翻 **7／7**。日文混排两份均从第二章第 5–6 页滑到第 7–8 页，再回到原文和原书页标 23。阿拉伯文 RTL EPUB 从第 1–2 页翻到第 3–4 页后正确返回原书页标 12。沿用上面的命令，将 `--device iphone-se` 改为 `--device ipad` 即可复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### SYS-01 Android 当前候选的 TalkBack 与主题切换（2026-12-12）
+
+Android 15 Pixel 6 和 Pixel Tablet 隔离模拟器实装 APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72`。TalkBack 与触摸探索启用后，用阿拉伯文 RTL TXT 和日文竖排 EPUB 验证系统浅色、深色、独立暖色纸张、浅色系统下保持暖色纸张，以及恢复跟随系统。仪器检查逐步核对正文可访问、焦点和纸色，手机和平板各 **10／10**。
+
+Android 14 平板镜像缺少 TalkBack，该轮未执行读屏断言。验收脚本现在会在缺包时给出明确原因。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-theme-only --apk release/android/064e6e03907a-f571a5e3dc79/SeaReader-Android-unsigned.apk`，手机使用 `--device phone`。临时构建、签名、样书和隔离模拟器已清理。

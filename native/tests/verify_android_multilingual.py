@@ -1685,7 +1685,8 @@ def verify_study_cards(adb, assets, *, choose_single_page):
 def enable_talkback(adb):
     ui = AndroidUI(adb)
     package = "com.google.android.marvin.talkback"
-    if not ui.shell("pm", "path", package):
+    installed = ui.shell("pm", "list", "packages", package).splitlines()
+    if f"package:{package}" not in installed:
         raise RuntimeError("The isolated profile does not include TalkBack")
     ui.shell("settings", "put", "secure", "enabled_accessibility_services", f"{package}/.TalkBackService")
     ui.shell("settings", "put", "secure", "accessibility_enabled", "1")
