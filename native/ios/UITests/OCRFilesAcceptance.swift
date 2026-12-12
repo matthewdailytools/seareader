@@ -66,9 +66,10 @@ final class OCRFilesAcceptance: XCTestCase {
         tap(app.buttons["图片文字识别"].firstMatch)
         choose("QA-OCR-Text")
         let editor = app.textViews["识别文字"].firstMatch
-        let found = NSPredicate { _, _ in (editor.value as? String)?.contains("SILVER LIGHTHOUSE") == true }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: found, object: nil)],
-                                      timeout: 20), .completed, app.debugDescription)
+        XCTAssertTrue(editor.waitForExistence(timeout: 20), "The image picker did not return an OCR result")
+        let found = NSPredicate(format: "value CONTAINS %@", "SILVER LIGHTHOUSE")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: found, object: editor)],
+                                      timeout: 20), .completed)
         tap(app.buttons["复制"].firstMatch)
         print("APPLE_MULTILINGUAL_OCR_TEXT_COPIED")
         choose("QA-OCR-Blank")
