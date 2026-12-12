@@ -2319,7 +2319,9 @@ class LibraryTestRunner : Instrumentation() {
                             web.evaluateJavascript("""(() => {
                                 if (document.readyState !== 'complete') return null;
                                 const viewport = window.visualViewport;
-                                const node = document.elementFromPoint($x * viewport.width, $y * viewport.height);
+                                const width = viewport ? viewport.width : window.innerWidth;
+                                const height = viewport ? viewport.height : window.innerHeight;
+                                const node = document.elementFromPoint($x * width, $y * height);
                                 const anchor = node && node.closest('a');
                                 return anchor && anchor.getAttribute('href');
                             })()""".trimIndent()) { value -> hit = value; rendered.countDown() }

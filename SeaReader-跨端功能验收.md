@@ -5548,3 +5548,9 @@ Android 8.0 Pixel 2 隔离模拟器通过本机 HTTP 故障书源执行原生下
 iPad Pro 11 英寸 M4 隔离模拟器运行当前 Release 的 `MobileSourceTests`，**22／22** 通过，零跳过。使用本机 HTTP 故障书源验证 EPUB 断流后跨重开续传、错误 Range 丢弃残片、取消后清除残片、空响应重试和超限停止。另通过无扩展名 Kindle 书源的下载、预览及入库，PDF 预览搜索位置与视口恢复，以及 TXT 显式编码与原文位置恢复。
 
 按 README 启动本机故障夹具，通过 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -destination "platform=iOS Simulator,id=<UUID>" -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileSourceTests` 复跑，退出码为 0。临时服务、样书、构建和隔离模拟器已清理。
+
+### FMT-02／RD-02 Android 8.0 固定版 EPUB 的原稿片段定位（2026-12-12）
+
+旧候选在 Android 8.0 Pixel 2 上，经原书页码进入单页第 2 页时未定位到页内片段。当前修订在旧 WebView 尚未返回片段几何时做有限重试。测试的链接触点探针也兼容了旧 WebView 缺少 `visualViewport` 的情况。
+
+修订 Release APK `064e6e03907a9de254ac1231804a788f491e493b3f69d40fe7b0bc4d0a62ce72` 上，本页链接列表、正文触点、原书页码和目录四条单页入口均在 230% 定位第 2 页同一原稿片段，视口中心为 `(0.9140625, 0.9027778)`。重开保留视口，连续滚动的原书页码入口也到达同一片段。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --fixed-epub-fragments-only`，退出码为 0。临时构建、签名、样书和模拟器已清理。

@@ -148,7 +148,16 @@ internal class FixedPublicationView(
     }
 
     fun findFragment(fragment: String, reveal: (PointF?) -> Unit) {
-        fragmentQuery = { web.readFragmentPosition(fragment, reveal) }
+        var attempts = 0
+        fun read() {
+            attempts++
+            web.readFragmentPosition(fragment) { point ->
+                if (!isAttachedToWindow) return@readFragmentPosition
+                if (point == null && attempts < 4) postDelayed({ read() }, 150)
+                else reveal(point)
+            }
+        }
+        fragmentQuery = ::read
         requestFragmentPosition()
     }
 
