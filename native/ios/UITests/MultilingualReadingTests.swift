@@ -2731,7 +2731,8 @@ final class MultilingualReadingTests: XCTestCase {
                 }
                 if searchOnly && !["ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub"].contains(filename) { continue }
                 if let updatePhase {
-                    guard ["zh-hant-big5.txt", "ar-rtl.txt", "ja-vertical.epub"].contains(filename) else { continue }
+                    let updateSample = try XCTUnwrap(ProcessInfo.processInfo.environment["SEAREADER_TEST_UPDATE_SAMPLE"])
+                    guard filename == updateSample else { continue }
                     open(title, format: format)
                     if updatePhase == "BEFORE" {
                         let opening = waitForStatus { totalPages($0) != nil }
@@ -2759,8 +2760,7 @@ final class MultilingualReadingTests: XCTestCase {
                     }
                     app.terminate()
                     print("APPLE_MULTILINGUAL_UPDATE_\(updatePhase) \(filename) \(ending)")
-                    app.launch()
-                    continue
+                    return
                 }
                 print("APPLE_MULTILINGUAL_START \(filename)")
                 if searchOnly { rotate(.portrait) }

@@ -5946,3 +5946,7 @@ iPad Pro 11 英寸 M4 隔离模拟器从系列筛选修订前的 `fcc7cff1` Rele
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref fcc7cff1`，退出码为 0。临时构建、样书与模拟器已清理。本次覆盖原书和续读，书签与笔记的覆盖安装证据见[此前专项](#apple-current-in-place-preservation)。
 
 **iPadOS 26.4 书签覆盖安装复验。** 同一复跑入口用旧版为三份样书各在开篇添加一条书签，再读到末段。覆盖安装后先检查三份原书的 SHA-256、续读锚点与完整的书签记录，包括 UUID。在新版阅读器的原生标注面板中，三本书均可点按旧版第 1 页书签，读到开篇原文，再跳回原末段，**3／3**。本轮替换的模拟器 Release 可执行文件为 `469968efe41f39354402abc47b8a44935aaa31c5c78c1be6ad44e5326d0b0132`。测试退出码为 0，临时构建、样书和模拟器已清理。
+
+**iPhone iOS 18.1 书签覆盖安装复验。** iPhone 16 Pro 隔离模拟器从 `fcc7cff1` 覆盖安装当前 Release `bd754d8a9ab3a943a9f13cc0fa3c489ed63a9efd8a36d7101116b7ed10d78d48`。三份原书 SHA-256、原文位置和书签 UUID 全部保留。逐本从新版标注面板点开旧书签，读到开篇，再跳回同一末段，**3／3**。Big5 TXT 与日文竖排 EPUB 均保持第 16 页，后者保留原书页标 23，阿拉伯文 RTL TXT 保持第 20 页。
+
+首轮在查找书签按钮时触发 iOS 18.1 的 `XCTAutomationSupport` 日志回调崩溃。改为每份样书在独立 XCTest 进程执行，保留升级前后的所有断言，复跑退出码为 0。使用上一小节命令，设备改为 `--device iphone`，运行时改为 `com.apple.CoreSimulator.SimRuntime.iOS-18-1`。临时构建、样书、模拟器及本轮崩溃报告已清理。

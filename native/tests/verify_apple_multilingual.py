@@ -463,15 +463,20 @@ def verify_update(device, label, app, test_plan, previous, samples, work):
     previous_app, previous_plan = previous
 
     def test_phase(plan, test, phase):
-        log = work / f"{device}-{phase}.log"
-        recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(plan),
-                      "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
-                      f"-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}",
-                      "-resultBundlePath", str(work / f"{device}-{phase}.xcresult")], log, label=label)
-        results = re.findall(rf"^APPLE_MULTILINGUAL_UPDATE_{phase} (\S+) (.+)$", log.read_text(), re.MULTILINE)
-        if sorted(filename for filename, _ in results) != sorted(source.name for source in samples):
-            raise RuntimeError(f"{label} did not verify all upgrade samples in phase {phase}")
-        return dict(results)
+        result = {}
+        for sample in samples:
+            run_id = f"{device}-{phase}-{sample.name}"
+            sample_plan = test_plan_with_environment(plan, run_id, {"SEAREADER_TEST_UPDATE_SAMPLE": sample.name})
+            log = work / f"{run_id}.log"
+            recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(sample_plan),
+                          "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                          f"-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}",
+                          "-resultBundlePath", str(work / f"{run_id}.xcresult")], log, label=label)
+            rows = re.findall(rf"^APPLE_MULTILINGUAL_UPDATE_{phase} (\S+) (.+)$", log.read_text(), re.MULTILINE)
+            if len(rows) != 1 or rows[0][0] != sample.name:
+                raise RuntimeError(f"{label} did not verify {sample.name} in upgrade phase {phase}")
+            result[sample.name] = rows[0][1]
+        return result
 
     def saved_books():
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
