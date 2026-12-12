@@ -5648,3 +5648,9 @@ iPhone SE 第三代的 iOS 26.4 隔离模拟器复现简中 EPUB 原书页标换
 **设备候选重建。** 以相同生产源码运行 `bash native/ios/build-ios.sh`，生成上表所列未签名通用 IPA 与应用 ZIP。20 个应用归档文件逐一匹配，两份 ZIP 完整性校验均通过，主应用与分享扩展均为 arm64、最低 iOS 18.0，核对了 iPhone 和 iPad 的十种文档类型及三种界面语言。
 
 **iPad 分屏复验。** iPad Pro 11 英寸 M4 的 iPadOS 26.4 Release 隔离模拟器以最大辅助字号实装 `23c6013bbff8274c41755b6ba6e682f22fc598a5f4a36ae5029052de0b07cc8f`。Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 逐本校验原件并与 Safari 实际分屏。四份窗口宽度均为 834 → 412 → 834 pt，原文位置与停靠目录均保持，**4／4**。复跑参数为 `--device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only --maximum-text-size`，退出码为 0。打包与测试临时目录、样书和隔离模拟器已清理，正式签名与实体设备仍待验收。
+
+### RD-02 iPhone SE iOS 18.1 最大辅助字号的页码控制（2026-12-12）
+
+iPhone SE 第三代隔离模拟器使用包含窄屏 EPUB 页脚修订的 Release `44e0be3910b187027e4e5d4065f9b9d9b764c20b46fb62506b8ddaa01641159c`，确认系统为最大辅助字号。四份原件通过 SHA-256 校验。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 的拖动取消、确认跳末页、返回原位和精确页码输入 **4／4**。末页依次为第 25、30、38、34 页，日文保留原书第 23 页。
+
+通过 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --progress-scrubber-only --maximum-text-size` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
