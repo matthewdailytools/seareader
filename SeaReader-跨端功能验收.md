@@ -7000,3 +7000,5 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装临时签名 Release，可执行
 **Android 发布包分享入口校验。** `python3 -B native/android/check.py --package-release` 在发布前检查合并后的 Release 清单，核对应用 ID、导出的主 Activity，以及多文件分享的默认类别和 TXT／EPUB／PDF MIME 声明。隔离清单移除 `SEND_MULTIPLE` 后被校验拒绝。正常打包、Release lint、归档完整性均通过，APK 与 AAB 的 SHA-256 仍与上表一致。编译及 lint 中间文件随运行清理。
 
 **Android APK 16 KB 对齐发布校验。** `--package-release` 现在通过 Gradle 调用 SDK Build Tools 的 `zipalign -c -P 16 4`，在发布前检查 APK。构造的未对齐原生库 ZIP 项被 `zipalign` 拒绝。正常发布通过对齐检查、Release lint、分享入口和归档完整性检查，APK／AAB SHA-256 继续与交接表一致。临时样本、构建和报告已清理。AAB 的分包实际安装证据见[16 KB 模拟器复验](#android16kb-accessible-links-cold-dec14)。
+
+**Android 原生库 16 KB 复核。** 发布前同时检查 APK 和 AAB 内臂架构及 x86-64 的 ELF 可加载段。两份归档各有四个库，OCR 和翻译库的全部可加载段均通过 16 KB 对齐。隔离试验将一个 ELF 可加载段声明改为 4 KB 后被拒绝。正常 `--package-release` 的 APK ZIP 对齐、Release lint 和两份归档校验均通过，SHA-256 与交接表一致。临时样本、构建和报告已清理。

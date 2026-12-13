@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+import struct
 import subprocess
 import sys
 import time
@@ -130,6 +131,35 @@ def verify_release_share_manifest(manifest):
     raise RuntimeError("Android release MainActivity must accept system sharing of multiple TXT, EPUB and PDF files")
 
 
+def verify_native_page_alignment(bundle):
+    page_size = 16 * 1024
+    checked = 0
+    for name in bundle.namelist():
+        if not re.fullmatch(r"(?:[^/]+/)?lib/(?:arm64-v8a|x86_64)/[^/]+\.so", name):
+            continue
+        with bundle.open(name) as binary:
+            header = binary.read(64)
+            # Android's 64-bit ABIs use little-endian ELF.
+            if len(header) != 64 or header[:6] != b"\x7fELF\x02\x01":
+                raise RuntimeError(f"Expected a 64-bit Android ELF library in {name}")
+            table = struct.unpack_from("<Q", header, 32)[0]
+            entry_size, count = struct.unpack_from("<HH", header, 54)
+            if entry_size != 56 or table + count * entry_size > bundle.getinfo(name).file_size:
+                raise RuntimeError(f"Invalid ELF program header table in {name}")
+            binary.seek(table)
+            load_segments = 0
+            for _ in range(count):
+                kind, _, offset, address, _, _, _, alignment = struct.unpack("<II6Q", binary.read(entry_size))
+                if kind == 1:  # PT_LOAD
+                    load_segments += 1
+                    if alignment < page_size or (address - offset) % page_size:
+                        raise RuntimeError(f"Native library segment is not 16 KB aligned: {name}")
+            if not load_segments:
+                raise RuntimeError(f"No loadable ELF segments in {name}")
+        checked += 1
+    print(f"Verified 16 KB ELF alignment for {checked} native libraries in {Path(bundle.filename).name}.")
+
+
 def publish_release(project, android):
     build = android / "app" / "build"
     verify_release_share_manifest(
@@ -143,6 +173,7 @@ def publish_release(project, android):
         with ZipFile(archive) as bundle:
             if bundle.testzip() is not None:
                 raise RuntimeError(f"Invalid Android archive: {archive}")
+            verify_native_page_alignment(bundle)
         hashes[name] = sha256(archive)
 
     scratch = Path(os.environ["SEAREADER_SCRATCH"])
