@@ -6521,3 +6521,9 @@ Bundletool 1.17.2 将当前 AAB `657769923cc45af98b837785eaf481dc22cea08252ad0c7
 iPad Pro 11 英寸 M4 隔离模拟器使用当前源码的 Release 可执行文件 `6063ed36c18a2ebb9ee331a08b49040365c7007bad92f957063a457034046997`，通过系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB，入库 SHA-256 全部匹配。最大辅助字号下与 Safari 实际分屏，阅读器窗口宽度 834 → 504 → 834 点。四份样书均保留章节正文，回到全屏时恢复停靠目录选中的章节，**4／4**。
 
 首轮通过前三份样书，第四份的分屏测试尚未开始，XCTest 在应用重开后未找到「书库」按钮。同一源码与原样测试在新建隔离模拟器上通过完整四份，退出码为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --system-split-only --maximum-text-size`。临时构建、样书、模拟器和对应日志已清理。
+
+### Android 当前候选书库外观复验（2026-12-13）
+
+在 Pixel 6 与 Pixel Tablet 隔离模拟器安装当前候选 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`，用简中、英文、韩文 TXT 和 EPUB 核对原生书库。按暖纸、清透、夜读顺序，标准字号的手机为 3／2／3 列、平板为 5／4／5 列。200% 字号下手机各两列、平板各三列，**12／12** 布局组合通过。两端在两档字号下均通过列表与封面切换、收藏与取消收藏、系统导入取消。平板在窄宽度下通过侧栏切换检查。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-layout-only --apk <当前 APK>`。隔离模拟器和临时样书已清理。
