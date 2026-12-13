@@ -12,11 +12,15 @@ import android.graphics.RectF
 import android.graphics.Region
 import android.text.Selection
 import android.text.Spannable
+import android.text.SpannableString
 import android.text.Spanned
+import android.text.style.LocaleSpan
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.ViewCompat
+import java.util.Locale
 import kotlin.math.floor
 
 internal class InlineTextNote(val anchor: TextNoteAnchor, val open: (View) -> Boolean)
@@ -24,6 +28,7 @@ internal class InlineTextNote(val anchor: TextNoteAnchor, val open: (View) -> Bo
 // The reader uses the platform Material theme and native text selection.
 @SuppressLint("AppCompatCustomView")
 internal class ReaderTextBlock(context: Context, private val directions: ReaderDirectionMarks,
+                               private val readingLocale: Locale?,
                                private val finishSelection: () -> Unit) : TextView(context) {
     var sourceText: CharSequence = ""
         private set
@@ -36,6 +41,15 @@ internal class ReaderTextBlock(context: Context, private val directions: ReaderD
 
     fun sourceOffset(layoutOffset: Int): Int = directions.sourceOffset(layoutOffset)
     fun layoutOffset(sourceOffset: Int): Int = directions.layoutOffset(sourceOffset)
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        val locale = readingLocale ?: return
+        val spoken = info.text?.takeIf { it.isNotEmpty() } ?: return
+        info.text = SpannableString(spoken).apply {
+            setSpan(LocaleSpan(locale), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
 
     fun setSourceText(content: CharSequence) {
         sourceText = content

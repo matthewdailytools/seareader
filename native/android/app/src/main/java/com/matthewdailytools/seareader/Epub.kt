@@ -91,7 +91,8 @@ internal class Epub private constructor(
     private val assetTypes: Map<String, String>,
     private val linkTargets: Map<Pair<String, String?>, EpubInlineLink>,
     val keepVerticalRunsTogether: Boolean, val hasSplitVerticalRuns: Boolean,
-    private val hasAuthoredFixedSheets: Boolean
+    private val hasAuthoredFixedSheets: Boolean,
+    val commonChapterLocale: Locale?
 ) : NativeDocument("EPUB") {
     val hasFlowingScreenText = !hasAuthoredFixedSheets
     val hasVerticalScreenText = hasFlowingScreenText && pages.any { it.writing != EpubWriting.HORIZONTAL }
@@ -469,6 +470,7 @@ internal class Epub private constructor(
                 return expanded.take(256 * 1024).toString()
             }
             var hasSplitVerticalRuns = false
+            var commonLocale: Locale? = null
             for ((chapter, entry) in spine.withIndex()) {
                 val (id, properties) = entry
                 val name = checkNotNull(resources[id]) { "EPUB 章节资源缺失或格式不受支持" }
@@ -488,6 +490,10 @@ internal class Epub private constructor(
                 val chapterTitle = heading.find(markup)?.groupValues?.get(1)
                     ?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_COMPACT).toString().trim() }.orEmpty()
                 val body = markup.replace(nonBody, "")
+                if (chapter == 0 || commonLocale != null) {
+                    val locale = chapterLocale(body)
+                    commonLocale = if (chapter == 0 || commonLocale == locale) locale else null
+                }
                 val styles = if (fixed) null else writingStyles(markup) { href ->
                     bookLink(name, href)?.first?.let { stylesheet(it) }.orEmpty()
                 }
@@ -645,7 +651,7 @@ internal class Epub private constructor(
             }
             val rtl = explicitDirection ?: (pages.firstOrNull()?.writing == EpubWriting.RIGHT)
             return Epub(title, author, rtl, explicitDirection, pages, outline, originalPages, fixedSheets, glossary, zip.name, assets,
-                targets, keepVerticalRunsTogether, hasSplitVerticalRuns, hasAuthoredFixedSheets)
+                targets, keepVerticalRunsTogether, hasSplitVerticalRuns, hasAuthoredFixedSheets, commonLocale)
         }
 
         private val readingContent = setOf("application/xhtml+xml", "text/html", "image/svg+xml")
@@ -824,6 +830,21 @@ internal class Epub private constructor(
 
         private fun markupAttributes(attrs: String) = attributeToken.findAll(attrs).associate {
             it.groupValues[1].lowercase() to epubMarkupText(it.groups[2]?.value ?: it.groupValues[3])
+        }
+
+        private fun chapterLocale(markup: String): Locale? {
+            var language: String? = null
+            for (tag in markupTag.findAll(markup)) {
+                if (tag.groupValues[1].isNotEmpty()) continue
+                val name = tag.groupValues[2].substringAfterLast(':').lowercase()
+                if (name != "html" && name != "body") continue
+                val attributes = markupAttributes(tag.groupValues[3])
+                language = attributes["xml:lang"] ?: attributes["lang"] ?: language
+                if (name == "body") break
+            }
+            val tag = language?.trim()?.takeIf { it.isNotEmpty() && it.length <= 63 } ?: return null
+            return runCatching { Locale.Builder().setLanguageTag(tag).build() }.getOrNull()
+                ?.takeIf { it.language.isNotEmpty() && it.language != "und" }
         }
 
         private fun writingStyles(markup: String, stylesheet: (String) -> String): EpubWritingStyles {

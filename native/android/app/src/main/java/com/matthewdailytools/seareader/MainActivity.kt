@@ -5476,14 +5476,14 @@ class MainActivity : Activity() {
 
     private data class VerticalReaderStyle(
         val ink: String, val paper: String, val linkColor: String, val font: String,
-        val size: Int, val spacing: Int, val margin: Int, val bold: Boolean
+        val size: Int, val spacing: Int, val margin: Int, val bold: Boolean, val languageTag: String?
     ) {
         fun html(content: VerticalPublicationText, paged: Boolean, marks: List<TextHighlight> = emptyList(),
                  search: List<TextHighlight> = emptyList(), chapterBreaks: Set<Int> = emptySet(),
                  scrollAnchor: Int? = null, inspectImages: Boolean = false): String = verticalPublicationHTML(
             content.text, content.writing, content.spans, content.links, content.images, ::verticalAssetURL,
             ink, paper, linkColor, font, size, spacing, margin, bold, marks, search, paged, chapterBreaks, scrollAnchor,
-            inspectImages = inspectImages, notes = content.notes)
+            inspectImages = inspectImages, notes = content.notes, languageTag = languageTag)
     }
 
     private fun verticalReaderStyle(): VerticalReaderStyle {
@@ -5498,7 +5498,8 @@ class MainActivity : Activity() {
             font, preferences.getInt(ReaderDisplaySettings.FONT_SIZE_KEY, 21),
             preferences.getInt(preset.key("reader_line_spacing"), preset.spacing),
             preferences.getInt(preset.key("reader_side_margin"), preset.margin),
-            preferences.getBoolean(preset.key("reader_bold"), preset.bold))
+            preferences.getBoolean(preset.key("reader_bold"), preset.bold),
+            (document as? Epub)?.commonChapterLocale?.toLanguageTag())
     }
 
     private fun verticalScreenContent(source: EpubScreenSource, start: Int, end: Int, writing: EpubWriting) =
@@ -5894,7 +5895,7 @@ class MainActivity : Activity() {
     }
 
     private fun readerTextBlock(directions: ReaderDirectionMarks, padded: Boolean, measured: Boolean = false) =
-        ReaderTextBlock(this, directions) { readerTextSelection?.finish() }.apply {
+        ReaderTextBlock(this, directions, (document as? Epub)?.commonChapterLocale) { readerTextSelection?.finish() }.apply {
             textSize = preferences.getInt(ReaderDisplaySettings.FONT_SIZE_KEY, 21).toFloat()
             setTextColor(palette.ink)
             configureReaderText(this, padded, measured)

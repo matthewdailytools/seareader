@@ -428,7 +428,8 @@ internal fun verticalPublicationHTML(
     images: List<NativeDocument.Illustration>, imageURL: (String) -> String, ink: String, paper: String, linkColor: String,
     font: String, size: Int, spacing: Int, margin: Int, bold: Boolean, marks: List<TextHighlight> = emptyList(),
     searchMatches: List<TextHighlight> = emptyList(), paged: Boolean = false, chapterBreaks: Set<Int> = emptySet(),
-    scrollAnchor: Int? = null, inspectImages: Boolean = false, notes: List<EpubVerticalNote> = emptyList()
+    scrollAnchor: Int? = null, inspectImages: Boolean = false, notes: List<EpubVerticalNote> = emptyList(),
+    languageTag: String? = null
 ): String {
     val markup = verticalPublicationBodyHTML(text, spans, links, images, imageURL, marks, searchMatches, paged,
         chapterBreaks, scrollAnchor, inspectImages = inspectImages, notes = notes)
@@ -444,7 +445,7 @@ internal fun verticalPublicationHTML(
                          padding:${margin}px; writing-mode:${writing.css}; direction:ltr; white-space:pre-wrap; }
     """.trimIndent() else ""
     return """
-        <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <!doctype html><html${languageTag?.let { " lang=\"${TextUtils.htmlEncode(it)}\"" }.orEmpty()}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://seareader-publication.invalid; style-src 'unsafe-inline'; form-action 'none'">
         <style>
         html { height:100%; overflow-y:hidden; overflow-x:$horizontalOverflow; $rootWriting ${verticalThemeProperties(ink, paper, linkColor)} }

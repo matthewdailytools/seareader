@@ -30,6 +30,7 @@ import android.text.SpannedString
 import android.text.TextPaint
 import android.text.style.BackgroundColorSpan
 import android.text.style.ClickableSpan
+import android.text.style.LocaleSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
@@ -4031,7 +4032,7 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun multilingualVertical(
         activity: Activity, marker: String, verifyAnnotations: Boolean = true, writing: String = "vertical-rl",
-        right: Boolean? = null, verifySearchMark: Boolean = false
+        right: Boolean? = null, verifySearchMark: Boolean = false, languageTag: String? = null
     ) {
         val quoted = JSONObject.quote(marker)
         val script = """
@@ -4047,6 +4048,7 @@ class LibraryTestRunner : Instrumentation() {
                });
                return { marker: !!document.body && document.body.textContent.includes($quoted),
                    writing: getComputedStyle(document.documentElement).writingMode,
+                   language: document.documentElement.lang,
                    ruby: ruby && ruby.textContent, upright: upright,
                    search: [...document.querySelectorAll('.search')].map(node => node.textContent).join('') };
             })()
@@ -4061,6 +4063,7 @@ class LibraryTestRunner : Instrumentation() {
                 lastState = result.get().orEmpty()
                 val state = runCatching { JSONObject(lastState) }.getOrNull()
                 if (state != null && state.optBoolean("marker") && state.optString("writing") == writing &&
+                    (languageTag == null || state.optString("language") == languageTag) &&
                     (!verifyAnnotations || state.optString("ruby") == "ちょうせき" && state.optBoolean("upright")) &&
                     (!verifySearchMark || state.optString("search") == marker)) return
             }
@@ -8281,6 +8284,7 @@ class LibraryTestRunner : Instrumentation() {
         val file = "Multilingual $name QA.$extension"
         val title = if (epub) sample.getString("title") else file.substringBeforeLast('.')
         val bytes = if (epub) uniqueEpubFixture(asset) else context.assets.open(asset).use { it.readBytes() }
+        val languageTag = java.util.Locale.forLanguageTag(sample.getString("language")).toLanguageTag()
         val writing = sample.getString("epub_writing")
         val vertical = epub && writing.startsWith("vertical-")
         val rightToLeft = sample.getString("page_progression") == "rtl"
@@ -8309,7 +8313,7 @@ class LibraryTestRunner : Instrumentation() {
                     }
                     fun show(activity: Activity, text: String, verifyArabic: Boolean = false): String {
                         if (!vertical) return multilingualText(activity, text, verifyArabic)
-                        multilingualVertical(activity, text, writing = writing)
+                        multilingualVertical(activity, text, writing = writing, languageTag = languageTag)
                         return ""
                     }
                     NativeDocument.open(library.file(book), book).use { doc ->
@@ -8328,6 +8332,13 @@ class LibraryTestRunner : Instrumentation() {
                         }
                         val initial = multilingualFolio(activity, 1)
                         val alignment = show(activity, first, arabic)
+                        if (epub && !vertical) {
+                            val node = waitForAccessibilityNode(first) { it.isVisibleToUser && it.text?.contains(first) == true }
+                            val spoken = node.text as? Spanned
+                            val locales = spoken?.getSpans(0, spoken.length, LocaleSpan::class.java)
+                                ?.map { it.locales[0].toLanguageTag() }.orEmpty()
+                            check(languageTag in locales) { "Accessibility language for $name: expected $languageTag, got $locales" }
+                        }
                         if (verifySearch && (!epub && name == "ar-rtl" || epub && name == "ja-vertical")) {
                             verifyReaderToolsCenterTap(activity, "$name.$extension") { show(activity, first, arabic) }
                         }
@@ -8507,6 +8518,7 @@ class LibraryTestRunner : Instrumentation() {
                                 if (verifySearch) " and find" else "" else ""
                             report = "${doc.textEncoding ?: "EPUB"}, $direction, folio ${initial.first}→${next.first}, reopened $savedFolio/${resumed.second}, rendered ending and returned to source$keyboard" +
                                 (if (explicitBig5) ", manual GB18030→Big5 preserved source offset ${saved.sourceOffset}" else "") +
+                                (if (epub) ", reading language $languageTag exposed" else "") +
                                 alignment + pageKeys + edgeTap + swipe + search + localizedDigits
                         } finally {
                             runOnMainSync { reopened.finish() }
