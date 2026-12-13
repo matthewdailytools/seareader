@@ -187,7 +187,7 @@ jobs:
             finally { Remove-Item Env:SEAREADER_ANDROID_PDF_EXCHANGE_FIXTURES }
             ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyMultilingual
             $sample = Join-Path $env:SEAREADER_MULTILINGUAL_FIXTURES 'en.epub'
-            "WINDOWS_EPUB_SOURCE_BASE64 $([Convert]::ToBase64String([IO.File]::ReadAllBytes($sample)))"
+            "WINDOWS_EPUB_SOURCE_SHA256 $((Get-FileHash -LiteralPath $sample -Algorithm SHA256).Hash.ToLowerInvariant())"
           } finally {
             Stop-Transcript
             $remaining = @(Get-ChildItem -LiteralPath $portableScratch -Force)

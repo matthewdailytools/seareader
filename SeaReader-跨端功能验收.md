@@ -6663,3 +6663,9 @@ Android 8.0 Pixel 2 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e57439436
 **Android 15 Chrome 回归。** 同一 APK 在 Pixel 6 隔离模拟器执行新版浏览器专项。禁用 Chrome 后授权保留重试入口，恢复 Chrome 后两次加载真实 AuthKit 表单，返回并取消后登录入口恢复可用。Android 无障碍树短暂为空后由测试重试恢复。复跑指定 `--device phone`，退出码为 0。未提交凭据，临时签名和模拟器已清理。
 
 **Android 15 平板复验。** Pixel Tablet 隔离模拟器安装同一 APK。由平板原生账户页启动授权，Chrome 禁用时呈现错误和重试入口，重新启用后两次读到真实 AuthKit 邮箱表单。返回应用并取消后恢复登录或注册按钮。未提交凭据。使用 `--device tablet35 --cloud-browser-only --apk <当前 APK>` 复跑。一次空白无障碍树由脚本重试恢复，完整流程退出码为 0，临时签名和模拟器已清理。
+
+<a id="macos-dec13-current-multilingual"></a>
+
+### macOS 当前源码十二份多语言样书复验（2026-12-13）
+
+macOS 26.4.1 Apple Silicon 使用 `68c0d648` 源码的临时 arm64 Release，可执行文件 SHA-256 为 `c199a6b9ceb1b93d61f93a612bef8f127d1a598614ce7f19dc4156587b3b6c4d`。原生窗口实测六种语言的 TXT 和 EPUB，十二份均核对开篇、前后翻页、第二章、末段以及从书库冷启动恢复。移除导入副本后原书继续可读，库内 SHA-256 与原件一致。阿拉伯文 RTL TXT 与 EPUB 分别恢复第 13／13、8／8 页。使用 `native/macos/Tests/Window/reader_window.py <临时 Release 应用> <生成的样书目录> --case multilingual`，退出码为 0。临时构建、书库和样书已清理。
