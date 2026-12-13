@@ -7194,3 +7194,18 @@ Android 8.0 Pixel 2 隔离模拟器运行 APK `53280e8089e9fdf798d9defcd754dd10d
 Android 8.0 Pixel 2 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。三组原生仪器场景使用测试传输。同步存储暂时不可读时保留操作日志和凭据，恢复后沿用原设备会话。退出先清除本机会话，服务器请求失败后仍保持退出。取消设备撤销保留另一设备，确认撤销后移除该设备；当前会话收到 401 后清除本地凭据。重新打开托管登录入口沿用当前授权，取消后可开始新授权。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-offline-sign-out-only --apk <当前 APK>`，退出码为 0。临时构建、签名和隔离模拟器已清理。
+
+### FMT-01／FMT-02 当前 Android 8.0 的十二份多语言样书冷启动（2026-12-14）
+
+Android 8.0 Pixel 2 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。通过系统文件入口逐本导入六语种 TXT 和 EPUB，核对开篇原句，按页码跳到末页并核对尾句。移除系统下载目录的样书副本并结束应用进程后，从书库重开，**12／12** 恢复到末页原句。
+
+| 语言 | TXT 恢复末页 | EPUB 恢复末页 |
+| --- | ---: | ---: |
+| 简体中文 | 20 | 16 |
+| 英语 | 25 | 20 |
+| 韩语 | 20 | 16 |
+| 繁体中文 | 20（Big5） | 16 |
+| 日语 | 20 | 18（竖排） |
+| 阿拉伯语 | 25 | 20（RTL） |
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cold-only --apk <当前 APK>`，退出码为 0。本轮以末页和正文核对冷启动，逐列排版和手势见四端多语言专项。临时样书、签名及隔离模拟器已清理。
