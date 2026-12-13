@@ -6479,3 +6479,11 @@ Android 15 Pixel 6 隔离模拟器安装同一 Release APK。停用 Chrome 后�
 iOS 26.4 iPhone 16 Pro 与 iPadOS 26.4 iPad Pro 11 英寸 M4 隔离模拟器安装同一 Release 可执行文件，SHA-256 为 `323c5bc12952ee312cc117b79a26bf26f2a8bd8d91159473264837e81b7c9d8e`。两端分别从原生账户界面发起授权，Safari 两次打开真实托管登录表单。取消后原生注册登录按钮恢复可用，重开入口收起。测试到达真实表单，未提交账号密码。
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --cloud-browser-only` 复跑，退出码为 0，临时构建、浏览器会话、模拟器及对应日志已清理。
+
+<a id="android-account-isolation-current-dec13"></a>
+
+### Android 当前 APK 的账号切换和书签冲突复验（2026-12-13）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装上表 APK，使用测试传输在原生账户界面验证 A → B → A 切换、SQLite v30 迁移与书签名称往返。固定版 EPUB 在同一物理页保留本机片段和视口，收到另一物理页的进度后保存到 SQLite，冷启动读回。两端还通过书签冲突的本机与云端选择、过期选择复核、删除确认以及恢复后的书不继承旧删除请求。
+
+两端以 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk <当前 APK>` 复跑，退出码为 0。临时构建、签名和模拟器已清理。
