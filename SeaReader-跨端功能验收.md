@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 书库工具图标修订后的 Release `55ef0fa5…`。[当前 26.4 回归](#iphone-current-dec13-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。最大辅助字号下核对系统文件交接、章节跳转、末段及冷启动续读，另通过系统分屏 4／4。 | 书库工具图标修订后的 Release `d74a60ae…`。[当前 26.4 多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#apple-current-ipad-accessibility) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过 12／12。此前候选在平板通过系统分屏 4／4、16 KB 环境通过十二份样书冷启动。 | [当前 APK](#android-talkback-reader-multilingual) · [标题样式候选 AAB](#android-kindle-headings-aab-16k) · [平板系统分屏](#android-legacy-mobi-tablet-split) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过 12／12。当前 AAB 在 16 KB 环境通过十二份样书冷启动。此前候选在平板通过系统分屏 4／4。 | [当前 APK](#android-talkback-reader-multilingual) · [当前 16 KB AAB](#android-talkback-reader-aab-16k) · [平板系统分屏](#android-legacy-mobi-tablet-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | `f378ae5e…` APK 完整多语言与冷启动各通过 12／12，旧编码 5／5。回退候选覆盖安装续读 3／3。 | [当前 APK](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 当前 APK 通过 12／12、旧编码 5／5 和 RTL 固定版旋转。 | [当前 APK](#android-talkback-reader-multilingual) · [此前片段定位实测](#android-tablet-fragment-return) |
 
@@ -96,7 +96,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 当前 Apple 归档包含[WorkOS 浏览器重试状态修订](#apple-workos-browser-reopen)、[最大辅助字号下的 iPad 精确跳页修订](#ipad-accessibility-precise-page-fix)，以及[窄屏辅助字号下的流式 EPUB 翻页修订](#apple-stable-accessibility-epub-footer)，以及 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
-当前 Android APK 和 AAB 包含 [主题切换中的 TalkBack 正文焦点修订](#android-talkback-same-reader-window)、[WorkOS 浏览器启动失败后的授权重试](#android-workos-browser-failure-release)、旧版 MOBI 原书粗斜体和[自动目录标题样式修订](#android-kindle-generated-headings-release)。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。此前 WorkOS 浏览器修订候选 `0ff4c74ff4e3-6675a66393e4` 已在 Android 15 的 16 KB 环境通过覆盖安装。当前 AAB 的分包实装仍待复验。
+当前 Android APK 和 AAB 包含 [主题切换中的 TalkBack 正文焦点修订](#android-talkback-same-reader-window)、[WorkOS 浏览器启动失败后的授权重试](#android-workos-browser-failure-release)、旧版 MOBI 原书粗斜体和[自动目录标题样式修订](#android-kindle-generated-headings-release)。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。此前 WorkOS 浏览器修订候选 `0ff4c74ff4e3-6675a66393e4` 已在 Android 15 的 16 KB 环境通过覆盖安装。[当前 AAB 的 16 KB 分包实装及十二份样书冷启动](#android-talkback-reader-aab-16k)已通过。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
@@ -6260,3 +6260,11 @@ Android 15 Pixel 6 和 Pixel Tablet 隔离模拟器安装上表 APK `0299d35f834
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器均安装发布 APK `0299d35f8342a73a0d393ee737b01ee169a78378bfebf2b8b39b6f0f23ad9215`。两端六语种 TXT／EPUB 各 **12／12**，五项旧编码各 **5／5**。Big5 手动更正后保留 UTF-16 原文偏移 1712。日文竖排 EPUB 核对注音、左右页缘与旋转后的查找返回。阿拉伯文 RTL TXT／EPUB 核对混排、本地数字跳页及原位恢复，EPUB 另通过系统注入的触摸滑动。平板通过 RTL 固定版的物理页槽、缩略图跳转及旋转后同页恢复。
 
 以 `python3 -B native/tests/verify_android_multilingual.py --device both --apk <当前 APK>` 复跑，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
+
+<a id="android-talkback-reader-aab-16k"></a>
+
+### Android TalkBack 焦点修订 AAB 的 16 KB 分包及冷启动（2026-12-13）
+
+使用 Bundletool 1.17.2 将 AAB `60ac10fff960437b8b5729d7ff441b70c1667431de9b7cf00452e6e52e1e1961` 生成基础、arm64、xxhdpi 三份分包，在 Android 15 Pixel 6 隔离模拟器安装。全部通过 16 KB ZIP 对齐和设备安装文件 SHA-256 核对，系统实际运行时页为 16,384 字节。十二份样书通过系统文件入口导入，移除导入副本并结束进程后均从书库恢复到末页、末句，**12／12**。Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 分别恢复第 14、14、17、14 页。
+
+用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>` 复跑，退出码为 0。临时 SDK 镜像、分包、签名、样书和隔离模拟器已清理。
