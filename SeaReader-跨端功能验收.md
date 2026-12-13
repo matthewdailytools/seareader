@@ -7188,3 +7188,9 @@ Android 8.0 Pixel 2 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d
 Android 8.0 Pixel 2 隔离模拟器运行 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。三组原生仪器回归通过。固定版 EPUB 保留同一原稿页的片段偏移和视口，接受其他设备的新页进度，并验证冷重开 SQLite 与流式 EPUB 锚点往返。账号 A → B → A 切换通过旧 SQLite v30 迁移、书签名称往返和阅读记录隔离。原生书签冲突界面验证保留本机、采用云端、明确删除回执、快照丢失、过期选择和恢复书目。
 
 本轮使用测试传输。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-account-switch-only --apk <当前 APK>`，退出码为 0。临时构建、书库、样书、签名和隔离模拟器已清理。
+
+### 当前 Android 8.0 的离线退出、存储恢复与设备撤销（2026-12-14）
+
+Android 8.0 Pixel 2 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。三组原生仪器场景使用测试传输。同步存储暂时不可读时保留操作日志和凭据，恢复后沿用原设备会话。退出先清除本机会话，服务器请求失败后仍保持退出。取消设备撤销保留另一设备，确认撤销后移除该设备；当前会话收到 401 后清除本地凭据。重新打开托管登录入口沿用当前授权，取消后可开始新授权。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-offline-sign-out-only --apk <当前 APK>`，退出码为 0。临时构建、签名和隔离模拟器已清理。
