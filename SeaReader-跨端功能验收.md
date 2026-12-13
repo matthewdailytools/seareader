@@ -7014,3 +7014,9 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装临时签名 Release，可执行
 Android 15 Pixel 6 arm64 隔离模拟器报告运行时页大小 16,384 字节。用 Bundletool 1.17.2 从 AAB `34250078726d59db33b4dc1802542b9e12046901f43c47eb4cc74a06c5f78664` 提取基础、arm64、xxhdpi 分包。三份均通过签名和 16 KB ZIP 对齐，安装字节 SHA-256 逐一匹配。系统文件选择器的正常、空白和损坏 PNG **3／3**，正常图识别可复制并从前台读回同一文本，后两组各显示对应错误並禁用复制。
 
 用 `--device phone16k --image-ocr-files-only --bundle <当前 AAB> --bundletool <可执行文件>` 复跑，退出码为 0。仪器 APK 被系统拒绝增量安装，ADB 自动转为流式安装后成功。临时 SDK、镜像、工具、分包、签名、样图和模拟器已清理。
+
+### RD-04 当前 Android AAB 在 16 KB 环境的离线翻译（2026-12-14）
+
+Android 15 Pixel 6 arm64 隔离模拟器实测页大小为 16,384 字节。Bundletool 1.17.2 从 AAB `34250078726d59db33b4dc1802542b9e12046901f43c47eb4cc74a06c5f78664` 生成基础、arm64、xxhdpi 分包，三份均通过签名、16 KB ZIP 对齐和安装字节哈希比对。
+
+翻译专项五阶段全部通过。先验证未缓存时的提示，再在线下载中文和日文模型。禁用 Wi-Fi 和蜂窝数据并确认无活动默认网络，结束应用进程后用缓存模型完成英译中、英译日和日译英。复跑用 `--device phone16k --translation-only --bundle <当前 AAB> --bundletool <可执行文件>`，退出码为 0。临时 SDK、镜像、翻译模型、工具、分包、签名和模拟器已清理。
