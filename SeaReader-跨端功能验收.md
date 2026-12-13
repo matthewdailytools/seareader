@@ -6194,3 +6194,9 @@ Android 在系统无法启动浏览器时保留该次授权，账户面板显示
 ### Android WorkOS 浏览器失败修订的发布候选（2026-12-13）
 
 `python3 -B native/android/check.py --package-release` 构建并发布上表的 APK 和 AAB，Release lint 和两份归档、校验和通过，APK 另通过 16 KB ZIP 对齐。安装至 Android 8.0 Pixel 2 隔离模拟器，使用 `--device api26 --cloud-offline-sign-out-only --apk <当前 APK>` 通过上节浏览器失败重试、取消、设备撤销及会话恢复，退出码为 0。本轮无真实账号请求，临时构建、签名和隔离模拟器已清理。
+
+### Android WorkOS 浏览器失败修订 APK 的多语言复验（2026-12-13）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器均实装发布 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60`。十二份 TXT／EPUB 各 **12／12**，旧编码各 **5／5**。Big5 更正编码保持 UTF-16 位置 1712，日文竖排 EPUB 验证注音、页缘翻页和旋转后查找返回，阿拉伯文 RTL TXT／EPUB 验证混排、本地数字跳页和原位返回。平板另通过固定版 RTL 封面、物理页槽、缩略图跳页与旋转定位。
+
+以 `python3 -B native/tests/verify_android_multilingual.py --device both --apk <当前 APK>` 复跑，退出码为 0。临时构建、签名、样书和两台隔离模拟器已清理。
