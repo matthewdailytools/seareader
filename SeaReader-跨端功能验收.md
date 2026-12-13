@@ -6787,3 +6787,9 @@ Android 15 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754d
 Android 15 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`，与系统「设置」实际并排。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 共 **4／4**。阅读窗口宽度从 2560 缩到 1270，再返回 2560 像素，均保留第二章原文位置，返回全屏后恢复停靠目录。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --apk <当前 APK>`，退出码为 0。临时样书、签名及隔离模拟器已清理。
+
+### SRC-02 当前 Android 候选的下载故障与重试（2026-12-14）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。通过独立 FormatFeed 故障会话验证中断下载、空响应、把 HTML 当作 EPUB 的响应及超限文件。两端从下载面板重试，保留文件名和队列顺序，恢复后的 EPUB 与服务器原件逐字节一致并能分页。错误文件不能作为书打开，普通 HTML 下载仍可读。
+
+复跑用本地 [FormatFeed 故障样本](README.md#书源故障样本)，指定 `--device both --download-faults-only --download-fixture-port 17831 --apk <当前 APK>`，退出码为 0。临时服务、样书、构建、签名及隔离模拟器已清理。
