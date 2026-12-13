@@ -6573,3 +6573,9 @@ Android 8.0 Pixel 2 API 26 隔离模拟器安装 release APK `53fa1acb79dc1b83a7
 重跑的 Release 可执行文件 SHA-256 为 `53e5b61abf954ed8109cbf6701b6b0a92954aa5bf9dd643b0930cd5430816a70`。五份日文竖排及混排 EPUB、阿拉伯文 RTL EPUB、英文 TXT，页缘前后翻页及首次点击页缘只关闭选区均 **7／7**。两份混排 EPUB 均通过两章的页缘、滑动方向与原文回位。阿拉伯文 EPUB 向前翻到第 2／34 页，再返回第 1／34 页。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --direction-only --maximum-text-size`，退出码为 0。两轮临时构建、样书及模拟器已清理。
+
+### SYNC Android 8.0 当前发布候选的账号切换和同步冲突（2026-12-13）
+
+Pixel 2 API 26 隔离模拟器安装发布 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。在模拟同步传输下，原生客户端三个阶段均通过。固定版 EPUB 上报原稿页与书签，同页远端更新保留本机片段和视口，远端换页冷启动读回，流式 EPUB 锚点完成往返。SQLite v30 迁移、书签名称、A → B → A 数据隔离通过。原生书签冲突界面通过本机或云端选择、删除确认、过期选择、旧队列以及书目恢复后的隔离检查。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-account-switch-only --apk <当前 APK>`，退出码为 0。临时构建、签名和隔离模拟器已清理。[四端线上真实 WorkOS 联调](#workos-public-all-four-native)
