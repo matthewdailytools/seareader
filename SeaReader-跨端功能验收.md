@@ -50,7 +50,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 语种修订后的 Release `f47b5ff…`。[当前 26.4 回归](#apple-epub-reading-language-iphone) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 当前双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。此前通过最大辅助字号多语言回归和系统分屏 4／4。 | 语种修订后的 Release `f47b5ff…`。[当前 26.4 回归](#apple-epub-reading-language-ipad) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#apple-current-ipad-accessibility) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种，横排段内语种专项通过。此前 AAB 在 16 KB 环境通过十二份样书冷启动。此前候选在平板通过系统分屏 4／4。 | [当前 APK](#android-vertical-epub-accessibility-focus) · [此前 16 KB AAB](#android-vertical-inline-language-aab) · [平板系统分屏](#android-legacy-mobi-tablet-split) |
-| Android 8.0 Pixel 2 原生 Release 模拟器 | 上一候选 APK 完整多语言 12／12、旧编码 5／5，日文竖排英文引文语种通过。此前候选冷启动 12／12、覆盖安装续读 3／3。 | [上一候选 APK](#android-vertical-inline-language-api26) · [此前最低系统复验](#android-epub-reading-language-api26) · [此前候选](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
+| Android 8.0 Pixel 2 原生 Release 模拟器 | 当前 APK 完整多语言 12／12、旧编码 5／5，日文竖排英文引文独立节点通过。此前候选冷启动 12／12、覆盖安装续读 3／3。 | [当前 APK](#android-vertical-focus-api26) · [此前最低系统复验](#android-epub-reading-language-api26) · [此前候选](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 当前 APK 通过 12／12、旧编码 5／5、六份 EPUB 语种和 RTL 固定版旋转。 | [当前 APK](#android-vertical-epub-accessibility-focus) · [此前片段定位实测](#android-tablet-fragment-return) |
 
 Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两种退出均清除了便携包解压目录、样书与测试数据。另一套完整冒烟连续两次在阅读器「更多」菜单的滚轮消息探针超时。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48306307060/job/148313567892)
@@ -6421,3 +6421,11 @@ TalkBack 开启时，系统无障碍节点把日文和英文正文合并成一�
 当前 APK 和 AAB 通过 Release lint、归档完整性和 SHA-256 核对，APK 另通过 16 KB ZIP 对齐。
 
 当前发布 APK 在 Android 15 Pixel 6 与 Android 14 Pixel Tablet 各通过六语种样书 **12／12**、旧编码 **5／5**，并从系统无障碍树独立读回日文竖排样书的英文引文。Big5 保留原文位置，注音、直排数字、RTL 翻页、查找和旋转回位通过。平板另通过 RTL 固定版页槽及旋转。用 `python3 -B native/tests/verify_android_multilingual.py --device both --apk <当前 APK>` 复跑，退出码为 0。临时构建、探针、语音数据、录音、样书和模拟器已清理。
+
+<a id="android-vertical-focus-api26"></a>
+
+#### Android 8.0 竖排无障碍焦点修订 APK 复验（2026-12-13）
+
+Android 8.0 Pixel 2 API 26 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。十二份六语种样书 **12／12**、旧编码 **5／5**。日文竖排 WebView 保留外语语种标记，安卓系统无障碍树从节点的正文或内容说明读回独立英文引文。Big5 手动更正保留 UTF-16 位置 1712，阿拉伯文 RTL 混排和本地数字跳页通过。
+
+以 `python3 -B native/tests/verify_android_multilingual.py --device api26 --apk <当前 APK>` 复跑，退出码为 0。临时构建、签名、样书和模拟器已清理。
