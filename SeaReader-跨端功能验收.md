@@ -6597,3 +6597,9 @@ iPad Pro 11 英寸 M4 隔离模拟器安装当前源码的 Release 可执行文�
 在 Pixel 2 Android 8.0 隔离模拟器，使用同一临时签名将上一个 APK `21b2c45a992dd9b4c204723e967ce3e0d3f286c57dacf280ea60026121323d53` 覆盖升级至发布候选 `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。移除系统导入副本后，Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 均从库内恢复同一末句与末页，分别为 20／20、18／18、25／25。测试夹具在旧版本写入的设备会话在新版本经原生账户入口读回，无需重新授权。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cold-only --verify-upgrade-session --upgrade-from <上一候选 APK> --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
+
+### SYS-02 Android 当前候选覆盖安装保留原生书签（2026-12-13）
+
+沿用上节两份 APK 和临时签名，在 Android 8.0 Pixel 2 与 Android 14 Pixel Tablet 隔离模拟器逐本导入 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT。旧版在开篇通过阅读器菜单添加书签，再读到末页并删除系统导入副本。覆盖安装后从本机书库冷启动，六次均读回原末页和末句。通过新版原生标注面板逐项执行「跳转」，手机均返回第 1 页，平板均返回第 1–2 页，六次均读回同一开篇原文。测试会话在两端均恢复。
+
+复跑在上节命令加入 `--verify-upgrade-bookmarks`，设备分别指定 `api26` 与 `tablet`。本专项通过原生菜单创建和读回书签。两次试跑分别修正了先展开阅读工具和实际点击书签行的操作。手机与平板完整通过，临时构建、样书、签名和隔离模拟器已清理。

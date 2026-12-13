@@ -1657,7 +1657,8 @@ def capture_cold_failure(adb, destination, profile):
             print(f"Could not capture {name} for {profile}: {error}", file=sys.stderr)
 
 
-def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=None, verify_upgrade_session=False):
+def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=None,
+                       verify_upgrade_session=False, verify_upgrade_bookmarks=False):
     ui = AndroidUI(adb)
 
     def show_folio(marker=None, last=False):
@@ -1697,12 +1698,29 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
             _, final_folio = show_folio(suffix, last=True)
         return final_folio, suffix
 
+    def open_reader_action(*names):
+        def action_or_tools(nodes):
+            for labels, opens_toolbar in ((names, False), (("Reading Tools", "阅读工具"), True)):
+                for node in reversed(nodes):
+                    if any(label.startswith(labels) for label in ui.labels(node)):
+                        return node, opens_toolbar
+            return None
+
+        node, opens_toolbar = ui.wait_for_match(action_or_tools)
+        ui.tap(node)
+        if opens_toolbar:
+            ui.button(*names)
+
     def read_to_end(sample, kind):
         filename = f"{sample['name']}.{kind.lower()}"
         title = sample["name"] if kind == "TXT" else sample["title"]
         path = ui.import_book(assets / filename)
         ui.open_book(title, kind)
         progress, first = show_folio(sample["first"])
+        if verify_upgrade_bookmarks:
+            open_reader_action("More", "更多")
+            ui.button("Add Bookmark", "添加书签")
+            progress, first = show_folio(sample["first"])
         ui.go_to_page(progress, first.split(" / ")[-1])
         ending = sample["last"]
         if not large_text:
@@ -1717,10 +1735,10 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
         if subprocess.run([*adb, "shell", "pidof", APP], timeout=10, capture_output=True).stdout.strip():
             raise RuntimeError(f"Force-stop left the process running for {filename}")
         ui.shell("rm", path)
-        return filename, title, kind, last, ending, last_marker, pid
+        return filename, title, kind, last, ending, last_marker, pid, sample["first"]
 
     def verify_retained(fixture):
-        filename, title, kind, last, ending, last_marker, pid = fixture
+        filename, title, kind, last, ending, last_marker, pid, first_marker = fixture
         ui.launch()
         ui.button("Library", "书库")
         ui.open_book(title, kind)
@@ -1737,6 +1755,14 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
             print(f"COLD PASS {filename} {restored} ending={ending}{split}", flush=True)
         else:
             print(f"UPDATE PASS {filename} {last} → {restored} ending={ending}", flush=True)
+        if verify_upgrade_bookmarks:
+            open_reader_action("Annotations", "标注")
+            ui.button("Page 1", "第 1 页")
+            ui.button("Go to Original", "跳转")
+            _, opening = show_folio(first_marker)
+            if not re.match(r"^1(?:[–-]\d+)? / ", opening):
+                raise RuntimeError(f"{filename}: bookmark returned to {opening}, expected the opening page")
+            print(f"UPDATE BOOKMARK PASS {filename} {opening}", flush=True)
         ui.shell("am", "force-stop", APP)
 
     samples = json.loads((assets / "manifest.json").read_text())
@@ -1838,7 +1864,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    vertical_reflow_only=False, epub_illustration_viewer_only=False, large_txt_index_only=False,
                    measured_txt_only=False, authored_epub_direction_only=False,
                    large_txt_import_only=False, import_integrity_only=False, system_split_assets=None, replacement=None,
-                   split_archive=None, upgrade_to_splits=False, verify_upgrade_session=False,
+                   split_archive=None, upgrade_to_splits=False, verify_upgrade_session=False, verify_upgrade_bookmarks=False,
                    bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, epub_exchange_output=None,
@@ -2275,7 +2301,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     install_replacement = partial(install_replacement_apk, adb, replacement)
                 try:
                     verify_cold_reopen(adb, cold_assets, large_text=large_text, install_replacement=install_replacement,
-                                       verify_upgrade_session=verify_upgrade_session)
+                                       verify_upgrade_session=verify_upgrade_session,
+                                       verify_upgrade_bookmarks=verify_upgrade_bookmarks)
                 except Exception:
                     if cold_failure_evidence is not None:
                         capture_cold_failure(adb, cold_failure_evidence, key)
@@ -2391,6 +2418,8 @@ def main():
                         help="Previous unsigned APK for --cold-only in-place upgrade to the current APK or --bundle splits")
     parser.add_argument("--verify-upgrade-session", action="store_true",
                         help="Check Keystore session retention when both upgrade candidates support WorkOS")
+    parser.add_argument("--verify-upgrade-bookmarks", action="store_true",
+                        help="Add and reopen each fixture's opening bookmark across an APK upgrade")
     parser.add_argument("--bundletool", default="bundletool", help="Bundletool command for split installation")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
@@ -2555,6 +2584,8 @@ def main():
         parser.error("--upgrade-from requires --cold-only")
     if args.verify_upgrade_session and not args.upgrade_from:
         parser.error("--verify-upgrade-session requires --upgrade-from")
+    if args.verify_upgrade_bookmarks and not args.upgrade_from:
+        parser.error("--verify-upgrade-bookmarks requires --upgrade-from")
     if args.kindlegen_fixture_port is not None:
         if not args.native_only:
             parser.error("--kindlegen-fixture-port requires --native-only")
@@ -2676,6 +2707,7 @@ def main():
                            replacement=replacement,
                            split_archive=archive, upgrade_to_splits=previous is not None and archive is not None,
                            verify_upgrade_session=args.verify_upgrade_session,
+                           verify_upgrade_bookmarks=args.verify_upgrade_bookmarks,
                            bundletool=args.bundletool, native_only=args.native_only,
                            reading_display_only=args.reading_display_only,
                            flow_defaults_only=args.flow_defaults_only,
