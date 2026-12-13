@@ -6905,3 +6905,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 Android 15 Pixel 6 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。暂时停用系统 Chrome 后从原生账户页发起默认线上 WorkOS 授权，界面保留重试入口。恢复 Chrome 后两次进入实际 AuthKit 表单，返回应用并取消后，注册登录入口恢复可用。无障碍树两次短暂为空，测试重试后继续通过。本轮未提交凭据。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --apk <当前 APK>`，退出码为 0。临时签名和模拟器已清理。[四端真实身份及同步验收](#workos-public-all-four-native)
+
+### 当前 Android 候选的同步存储恢复、离线退出和设备撤销（2026-12-14）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。原生账户页通过三组模拟传输场景。同步存储暂时不可读时保留操作日志和凭据，恢复后继续使用同一设备会话。退出先清理本机会话，网络请求失败后仍保持退出。取消撤销保留另一设备，确认后撤销该设备，当前凭据收到 401 时清理本机会话。重开浏览器复用原 WorkOS 授权，取消后可开始新授权。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only --apk <当前 APK>`，退出码为 0。临时构建、签名和模拟器已清理。[真实 WorkOS 授权和四端同步](#workos-public-all-four-native)
