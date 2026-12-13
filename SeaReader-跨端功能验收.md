@@ -6355,7 +6355,7 @@ iOS／iPadOS 26.4 隔离 iPhone 17 Pro 与 iPad Pro 11 英寸 M4 各通过 **3�
 
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 各通过普通流式 EPUB 与混合布局 EPUB 两类专项。系统无障碍节点从阿拉伯文正文读回 `ar`，从英文引文读回 `en`。两端核对七段原书指定的排版方向、UTF-16 位置及复制原文。Pixel 6 另通过跨页 TXT／EPUB 段落方向与锚点检查。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --authored-epub-direction-only`。
 
-当前 APK 和 AAB 通过 Release lint、SHA-256 和归档完整性检查，APK 另通过 16 KB ZIP 对齐。本轮验证系统可读的语种范围，TalkBack 自动换语种后的发音待验。[后续竖排语种专项](#android-vertical-epub-inline-language)
+当前 APK 和 AAB 通过 Release lint、SHA-256 和归档完整性检查，APK 另通过 16 KB ZIP 对齐。本轮验证系统可读的语种范围，[后续 TalkBack 录音与合成日志](#android-talkback-mixed-epub-speech)验证了横排阿拉伯文和英文自动换语种。[后续竖排语种专项](#android-vertical-epub-inline-language)
 
 同一发布 APK 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 再跑六语种 TXT／EPUB，各通过 **12／12**、旧编码各 **5／5**。Big5 更正编码后保留 UTF-16 位置 1712，日文竖排及阿拉伯文 RTL 的查找、翻页和旋转回位通过。Android 8.0 Pixel 2 另通过两种 EPUB 布局的段内语种专项。以上流程退出码均为 0，临时构建、样书、模拟器及签名已清理。
 
@@ -6386,3 +6386,16 @@ Bundletool 1.17.2 将发布 AAB `ab6fc02dbcf5a70bd5a87ee1f30d766da7a2865cb959906
 十二份 TXT／EPUB 逐本通过系统「文件」导入。移除导入副本并强制停止应用后，**12／12** 从原生书库恢复同一末页及末句。Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 分别恢复第 14／14、14／14、17／17、14／14 页。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>`，退出码为 0。临时 SDK 镜像、测试签名、分包、样书和模拟器均已清理。
+
+<a id="android-talkback-mixed-epub-speech"></a>
+
+### Android TalkBack 实际切换阿拉伯语和英语（2026-12-13）
+
+在两个新建的 Android 15 Pixel 6 隔离模拟器安装同一 APK `21b2c45a992dd9b4c204723e967ce3e0d3f286c57dacf280ea60026121323d53`。通过 Google 文字转语音的系统页面安装约 4.2 MB 阿拉伯语语音包，两轮均保留系统默认语音。经系统文件选择器导入测试 EPUB，启用 TalkBack，通过模拟器触点探索第一章正文，同时录制 48 kHz 单声道 PCM。合成事件记录调用进程、文本长度和语种。[Android TTS 合成事件字段](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/speech/tts/EventLogTags.logtags)
+
+| EPUB | 实际正文合成事件 | 离线语音转录 |
+| --- | --- | --- |
+| 阿拉伯文段落中的英文引文声明 `lang="en"`，样书 SHA-256 `ecb13f2ba4778f6bfd1831e212ae553561c86e9cf267a282b3300f3fcff58937` | `ara` 38 字符 → `eng-USA` 36 字符 → `ara` 22 字符。随后以系统英语读出操作提示。 | 16.115 秒音频识别出开头「السلام عليكم」和完整英文「The lantern shines above the harbor.」，英文之后再次识别为阿拉伯文。 |
+| 对照样书仅移除英文引文的 `lang`，SHA-256 `b2a07e0287491a0fcaec145d20f6e6810a43853b452e673da2a73595c84bc31f` | 正文合并为一个 `ara` 96 字符合成事件，调用进程确认为 TalkBack。随后英语事件对应系统操作提示。 | 15.906 秒音频中英文引文的转录变成「The lantern chains of the harbour」。 |
+
+两轮录音的阿拉伯文转录均有个别词误差。验收依据为录音中的语言顺序、完整英文引文和系统合成事件。本轮覆盖横排 EPUB 中该两种语言的自动切换。其他语种、竖排实际发音和实体设备待验。仅保留验收摘要，录音、临时样书、测试签名及模拟器语音数据均已清理。
