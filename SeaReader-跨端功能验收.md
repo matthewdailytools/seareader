@@ -6435,3 +6435,11 @@ Android 8.0 Pixel 2 API 26 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e5
 同一 APK 与日英混合竖排样书在 Pixel 6 隔离模拟器复跑。开启 TalkBack 并安装日语语音包，系统无障碍探针确认焦点在第一段日文。三指手势打开 TalkBack 菜单，录音辨识出「Read from focused item」。双击触发首次连续朗读说明，探针点击「OK」后重新打开菜单并再执行一次双击。录音及合成事件仍未确认日文正文或英文引文。首次说明弹窗和菜单语音可重复复现，竖排实际朗读仍待验收。[TalkBack 菜单与连续朗读](https://support.google.com/accessibility/android/answer/6007066)
 
 临时录音、探针、样书、语音数据及模拟器已清理。
+
+<a id="apple-epub-inline-language-ios18"></a>
+
+### iOS 18.1 原生 EPUB 语种复验（2026-12-13）
+
+iOS 18.1 iPhone 16 Pro 和 iPadOS 18.1 iPad Pro 11 英寸 M4 隔离模拟器从当前源码各通过 **3／3** 项 XCTest。横排 UIKit 正文保留阿拉伯语章节语种，英文引文范围单独提供英语朗读属性，阿拉伯文左右排版通过。连续竖排 WebView 保留两章标签及英文引文语种，改变阅读宽度并重开后仍恢复到原文锚点。
+
+用 `native/ios/check.sh` 分设备运行 `testAuthoredEPUBDirectionOverridesTheFirstStrongCharacter`、`testAuthoredVerticalFlowJoinsNativeColumnsAndRestoresCanonicalAnchor` 和 `testEPUBChapterLanguageReachesTheNativeReader`，两个进程退出码均为 0。临时构建、测试样书、模拟器和对应日志已清理。实际 VoiceOver 播报、iOS 18.0 实体安装与正式签名待验。
