@@ -6897,3 +6897,5 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 直接请求默认内测服务，未加 Worker 版本覆盖。能力接口确认 WorkOS 可用、注册开启、旧邮件验证码关闭，未登录的 `/api/v1/me` 返回 401。同源网页请求生成 S256 PKCE 授权，回调为 `https://seareader-staging.onlinefreetools.org/auth/callback`，沿重定向到 AuthKit 托管表单返回 200。
 
 本地通过 `scripts/with-scratch.sh node website/workflow.mjs preview` 使用已有配置启动，开发证书使用本地测试连接。能力接口与内测一致，同源授权生成 S256 PKCE 和 `https://localhost:8787/auth/callback`。本轮本地入口的 WorkOS 跟随请求返回 302 后遇到 TLS 握手失败，该项保留待复验。本轮未提交身份，也未更改 WorkOS 或 Worker 配置。预览进程及临时数据已清理。[四端真实授权和同步验收](#workos-public-all-four-native)
+
+**本地 Chrome 复跑。** 重新用已有配置启动临时预览。从账户 API 取得授权地址，核对 S256 PKCE 和 `https://localhost:8787/auth/callback` 后，用独立临时配置的无头 Chrome 打开。Chrome 渲染了 AuthKit 邮箱输入框，未出现 TLS 或连接错误。本轮验证到托管表单，未提交账号凭据。预览进程、浏览器配置及临时数据均已清理。
