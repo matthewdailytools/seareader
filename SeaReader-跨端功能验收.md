@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `68c0d648` arm64 Release。[最新 macOS 回归](#macos-dec13-current-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 当前 Release `f041c91b…`。[当前 26.4 回归](#iphone26-dec13-complete-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 当前双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。当前源码在最大辅助字号下通过系统分屏 4／4。 | 当前 Release `091f1599…`。[当前 26.4 回归](#ipad26-dec14-complete-multilingual) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#ipad-current-split-dec13-language) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种，横排段内语种专项通过。当前 AAB 在 16 KB 环境通过覆盖安装及十二份样书冷启动。当前 APK 在 Android 15 平板通过系统分屏 4／4。 | [当前 APK](#android-dec14-current-phone-and-tablet-multilingual) · [当前 AAB 覆盖安装](#android16kb-accessible-links-upgrade-dec14) · [当前 AAB 冷启动](#android16kb-accessible-links-cold-dec14) · [平板系统分屏](#android-current-tablet-split-dec13) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种，横排段内语种专项通过。当前 AAB 在 16 KB 环境通过覆盖安装及十二份样书冷启动。当前 APK 在 Android 15 平板通过系统分屏 4／4。 | [当前 APK](#android-dec14-current-phone-and-tablet-multilingual) · [当前 AAB 覆盖安装](#android16kb-accessible-links-upgrade-dec14) · [当前 AAB 冷启动](#android16kb-accessible-links-cold-dec14) · [平板系统分屏](#android-tablet-split-accessible-epub-dec14) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 当前 APK 完整多语言 12／12、旧编码 5／5，日文竖排英文引文独立节点通过。此前候选冷启动 12／12、覆盖安装续读 3／3。 | [当前 APK](#android-api26-accessible-epub-links-dec14) · [此前最低系统复验](#android-epub-reading-language-api26) · [此前候选](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 当前 APK 通过 12／12、旧编码 5／5、六份 EPUB 语种和 RTL 固定版旋转。 | [当前 APK](#android-dec14-current-phone-and-tablet-multilingual) · [此前片段定位实测](#android-tablet-fragment-return) |
 
@@ -6779,3 +6779,11 @@ Android 15 Pixel 6 隔离模拟器实际运行页大小为 16,384 字节。从�
 Android 15 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`，WebView 124.0.6367.219。分别在无障碍服务早接入、晚接入和持续接入时关闭停靠目录。重排后 **16／16** 个页面仍使用同一个 WebView 和文档，系统均能读取正文节点。持续接入阶段有两次重排前首次取样为空，重排后三次取样均恢复该页正文。英文引文的语种和节点另由同一 APK 的[多语言回归](#android-dec14-current-phone-and-tablet-multilingual)验证。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --vertical-dock-accessibility-diagnostic --apk <当前 APK>`，退出码为 0。临时构建、样书、签名及模拟器已清理。
+
+<a id="android-tablet-split-accessible-epub-dec14"></a>
+
+### RD-01／SYS-01 当前 Android 平板候选的系统分屏（2026-12-14）
+
+Android 15 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`，与系统「设置」实际并排。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 共 **4／4**。阅读窗口宽度从 2560 缩到 1270，再返回 2560 像素，均保留第二章原文位置，返回全屏后恢复停靠目录。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --apk <当前 APK>`，退出码为 0。临时样书、签名及隔离模拟器已清理。
