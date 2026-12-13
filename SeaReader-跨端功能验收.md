@@ -6917,3 +6917,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 iPad Pro 11 英寸 M4 隔离模拟器运行 `051ea8bd` 的 arm64 Release，`MobileCloudSyncTests` **9 项通过、0 项失败、0 项跳过**。覆盖固定版 EPUB 同页同步保留片段、缩放和视口，TXT／EPUB／PDF 阅读锚点，账号切换隔离，书签冲突重新确认，恢复书目后的待同步书签，离线退出、Keychain 失败重试、本地同步状态恢复和 WorkOS 浏览器重开。
 
 使用隔离 Keychain 和测试传输。复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileCloudSyncTests` 指定同型 iPadOS 18.1 隔离模拟器。临时构建、书库、模拟器、结果包及本次设备日志已清理。[真实 WorkOS 四端联调](#workos-public-all-four-native)
+
+### RD-02 当前 Android 候选的查找进度与跨批定位（2026-12-14）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两端重开查找均恢复第二批和当前命中，保留未提交的查询及两次正文返回位置。主动清除、改编码和换书均重置旧查询。流式 EPUB 用触控在第 250 和 251 条命中间双向切换，核对原文高亮、列表选中行和返回历史。原文的相邻结果切换跳过 OCR 命中。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-find-continuity-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。
