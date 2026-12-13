@@ -892,7 +892,12 @@ def export_shelf_screenshot(result, directory, prefix, work, theme):
 def verify_shelf_layout(device, label, command, work, shelf_evidence=None, evidence_prefix=None):
     plan_index = command.index("-xctestrun") + 1
     base_plan = Path(command[plan_index])
-    themes = {"暖纸书房": "warm-paper", "清透浅色": "cool-light", "墨色夜读": "ink-dark"}
+    cases = (
+        ("暖纸书房", "warm-paper", "grid", ("IMPORT_CANCEL", "FILTERS_PASS", "BOOK_MENU")),
+        ("暖纸书房", "warm-paper-list", "list", ("LIST_MENU", "LIST_FAVORITE")),
+        ("清透浅色", "cool-light", "grid", ()),
+        ("墨色夜读", "ink-dark", "grid", ()),
+    )
     for phase, category, test in (
         ("standard", "large", "testStandardShelfGrid"),
         ("large", "accessibility-extra-extra-extra-large", "testAccessibleShelfGrid"),
@@ -900,24 +905,24 @@ def verify_shelf_layout(device, label, command, work, shelf_evidence=None, evide
         sim("ui", device, "content_size", category)
         if sim("ui", device, "content_size") != category:
             raise RuntimeError(f"{label} did not retain the {category} system text size")
-        for theme, slug in themes.items():
+        for theme, slug, check, required in cases:
             run_id = f"{device}-{phase}-{slug}"
             phase_log = work / f"{run_id}.log"
             result = work / f"{run_id}.xcresult"
             phase_command = [*command[:-1], str(result),
                              f"-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}"]
-            phase_command[plan_index] = str(test_plan_with_environment(base_plan, run_id, {"SEAREADER_TEST_SHELF_THEME": theme}))
+            phase_command[plan_index] = str(test_plan_with_environment(base_plan, run_id, {
+                "SEAREADER_TEST_SHELF_THEME": theme, "SEAREADER_TEST_SHELF_CHECK": check,
+            }))
             recorded_run(phase_command, phase_log, label=label)
             output = phase_log.read_text()
             styles = re.findall(rf"^APPLE_MULTILINGUAL_SHELF_GRID {phase} (\S+) \d+ [\d.,]+$", output, re.MULTILINE)
             if styles != [theme]:
                 raise RuntimeError(f"{label} did not verify {theme} at {category}")
-            if slug == "warm-paper":
-                required = ["IMPORT_CANCEL", "FILTERS_PASS", "BOOK_MENU", "LIST_MENU", "LIST_FAVORITE"]
-                missing = [step for step in required if f"APPLE_MULTILINGUAL_SHELF_{step} {phase}" not in output.splitlines()]
-                if missing:
-                    raise RuntimeError(f"{label} did not complete the bookshelf actions at {category}: {missing}")
-            if shelf_evidence is not None:
+            missing = [step for step in required if f"APPLE_MULTILINGUAL_SHELF_{step} {phase}" not in output.splitlines()]
+            if missing:
+                raise RuntimeError(f"{label} did not complete the bookshelf actions at {category}: {missing}")
+            if shelf_evidence is not None and check == "grid":
                 export_shelf_screenshot(result, shelf_evidence, f"{evidence_prefix}-{phase}-{slug}", work, theme)
 
 

@@ -795,6 +795,7 @@ final class MultilingualReadingTests: XCTestCase {
         let app = XCUIApplication()
         let themes = ["暖纸书房", "清透浅色", "墨色夜读"]
         let requested = ProcessInfo.processInfo.environment["SEAREADER_TEST_SHELF_THEME"]
+        let check = ProcessInfo.processInfo.environment["SEAREADER_TEST_SHELF_CHECK"]
         XCTAssertTrue(requested.map(themes.contains) ?? true)
         for theme in themes where requested == nil || requested == theme {
             app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO", "-libraryTheme", theme]
@@ -862,7 +863,7 @@ final class MultilingualReadingTests: XCTestCase {
                     control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                 }
             }
-            if theme == "暖纸书房" {
+            if theme == "暖纸书房" && check != "list" {
                 let anchor = cards.firstMatch.label
                 tapTool(tools[1])
                 let cancel = app.buttons.matching(NSPredicate(
@@ -902,7 +903,7 @@ final class MultilingualReadingTests: XCTestCase {
                 print("APPLE_MULTILINGUAL_SHELF_FILTERS_PASS \(accessibilitySize ? "large" : "standard")")
             }
             let detail = firstRow.map { String(format: "%.1f", $0.width) }.joined(separator: ",")
-            if ProcessInfo.processInfo.environment["SEAREADER_CAPTURE_SHELF"] == "1" {
+            if check != "list" && ProcessInfo.processInfo.environment["SEAREADER_CAPTURE_SHELF"] == "1" {
                 let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
                 attachment.name = "Shelf-\(theme)"
                 attachment.lifetime = .keepAlways
@@ -926,9 +927,11 @@ final class MultilingualReadingTests: XCTestCase {
             var testedBookMenu: String?
             if theme == "暖纸书房" {
                 let bookMenu = bookMenus.firstMatch
-                testedBookMenu = bookMenu.label
-                verifyBookMenu(bookMenu)
-                print("APPLE_MULTILINGUAL_SHELF_BOOK_MENU \(accessibilitySize ? "large" : "standard")")
+                if check != "grid" { testedBookMenu = bookMenu.label }
+                if check != "list" {
+                    verifyBookMenu(bookMenu)
+                    print("APPLE_MULTILINGUAL_SHELF_BOOK_MENU \(accessibilitySize ? "large" : "standard")")
+                }
             }
             let anchor = cards.firstMatch.label
             // Use the verified screen coordinate to avoid a hit-test query on the SwiftUI menu wrapper.
