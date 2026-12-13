@@ -6591,3 +6591,9 @@ Pixel 2 API 26 隔离模拟器安装 APK `53fa1acb79dc1b83a7e57439436304a301289f
 iPad Pro 11 英寸 M4 隔离模拟器安装当前源码的 Release 可执行文件 `28a06362860ac95739ee5a572bef620e809de22f20c6c47907ce3edd0340a554`。从独立发送应用的系统分享面板，以文件 URL 交给 SeaReader 分享扩展一份 Windows v1 阅读数据。取消后可以重新打开附件，确认合并成功后立即结束应用。冷启动后核对书库原书字节、EPUB 第二章续读、偏移 4124 的一条书签和连续滚动默认布局，全部通过。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --shared-exchange-cold-only`，退出码为 0。临时构建、样书、发送应用及隔离模拟器已清理。
+
+### SYS-02 当前 Android 发布候选在 API 26 覆盖安装（2026-12-13）
+
+在 Pixel 2 Android 8.0 隔离模拟器，使用同一临时签名将上一个 APK `21b2c45a992dd9b4c204723e967ce3e0d3f286c57dacf280ea60026121323d53` 覆盖升级至发布候选 `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。移除系统导入副本后，Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 均从库内恢复同一末句与末页，分别为 20／20、18／18、25／25。测试夹具在旧版本写入的设备会话在新版本经原生账户入口读回，无需重新授权。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cold-only --verify-upgrade-session --upgrade-from <上一候选 APK> --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
