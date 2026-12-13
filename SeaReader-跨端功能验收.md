@@ -6006,3 +6006,11 @@ iPhone SE 第三代 375 pt 隔离模拟器安装 Release `4f4629fd7255706c48337c
 iOS 18.1 的新版测试通过标准字号三套外观与最大辅助字号四个 44 pt 工具入口、导入取消、筛选及收藏操作。在旧系统的重复快照检查中仍触发 XCTest 无障碍回调崩溃，该系统的新版完整流程仍待复验。通过 `native/ios/build-ios.sh` 重建未签名 IPA 与应用 ZIP，双归档 20 个应用文件匹配，主应用与分享扩展均为 arm64 iOS 18.0 设备目标。十种文档类型和三套界面语言校验通过。临时构建、模拟器及本轮崩溃报告已清理。
 
 **iOS 18.1 新版完整复验。** 同一图标修订在 iPhone SE 第三代的 iOS 18.1 隔离模拟器使用 Release `b07ac7ece859c96baa361a26ee11d1e8cc55fada6e697ead2d46a16a6411f349`。暖纸封面与工具栏、暖纸列表与收藏分开运行，保留所有断言。十二份样书原件 SHA-256 一致，标准和最大辅助字号的三套外观 **6／6**。两档字号均通过导入取消、筛选、单书菜单、收藏往返和返回封面后的首本位置；最大辅助字号的四个工具高度均为 44 pt。用 `--device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --shelf-layout-only` 复跑，退出码为 0，临时构建、样书和模拟器已清理。
+
+### VIS-01 Apple 工具图标修订后的 iPad 书库（2026-12-13）
+
+iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装 Release `a22d7eaeefd0114b4e29ddc994990fcfb0c04ca6de269f55ce5cf63432327d26`，核对十二份入库原件 SHA-256。标准字号下暖纸、清透和墨色三套为 5／4／5 列，最大辅助字号均为四列。外观 **6／6**，两档字号均通过原生筛选、取消系统导入、单书菜单、收藏增删、封面与列表切换，并保持原首本。以 `--device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only` 复跑，退出码为 0。临时构建、样书和模拟器已清理。
+
+### VIS-01 Android WorkOS 修订候选的手机与平板书库（2026-12-13）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `f378ae5e6dff06b7654f8aebb50f7dcaeede811029fb6678184b285c79120e5a`。标准字号下三套外观的列数分别为手机 3／2／3、平板 5／4／5，200% 字号手机均为两列、平板均为三列，**12／12**。两端的封面与列表切换、同书收藏增删、取消系统导入共 **4／4**。平板在 200% 字号下收窄到 1700 px，仍能从菜单打开书架管理。以 `--device both --shelf-layout-only --apk <当前 APK>` 复跑，退出码为 0。临时签名、样书和模拟器已清理。
