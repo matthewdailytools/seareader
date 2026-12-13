@@ -79,7 +79,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-11 发现 CoreSimulator 删除设备后会留下主机端的独立设备日志。Apple 共用验收入口现按本次创建的设备 UUID 回收这些日志。实测三台独立 iOS 18.1 模拟器，分别正常退出（0）、主动失败（37）和向通用包装器发送 SIGTERM（143）。三轮均核对 CoreSimulator 注册、设备数据和对应主机日志已清除。
 
-**实体设备与分发缺口。** 2026-12-11 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
+**实体设备与分发缺口。** 2026-12-14 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
 | 待验条件 | 实体设备验收操作 |
 | --- | --- |
@@ -87,6 +87,15 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 | 触屏、读屏与大小变化 | 用日文竖排 EPUB、阿拉伯文 TXT／EPUB 和繁体 Big5 TXT 验证页缘与反向翻页、原文搜索、系统大字号、结束进程后续读。启用 VoiceOver／TalkBack 后切换系统深浅色和独立纸色，检查正文可读及焦点恢复。iPad 和 Android 平板进入及退出系统分屏，核对原文锚点。 |
 | 平台网络能力 | Android 在 Wi-Fi 与蜂窝间切换时验证下载继续及仅 Wi-Fi 限制。Apple 在支持的实体设备上复验翻译模型下载、实际译文和断网缓存。 |
 | WorkOS 与跨端同步 | 从签名后的 iPhone、iPad 与 Android 原生账户界面打开系统浏览器，完成同一内测账号的授权，回应用兑换各自设备会话。用 Windows 或 macOS 先同步一份测试原书、进度与书签。移动端下载并核对原书 SHA-256、正文位置和书签，再从移动端改写进度和书签，由桌面端读回。冷启动核对会话恢复及阅读位置。逐端退出并核对该设备会话撤销。记录授权和同步各阶段，复用[四端线上验收](#workos-public-all-four-native)的测试数据口径。 |
+
+当前候选已有下列复测结果，可供签名后的实体设备逐项对照。
+
+| 交接项目 | 已验证的操作 |
+| --- | --- |
+| 系统交接 | iPhone、iPad 和 Android 手机／平板均从各自系统分享面板两次交付同一批五个附件。损坏附件有文件名提示，改名副本去重，最终三份有效原件与输入一致。[iPhone 和 iPad](#apple-dec14-mixed-share-sheet) · [Android 手机和平板](#android-dec14-mixed-share-sheet) |
+| 触屏和窗口变化 | iPadOS 18.1 最大辅助字号下双页翻页 7／7。Android 平板系统分屏 4／4，缩窄及恢复后保留正文锚点。[iPad 翻页](#ipad18-dec14-direction) · [Android 平板分屏](#android-tablet-split-accessible-epub-dec14) |
+| 网络条件 | Android 手机和平板模拟器使用本机 HTTP 服务，蜂窝网络下受限下载等待，切到 Wi-Fi 后完成。[仅 Wi-Fi 下载](#android-dec14-wifi-download) |
+| 注册登录与同步 | 同一真实 WorkOS 内测账号已在四个原生客户端完成授权、会话、原书和阅读数据核对。该次请求固定到测试 Worker 版本，默认内测入口的托管表单另有复验。[四端线上联调](#workos-public-all-four-native) · [默认内测入口](#workos-dec14-default-preview) |
 
 ### 真机验收所用的本地候选包
 
@@ -6800,6 +6809,8 @@ iPad Pro 11 英寸 M4 隔离模拟器运行 `6576db17` 源码的 arm64 Release�
 
 按 [本地故障书源](README.md#书源故障样本) 配置两个 XCTest 环境变量，再用 `native/ios/check.sh` 指定 iPadOS 18.1 隔离模拟器和 `SeaReaderTests/MobileSourceTests`。临时服务、样书、测试结果包、构建和模拟器已清理。
 
+<a id="android-dec14-wifi-download"></a>
+
 ### SRC-02 当前 Android 候选的仅 Wi-Fi 下载（2026-12-14）
 
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。系统默认网络先为已验证的蜂窝，无限制下载可发出请求，限制任务等待。切换到已验证的 Wi-Fi 后，限制任务继续并完成。两端原生仪器套件均通过，临时 HTTP 服务收到相应请求。
@@ -6892,6 +6903,8 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --selected-text-find-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。
 
+<a id="workos-dec14-default-preview"></a>
+
 ### WorkOS 默认内测入口和本地预览配置复验（2026-12-14）
 
 直接请求默认内测服务，未加 Worker 版本覆盖。能力接口确认 WorkOS 可用、注册开启、旧邮件验证码关闭，未登录的 `/api/v1/me` 返回 401。同源网页请求生成 S256 PKCE 授权，回调为 `https://seareader-staging.onlinefreetools.org/auth/callback`，沿重定向到 AuthKit 托管表单返回 200。
@@ -6954,6 +6967,8 @@ Android 15 Pixel 6 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d1
 
 **Android 14 平板复验。** Pixel Tablet 隔离模拟器安装同一 Release APK。连续两次从系统文件选择器提交五个混合附件，均提示 `truncated.epub`。最终恰有三条书目，Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL EPUB 的库内原件 SHA-256 均匹配，改名副本未重复入库。复跑同一命令改用 `--device tablet`，退出码为 0。临时构建、签名、样书和模拟器已清理。
 
+<a id="android-dec14-mixed-share-sheet"></a>
+
 **Android 15 系统分享面板。** Pixel 6 隔离模拟器安装同一 Release APK，从系统文件管理器两次选择并分享全部五个附件，在系统分享面板点选 SeaReader。两次分别显示损坏 EPUB 的文件名，最终三份唯一入库原件 SHA-256 均匹配。新增 `--device phone --mixed-files-share-only --apk <当前 APK>` 复跑入口，退出码为 0。测试重开文件管理器以复位多选，并展开分享面板查找应用。临时构建、签名、样书及模拟器已清理。实体设备仍待验收。
 
 **Android 14 平板系统分享面板。** Pixel Tablet 隔离模拟器安装同一 Release APK，从系统文件管理器两次分享同一批五个附件。两次均在系统面板选择 SeaReader，应用报告损坏 EPUB 的文件名。最终三个有效原件的 SHA-256 全部匹配，改名的 Big5 副本未新增书目。将复跑设备改为 `--device tablet`，退出码为 0。临时构建、签名、样书及模拟器已清理。
@@ -6963,6 +6978,8 @@ Android 15 Pixel 6 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d1
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器运行 arm64 Release XCTest。用与 Android 系统分享测试同源的五份真机样书，构造原生文件 URL 提供方并经分享收件箱两次入库。两端只保留三份有效原件，逐字节一致。损坏 EPUB 按文件名报告，改名 Big5 副本去重，重开书库后保留 Big5 原文锚点，收件箱处理完成后清空。**两台设备各通过 1 项**。
 
 复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileLibraryTests/testSharedMultilingualBatchKeepsThreeOriginalsAndReadingPosition` 指定隔离模拟器。测试从原生附件提供方开始，实体设备上的系统分享面板及 App Group 签名仍待验收。临时编译、样书、结果包、模拟器和对应设备日志已清理。
+
+<a id="apple-dec14-mixed-share-sheet"></a>
 
 ### LIB-01 iPhone 系统分享面板的混合多语言附件（2026-12-14）
 
