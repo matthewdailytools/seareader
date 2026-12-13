@@ -179,9 +179,10 @@ def kindle_index(tags: bytes, entries: list[bytes], labels: int = 0) -> list[byt
     return [bytes(header) + descriptors, bytes(payload)]
 
 
-def mobile_palmdoc_fixture(*, illustrated=False) -> bytes:
-    left = ('<html><head><style>.dispatch { font-weight: bold; font-style: italic; }</style></head>'
-            '<body><h1>Harbor dispatch</h1><p>Café — AAA').encode("cp1252")
+def mobile_palmdoc_fixture(*, illustrated=False, indexed=True) -> bytes:
+    left = ('<html><head><style>.dispatch { font-weight: bold; font-style: italic; }'
+            'h1.opening { font-style: italic; }</style></head>'
+            '<body><h1 class="opening">Harbor dispatch</h1><p>Café — AAA').encode("cp1252")
     right = (b'</p><h2>Harbor return</h2><p class="dispatch">Final '
              b'<span style="font-weight: normal">entry.</span></p></body></html>')
     if illustrated:
@@ -194,11 +195,11 @@ def mobile_palmdoc_fixture(*, illustrated=False) -> bytes:
     mobi = bytearray(16 + 0xe8)
     mobi[:16] = palm
     struct.pack_into(">4sIIIII", mobi, 16, b"MOBI", 0xe8, 2, 1252, 0, 6)
-    struct.pack_into(">I", mobi, 0xf4, 3)
+    struct.pack_into(">I", mobi, 0xf4, 3 if indexed else 0xffffffff)
     names = [name.encode("cp1252") for name in ("Départ du port", "Retour au port")]
     label_offsets = [0, len(kindle_number(len(names[0]))) + len(names[0])]
     raw_markup = left + b"AAA X" + right
-    positions = [raw_markup.index(b"<h1>"), raw_markup.index(b"<h2>")]
+    positions = [raw_markup.index(b"<h1 "), raw_markup.index(b"<h2>")]
     contents = [b"\x01" + str(i).encode() + b"\x07" + kindle_number(position) +
                 kindle_number(label_offsets[i]) + kindle_number(i)
                 for i, position in enumerate(positions)]
@@ -425,6 +426,7 @@ for target in (ios, android):
     write_fixture(target / "harbor-hybrid.mobi", mobile_hybrid_fixture())
 for target in (ios, android):
     write_fixture(target / "harbor-legacy.mobi", mobile_palmdoc_fixture())
+write_fixture(android / "harbor-legacy-no-ncx.mobi", mobile_palmdoc_fixture(indexed=False))
 cached = native.parent / "release" / "cross-platform-fixtures"
 for filename, _, _, _, expected in KINDLE_FIXTURES:
     source = cached / filename

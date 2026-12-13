@@ -211,7 +211,7 @@ internal class StructuredDocument private constructor(
             val styles = kindleEmphasisStyles(markup, kindleStylesheets(markup) { null })
             val indexedMarkup = markup.takeIf { entries.isNotEmpty() }
             val add = kindleHtmlAppender(sections, image, styles, indexedMarkup)
-            if (entries.isEmpty()) appendHtml(sections, markup, add)
+            if (entries.isEmpty()) appendHtml(sections, markup, add, preserveHeadingMarkup = styles != null)
             else appendIndexedHtml(sections, markup, entries, add)
             return sections.finish("MOBI", title, author, resources)
         }
@@ -247,7 +247,7 @@ internal class StructuredDocument private constructor(
                 val styles = kindleEmphasisStyles(part.markup, part.stylesheets)
                 val indexedMarkup = part.markup.takeIf { part.navigation.isNotEmpty() }
                 val add = kindleHtmlAppender(sections, image, styles, indexedMarkup)
-                if (part.navigation.isEmpty()) appendHtml(sections, part.markup, add)
+                if (part.navigation.isEmpty()) appendHtml(sections, part.markup, add, preserveHeadingMarkup = styles != null)
                 else appendIndexedHtml(sections, part.markup, part.navigation, add)
             }
             return sections.finish("AZW3", title, author, resources)
@@ -256,12 +256,13 @@ internal class StructuredDocument private constructor(
         private fun appendHtml(sections: TextSections, markup: String,
                                add: (String, Boolean) -> Unit = { fragment, heading ->
                                    sections.add(htmlText(fragment), isHeading = heading)
-                               }) {
+                               },
+                               preserveHeadingMarkup: Boolean = false) {
             val body = hiddenHtml.replace(markup, "")
             var end = 0
             for (heading in htmlHeading.findAll(body)) {
                 add(body.substring(end, heading.range.first), false)
-                add(heading.groupValues[2], true)
+                add(if (preserveHeadingMarkup) heading.value else heading.groupValues[2], true)
                 end = heading.range.last + 1
             }
             add(body.substring(end), false)
@@ -292,7 +293,9 @@ internal class StructuredDocument private constructor(
                         "<img src=\"seareader-image-$slot\">"
                     }
                 }
-                val source = emphasis?.rewrite(rewritten) ?: rewritten
+                val styled = emphasis?.rewrite(rewritten) ?: rewritten
+                // The native reader supplies heading typography; keep only the authored inline styles.
+                val source = if (heading && emphasis != null) htmlHeading.replace(styled) { it.groupValues[2] } else styled
                 val parsed = Html.fromHtml(source, Html.FROM_HTML_MODE_COMPACT)
                 val figures = parsed.getSpans(0, parsed.length, ImageSpan::class.java).mapNotNull { span ->
                     val source = span.source?.takeIf { it.startsWith("seareader-image-") } ?: return@mapNotNull null

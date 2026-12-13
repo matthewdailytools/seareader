@@ -11844,6 +11844,18 @@ class LibraryTestRunner : Instrumentation() {
                     check(styles == expected) { "MOBI authored emphasis for $word: $styles" }
                 }
             }
+            val withoutIndex = context.assets.open("harbor-legacy-no-ncx.mobi").use {
+                library.importBook("harbor-legacy-no-ncx.mobi", it)
+            }
+            NativeDocument.open(library.file(withoutIndex)).use { doc ->
+                check(doc.contents().map { it.title } == listOf("Harbor dispatch", "Harbor return"))
+                val body = checkNotNull(doc.text(0))
+                val heading = "Harbor dispatch"
+                val start = body.indexOf(heading)
+                check(start >= 0 && doc.emphasis(0).any {
+                    it.style == android.graphics.Typeface.ITALIC && it.start <= start && it.end >= start + heading.length
+                }) { "MOBI generated contents lost authored heading emphasis" }
+            }
             val cached = mapOf(
                 "kindle-cp1252.mobi" to ("Libmobi test sample" to "This is a sample for testing libmobi project."),
                 "kindle-ncx.azw" to ("libmobi ncx test" to "Test chapter 2"),

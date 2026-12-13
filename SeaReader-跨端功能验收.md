@@ -6128,3 +6128,9 @@ Pixel 2 API 26 隔离模拟器以同一临时签名从上一候选 `f378ae5e6dff
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器从上一候选 `f378ae5e6dff-a99091d060bc` 覆盖安装当前候选 `fc34d2c0b4fe-fb408f83aed1`。以同一临时签名替换后，两台设备核对实际安装 APK SHA-256 `dce54cc5221f89d3dccd848f658b00f5536e119d34635594dd0ccadec1f8c05e`。原生账户面板使用 Keystore 中原账户、设备及测试凭据，**2／2**。两端移除导入原件后，从原书库冷启动恢复 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 的原末页及末句，**6／6**。
 
 首轮手机在旧版精确跳页后仍显示第一页。独立复跑手机及平板均通过，命令与 Android 8.0 小节相同，改用 `--device both`，退出码为 0。本轮使用本地测试会话。临时构建、签名、样书及隔离模拟器已清理。
+
+### FMT-04 Android Kindle 自动目录保留原书标题样式（2026-12-13）
+
+没有 NCX 的旧版 MOBI 从原书标题生成目录。上一候选 `fc34d2c0…` 能生成「Harbor dispatch」和「Harbor return」两条目录，但丢失第一条的标题斜体。修订保留标题元素供样式选择器匹配，解析后的标题继续使用原生排版。使用共用 Windows-1252 PalmDOC 生成器派生无 NCX 的夹具，核对两条目录和「Harbor dispatch」的完整斜体区间。带 NCX 的旧版 MOBI 继续通过正文、章内样式和目录层级断言。
+
+Android 15 Pixel 6 的修订 Release APK `0187044cf65c681017733b726b649293169254011c008e58ab42f578b3e6bfa6` 以 `python3 -B native/tests/verify_android_multilingual.py --device phone --native-only` 运行完整仪器套件，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
