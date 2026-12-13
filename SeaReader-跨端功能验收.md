@@ -48,7 +48,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章、末段和重开续读，另通过 Big5 编码恢复、日文竖排双向翻页、阿拉伯文 RTL 及两组本地数字跳页。 | `fe0035a0` 同源码树 Release 便携包。[最新 Windows 回归](#windows-current-multilingual-fe0035a0) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 语种修订后的 Release `f47b5ff…`。[当前 26.4 回归](#apple-epub-reading-language-iphone) · [18.1 实测](#apple-18-1-current-full-regression) |
-| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 当前双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。此前通过最大辅助字号多语言回归和系统分屏 4／4。 | 语种修订后的 Release `f47b5ff…`。[当前 26.4 回归](#apple-epub-reading-language-ipad) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#apple-current-ipad-accessibility) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 当前双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。当前源码在最大辅助字号下通过系统分屏 4／4。 | 语种修订后的 Release `f47b5ff…`。[当前 26.4 回归](#apple-epub-reading-language-ipad) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#ipad-current-split-dec13-language) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种，横排段内语种专项通过。此前 AAB 在 16 KB 环境通过十二份样书冷启动。当前 APK 在 Android 15 平板通过系统分屏 4／4。 | [当前 APK](#android-vertical-epub-accessibility-focus) · [此前 16 KB AAB](#android-vertical-inline-language-aab) · [平板系统分屏](#android-current-tablet-split-dec13) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 当前 APK 完整多语言 12／12、旧编码 5／5，日文竖排英文引文独立节点通过。此前候选冷启动 12／12、覆盖安装续读 3／3。 | [当前 APK](#android-vertical-focus-api26) · [此前最低系统复验](#android-epub-reading-language-api26) · [此前候选](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 当前 APK 通过 12／12、旧编码 5／5、六份 EPUB 语种和 RTL 固定版旋转。 | [当前 APK](#android-vertical-epub-accessibility-focus) · [此前片段定位实测](#android-tablet-fragment-return) |
@@ -6495,3 +6495,11 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装上表 APK�
 Pixel Tablet 的 Android 15 隔离模拟器安装当前 Release APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`，实际与系统「设置」并排。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 共 **4／4**，均在实际宽度 2560 → 1270 → 2560 px 保留第二章正文锚点并恢复停靠目录。
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --apk <当前 APK>` 复跑，退出码为 0。临时样书、签名及模拟器已清理。
+
+<a id="ipad-current-split-dec13-language"></a>
+
+### iPadOS 26.4 当前源码最大辅助字号分屏复验（2026-12-13）
+
+iPad Pro 11 英寸 M4 隔离模拟器安装当前源码的 Release 可执行文件 `9bb6e69b8a6345c529f689991091783f8e96b3ceb9892a6917c90c8a151155c3`。通过系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB，入库 SHA-256 均匹配。最大辅助字号下与 Safari 实际分屏，窗口宽度 834 → 412 → 834 点，四份样书均保留章节正文与停靠目录选择，**4／4**。
+
+以 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only --maximum-text-size` 复跑，退出码为 0。临时构建、书库、模拟器和对应日志已清理。
