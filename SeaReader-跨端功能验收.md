@@ -7069,3 +7069,11 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器运行同一 Release，�
 Android 15 Pixel Tablet Google APIs 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。在阿拉伯文 RTL TXT 和日文竖排 EPUB 内分别执行系统浅色、系统深色、独立护眼纸色、系统切回浅色并保留护眼纸色、恢复跟随系统。**10／10**，各阶段从 TalkBack 聚焦节点核对对应正文，并从截图核对实际纸色。阿拉伯文各阶段有 15,044／16,000 个采样点匹配预期纸色，日文为 12,995／16,000。实际播报音频及实体触摸探索仍待验收。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-theme-only --apk <当前 APK>`，退出码为 0。临时构建、样书、测试签名和隔离模拟器已清理。
+
+### SYS-02 Android 平板备份在 iPhone 与 iPad 的导入和重导（2026-12-14）
+
+Android 14 Pixel Tablet 隔离模拟器运行 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。系统文件入口通过取消、有效合并、重复合并、截断及超限文件拒绝、强制停止及冷启动回归。重复合并保留本机进度和书签。系统保存面板导出的 Windows v1 JSON 保留 EPUB 连续滚动、阅读位置和书签，SHA-256 为 `5cb0fc4515ca70360a1d2ca4eb54e7c62e201671743ce06fa3a5d27d332d9d6c`。
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用 Release 可执行文件 `298af7a07cadaad67a10b39fdafa04477602993f5bb7c690529ce7bd3a49487c`。两端均验证 EPUB 原件 SHA-256 后，从系统文件选择器导入同一份 Android 导出。实际滑动改变阅读进度，结束进程重开仍使用连续滚动，可为单本书切换为单页。两端经系统保存面板重导的文件均保留 `epub-reading-mode=scroll` 及对应的阅读和书签章节。
+
+沿用上文共用临时目录的复跑命令，Android 改为 `--device tablet`，Apple 改为 `--device both`。整个链路退出码为 0，临时 JSON、样书、构建、签名和隔离模拟器已清理。
