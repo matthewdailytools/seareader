@@ -6811,3 +6811,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器使用 APK `53280e
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两端运行原生仪器测试，验证 SQLite v30 旧库迁移、A → B → A 切换时的阅读数据隔离、书签名称往返，以及原生冲突面板的本地／云端选择、确认删除、过期选择和旧操作队列。固定版 EPUB 上传物理页与书签，同页偏移及视口保留、其他设备换页、SQLite 冷重开和流式锚点往返均通过。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk <当前 APK>`，退出码为 0。本轮使用测试传输，[真实 WorkOS 四端授权和同步](#workos-public-all-four-native)另有记录。临时构建、测试签名、样书及隔离模拟器已清理。
+
+### SYS-01 当前 Android 平板候选的 TalkBack 书架操作（2026-12-14）
+
+Android 15 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。在 TalkBack 和触摸探索启用时，分别通过长书名定位阿拉伯文 TXT 和日文竖排 EPUB 的书架操作按钮。两本书均可独立取得无障碍焦点并打开对应菜单，加入和移出收藏后核对数据库，变更仅作用于目标书目，**2／2**。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-shelf-actions-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书及模拟器已清理。实体设备的触摸探索和语音播报仍待验收。
