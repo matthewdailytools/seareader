@@ -6086,3 +6086,9 @@ Android 15 Pixel 6 隔离模拟器安装 Release APK `f378ae5e6dff06b7654f8aebb5
 Android 15 Pixel 6 隔离模拟器运行上节的 Release APK。通过实际 HTTP 测试书源，从 RSS／OPDS 目录分别获取 Big5 TXT、旧 MOBI、AZW3／KF8 及带查询参数的 Huffman MOBI。逐本通过目录系统返回、下载、预览、正式入库、移除下载任务后冷启动重开，**4／4**。四份入库原件 SHA-256 均与服务器样书一致。
 
 以 `python3 -B native/tests/verify_android_multilingual.py --device phone --catalog-download-formats-only --apk <当前 APK>` 复跑，退出码为 0。临时 HTTP 服务、签名、样书和隔离模拟器已清理。
+
+### FMT-04 Android 旧版 MOBI 的原书粗斜体（2026-12-13）
+
+Android 旧版 MOBI 的原生正文现在复用 KF8 的粗斜体处理，读取书内样式表和行内声明。在共用的 Windows-1252 PalmDOC 夹具中，第二章的「Final」应保留原书粗体与斜体，紧接的「entry.」通过行内字重设置恢复正常字重并保留斜体。原文字符、NCX 目录次序和层级保持。
+
+Android 15 Pixel 6 的上一候选 `f378ae5e…` 在新断言复现「Final」无样式。修订 Release APK `fc34d2c0b4fed365a71afe313251ecad7adc43835e8cb06a6bfe13cce8019b50` 通过通用原生仪器回归，退出码为 0。iPhone 16 Pro 的 iOS 26.4 Release 模拟器在 `MobileLibraryTests/testNativePalmDOCImportPreservesEncodingAndChapterOrder` 用同一份夹具通过，退出码为 0。临时构建、样书和隔离模拟器已清理。

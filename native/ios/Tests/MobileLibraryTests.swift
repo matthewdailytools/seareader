@@ -1298,6 +1298,13 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertEqual(document.chapters.map(\.title), ["Harbor dispatch", "Harbor return"])
         XCTAssertTrue(document.chapters[0].text.contains("Café — AAAAAA X"))
         XCTAssertTrue(document.chapters[1].text.contains("Final entry."))
+        let chapter = document.chapters[1]
+        for (word, expected) in [("Final", Set<ReaderEmphasis.Style>([.bold, .italic])),
+                                 ("entry.", [.italic])] {
+            let range = (chapter.text as NSString).range(of: word)
+            XCTAssertNotEqual(range.location, NSNotFound)
+            XCTAssertEqual(Set(chapter.emphasis.compactMap { $0.relative(to: range)?.style }), expected, word)
+        }
         XCTAssertEqual(document.contents.map(\.title), ["Départ du port", "Retour au port"])
         XCTAssertEqual(document.contents.map(\.depth), [0, 1])
         XCTAssertEqual(document.contents.map(\.chapter), [0, 1])

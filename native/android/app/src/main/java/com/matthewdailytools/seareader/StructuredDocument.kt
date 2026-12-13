@@ -208,7 +208,9 @@ internal class StructuredDocument private constructor(
                             image: (Int) -> String?): NativeDocument? {
             if (!htmlRoot.containsMatchIn(markup)) return null
             val sections = TextSections()
-            val add = kindleHtmlAppender(sections, image)
+            val styles = kindleEmphasisStyles(markup, kindleStylesheets(markup) { null })
+            val indexedMarkup = markup.takeIf { entries.isNotEmpty() }
+            val add = kindleHtmlAppender(sections, image, styles, indexedMarkup)
             if (entries.isEmpty()) appendHtml(sections, markup, add)
             else appendIndexedHtml(sections, markup, entries, add)
             return sections.finish("MOBI", title, author, resources)

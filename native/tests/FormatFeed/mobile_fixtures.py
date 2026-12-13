@@ -180,8 +180,10 @@ def kindle_index(tags: bytes, entries: list[bytes], labels: int = 0) -> list[byt
 
 
 def mobile_palmdoc_fixture(*, illustrated=False) -> bytes:
-    left = '<html><body><h1>Harbor dispatch</h1><p>Café — AAA'.encode("cp1252")
-    right = b'</p><h2>Harbor return</h2><p>Final entry.</p></body></html>'
+    left = ('<html><head><style>.dispatch { font-weight: bold; font-style: italic; }</style></head>'
+            '<body><h1>Harbor dispatch</h1><p>Café — AAA').encode("cp1252")
+    right = (b'</p><h2>Harbor return</h2><p class="dispatch">Final '
+             b'<span style="font-weight: normal">entry.</span></p></body></html>')
     if illustrated:
         right = right.replace(b'</p><h2>', b'</p><img recindex="00002" alt="Harbor diagram"><p>After illustration</p><h2>', 1)
     def literals(data: bytes) -> bytes:

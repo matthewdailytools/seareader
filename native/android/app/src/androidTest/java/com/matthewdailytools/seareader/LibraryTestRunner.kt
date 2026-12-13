@@ -11832,7 +11832,17 @@ class LibraryTestRunner : Instrumentation() {
                 check(doc.contents() == listOf(NativeDocument.ContentsEntry(0, "Départ du port"),
                     NativeDocument.ContentsEntry(1, "Retour au port", 1))) { "NCX: ${doc.contents()}" }
                 check(doc.text(0)?.contains("Harbor dispatch") == true && doc.text(0)?.contains("Café — AAAAAA X") == true)
-                check(doc.text(1)?.contains("Harbor return") == true && doc.text(1)?.contains("Final entry.") == true)
+                val body = checkNotNull(doc.text(1))
+                check(body.contains("Harbor return") && body.contains("Final entry."))
+                val emphasis = doc.emphasis(1)
+                for ((word, expected) in listOf(
+                    "Final" to setOf(android.graphics.Typeface.BOLD, android.graphics.Typeface.ITALIC),
+                    "entry." to setOf(android.graphics.Typeface.ITALIC)
+                )) {
+                    val start = body.indexOf(word)
+                    val styles = emphasis.filter { it.start <= start && it.end >= start + word.length }.map { it.style }.toSet()
+                    check(styles == expected) { "MOBI authored emphasis for $word: $styles" }
+                }
             }
             val cached = mapOf(
                 "kindle-cp1252.mobi" to ("Libmobi test sample" to "This is a sample for testing libmobi project."),
