@@ -10,6 +10,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
@@ -106,8 +107,35 @@ def access_candidates(release, action, *, preview=False):
         lock.close()
 
 
+def verify_release_share_manifest(manifest):
+    android = "{http://schemas.android.com/apk/res/android}"
+    application_id = "com.matthewdailytools.seareader"
+    root = ElementTree.parse(manifest).getroot()
+    if root.get("package") != application_id:
+        raise RuntimeError(f"Unexpected Android release application ID: {root.get('package')}")
+    activity = next((entry for entry in root.findall("./application/activity")
+                     if entry.get(android + "name") == application_id + ".MainActivity"), None)
+    if activity is None or activity.get(android + "exported") != "true":
+        raise RuntimeError("Android release MainActivity must be exported for system sharing")
+
+    required_types = {"text/plain", "application/epub+zip", "application/pdf"}
+    for intent_filter in activity.findall("intent-filter"):
+        actions = {node.get(android + "name") for node in intent_filter.findall("action")}
+        categories = {node.get(android + "name") for node in intent_filter.findall("category")}
+        mime_types = {node.get(android + "mimeType") for node in intent_filter.findall("data")}
+        if ("android.intent.action.SEND_MULTIPLE" in actions
+                and "android.intent.category.DEFAULT" in categories
+                and required_types <= mime_types):
+            return
+    raise RuntimeError("Android release MainActivity must accept system sharing of multiple TXT, EPUB and PDF files")
+
+
 def publish_release(project, android):
-    outputs = android / "app" / "build" / "outputs"
+    build = android / "app" / "build"
+    verify_release_share_manifest(
+        build / "intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml")
+    print("Verified the Android release system share entry point.")
+    outputs = build / "outputs"
     artifacts = dict(zip(CANDIDATE_FILES, (outputs / "apk/release/app-release-unsigned.apk",
                                          outputs / "bundle/release/app-release.aab")))
     hashes = {}

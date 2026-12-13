@@ -6996,3 +6996,5 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装临时签名 Release，可执行
 **重复系统分享后的冷启动续读。** iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用临时签名 Release `a83c850bd2b28035f351048d7dfc6229227ee127d6dd4b06be20f3835aa13664`。第一次分享后通过原生精确页码控件跳到 Big5 TXT 末页并退出阅读。第二次分享同一批附件后结束应用，从书库重开。iPhone 恢复第 16／16 页，iPad 恢复第 9–10／10 页，均显示原末段。两端仍只有三份逐字节匹配的原件，两次坏附件提示均通过。复跑用 `--device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --mixed-files-share-only`，退出码为 0。临时构建、签名、样书、发送应用和模拟器已清理。
 
 **Android 重复系统分享后的冷启动续读。** Android 15 Pixel 6 与 Android 14 Pixel Tablet 重复分享同一批五份附件。第一次分享后通过原生页码输入跳到 Big5 TXT 末页，第二次分享后结束应用再从书库打开。手机恢复第 15／15 页，平板恢复第 13–14／14 页，两端均显示原末段。两次坏附件提示均通过，书库仍仅三份原件且 SHA-256 全部匹配。复跑用 `--device both --mixed-files-share-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。
+
+**Android 发布包分享入口校验。** `python3 -B native/android/check.py --package-release` 在发布前检查合并后的 Release 清单，核对应用 ID、导出的主 Activity，以及多文件分享的默认类别和 TXT／EPUB／PDF MIME 声明。隔离清单移除 `SEND_MULTIPLE` 后被校验拒绝。正常打包、Release lint、归档完整性均通过，APK 与 AAB 的 SHA-256 仍与上表一致。编译及 lint 中间文件随运行清理。
