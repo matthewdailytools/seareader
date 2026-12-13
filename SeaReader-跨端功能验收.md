@@ -6625,3 +6625,5 @@ iPhone 16 Pro 隔离模拟器从 `fcc7cff1` 的 Release 覆盖安装当前 Relea
 日文竖排 EPUB 的屏幕分页由 16／16 变为 14／14，保留原书第 23 页和第二章。首轮脚本按屏幕页码逐字比对，因重新分页退出。调整后仅允许该竖排样书的屏幕总页数变化，同时核对两版均为末页，且原书页码和章节一致。两个 TXT 仍严格比对页码，分别为 16／16 与 20／20。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref fcc7cff1`，退出码为 0。两轮临时构建、样书与模拟器已清理。
+
+**Android 15 手机复验。** Pixel 6 隔离模拟器用同一对 APK 覆盖安装。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 分别恢复第 15／15、14／14、18／18 页及原末句。三本均从标注面板使用旧书签返回第 1 页，六条文本标注的原文、UTF-16 范围、样式和笔记内容保留，旧版测试设备会话也在新版账户页读回。复跑指定 `--device phone`，并使用 `--verify-upgrade-session --verify-upgrade-annotations --verify-upgrade-bookmarks`。UI 自动化树暂时为空后由原入口重试恢复，整轮退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
