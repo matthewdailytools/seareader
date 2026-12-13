@@ -6539,3 +6539,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 使用 iOS／iPadOS 26.4 模拟器，Rel
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装发布候选 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。由原生菜单和系统键盘事件添加及移除书签，TXT、EPUB、PDF 两端 **6／6** 通过，保留阅读位置与独立页注。TXT／EPUB 的 UTF-16 锚点在手机为 518／582、平板为 1044／460，PDF 均位于原稿第 2 页。SQLite v29 迁移在两台设备均通过。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only --apk <当前 APK>`，两个仪器结果码均为 −1，整轮退出码为 0。临时构建、签名、样书与隔离模拟器已清理。
+
+### RD-02 当前 Android 发布候选查找连续性（2026-12-13）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。两端重开查找后均恢复第二批结果和已选命中，连续两次返回正文位置，保留未提交草稿。主动清除、改编码和换书后均按预期重置。流式 EPUB 在第 250／251 项间触控双向跨批，通过原文高亮、结果行、历史和查询重置检查，OCR 项未纳入原文相邻跳转。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-find-continuity-only --apk <当前 APK>`，两台仪器结果码均为 −1，整轮退出码为 0。临时构建、测试签名、样书和隔离模拟器已清理。
