@@ -1,6 +1,58 @@
 import XCTest
 
 final class MobileCloudAccountTests: XCTestCase {
+    func testHostedWorkOSPageCanBeReopenedAndCancelled() throws {
+        guard ProcessInfo.processInfo.environment["SEAREADER_HOSTED_WORKOS_BROWSER"] == "1" else {
+            throw XCTSkip("This test opens the real WorkOS staging sign-in page in Safari")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-resumeOnLaunch", "NO"]
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        app.launch()
+
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 15))
+        settings.tap()
+        let account = app.buttons["Account and Cloud Sync"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 15))
+        account.tap()
+
+        let signIn = app.buttons["cloud-workos-sign-in"].firstMatch
+        XCTAssertTrue(signIn.waitForExistence(timeout: 15))
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"),
+                                              object: signIn)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed)
+        signIn.tap()
+
+        let signInField = safari.webViews.textFields.firstMatch
+        if !safari.wait(for: .runningForeground, timeout: 45) {
+            let statuses = ["Connection failed. Try again later.", "The system browser could not be opened.",
+                            "Could not save sync state. Check your library and available storage.",
+                            "Waiting for WorkOS sign-in", "Too many attempts. Try again later."]
+            let status = statuses.first { app.staticTexts[$0].firstMatch.exists }
+            XCTFail("Safari did not open. Account status: \(status ?? "none")")
+        }
+        XCTAssertTrue(signInField.waitForExistence(timeout: 60), "WorkOS hosted sign-in form did not appear")
+        app.activate()
+
+        let reopen = app.buttons["Reopen Sign-In Page"].firstMatch
+        XCTAssertTrue(reopen.waitForExistence(timeout: 15))
+        reopen.tap()
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30))
+        XCTAssertTrue(signInField.waitForExistence(timeout: 60), "WorkOS hosted sign-in form did not reopen")
+        app.activate()
+
+        let cancel = app.buttons["Cancel Sign-In"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 15))
+        cancel.tap()
+        XCTAssertTrue(signIn.waitForExistence(timeout: 15))
+        XCTAssertTrue(signIn.isEnabled)
+        XCTAssertFalse(reopen.exists)
+        XCTAssertFalse(app.buttons["Sync Now"].firstMatch.exists)
+        print("APPLE_MULTILINGUAL_HOSTED_WORKOS_BROWSER_PASS")
+    }
+
     func testHostedWorkOSHandoffAndReadingSync() throws {
         guard let stage = ProcessInfo.processInfo.environment["SEAREADER_WORKOS_LIVE_STAGE"] else {
             throw XCTSkip("Run with verify_apple_workos.py and the disposable local preview")

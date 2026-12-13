@@ -949,6 +949,20 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "files-import":
         import_samples_from_files(device, label, app, test_plan, samples, work)
         return
+    if mode == "cloud-browser":
+        sim("install", device, str(app))
+        digest = installed_executable_hash(device, app)
+        print(f"{label} installed candidate executable SHA-256 {digest}", flush=True)
+        plan = test_plan_with_environment(test_plan, device, {"SEAREADER_HOSTED_WORKOS_BROWSER": "1"})
+        log = work / f"{device}.log"
+        recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(plan),
+                      "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                      "-collect-test-diagnostics", "never", "-resultBundlePath", str(work / f"{device}.xcresult"),
+                      "-only-testing:SeaReaderMultilingualUITests/MobileCloudAccountTests/testHostedWorkOSPageCanBeReopenedAndCancelled"],
+                     log, label=label)
+        if "APPLE_MULTILINGUAL_HOSTED_WORKOS_BROWSER_PASS" not in log.read_text():
+            raise RuntimeError(f"{label} did not complete the Safari sign-in round trip")
+        return
     if mode == "large-text" or maximum_text_size:
         category = "accessibility-extra-extra-extra-large"
         sim("ui", device, "content_size", category)
@@ -1543,13 +1557,14 @@ def verify_runtime(runtime, selection, app, test_plan, samples, work, mode, prev
                           epub_exchange_input=epub_exchange_input)
 
 
-def build_for_testing(ios, work, name):
+def build_for_testing(ios, work, name, *, simulator_signing=False):
     subprocess.run(["xcodegen", "generate"], cwd=ios, check=True)
     build = work / f"{name}-build"
     print(f"Building {name} SeaReader and the Release UI test runner", flush=True)
+    signing = ["CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-"] if simulator_signing else ["CODE_SIGNING_ALLOWED=NO"]
     recorded_run(["xcodebuild", "-scheme", SCHEME, "-configuration", "Release",
                   "-destination", "generic/platform=iOS Simulator", "-derivedDataPath", str(build),
-                  f"ARCHS={platform.machine()}", "CODE_SIGNING_ALLOWED=NO", "build-for-testing"],
+                  f"ARCHS={platform.machine()}", *signing, "build-for-testing"],
                  work / f"{name}-build.log", cwd=ios)
     products = build / "Build/Products"
     test_plan, = products.glob("*.xctestrun")
@@ -1599,6 +1614,8 @@ def main():
                        help="Export and restore fixed EPUB reading data through Files on a fresh shelf")
     modes.add_argument("--cloud-account-only", dest="mode", action="store_const", const="cloud-account",
                        help="Open the native WorkOS account entry without a real account")
+    modes.add_argument("--cloud-browser-only", dest="mode", action="store_const", const="cloud-browser",
+                       help="Open, reopen and cancel the hosted WorkOS sign-in in Safari")
     modes.add_argument("--pdf-selection-note-only", dest="mode", action="store_const", const="pdf-selection-note",
                        help="Create a note directly from a PDFKit selection, retry, and reopen the saved anchor")
     modes.add_argument("--shelf-drop-only", dest="mode", action="store_const", const="shelf-drop",
@@ -1799,7 +1816,7 @@ def main():
             build_exchange_fixture_provider(work, books=samples if args.mode == "files-import" else (),
                                             fixed_epub=samples[0] if args.mode in FIXED_GEOMETRY_MODES else None,
                                             epub_exchange_input=args.epub_exchange_input)
-        app, test_plan = build_for_testing(ios, work, "current")
+        app, test_plan = build_for_testing(ios, work, "current", simulator_signing=args.mode == "cloud-browser")
         if shared_exchange:
             entitlements = ios / "Shared/AppGroup.entitlements"
             extension, = (app / "PlugIns").glob("*.appex")

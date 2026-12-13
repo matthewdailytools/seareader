@@ -6166,3 +6166,9 @@ Android 15 Pixel 6 的修订 Release APK `0187044cf65c681017733b726b649293169254
 使用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileCloudSyncTests` 指定隔离模拟器，**9／9**，包括本地会话、书签冲突和同步锚点回归，退出码为 0。浏览器结果和服务传输由夹具提供，临时构建、模拟器和测试凭据已清理。
 
 以 `bash native/ios/build-ios.sh` 重建上表设备 IPA 与应用 ZIP。归档共 20 个应用文件逐一匹配，两份归档均通过完整性和 SHA-256 校验，主应用及分享扩展还通过 arm64 和 iOS 18.0 目标检查。该归档仍需正式签名后安装验证。
+
+### iPhone 原生 WorkOS 登录页的 Safari 往返（2026-12-13）
+
+iPhone 16 Pro 的 iOS 26.4 隔离模拟器安装临时签名的 Release 可执行文件 `0b91daeff019b1c19d1a060d32c01935d6519865d4af8e1730cca33980ab4b2c`。从原生账户页发起线上内测授权，实际进入系统 Safari 并定位托管登录表单；返回 SeaReader 后点击「重新打开登录网页」，再次看到 Safari 中的表单。返回应用并取消后，恢复可操作的登录入口，重开和同步按钮均不可见。全程未输入凭据。
+
+未签名模拟器构建两次未能从原生入口打开 Safari。改用模拟器临时签名，执行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --cloud-browser-only`，退出码为 0。临时构建、浏览器数据及隔离模拟器已清理。[此前真实身份与四端同步](#workos-public-all-four-native)
