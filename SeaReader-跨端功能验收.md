@@ -7008,3 +7008,9 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装临时签名 Release，可执行
 **Android 模拟器签名副本的对齐检查。** Android 多语言验收入口在生成测试签名后，除了校验签名并比较应用负载，还会检查当前候选 APK 的 16 KB ZIP 对齐。Android 8.0 Pixel 2 隔离模拟器使用这一入口完成签名、安装及 EPUB 无障碍链接专项，退出码为 0。复跑用 `--device api26 --epub-link-accessibility-only --apk <当前 APK>`。签名副本、测试证书、样书和模拟器随运行清理。
 
 **Android AAB 分包签名与安装校验。** 验收入口现在在安装前逐个验证分包签名，并要求分包使用同一证书。用 Bundletool 1.17.2 从当前 AAB 为 Android 15 Pixel 6 隔离模拟器提取基础、arm64 和 xxhdpi 分包。三份均通过签名与 16 KB ZIP 对齐，安装后逐包 SHA-256 匹配。EPUB 脚注、书内链接跳转与返回专项通过。复跑用 `--device phone --bundle <当前 AAB> --bundletool <可执行文件> --epub-link-accessibility-only`，退出码为 0。本机此次缺少 16 KB 系统镜像，实际 16 KB 挂载环境见[同一 AAB 的既有实装](#android16kb-accessible-links-cold-dec14)。临时工具、分包、签名、构建和模拟器已清理。
+
+### RD-04 当前 Android AAB 在 16 KB 环境的系统图片 OCR（2026-12-14）
+
+Android 15 Pixel 6 arm64 隔离模拟器报告运行时页大小 16,384 字节。用 Bundletool 1.17.2 从 AAB `34250078726d59db33b4dc1802542b9e12046901f43c47eb4cc74a06c5f78664` 提取基础、arm64、xxhdpi 分包。三份均通过签名和 16 KB ZIP 对齐，安装字节 SHA-256 逐一匹配。系统文件选择器的正常、空白和损坏 PNG **3／3**，正常图识别可复制并从前台读回同一文本，后两组各显示对应错误並禁用复制。
+
+用 `--device phone16k --image-ocr-files-only --bundle <当前 AAB> --bundletool <可执行文件>` 复跑，退出码为 0。仪器 APK 被系统拒绝增量安装，ADB 自动转为流式安装后成功。临时 SDK、镜像、工具、分包、签名、样图和模拟器已清理。
