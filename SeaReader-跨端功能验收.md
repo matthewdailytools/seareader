@@ -6611,3 +6611,9 @@ iPad Pro 11 英寸 M4 隔离模拟器安装当前源码的 Release 可执行文�
 在上节覆盖安装命令加入 `--verify-upgrade-annotations` 和 `--verify-upgrade-bookmarks` 可复跑。首轮六条标注已读回，书签检查因日文原句分布在多个无障碍节点而中断。修订后书签核对开篇页码，标注单独核对原文范围。完整重跑退出码为 0。临时构建、样书、签名和模拟器已清理。
 
 **Android 14 平板复验。** Pixel Tablet 隔离模拟器以相同旧版与当前 APK 完成覆盖安装，六条文本标注的原文、UTF-16 范围、样式和笔记内容均保留。繁体 Big5 TXT 和阿拉伯文 RTL TXT 均恢复第 13–14／14 页，日文竖排 EPUB 恢复第 10／10 页。三本书均可从原生标注面板点开旧书签，返回第 1–2 页。旧版本保存的测试设备会话成功恢复。复跑指定 `--device tablet`，并使用 `--verify-upgrade-session --verify-upgrade-annotations --verify-upgrade-bookmarks`，退出码为 0。临时构建、样书、签名及隔离模拟器已清理。
+
+### SYS-02 当前 iPadOS 18.1 候选保留旧版书签与续读（2026-12-13）
+
+iPad Pro 11 英寸 M4 的 iPadOS 18.1 隔离模拟器从 `fcc7cff1` 的 Release 覆盖安装当前 Release，覆盖后可执行文件 SHA-256 为 `e3c8f3c8727cf37339431e1a96717fa9e6e3d0adafa4ee615f45272a8f61f5c8`。繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 的原书 SHA-256、续读锚点和完整书签记录均一致。三本书冷启动读回原末段，分别是第 9–10／10、7–8／8（原书第 23 页）和 9–10／10，原生书签回开篇验证通过。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --replace-from-ref fcc7cff1`，退出码为 0。临时构建、样书与隔离模拟器已清理。
