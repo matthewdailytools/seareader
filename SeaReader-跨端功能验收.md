@@ -6943,3 +6943,5 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 试跑将「复制出处」也放入同一轮时，Android 14 平板在长按日文竖排正文时超时。该用例用 `--device tablet --selection-copy-with-source-only` 独立复跑后四种格式全部通过。复制出处继续使用独立入口，合并运行中的超时原因尚未确认。
 
 **复制出处合并复验。** 竖排长按探针在找到正文后等待 WebView 的绘制就绪回调，再取同一阅读视图的坐标并注入触摸，仍核对完整选区和剪贴板。将「复制出处」纳入 `--reader-interactions-only` 后，Android 15 Pixel 6 和 Android 14 Pixel Tablet 的四组用例共 **8／8**。两端在 TXT、横排 EPUB、日文竖排 EPUB 和 PDF 中均通过来源引用、纯文本复制和阅读位置保持。本轮只修改验收工具，使用同一发布 APK。临时构建、签名和模拟器已清理。
+
+**最低支持版本复验。** Android 8.0（API 26）Pixel 2 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。用 `--device api26 --reader-interactions-only` 验证修订的 WebView 就绪等待，查找续位、书签、选字查找和复制出处 **4／4**。竖排 EPUB 从原生选区触发查找、释义及带出处复制，分别核对目标原文、返回位置和剪贴板。临时构建、签名、样书和模拟器已清理。
