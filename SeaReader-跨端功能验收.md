@@ -6030,3 +6030,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装同一 Relea
 Pixel Tablet 隔离模拟器安装与上节相同的 Release APK，从系统文件导入繁体 Big5 TXT、日文右起竖排 EPUB、阿拉伯文 RTL TXT 与 EPUB。四份样书各与系统「设置」并排，再拖动系统分隔条恢复全宽，窗口宽度均为 2560 → 1270 → 2560 px，第二章原文位置和目录检查 **4／4**。日文另核对恢复全屏后仍有缩窄前可见的原文段落。
 
 以 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --apk <当前 APK>` 复跑，退出码为 0，临时签名、样书和模拟器已清理。
+
+### iPadOS 18.1 当前 Release 最大辅助字号系统分屏（2026-12-13）
+
+iPad Pro 11 英寸 M4 隔离模拟器安装 Release 可执行文件 `fefdb51793b63e5c7136c15903c21723c7d83e2eb71b860d48ce63b7cb54bd3e`。在最大辅助字号下导入繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 与 EPUB，核对四份原件 SHA-256。与 Safari 通过系统多任务分屏菜单并排，再恢复全屏，窗口宽度均为 834 → 504 → 834 pt。四份样书的原文位置、临时目录与恢复后的停靠目录均通过，**4／4**。
+
+以 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --system-split-only --maximum-text-size` 复跑，退出码为 0，临时构建、样书和模拟器已清理。
