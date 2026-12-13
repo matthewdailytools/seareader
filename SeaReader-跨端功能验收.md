@@ -50,7 +50,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 书库工具图标修订后的 Release `55ef0fa5…`。[当前 26.4 回归](#iphone-current-dec13-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。最大辅助字号下核对系统文件交接、章节跳转、末段及冷启动续读，另通过系统分屏 4／4。 | 书库工具图标修订后的 Release `d74a60ae…`。[当前 26.4 多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#apple-current-ipad-accessibility) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种。当前 AAB 在 16 KB 环境通过十二份样书冷启动。此前候选在平板通过系统分屏 4／4。 | [当前 APK](#android-epub-reading-language) · [当前 16 KB AAB](#android-epub-reading-language-aab) · [平板系统分屏](#android-legacy-mobi-tablet-split) |
-| Android 8.0 Pixel 2 原生 Release 模拟器 | `f378ae5e…` APK 完整多语言与冷启动各通过 12／12，旧编码 5／5。回退候选覆盖安装续读 3／3。 | [当前 APK](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
+| Android 8.0 Pixel 2 原生 Release 模拟器 | 当前 APK 完整多语言与冷启动各 12／12、旧编码 5／5、六份 EPUB 语种通过。回退候选覆盖安装续读 3／3。 | [当前 APK](#android-epub-reading-language-api26) · [此前候选](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 当前 APK 通过 12／12、旧编码 5／5、六份 EPUB 语种和 RTL 固定版旋转。 | [当前 APK](#android-epub-reading-language) · [此前片段定位实测](#android-tablet-fragment-return) |
 
 Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两种退出均清除了便携包解压目录、样书与测试数据。另一套完整冒烟连续两次在阅读器「更多」菜单的滚轮消息探针超时。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48306307060/job/148313567892)
@@ -6280,6 +6280,16 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器均安装发布 AP
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 使用上表 APK，各通过 **12／12** 份 TXT／EPUB、**5／5** 项旧编码。通过系统无障碍节点读回简中、英文、韩文、繁中和阿拉伯文的语种标签，从实际竖排页面读回日文 `ja`。Big5 手动更正后仍保留 UTF-16 源偏移 1712。两端均核对日文竖排和阿拉伯文 RTL 的书内查找与旋转回位，平板另外通过 RTL 固定版翻页、缩略图跳转与旋转续读。
 
 复跑命令为 `python3 -B native/tests/verify_android_multilingual.py --device both --apk <当前 APK>`。Release lint、APK 的 16 KB ZIP 对齐及 APK／AAB 的归档完整性和 SHA-256 均通过。
+
+<a id="android-epub-reading-language-api26"></a>
+
+### Android 8.0 EPUB 正文语种修订 APK 的最低系统验证（2026-12-13）
+
+Android 8.0 Pixel 2 API 26 隔离模拟器安装当前 Release APK `5dcc7c4aad314df93e8e09e1691364dc192da28ebac4dd72e44978a46ed8fd32`。通过六语种 TXT／EPUB **12／12** 和旧编码 **5／5**。五份横排 EPUB 从系统无障碍正文节点读回语种，竖排 EPUB 从实际 WebView 页面读回 `ja`。Big5 手动改选后保留 UTF-16 偏移 1712。日文竖排和阿拉伯文 RTL 核对页缘翻页、原文查找、旋转后的两处返回点。阿拉伯文 EPUB 还通过系统触摸滑动，TXT 和 EPUB 分别接受本地数字跳页。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --apk <当前 APK>`，退出码为 0。
+
+在另一台隔离 Pixel 2 上对同一 APK 运行 `--cold-only`。十二份样书通过系统文件选择器导入，删除导入副本并强制停止应用后，**12／12** 从原生书库恢复同一末页及末句。Big5 TXT 为第 20／20 页，日文竖排 EPUB 第 18／18 页，阿拉伯文 RTL TXT 和 EPUB 分别为第 25／25 和 20／20 页。退出码为 0，两轮临时构建、签名、样书和模拟器均已清理。
 
 <a id="android-epub-reading-language-aab"></a>
 
