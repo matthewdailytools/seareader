@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `68c0d648` arm64 Release。[最新 macOS 回归](#macos-dec13-current-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 当前 Release `f041c91b…`。[当前 26.4 回归](#iphone26-dec13-complete-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 当前双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。当前源码在最大辅助字号下通过系统分屏 4／4。 | 当前 Release `091f1599…`。[当前 26.4 回归](#ipad26-dec14-complete-multilingual) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#ipad-current-split-dec13-language) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种，横排段内语种专项通过。当前 AAB 在 16 KB 环境通过覆盖安装，上一 AAB 另通过十二份样书冷启动。当前 APK 在 Android 15 平板通过系统分屏 4／4。 | [当前 APK](#android-dec14-current-phone-and-tablet-multilingual) · [当前 AAB 覆盖安装](#android16kb-accessible-links-upgrade-dec14) · [上一 AAB 冷启动](#android-focus-aab-16kb-dec13) · [平板系统分屏](#android-current-tablet-split-dec13) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种，横排段内语种专项通过。当前 AAB 在 16 KB 环境通过覆盖安装及十二份样书冷启动。当前 APK 在 Android 15 平板通过系统分屏 4／4。 | [当前 APK](#android-dec14-current-phone-and-tablet-multilingual) · [当前 AAB 覆盖安装](#android16kb-accessible-links-upgrade-dec14) · [当前 AAB 冷启动](#android16kb-accessible-links-cold-dec14) · [平板系统分屏](#android-current-tablet-split-dec13) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 当前 APK 完整多语言 12／12、旧编码 5／5，日文竖排英文引文独立节点通过。此前候选冷启动 12／12、覆盖安装续读 3／3。 | [当前 APK](#android-api26-accessible-epub-links-dec14) · [此前最低系统复验](#android-epub-reading-language-api26) · [此前候选](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 当前 APK 通过 12／12、旧编码 5／5、六份 EPUB 语种和 RTL 固定版旋转。 | [当前 APK](#android-dec14-current-phone-and-tablet-multilingual) · [此前片段定位实测](#android-tablet-fragment-return) |
 
@@ -6763,3 +6763,13 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 Android 15 Pixel 6 隔离模拟器实际运行页大小为 16,384 字节。从上一 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4` 覆盖安装当前 AAB `34250078726d59db33b4dc1802542b9e12046901f43c47eb4cc74a06c5f78664` 生成的基础、arm64 和 xxhdpi 分包。三份分包通过实际安装字节哈希及 16 KB ZIP 对齐。繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 分别恢复第 15／15、14／14、18／18 页和原末句。三条书签均跳回开篇，六条文本标注及原测试设备会话均保留。
 
 沿用上节 16 KB 覆盖安装的复跑参数并替换 APK 和 AAB，以 Bundletool 1.17.2 和独立临时 SDK 完成，退出码为 0。临时镜像、分包、构建、签名、样书及模拟器已清理。
+
+<a id="android16kb-accessible-links-cold-dec14"></a>
+
+### SYS-02 Android 当前 AAB 的 16 KB 全新安装与冷启动（2026-12-14）
+
+全新 Android 15 Pixel 6 隔离模拟器报告运行时页为 16,384 字节。用 Bundletool 1.17.2 将同一 AAB `34250078726d59db33b4dc1802542b9e12046901f43c47eb4cc74a06c5f78664` 生成基础、arm64、xxhdpi 分包，核对三份分包的 16 KB ZIP 对齐和设备安装哈希。
+
+通过系统文件入口导入六种语言的十二份 TXT／EPUB。移除系统导入副本并强制停止后，从原生书库逐本冷启动，**12／12** 保留末页和末句。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 与 EPUB 分别恢复第 15／15、14／14、18／18 和 14／14 页。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>`，退出码为 0。临时 SDK、分包、样书、签名和模拟器已清理。
