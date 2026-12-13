@@ -6891,3 +6891,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两端从 TXT、横排 EPUB、日文竖排 EPUB 和 PDF 选区发起书内查找，验证按所选字面文本命中目标、确切跳转和原位置返回，共 **8／8**。横排及竖排 EPUB 的选字释义也通过。Android 15 的竖排验证在长按形成选区后由仪器调用原生浮动菜单命令。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --selected-text-find-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。
+
+### WorkOS 默认内测入口和本地预览配置复验（2026-12-14）
+
+直接请求默认内测服务，未加 Worker 版本覆盖。能力接口确认 WorkOS 可用、注册开启、旧邮件验证码关闭，未登录的 `/api/v1/me` 返回 401。同源网页请求生成 S256 PKCE 授权，回调为 `https://seareader-staging.onlinefreetools.org/auth/callback`，沿重定向到 AuthKit 托管表单返回 200。
+
+本地通过 `scripts/with-scratch.sh node website/workflow.mjs preview` 使用已有配置启动，开发证书使用本地测试连接。能力接口与内测一致，同源授权生成 S256 PKCE 和 `https://localhost:8787/auth/callback`。本轮本地入口的 WorkOS 跟随请求返回 302 后遇到 TLS 握手失败，该项保留待复验。本轮未提交身份，也未更改 WorkOS 或 Worker 配置。预览进程及临时数据已清理。[四端真实授权和同步验收](#workos-public-all-four-native)
