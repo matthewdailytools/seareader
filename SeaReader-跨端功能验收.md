@@ -7174,3 +7174,5 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器运行同一 Release，�
 `verify_apple_workos.py` 可以用 `--default-staging` 从 iPhone 与 iPad 原生账户页连接默认内测。该入口使用客户端固定的线上地址与独立测试 Keychain，无需本地预览证书或指定 Worker 版本。完整运行应由操作者在两个隔离模拟器的 Safari 中使用同一专用 WorkOS 测试账号授权，随后自动核对会话、原书、续读和书签。已有的本地预览模式继续使用 `--root-certificate`。
 
 本轮在 iOS／iPadOS 18.1 执行 `python3 -B native/tests/verify_apple_workos.py --default-staging --preflight`。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的签名模拟器 Debug 可执行文件 SHA-256 为 `6ca1cf13aacbfff2405e24109b02d8d3d7a37314e23827dcdd9cf82ae2c32622`。两个阶段均从原生账户页进入真实 Safari 托管表单并取消，**2／2**，退出码为 0。临时构建、样书、签名、浏览器数据与隔离模拟器已清理。本轮未提交身份，默认内测的实际登录、兑换与同步仍待验收。
+
+**当前官网与同步服务回归。** `scripts/with-scratch.sh node website/workflow.mjs check` 完整通过，四条迁移应用到临时 D1，认证、WorkOS 和同步测试通过，随后完成本地 HTTP 冒烟和内测 Worker 打包 dry-run。测试覆盖原生授权仅兑换一次、取消与过期、已验证内测用户限制、账号间隔离、跨设备记录和原件哈希。该轮用测试凭据和临时存储，未发布 Worker。临时安装、D1 数据和构建已清理。线上内测接入仍要求一个邮箱已验证、位于当前部署白名单且可完成 AuthKit 登录的专用测试身份；本轮未确认有可用身份。
