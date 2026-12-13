@@ -6451,3 +6451,11 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 使用当前源码的隔离 Release 构�
 iPhone 可执行文件 SHA-256 为 `b2703d6094c302dcdef594ee7fc83e5c65711731337a2baf93056e44129649d7`。同一轮 iPad 测完前两份样书后，在阿拉伯文 EPUB 的粘贴权限查询处异常退出。宿主崩溃报告记录 `EXC_BAD_ACCESS`，崩溃栈顶为 `XCTAutomationSupport` 的日志回调，调用链包含无障碍快照与系统日志限流。用相同源码和原样测试在新建 iPad 复跑全部三份，退出码为 0，可执行文件 SHA-256 为 `c2fac49fd85fc33c9d41973900477cf1caa7b6442d059b0fc911e7e3af5eca9c`。未能稳定复现首轮崩溃，保留宿主诊断报告。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --search-only`。iPhone 可用 `--device iphone` 执行同一专项。临时构建、测试书库、模拟器及对应日志已清理。
+
+<a id="apple-cloud-account-ios18-dec13"></a>
+
+### iOS 18.1 账号及同步状态复验（2026-12-13）
+
+当前源码在 iPhone 16 Pro 的 iOS 18.1 隔离模拟器通过 `MobileCloudSyncTests` **9／9**。使用测试传输及隔离 Keychain，核对账号切换后的数据隔离、断网退出、Keychain 写入故障后的重试、固定版 EPUB 同页片段和视口、书签冲突与重新确认、TXT／EPUB／PDF 的跨端阅读锚点，以及重新打开 WorkOS 地址后保留同一授权流程。测试覆盖本地状态和协议交互，真实托管页另行复验。
+
+用 `native/ios/check.sh -only-testing:SeaReaderTests/MobileCloudSyncTests` 指向 iOS 18.1 模拟器复跑，退出码为 0。构建、模拟器及对应日志已清理。
