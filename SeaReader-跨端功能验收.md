@@ -6945,3 +6945,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 **复制出处合并复验。** 竖排长按探针在找到正文后等待 WebView 的绘制就绪回调，再取同一阅读视图的坐标并注入触摸，仍核对完整选区和剪贴板。将「复制出处」纳入 `--reader-interactions-only` 后，Android 15 Pixel 6 和 Android 14 Pixel Tablet 的四组用例共 **8／8**。两端在 TXT、横排 EPUB、日文竖排 EPUB 和 PDF 中均通过来源引用、纯文本复制和阅读位置保持。本轮只修改验收工具，使用同一发布 APK。临时构建、签名和模拟器已清理。
 
 **最低支持版本复验。** Android 8.0（API 26）Pixel 2 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。用 `--device api26 --reader-interactions-only` 验证修订的 WebView 就绪等待，查找续位、书签、选字查找和复制出处 **4／4**。竖排 EPUB 从原生选区触发查找、释义及带出处复制，分别核对目标原文、返回位置和剪贴板。临时构建、签名、样书和模拟器已清理。
+
+### LIB-01 Android 当前候选的系统文件混合批量导入（2026-12-14）
+
+Android 15 Pixel 6 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。从系统文件选择器两次导入同一批五个附件，两次均显示截断 EPUB 的文件名。书库最终只保留繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL EPUB 三份唯一原件。原生仪器读取库内文件，逐本核对 SHA-256；改名 Big5 未增加书目。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --mixed-files-import-only --apk <当前 APK>`。生成器复用真机混合样书，测试切换到列表模式并使用系统多选确认按钮。退出码为 0，临时构建、签名、样书和模拟器已清理。本轮覆盖应用的系统文件选择入口，实体设备的分享面板另待验收。

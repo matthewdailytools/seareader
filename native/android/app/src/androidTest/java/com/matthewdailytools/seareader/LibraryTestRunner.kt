@@ -88,6 +88,7 @@ class LibraryTestRunner : Instrumentation() {
     private var captureBodyPinch = false
     private var verifyConstrainedEpubWindow = false
     private var multilingualReaderMode: String? = null
+    private var mixedImportSha256: String? = null
     private var catalogRefreshFixture: String? = null
     private var multilingualFormat: String? = null
     private var multilingualDirectSwipe = false
@@ -143,6 +144,7 @@ class LibraryTestRunner : Instrumentation() {
         }
         verifyConstrainedEpubWindow = arguments?.getString("constrained_epub_window") == "true"
         multilingualReaderMode = arguments?.getString("multilingual_reader_mode")
+        mixedImportSha256 = arguments?.getString("mixed_import_sha256")
         multilingualFormat = arguments?.getString("multilingual_format")
         multilingualDirectSwipe = arguments?.getString("multilingual_direct_swipe") == "true"
         multilingualTraceSwipe = arguments?.getString("multilingual_trace_swipe") == "true"
@@ -298,6 +300,17 @@ class LibraryTestRunner : Instrumentation() {
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
                     "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
                     "reader-find-continuity" -> listOf(verifyReaderFindContinuity(), verifyReflowAdjacentFind()).joinToString("\n")
+                    "mixed-files-import" -> {
+                        val expected = checkNotNull(mixedImportSha256).split(",").sorted()
+                        Library(targetContext).use { library ->
+                            val actual = library.books().map { book ->
+                                MessageDigest.getInstance("SHA-256").digest(library.file(book).readBytes())
+                                    .joinToString("") { "%02x".format(it) }
+                            }.sorted()
+                            check(expected.size == 3 && actual == expected) { "Unexpected library originals: $actual" }
+                        }
+                        "PASS: mixed Files imports retained three unique originals with matching hashes"
+                    }
                     "reader-bookmark-controls" -> verifyReaderBookmarkControls()
                     "selected-text-find" -> verifySelectedTextFind()
                     "selection-copy-with-source" -> verifySelectionCopyWithSource()

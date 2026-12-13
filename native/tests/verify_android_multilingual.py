@@ -349,6 +349,11 @@ class AndroidUI:
         self.shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
                    "-d", f"file:///storage/emulated/0/Download/{quote(filename, safe='')}")
         self.launch()
+        self.open_import_picker()
+        self.choose_file(filename)
+        return path
+
+    def open_import_picker(self):
         import_labels = ("Import", "导入", "Import Files", "导入文件")
         library_labels = ("Library", "书库")
 
@@ -366,8 +371,6 @@ class AndroidUI:
                 break
         else:
             raise RuntimeError("Could not open the import action in the library")
-        self.choose_file(filename)
-        return path
 
     def choose_file(self, filename):
         def is_file(node):
@@ -709,6 +712,60 @@ def verify_epub_system_exchange(adb, work, exchange_output=None):
         with exchange_output.open("xb") as output:
             output.write(export_bytes)
         print(f"Android system export SHA-256 {hashlib.sha256(export_bytes).hexdigest()}", flush=True)
+
+
+def verify_mixed_files_import(adb, work):
+    from FormatFeed.multilingual_fixtures import write_device_archive
+
+    archive = work / "mixed-device-samples.zip"
+    if not archive.exists():
+        write_device_archive(archive, mixed_share=True)
+    ui = AndroidUI(adb)
+    files = {}
+    with zipfile.ZipFile(archive) as samples:
+        for member in samples.namelist():
+            if member.startswith("mixed-share/"):
+                path = work / Path(member).name
+                path.write_bytes(samples.read(member))
+                files[path.name] = path
+                run(*adb, "push", str(path), f"/sdcard/Download/{path.name}", stdout=subprocess.DEVNULL)
+                ui.shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+                         "-d", f"file:///storage/emulated/0/Download/{path.name}")
+
+    def file_node(name):
+        return ui.wait_for(lambda node: node.get("package") != APP and any(
+            label == name or label.startswith(name + ", ") for label in ui.labels(node)))
+
+    ui.launch()
+    for _ in range(2):
+        ui.open_import_picker()
+        first = "zh-hant-big5.txt"
+        item = ui.wait_for(lambda node: any(
+            label == first or label.startswith(first + ", ") or label in ("Show roots", "Open navigation drawer")
+            for label in ui.labels(node)))
+        if any(label in ("Show roots", "Open navigation drawer") for label in ui.labels(item)):
+            ui.tap(item)
+            ui.button("Downloads")
+        layout = ui.exact("List view", "Grid view")
+        if "List view" in ui.labels(layout):
+            ui.tap(layout)
+        x1, y1, x2, y2 = ui.bounds(file_node(first))
+        x, y = str((x1 + x2) // 2), str((y1 + y2) // 2)
+        ui.shell("input", "swipe", x, y, x, y, "800")
+        for name in files:
+            if name != first:
+                ui.tap(file_node(name))
+        ui.button("Select", "Open", "选择", "打开")
+        ui.wait_for(lambda node: node.get("package") == APP and any(
+            "truncated.epub" in label for label in ui.labels(node)))
+        ui.button("OK", "确定")
+
+    checksums = sorted({hashlib.sha256(path.read_bytes()).hexdigest()
+                        for name, path in files.items() if name != "truncated.epub"})
+    if len(checksums) != 3:
+        raise RuntimeError("Mixed import expected three distinct valid book originals")
+    instrument(adb, "-e", "multilingual_reader_mode", "mixed-files-import",
+               "-e", "mixed_import_sha256", ",".join(checksums))
 
 
 def verify_image_ocr_files(adb, work):
@@ -1893,7 +1950,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, epub_exchange_output=None,
                    catalog_assets=None, wifi_policy=False,
-                   image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
+                   image_ocr_files_only=False, mixed_files_import_only=False, translation_only=False, talkback_theme_only=False,
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False, epub_footnote_styles_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False, home_resume_cards_only=False,
@@ -2177,6 +2234,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if shelf_batch_actions_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "shelf-batch-actions")
+                return
+            if mixed_files_import_only:
+                verify_mixed_files_import(adb, work)
                 return
             if image_ocr_files_only:
                 verify_image_ocr_files(adb, work)
@@ -2517,6 +2577,8 @@ def main():
                        help="Verify refresh preserves the visible Android OPDS row after inserting new entries")
     modes.add_argument("--catalog-return-focus-only", action="store_true",
                        help="Verify that OPDS Back restores the exact source control and scroll position")
+    modes.add_argument("--mixed-files-import-only", action="store_true",
+                       help="Verify mixed system Files import, duplicate rejection and original hashes")
     modes.add_argument("--image-ocr-files-only", action="store_true",
                        help="Verify system Files OCR, clipboard readback and blank/damaged image handling")
     modes.add_argument("--pdf-outline-position-only", action="store_true",
@@ -2765,6 +2827,7 @@ def main():
                                            if args.catalog_download_formats_only else None),
                            wifi_policy=args.wifi_download_policy,
                            image_ocr_files_only=args.image_ocr_files_only,
+                           mixed_files_import_only=args.mixed_files_import_only,
                            translation_only=args.translation_only,
                            talkback_theme_only=args.talkback_theme_only,
                            talkback_text_focus_only=args.talkback_text_focus_only,
