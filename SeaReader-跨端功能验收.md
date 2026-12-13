@@ -6879,3 +6879,9 @@ Pixel 2 API 26 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d19908
 Android 8.0 Pixel 2 与 Android 15 Pixel 6 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。原生仪器暂缓后台打开任务，从首页续读和书库各点开一本 TXT 后按系统返回键。两项打开均取消，释放后台任务后原书不会重新打开，原有打开时间不变。随后在同一书库选择另一份 TXT，可读到对应正文，退出后返回原书库。两端均通过。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --pending-reader-back-only --apk <当前 APK>`，退出码为 0。此模式的 `both` 使用 API 26 和 API 35 手机。临时构建、签名、样书和模拟器已清理。
+
+### SRC-02／SYS-01 当前 Android 候选在下载预览丢失后的恢复（2026-12-14）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。从一条指向缺失下载文件的预览记录启动，简体中文、英语和日语的错误标题及正文均匹配。确认后清除旧预览记录，并回到对应语言的下载页，两端合计 **6／6**。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --localized-preview-only --apk <当前 APK>`，退出码为 0。本轮覆盖本地预览记录恢复，网络故障和重试见 SRC-02 下载专项。临时构建、签名、样书及模拟器已清理。
