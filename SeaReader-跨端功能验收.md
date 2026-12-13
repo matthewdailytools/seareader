@@ -6911,3 +6911,9 @@ Android 15 Pixel 6 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d1
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。原生账户页通过三组模拟传输场景。同步存储暂时不可读时保留操作日志和凭据，恢复后继续使用同一设备会话。退出先清理本机会话，网络请求失败后仍保持退出。取消撤销保留另一设备，确认后撤销该设备，当前凭据收到 401 时清理本机会话。重开浏览器复用原 WorkOS 授权，取消后可开始新授权。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only --apk <当前 APK>`，退出码为 0。临时构建、签名和模拟器已清理。[真实 WorkOS 授权和四端同步](#workos-public-all-four-native)
+
+### iPadOS 18.1 当前源码的同步逻辑回归（2026-12-14）
+
+iPad Pro 11 英寸 M4 隔离模拟器运行 `051ea8bd` 的 arm64 Release，`MobileCloudSyncTests` **9 项通过、0 项失败、0 项跳过**。覆盖固定版 EPUB 同页同步保留片段、缩放和视口，TXT／EPUB／PDF 阅读锚点，账号切换隔离，书签冲突重新确认，恢复书目后的待同步书签，离线退出、Keychain 失败重试、本地同步状态恢复和 WorkOS 浏览器重开。
+
+使用隔离 Keychain 和测试传输。复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileCloudSyncTests` 指定同型 iPadOS 18.1 隔离模拟器。临时构建、书库、模拟器、结果包及本次设备日志已清理。[真实 WorkOS 四端联调](#workos-public-all-four-native)
