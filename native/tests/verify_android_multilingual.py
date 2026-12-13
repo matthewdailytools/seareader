@@ -736,9 +736,37 @@ def verify_mixed_files_import(adb, work, *, share=False):
         return ui.wait_for(lambda node: node.get("package") != APP and any(
             label == name or label.startswith(name + ", ") for label in ui.labels(node)))
 
+    def big5_folio(marker):
+        ui.wait_for(lambda node: node.get("package") == APP and
+                    any(marker in label for label in ui.labels(node)))
+        progress = ui.wait_for(lambda node: re.match(r"^(?:\d+[–-])?\d+ / \d+(?:\n|$)", node.get("text", "")))
+        return progress, progress.get("text").splitlines()[0]
+
+    def open_big5(marker):
+        def control(nodes):
+            app_nodes = [node for node in nodes if node.get("package") == APP]
+            if any(marker in label for node in app_nodes for label in ui.labels(node)):
+                return "reading", None
+            for labels, action in ((("zh-hant-big5", "renamed-big5"), "book"),
+                                   (("Back", "返回"), "back"), (("Library", "书库"), "library")):
+                for node in reversed(app_nodes):
+                    if any(label.startswith(labels) for label in ui.labels(node)):
+                        return action, node
+            return None
+
+        for _ in range(5):
+            action, node = ui.wait_for_match(control)
+            if action == "reading":
+                return
+            ui.tap(node)
+            if action == "book":
+                return
+        raise RuntimeError("Could not open the shared Big5 original")
+
     if not share:
         ui.launch()
-    for _ in range(2):
+    saved_folio = None
+    for attempt in range(2):
         if share:
             component = ui.shell("cmd", "package", "resolve-activity", "--brief",
                                  "-a", "android.intent.action.OPEN_DOCUMENT",
@@ -796,6 +824,22 @@ def verify_mixed_files_import(adb, work, *, share=False):
             "truncated.epub" in label for label in ui.labels(node)))
         ui.button("OK", "确定")
         print("Mixed file batch displayed the damaged EPUB error", flush=True)
+        if share and attempt == 0:
+            open_big5("繁體中文舊編碼起點。")
+            progress, opening = big5_folio("繁體中文舊編碼起點。")
+            ui.go_to_page(progress, opening.split(" / ")[-1])
+            _, saved_folio = big5_folio("繁體中文舊編碼終點。")
+            if saved_folio == opening:
+                raise RuntimeError("Shared Big5 original did not advance to its last page")
+            ui.shell("input", "keyevent", "KEYCODE_BACK")
+    if share:
+        ui.shell("am", "force-stop", APP)
+        ui.launch()
+        open_big5("繁體中文舊編碼終點。")
+        _, reopened = big5_folio("繁體中文舊編碼終點。")
+        if reopened != saved_folio:
+            raise RuntimeError(f"Repeated system sharing changed the saved folio: {saved_folio} → {reopened}")
+        print(f"Repeated system sharing retained Big5 folio {reopened} after a cold launch", flush=True)
 
     checksums = sorted({hashlib.sha256(path.read_bytes()).hexdigest()
                         for name, path in files.items() if name != "truncated.epub"})

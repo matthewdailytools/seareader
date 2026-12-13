@@ -6990,3 +6990,5 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装临时签名 Release，可执行
 **iPadOS 18.1 系统分享面板复验。** iPad Pro 11 英寸 M4 隔离模拟器安装临时签名 Release，可执行文件 SHA-256 为 `9d93c6c13d0c90461c84d016e5bbbd65d855c2deae300a7bcec235467b18cd7c`。独立发送应用两次从平板系统分享面板向 SeaReader 扩展传送五份混合附件。两次均显示截断 EPUB 的文件名；库内最终三份原件与输入逐字节一致。复跑使用上述命令并将设备改为 `--device ipad`，退出码为 0。临时签名、发送应用、样书及模拟器已清理。
 
 **重复系统分享后的冷启动续读。** iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用临时签名 Release `a83c850bd2b28035f351048d7dfc6229227ee127d6dd4b06be20f3835aa13664`。第一次分享后通过原生精确页码控件跳到 Big5 TXT 末页并退出阅读。第二次分享同一批附件后结束应用，从书库重开。iPhone 恢复第 16／16 页，iPad 恢复第 9–10／10 页，均显示原末段。两端仍只有三份逐字节匹配的原件，两次坏附件提示均通过。复跑用 `--device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --mixed-files-share-only`，退出码为 0。临时构建、签名、样书、发送应用和模拟器已清理。
+
+**Android 重复系统分享后的冷启动续读。** Android 15 Pixel 6 与 Android 14 Pixel Tablet 重复分享同一批五份附件。第一次分享后通过原生页码输入跳到 Big5 TXT 末页，第二次分享后结束应用再从书库打开。手机恢复第 15／15 页，平板恢复第 13–14／14 页，两端均显示原末段。两次坏附件提示均通过，书库仍仅三份原件且 SHA-256 全部匹配。复跑用 `--device both --mixed-files-share-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。
