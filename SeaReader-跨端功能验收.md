@@ -6697,3 +6697,5 @@ iPad Pro 11 英寸 M4 隔离模拟器使用 `a5164633` 源码的 Release，可�
 Android 15 Pixel Tablet 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。保持 TalkBack 连接，在阿拉伯文 RTL TXT 和日文竖排 EPUB 分别核对系统浅色、系统深色、独立护眼、系统切回浅色后保留护眼、恢复跟随系统五个阶段。十个阶段均核对实际纸色像素，并从 TalkBack 焦点读回对应正文，**10／10**。本轮检查焦点和无障碍原文，实体探索手势和实际播报声音仍待验。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-theme-only --apk <当前 APK>`，退出码为 0。临时构建、样书、签名及模拟器已清理。
+
+**Android 15 手机焦点复验。** Pixel 6 隔离模拟器安装同一 APK，保持 TalkBack 及触摸探索启用。在同一原生阅读窗口对阿拉伯文 RTL TXT 执行纸色五阶段及两次追加的系统深浅色往返，**9／9**。核对像素纸色、窗口焦点与同一段无障碍正文，系统切换后无需重新选择原文。复跑用 `--device phone --talkback-text-focus-only --apk <当前 APK>`，退出码为 0。临时构建、样书、签名及模拟器已清理。
