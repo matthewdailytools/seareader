@@ -66,6 +66,14 @@ internal enum class EpubReadingFlow(val property: String) {
     }
 }
 
+internal data class EpubLanguageSpan(val start: Int, val end: Int, val locale: Locale) {
+    fun relativeTo(low: Int, high: Int): EpubLanguageSpan? {
+        val first = maxOf(start, low)
+        val last = minOf(end, high)
+        return if (first < last) copy(start = first - low, end = last - low) else null
+    }
+}
+
 private data class EpubPage(
     val title: String, val text: String, val chapterStart: Int?,
     val links: List<EpubInlineLink> = emptyList(), val figures: List<NativeDocument.Illustration> = emptyList(),
@@ -73,6 +81,7 @@ private data class EpubPage(
     val continuesChapter: Boolean,
     val emphasis: List<NativeDocument.Emphasis> = emptyList(),
     val paragraphDirections: List<EpubParagraphDirectionSpan> = emptyList(),
+    val languages: List<EpubLanguageSpan> = emptyList(),
     val readingFlow: EpubReadingFlow = EpubReadingFlow.AUTO,
     val reflowable: Boolean = true
 )
@@ -157,6 +166,7 @@ internal class Epub private constructor(
     override fun text(page: Int): String = pages[page].text
     override fun emphasis(page: Int) = pages[page].emphasis
     fun paragraphDirections(page: Int) = pages[page].paragraphDirections
+    fun languages(page: Int) = pages[page].languages
     override fun textSearchWindow(page: Int, lookahead: Int): TextSearchWindow {
         val body = pages[page].text
         if (lookahead == 0 || pages.getOrNull(page + 1)?.continuesChapter != true) {
@@ -490,8 +500,8 @@ internal class Epub private constructor(
                 val chapterTitle = heading.find(markup)?.groupValues?.get(1)
                     ?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_COMPACT).toString().trim() }.orEmpty()
                 val body = markup.replace(nonBody, "")
+                val locale = chapterLocale(body)
                 if (chapter == 0 || commonLocale != null) {
-                    val locale = chapterLocale(body)
                     commonLocale = if (chapter == 0 || commonLocale == locale) locale else null
                 }
                 val styles = if (fixed) null else writingStyles(markup) { href ->
@@ -500,7 +510,7 @@ internal class Epub private constructor(
                 val writing = styles?.let {
                     chapterWriting(body, it, EpubWriting.parse(rendition["rendition:writing-mode"]))
                 } ?: EpubWriting.HORIZONTAL
-                val parsed = parseBody(body, styles, writing)
+                val parsed = parseBody(body, styles, writing, locale)
                 val leaves = when {
                     fixed -> listOf(parsed.text)
                     keepVerticalRunsTogether && writing != EpubWriting.HORIZONTAL ->
@@ -574,12 +584,19 @@ internal class Epub private constructor(
                         if (local.start < local.end) directionsByPage.getOrPut(page) { mutableListOf() }.add(local)
                     }
                 }
+                val languagesByPage = mutableMapOf<Int, MutableList<EpubLanguageSpan>>()
+                for (span in parsed.languages) {
+                    for (page in pageAt(span.start)..pageAt(span.end - 1)) {
+                        val local = span.relativeTo(offsets[page - base], offsets[page - base + 1]) ?: continue
+                        languagesByPage.getOrPut(page) { mutableListOf() }.add(local)
+                    }
+                }
                 leaves.forEachIndexed { index, value ->
                     pages.add(EpubPage(if (index == 0) chapterTitle else "", value,
                         if (sharedChapterOrder && index == 0) chapter else null,
                         figures = figures[base + index].orEmpty(), writing = writing, continuesChapter = index > 0,
                         emphasis = emphasisByPage[base + index].orEmpty(), paragraphDirections = directionsByPage[base + index].orEmpty(),
-                        readingFlow = flow, reflowable = reflowable,
+                        languages = languagesByPage[base + index].orEmpty(), readingFlow = flow, reflowable = reflowable,
                         verticalSpans = spans[base + index].orEmpty().filter { it.end <= offsets[index + 1] }
                             .map { it.copy(start = it.start - offsets[index], end = it.end - offsets[index]) }))
                 }
@@ -806,7 +823,8 @@ internal class Epub private constructor(
         private data class ParsedBody(val text: String, val links: List<MarkupLink>,
                                       val anchors: Map<String, Int>, val images: List<Illustration>,
                                       val verticalSpans: List<EpubVerticalSpan>, val emphasis: List<Emphasis>,
-                                      val paragraphDirections: List<EpubParagraphDirectionSpan>)
+                                      val paragraphDirections: List<EpubParagraphDirectionSpan>,
+                                      val languages: List<EpubLanguageSpan>)
         private const val anchorScheme = "seareader-internal-anchor:"
         private const val epubNamespace = "http://www.idpf.org/2007/ops"
         private val heading = Regex("<(?:title|h[1-3])(?:\\s[^>]*)?>(.*?)</(?:title|h[1-3])>",
@@ -842,6 +860,10 @@ internal class Epub private constructor(
                 language = attributes["xml:lang"] ?: attributes["lang"] ?: language
                 if (name == "body") break
             }
+            return readingLocale(language)
+        }
+
+        private fun readingLocale(language: String?): Locale? {
             val tag = language?.trim()?.takeIf { it.isNotEmpty() && it.length <= 63 } ?: return null
             return runCatching { Locale.Builder().setLanguageTag(tag).build() }.getOrNull()
                 ?.takeIf { it.language.isNotEmpty() && it.language != "und" }
@@ -942,7 +964,83 @@ internal class Epub private constructor(
             }
         }
 
-        private fun parseBody(body: String, styles: EpubWritingStyles?, writing: EpubWriting): ParsedBody {
+        private data class LanguageChange(val ordinal: Int, val locale: Locale?)
+        private val languageAttribute = Regex("""\s(?:xml:)?lang\s*=""", RegexOption.IGNORE_CASE)
+
+        private fun attachLanguages(source: String, canonical: SpannableStringBuilder, chapterLocale: Locale?) {
+            if (!languageAttribute.containsMatchIn(source) || source.contains("<seareader-language-", ignoreCase = true)) return
+            val scopes = mutableListOf<Pair<String, Locale?>>()
+            val changes = mutableListOf<LanguageChange>()
+            var emitted = chapterLocale
+            val marked = buildString {
+                var cursor = 0
+                fun emitText(end: Int) {
+                    if (cursor == end) return
+                    val locale = if (scopes.isEmpty()) chapterLocale else scopes.last().second
+                    if (locale != emitted && (cursor until end).any { !source[it].isWhitespace() }) {
+                        val tag = "seareader-language-${changes.size}"
+                        changes.add(LanguageChange(changes.size, locale))
+                        append("<$tag></$tag>")
+                        emitted = locale
+                    }
+                    append(source, cursor, end)
+                }
+                for (match in markupTag.findAll(source)) {
+                    emitText(match.range.first)
+                    cursor = match.range.last + 1
+                    append(match.value)
+                    val name = match.groupValues[2].lowercase()
+                    if (name.isEmpty()) continue
+                    if (match.groupValues[1] == "/") {
+                        val close = scopes.indexOfLast { it.first == name }
+                        if (close >= 0) scopes.subList(close, scopes.size).clear()
+                    } else if (name !in voidTags && !match.value.endsWith("/>")) {
+                        if (scopes.size >= 256 || changes.size >= 16_384) return
+                        val parent = if (scopes.isEmpty()) chapterLocale else scopes.last().second
+                        val attributes = markupAttributes(match.groupValues[3])
+                        val declared = attributes["xml:lang"] ?: attributes["lang"]
+                        val language = if (name == "html" || name == "body" || declared == null) parent
+                            else readingLocale(declared) ?: Locale.ROOT
+                        scopes.add(name to language)
+                    }
+                }
+                emitText(source.length)
+            }
+            if (changes.isEmpty()) return
+            val parsed = Html.fromHtml(marked, Html.FROM_HTML_MODE_COMPACT, null) { opening, tag, output, _ ->
+                if (opening && tag.startsWith("seareader-language-")) {
+                    val change = tag.substringAfterLast('-').toIntOrNull()?.let(changes::getOrNull)
+                    if (change != null) output.setSpan(change, output.length, output.length, Spanned.SPAN_MARK_MARK)
+                }
+            }
+            if (parsed.toString() != canonical.toString()) return
+            for (change in changes) {
+                val offset = parsed.getSpanStart(change)
+                if (offset >= 0) canonical.setSpan(change, offset, offset, Spanned.SPAN_MARK_MARK)
+            }
+        }
+
+        private fun languageSpans(text: Spanned, leading: Int, length: Int, chapterLocale: Locale?): List<EpubLanguageSpan> {
+            val end = leading + length
+            val changes = text.getSpans(0, text.length, LanguageChange::class.java)
+                .sortedWith(compareBy({ text.getSpanStart(it) }, LanguageChange::ordinal))
+            var start = leading
+            var current = chapterLocale
+            return buildList {
+                for (change in changes) {
+                    val offset = text.getSpanStart(change).coerceIn(leading, end)
+                    val locale = current
+                    if (locale != null && start < offset) add(EpubLanguageSpan(start - leading, offset - leading, locale))
+                    start = offset
+                    current = change.locale
+                }
+                val locale = current
+                if (locale != null && start < end) add(EpubLanguageSpan(start - leading, length, locale))
+            }
+        }
+
+        private fun parseBody(body: String, styles: EpubWritingStyles?, writing: EpubWriting,
+                              chapterLocale: Locale? = null): ParsedBody {
             val ids = mutableListOf<String>()
             val descriptions = mutableMapOf<String, ArrayDeque<String>>()
             val marked = markupTag.replace(body) { tag ->
@@ -995,6 +1093,7 @@ internal class Epub private constructor(
             val text = SpannableStringBuilder(Html.fromHtml(source, Html.FROM_HTML_MODE_COMPACT))
             val paragraphs = styles?.let { EpubParagraphMarkup.create(body, it, writing) }
             paragraphs?.attach(source, text)
+            if (writing == EpubWriting.HORIZONTAL && styles != null) attachLanguages(source, text, chapterLocale)
             val spans = text.getSpans(0, text.length, URLSpan::class.java)
             val markerRanges = spans.mapNotNull { span ->
                 val ordinal = span.url.takeIf { it.startsWith(anchorScheme) }?.removePrefix(anchorScheme)?.toIntOrNull()
@@ -1038,7 +1137,9 @@ internal class Epub private constructor(
                 if (start < end) Emphasis(start, end, span.style) else null
             }
             return ParsedBody(plain, links, offsets.filterKeys { !it.startsWith("seareader-generated-vertical-") },
-                images, verticalSpans, emphasis, paragraphs?.spans(text, leading, plain).orEmpty())
+                images, verticalSpans, emphasis, paragraphs?.spans(text, leading, plain).orEmpty(),
+                if (writing == EpubWriting.HORIZONTAL && styles != null) languageSpans(text, leading, plain.length, chapterLocale)
+                else emptyList())
         }
 
         private data class GlossaryPair(val term: String, val definition: String, val termId: String?, val definitionId: String?)

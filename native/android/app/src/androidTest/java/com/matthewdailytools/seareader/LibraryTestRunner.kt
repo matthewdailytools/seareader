@@ -9800,6 +9800,20 @@ class LibraryTestRunner : Instrumentation() {
                         it.isTextSelectable && expected.all { (label, _) -> label in it.text } && it.layout != null
                     }
                 }
+                val english = "Natural English direction."
+                val node = waitForAccessibilityNode(english) { it.isVisibleToUser && it.text?.contains(english) == true }
+                val spoken = checkNotNull(node.text as? Spanned)
+                val englishStart = spoken.indexOf(english)
+                val englishEnd = englishStart + english.length
+                val englishSpans = spoken.getSpans(englishStart, englishEnd, LocaleSpan::class.java)
+                check(englishSpans.singleOrNull()?.locales?.get(0)?.toLanguageTag() == "en") {
+                    "$variant English quotation did not have its own accessibility language"
+                }
+                val arabicStart = spoken.indexOf(expected.first().first)
+                check(spoken.getSpans(arabicStart, arabicStart + 1, LocaleSpan::class.java)
+                    .singleOrNull()?.locales?.get(0)?.toLanguageTag() == "ar") {
+                    "$variant Arabic paragraph did not retain its accessibility language"
+                }
                 runOnMainSync {
                     val layout = checkNotNull(leaf.layout)
                     check(leaf.sourceText.toString().trimEnd('\r', '\n') == source) {
@@ -9823,7 +9837,7 @@ class LibraryTestRunner : Instrumentation() {
                 }
             }
         }
-        return "PASS: seven authored EPUB paragraph directions in both flowing and mixed books with exact UTF-16 offsets and clipboard text"
+        return "PASS: seven authored EPUB paragraph directions in both flowing and mixed books with exact UTF-16 offsets and clipboard text; Arabic and English accessibility languages preserved"
     }
 
     private fun verifyMeasuredParagraphDirection(): String {

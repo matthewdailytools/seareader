@@ -5894,8 +5894,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun readerTextBlock(directions: ReaderDirectionMarks, padded: Boolean, measured: Boolean = false) =
-        ReaderTextBlock(this, directions, (document as? Epub)?.commonChapterLocale) { readerTextSelection?.finish() }.apply {
+    private fun readerTextBlock(directions: ReaderDirectionMarks, padded: Boolean, measured: Boolean = false,
+                                languages: List<EpubLanguageSpan> = emptyList()) =
+        ReaderTextBlock(this, directions, languages) { readerTextSelection?.finish() }.apply {
             textSize = preferences.getInt(ReaderDisplaySettings.FONT_SIZE_KEY, 21).toFloat()
             setTextColor(palette.ink)
             configureReaderText(this, padded, measured)
@@ -6047,7 +6048,7 @@ class MainActivity : Activity() {
             if (book != null) addInlineTextNotes(doc, book, inlineNoteRanges)
         }
         val directions = doc.readerParagraphDirections?.marksFor(start, body) ?: ReaderDirectionMarks.EMPTY
-        return readerTextBlock(directions, padded, measured = true).apply {
+        return readerTextBlock(directions, padded, measured = true, languages = epub?.languages(start, bodyEnd).orEmpty()).apply {
             setSourceText(decorated())
             setTextIsSelectable(true)
             if (links.isNotEmpty() || hasInlineNotes) {
@@ -6167,7 +6168,8 @@ class MainActivity : Activity() {
             val sourceBase = (doc as? Epub)?.paragraphText?.base(index) ?: doc.sourceOffset(index)
             fun textBlock(blockStart: Int, blockEnd: Int, padded: Boolean) = readerTextBlock(
                 sourceBase?.let { doc.readerParagraphDirections?.marksFor(it + blockStart, text.subSequence(blockStart, blockEnd)) }
-                    ?: ReaderDirectionMarks.EMPTY, padded
+                    ?: ReaderDirectionMarks.EMPTY, padded,
+                languages = (doc as? Epub)?.languages(index)?.mapNotNull { it.relativeTo(blockStart, blockEnd) }.orEmpty()
             ).apply {
                 tag = blockStart
                 fun content() = SpannableString(pageContent.subSequence(blockStart, blockEnd))

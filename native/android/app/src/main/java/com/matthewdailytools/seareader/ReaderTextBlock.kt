@@ -20,7 +20,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.ViewCompat
-import java.util.Locale
 import kotlin.math.floor
 
 internal class InlineTextNote(val anchor: TextNoteAnchor, val open: (View) -> Boolean)
@@ -28,7 +27,7 @@ internal class InlineTextNote(val anchor: TextNoteAnchor, val open: (View) -> Bo
 // The reader uses the platform Material theme and native text selection.
 @SuppressLint("AppCompatCustomView")
 internal class ReaderTextBlock(context: Context, private val directions: ReaderDirectionMarks,
-                               private val readingLocale: Locale?,
+                               private val languages: List<EpubLanguageSpan>,
                                private val finishSelection: () -> Unit) : TextView(context) {
     var sourceText: CharSequence = ""
         private set
@@ -44,10 +43,14 @@ internal class ReaderTextBlock(context: Context, private val directions: ReaderD
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
-        val locale = readingLocale ?: return
+        if (languages.isEmpty()) return
         val spoken = info.text?.takeIf { it.isNotEmpty() } ?: return
         info.text = SpannableString(spoken).apply {
-            setSpan(LocaleSpan(locale), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            for (span in languages) {
+                val start = directions.layoutOffset(span.start).coerceAtMost(length)
+                val end = directions.layoutOffset(span.end).coerceAtMost(length)
+                if (start < end) setSpan(LocaleSpan(span.locale), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
     }
 
