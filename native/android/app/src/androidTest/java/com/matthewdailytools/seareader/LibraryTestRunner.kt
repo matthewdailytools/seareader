@@ -291,6 +291,8 @@ class LibraryTestRunner : Instrumentation() {
                         verifyCloudDeviceRevocation()).joinToString("\n")
                     "cloud-upgrade-seed" -> verifyCloudUpgradeSession(seed = true)
                     "cloud-upgrade-restore" -> verifyCloudUpgradeSession(seed = false)
+                    "annotation-upgrade-seed" -> verifyUpgradeAnnotations(seed = true)
+                    "annotation-upgrade-restore" -> verifyUpgradeAnnotations(seed = false)
                     "series-overview-viewport" -> verifySeriesOverviewViewport()
                     "shelf-batch-actions" -> verifyShelfBatchActions()
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
@@ -1453,6 +1455,34 @@ class LibraryTestRunner : Instrumentation() {
             runOnMainSync { panel.close(); activity.finish() }
             waitForIdleSync()
         }
+    }
+
+    private fun verifyUpgradeAnnotations(seed: Boolean): String {
+        Library(targetContext).use { library ->
+            val books = library.books()
+            check(books.map { it.format }.sorted() == listOf("EPUB", "TXT", "TXT"))
+            for (book in books) {
+                NativeDocument.open(library.file(book), book).use { document ->
+                    val text = checkNotNull(document.text(0))
+                    val start = text.indexOfFirst { !it.isWhitespace() }
+                    check(start >= 0 && text.length >= start + 16)
+                    val highlight = TextHighlight(0, start, start + 6, text.substring(start, start + 6))
+                    val selection = TextHighlight(0, start + 8, start + 16, text.substring(start + 8, start + 16))
+                    val note = "Upgrade annotation QA · ${book.title}"
+                    if (seed) {
+                        check(library.highlightEntries(book.id).isEmpty())
+                        library.saveTextSelection(book.id, listOf(highlight), PdfMarkStyle.MINT)
+                        library.saveTextSelectionNote(book.id, listOf(selection), note, style = null)
+                    }
+                    check(library.highlightEntries(book.id).size == 2)
+                    val painted = checkNotNull(library.findTextSelection(book.id, listOf(highlight)))
+                    check(painted.style == PdfMarkStyle.MINT && !painted.noteOnly && painted.note.isEmpty())
+                    val unpainted = checkNotNull(library.findTextSelection(book.id, listOf(selection)))
+                    check(unpainted.noteOnly && unpainted.note == note)
+                }
+            }
+        }
+        return if (seed) "ANDROID UPGRADE ANNOTATIONS SEEDED" else "ANDROID UPGRADE ANNOTATIONS RESTORED"
     }
 
     private fun verifyCloudUpgradeSession(seed: Boolean): String {

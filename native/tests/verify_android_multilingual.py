@@ -1658,7 +1658,7 @@ def capture_cold_failure(adb, destination, profile):
 
 
 def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=None,
-                       verify_upgrade_session=False, verify_upgrade_bookmarks=False):
+                       verify_upgrade_session=False, verify_upgrade_bookmarks=False, verify_upgrade_annotations=False):
     ui = AndroidUI(adb)
 
     def show_folio(marker=None, last=False):
@@ -1759,7 +1759,9 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
             open_reader_action("Annotations", "标注")
             ui.button("Page 1", "第 1 页")
             ui.button("Go to Original", "跳转")
-            _, opening = show_folio(first_marker)
+            # Annotated text can be split across separate accessibility nodes.
+            # The annotation instrument verifies the original text ranges separately.
+            _, opening = show_folio(None if verify_upgrade_annotations else first_marker)
             if not re.match(r"^1(?:[–-]\d+)? / ", opening):
                 raise RuntimeError(f"{filename}: bookmark returned to {opening}, expected the opening page")
             print(f"UPDATE BOOKMARK PASS {filename} {opening}", flush=True)
@@ -1778,7 +1780,15 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
         raise RuntimeError("Missing upgrade fixtures")
     if verify_upgrade_session:
         instrument(adb, "-e", "multilingual_reader_mode", "cloud-upgrade-seed")
+    if verify_upgrade_annotations:
+        output = instrument(adb, "-e", "multilingual_reader_mode", "annotation-upgrade-seed")
+        if "ANDROID UPGRADE ANNOTATIONS SEEDED" not in output:
+            raise RuntimeError("The old version did not save the test annotations")
     install_replacement()
+    if verify_upgrade_annotations:
+        output = instrument(adb, "-e", "multilingual_reader_mode", "annotation-upgrade-restore")
+        if "ANDROID UPGRADE ANNOTATIONS RESTORED" not in output:
+            raise RuntimeError("The new version did not restore the test annotations")
     if verify_upgrade_session:
         output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-upgrade-restore")
         if "ANDROID CLOUD UPGRADE SESSION RESTORED" not in output:
@@ -1864,7 +1874,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    vertical_reflow_only=False, epub_illustration_viewer_only=False, large_txt_index_only=False,
                    measured_txt_only=False, authored_epub_direction_only=False,
                    large_txt_import_only=False, import_integrity_only=False, system_split_assets=None, replacement=None,
-                   split_archive=None, upgrade_to_splits=False, verify_upgrade_session=False, verify_upgrade_bookmarks=False,
+                   split_archive=None, upgrade_to_splits=False, verify_upgrade_session=False,
+                   verify_upgrade_bookmarks=False, verify_upgrade_annotations=False,
                    bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, epub_exchange_output=None,
@@ -2302,7 +2313,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 try:
                     verify_cold_reopen(adb, cold_assets, large_text=large_text, install_replacement=install_replacement,
                                        verify_upgrade_session=verify_upgrade_session,
-                                       verify_upgrade_bookmarks=verify_upgrade_bookmarks)
+                                       verify_upgrade_bookmarks=verify_upgrade_bookmarks,
+                                       verify_upgrade_annotations=verify_upgrade_annotations)
                 except Exception:
                     if cold_failure_evidence is not None:
                         capture_cold_failure(adb, cold_failure_evidence, key)
@@ -2420,6 +2432,8 @@ def main():
                         help="Check Keystore session retention when both upgrade candidates support WorkOS")
     parser.add_argument("--verify-upgrade-bookmarks", action="store_true",
                         help="Add and reopen each fixture's opening bookmark across an APK upgrade")
+    parser.add_argument("--verify-upgrade-annotations", action="store_true",
+                        help="Verify colored highlights and unpainted text notes across an APK upgrade")
     parser.add_argument("--bundletool", default="bundletool", help="Bundletool command for split installation")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
@@ -2586,6 +2600,8 @@ def main():
         parser.error("--verify-upgrade-session requires --upgrade-from")
     if args.verify_upgrade_bookmarks and not args.upgrade_from:
         parser.error("--verify-upgrade-bookmarks requires --upgrade-from")
+    if args.verify_upgrade_annotations and not args.upgrade_from:
+        parser.error("--verify-upgrade-annotations requires --upgrade-from")
     if args.kindlegen_fixture_port is not None:
         if not args.native_only:
             parser.error("--kindlegen-fixture-port requires --native-only")
@@ -2708,6 +2724,7 @@ def main():
                            split_archive=archive, upgrade_to_splits=previous is not None and archive is not None,
                            verify_upgrade_session=args.verify_upgrade_session,
                            verify_upgrade_bookmarks=args.verify_upgrade_bookmarks,
+                           verify_upgrade_annotations=args.verify_upgrade_annotations,
                            bundletool=args.bundletool, native_only=args.native_only,
                            reading_display_only=args.reading_display_only,
                            flow_defaults_only=args.flow_defaults_only,
