@@ -7134,3 +7134,16 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 APK `53280e
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。单页模式下，两端分别通过本页链接列表、触摸原书链接、印刷页码和目录到达物理第 2 页的原书片段，再核对返回前的平移和缩放。连续滚动模式下，两端均通过印刷页码跳转并返回。应用重开后，两端从第 2 页保留 230% 缩放和归一化视口中心 (0.9141, 0.9028)，截图检测到目标标记。双页和旋转由[上一轮专项](#fmt-02rd-02-当前-android-固定版-epub-的横竖屏与原位返回2026-12-14)覆盖。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --fixed-epub-fragments-only --apk <当前 APK>`，退出码为 0。临时构建、样书、签名与隔离模拟器已清理。
+
+### FMT-01 当前 iOS／iPadOS 18.1 的大 TXT 首屏、分页与续读（2026-12-14）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器使用同一 Release，可执行文件 SHA-256 为 `1aae6cc14ad3db6e4787d0d83eaec196a4d2b889dbb177f7fb35a92bbf03f066`。两端均经系统文件选择器导入约 14 MiB 的分行和单行 UTF-8 样书，四份入库原件均通过 SHA-256 核对。两端均显示开篇繁体原文，按页码跳到末页并确认末字。结束进程后均恢复末页，**4／4**。
+
+| 设备 | 样书 | 首屏正文 | 完整页数可用 | 冷启动恢复页 |
+| --- | --- | --- | --- | --- |
+| iPhone 16 Pro | 分行 | 1.995 秒 | 10.054 秒 | 28,617 |
+| iPhone 16 Pro | 单行 | 1.973 秒 | 12.113 秒 | 21,463 |
+| iPad Pro 11 英寸 M4 | 分行 | 2.164 秒 | 6.291 秒 | 9,062 |
+| iPad Pro 11 英寸 M4 | 单行 | 2.040 秒 | 6.148 秒 | 9,062 |
+
+各组单次采样，从点按书目起计，包含 XCUITest 查询和首屏像素采样。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --large-txt-import-only`，退出码为 0。临时构建、样书、报告和隔离模拟器已清理。
