@@ -127,8 +127,19 @@ def install_split_apks(work, sdk, key, adb, bundletool, archive, *, replace=Fals
     apks = sorted(splits.rglob("*.apk"))
     if len(apks) < 2:
         raise RuntimeError(f"Expected multiple APK splits for {key}")
+    build_tools = sdk / "build-tools/35.0.0"
+    certificates = set()
     for apk in apks:
-        run(str(sdk / "build-tools/35.0.0/zipalign"), "-c", "-P", "16", "4", str(apk))
+        run(str(build_tools / "zipalign"), "-c", "-P", "16", "4", str(apk))
+        proof = subprocess.check_output(
+            [str(build_tools / "apksigner"), "verify", "--min-sdk-version", "26", "--print-certs", str(apk)],
+            text=True,
+        )
+        certificate, = re.findall(r"^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$", proof, re.MULTILINE)
+        certificates.add(certificate)
+    if len(certificates) != 1:
+        raise RuntimeError(f"APK splits do not share one signing certificate for {key}")
+    print(f"Verified signatures and 16 KB ZIP alignment for {len(apks)} splits.", flush=True)
     run(*adb, "install-multiple", *(["-r"] if replace else []), *map(str, apks))
     expected = {hashlib.sha256(apk.read_bytes()).hexdigest(): apk.name for apk in apks}
     paths = subprocess.check_output([*adb, "shell", "pm", "path", APP], text=True).splitlines()

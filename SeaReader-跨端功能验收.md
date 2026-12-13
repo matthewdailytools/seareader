@@ -7006,3 +7006,5 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装临时签名 Release，可执行
 **当前 Android APK 的签名演练。** 在隔离目录为上表 APK 使用一次性测试证书签名。Build Tools 35.0.0 按最低 API 26 验证，v2 和 v3 签名均通过。签名前后分别通过 16 KB ZIP 对齐。比对 ZIP 内容时识别出三项新增的 `META-INF` 签名文件，原 638 项负载的名称和字节均一致。临时证书与签名 APK 已清理，正式发布密钥及真机安装仍待验收。
 
 **Android 模拟器签名副本的对齐检查。** Android 多语言验收入口在生成测试签名后，除了校验签名并比较应用负载，还会检查当前候选 APK 的 16 KB ZIP 对齐。Android 8.0 Pixel 2 隔离模拟器使用这一入口完成签名、安装及 EPUB 无障碍链接专项，退出码为 0。复跑用 `--device api26 --epub-link-accessibility-only --apk <当前 APK>`。签名副本、测试证书、样书和模拟器随运行清理。
+
+**Android AAB 分包签名与安装校验。** 验收入口现在在安装前逐个验证分包签名，并要求分包使用同一证书。用 Bundletool 1.17.2 从当前 AAB 为 Android 15 Pixel 6 隔离模拟器提取基础、arm64 和 xxhdpi 分包。三份均通过签名与 16 KB ZIP 对齐，安装后逐包 SHA-256 匹配。EPUB 脚注、书内链接跳转与返回专项通过。复跑用 `--device phone --bundle <当前 AAB> --bundletool <可执行文件> --epub-link-accessibility-only`，退出码为 0。本机此次缺少 16 KB 系统镜像，实际 16 KB 挂载环境见[同一 AAB 的既有实装](#android16kb-accessible-links-cold-dec14)。临时工具、分包、签名、构建和模拟器已清理。
