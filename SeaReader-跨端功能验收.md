@@ -6545,3 +6545,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装发布候选
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。两端重开查找后均恢复第二批结果和已选命中，连续两次返回正文位置，保留未提交草稿。主动清除、改编码和换书后均按预期重置。流式 EPUB 在第 250／251 项间触控双向跨批，通过原文高亮、结果行、历史和查询重置检查，OCR 项未纳入原文相邻跳转。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-find-continuity-only --apk <当前 APK>`，两台仪器结果码均为 −1，整轮退出码为 0。临时构建、测试签名、样书和隔离模拟器已清理。
+
+### RD-02 当前 iPhone 和 iPad 候选查找连续性（2026-12-13）
+
+在 iOS／iPadOS 26.4 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器安装同一 Release 可执行文件 `7bea0a8012ae83b6fd99e8ac5b112c188d6b772f5f86050b930e44b15782f9f3`。两台设备分别校验入库 TXT 的 SHA-256。选中第 271 个命中，关闭并重开查找后，该项仍可见并具有无障碍选中状态。再选第 291 个命中并连续两次返回，依次恢复第 271 项的原文与最初的正文位置，**2／2**。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --reader-find-continuity-only`，退出码为 0。临时构建、样书和隔离模拟器已清理。
