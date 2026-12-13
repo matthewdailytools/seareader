@@ -8341,6 +8341,19 @@ class LibraryTestRunner : Instrumentation() {
                         }
                         val initial = multilingualFolio(activity, 1)
                         val alignment = show(activity, first, arabic)
+                        if (vertical && name == "ja-vertical") {
+                            val quote = "Harbor Watch"
+                            fun containsQuote(node: AccessibilityNodeInfo?): Boolean {
+                                if (node == null || !node.isVisibleToUser) return false
+                                return node.text?.toString()?.trim() == quote ||
+                                    (0 until node.childCount).any { containsQuote(node.getChild(it)) }
+                            }
+                            val attempts = 0 until 35
+                            check(attempts.any {
+                                if (it > 0) SystemClock.sleep(150)
+                                containsQuote(uiAutomation.rootInActiveWindow)
+                            }) { "Vertical EPUB did not expose the English quotation as its own accessibility node" }
+                        }
                         if (epub && !vertical) {
                             val node = waitForAccessibilityNode(first) { it.isVisibleToUser && it.text?.contains(first) == true }
                             val spoken = node.text as? Spanned

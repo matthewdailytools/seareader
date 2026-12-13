@@ -333,6 +333,7 @@ internal fun verticalPublicationBodyHTML(
     val boundaries = sortedSetOf(0, text.length)
     boundaries.addAll(chapterBreaks)
     val specificLanguages = languages.filter { it.locale.toLanguageTag() != languageTag }
+    val mixedLanguages = languages.firstOrNull()?.let { first -> languages.any { it.locale != first.locale } } == true
     specificLanguages.forEach {
         boundaries.add(it.start)
         boundaries.add(it.end)
@@ -397,7 +398,7 @@ internal fun verticalPublicationBodyHTML(
                 if (link >= 0) {
                     append("<a href=\"").append(VERTICAL_PUBLICATION_ORIGIN).append("/vertical-link/")
                     if (linkGeneration != null) append(linkGeneration).append('/')
-                    append(link).append("\">")
+                    append(link).append('"').append(language).append('>')
                 } else if (note >= 0) {
                     val target = notes[note]
                     append("<a class=\"reader-note")
@@ -408,7 +409,13 @@ internal fun verticalPublicationBodyHTML(
                     append(note).append("\">")
                 }
                 val upright = group == null && spans.any { it.ruby == null && start in it.start until it.end }
+                val spokenText = TextUtils.htmlEncode(text.substring(start, end))
                 append("<span").append(anchor).append(language).append(" data-source=\"").append(start).append('"')
+                if (mixedLanguages && language.isNotEmpty() && link < 0 && note < 0 && group == null &&
+                    ruby == null && !upright && spokenText.isNotBlank()) {
+                    // Older WebView merges inline static text and applies a single locale to the result.
+                    append(" tabindex=\"-1\" role=\"group\" aria-label=\"").append(spokenText).append('"')
+                }
                 val background = visibleMarks.lastOrNull {
                     it.style != PdfMarkStyle.UNDERLINE && start in it.start until it.end
                 }?.style
@@ -421,7 +428,7 @@ internal fun verticalPublicationBodyHTML(
                     "search".takeIf { visibleSearch.any { match -> start in match.start until match.end } }
                 )
                 if (classes.isNotEmpty()) append(" class=\"").append(classes.joinToString(" ")).append('"')
-                append('>').append(TextUtils.htmlEncode(text.substring(start, end))).append("</span>")
+                append('>').append(spokenText).append("</span>")
                 if (link >= 0 || note >= 0) append("</a>")
             }
             if (ruby?.end == end) append("<rt>").append(TextUtils.htmlEncode(ruby.ruby.orEmpty())).append("</rt></ruby>")
