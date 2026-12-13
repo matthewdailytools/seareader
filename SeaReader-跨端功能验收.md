@@ -6799,3 +6799,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 iPad Pro 11 英寸 M4 隔离模拟器运行 `6576db17` 源码的 arm64 Release，接入本地 FormatFeed 故障服务。完整 `MobileSourceTests` **22 项通过、0 项跳过、0 项失败**。覆盖断流、空响应、超限、误返 HTML、取消后清理、队列持久化故障与重启恢复。服务日志确认从 131072 字节发起 Range 续传，正确的 206 可继续读取，起点错一字节的响应被拒绝。
 
 按 [本地故障书源](README.md#书源故障样本) 配置两个 XCTest 环境变量，再用 `native/ios/check.sh` 指定 iPadOS 18.1 隔离模拟器和 `SeaReaderTests/MobileSourceTests`。临时服务、样书、测试结果包、构建和模拟器已清理。
+
+### SRC-02 当前 Android 候选的仅 Wi-Fi 下载（2026-12-14）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。系统默认网络先为已验证的蜂窝，无限制下载可发出请求，限制任务等待。切换到已验证的 Wi-Fi 后，限制任务继续并完成。两端原生仪器套件均通过，临时 HTTP 服务收到相应请求。
+
+复跑使用 [FormatFeed](README.md#书源故障样本)，指定 `--device both --native-only --download-fixture-port 17831 --wifi-download-policy --apk <当前 APK>`，退出码为 0。临时服务、样书、签名、构建和隔离模拟器已清理。实体设备网络切换仍待验收。
