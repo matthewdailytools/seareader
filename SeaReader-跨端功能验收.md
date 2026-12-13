@@ -6885,3 +6885,9 @@ Android 8.0 Pixel 2 与 Android 15 Pixel 6 隔离模拟器安装 APK `53280e8089
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。从一条指向缺失下载文件的预览记录启动，简体中文、英语和日语的错误标题及正文均匹配。确认后清除旧预览记录，并回到对应语言的下载页，两端合计 **6／6**。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --localized-preview-only --apk <当前 APK>`，退出码为 0。本轮覆盖本地预览记录恢复，网络故障和重试见 SRC-02 下载专项。临时构建、签名、样书及模拟器已清理。
+
+### RD-02／RD-04 当前 Android 候选的选字查找和原位返回（2026-12-14）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两端从 TXT、横排 EPUB、日文竖排 EPUB 和 PDF 选区发起书内查找，验证按所选字面文本命中目标、确切跳转和原位置返回，共 **8／8**。横排及竖排 EPUB 的选字释义也通过。Android 15 的竖排验证在长按形成选区后由仪器调用原生浮动菜单命令。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --selected-text-find-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。
