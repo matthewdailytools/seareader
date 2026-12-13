@@ -7128,3 +7128,9 @@ Android 15 Pixel Tablet Google APIs 隔离模拟器安装 APK `53280e8089e9fdf79
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两端通过固定版 RTL 封面、原书跨页排列、居中单叶、缩略图跳转及横竖屏切换后保留所选页。手机另在 230% 下通过原书链接触摸、返回后还原平移和缩放、旋转、切换纸色和双页往返。
 
 首轮手机在原书链接触摸后未读到第 2 页，第二轮未取得第 1 页的横向无障碍平移动作。复测明确指定单页作为起始布局，并在注入一次真实触摸前，用当前渲染标记与 DOM 命中共同确认链接坐标。两项改动只涉及测试。以 `python3 -B native/tests/verify_android_multilingual.py --device both --fixed-epub-rotation-only --apk <当前 APK>` 复跑，三组仪器结果通过，退出码为 0。临时构建、样书、签名和隔离模拟器已清理。
+
+### FMT-02／RD-02 当前 Android 固定版 EPUB 的原书片段定位（2026-12-14）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。单页模式下，两端分别通过本页链接列表、触摸原书链接、印刷页码和目录到达物理第 2 页的原书片段，再核对返回前的平移和缩放。连续滚动模式下，两端均通过印刷页码跳转并返回。应用重开后，两端从第 2 页保留 230% 缩放和归一化视口中心 (0.9141, 0.9028)，截图检测到目标标记。双页和旋转由[上一轮专项](#fmt-02rd-02-当前-android-固定版-epub-的横竖屏与原位返回2026-12-14)覆盖。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --fixed-epub-fragments-only --apk <当前 APK>`，退出码为 0。临时构建、样书、签名与隔离模拟器已清理。
