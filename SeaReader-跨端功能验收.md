@@ -7077,3 +7077,9 @@ Android 14 Pixel Tablet 隔离模拟器运行 APK `53280e8089e9fdf798d9defcd754d
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用 Release 可执行文件 `298af7a07cadaad67a10b39fdafa04477602993f5bb7c690529ce7bd3a49487c`。两端均验证 EPUB 原件 SHA-256 后，从系统文件选择器导入同一份 Android 导出。实际滑动改变阅读进度，结束进程重开仍使用连续滚动，可为单本书切换为单页。两端经系统保存面板重导的文件均保留 `epub-reading-mode=scroll` 及对应的阅读和书签章节。
 
 沿用上文共用临时目录的复跑命令，Android 改为 `--device tablet`，Apple 改为 `--device both`。整个链路退出码为 0，临时 JSON、样书、构建、签名和隔离模拟器已清理。
+
+### SYS-02／RD-04 当前 iOS／iPadOS 18.1 的固定版 EPUB 备份往返（2026-12-14）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器运行 Release `5b0ed7bf82322d90f2ab0afc3335d2b13033f655b9d22e6128034ff4cc85b745`，导入原 EPUB 并核对原件 SHA-256。两端各通过七个阶段，共 **14／14**。在原生阅读窗口核对原稿高亮像素、作者链接跳转和返回、连续视口以及片段书签，再从第 2 页非零原文偏移经系统「文件」导出备份。重新安装后仅放回同一原书，导入原备份并验证第 2 页续读、书签跳转及两条原稿批注的位置、矩形和样式。
+
+备份 SHA-256 分别为 iPhone `fc4193b770c6fa25eeb5c7b2453661a4dbacd85fbef0085ffbd4cd4c2b75a2c9`、iPad `5a762c757ed97d6b0c28f7a27f99e0974229d0134cc57a3d60844810efb5b5c5`。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --fixed-epub-geometry-roundtrip-only`，退出码为 0。临时备份、样书、构建和隔离模拟器已清理。
