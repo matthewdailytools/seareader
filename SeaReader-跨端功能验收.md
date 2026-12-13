@@ -6122,3 +6122,9 @@ Pixel Tablet 隔离模拟器实装 APK `fc34d2c0b4fed365a71afe313251ecad7adc4383
 Pixel 2 API 26 隔离模拟器以同一临时签名从上一候选 `f378ae5e6dff-a99091d060bc` 覆盖安装当前候选 `fc34d2c0b4fe-fb408f83aed1`。替换后的安装 APK SHA-256 为 `26a6a3cb543c3dc51dd023d8767491d32c5964ae73913e435a44f74a28c37db3`。冷启动后，原生账户面板和本机 Keystore 会话继续使用原账户、设备和测试凭据。移除导入原件后，从原书库读回 Big5 TXT 的第 20／20 页、日文竖排 EPUB 的第 16／16 页和阿拉伯文 RTL TXT 的第 25／25 页，原末句 **3／3**。
 
 使用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cold-only --verify-upgrade-session --upgrade-from <上一候选 APK> --apk <当前 APK>`。首轮在旧应用进程查询时收到 ADB 退出码 255，独立复跑退出码为 0。会话由本地夹具写入，本轮未访问 WorkOS。临时构建、签名、样书和隔离模拟器已清理。
+
+### SYS-02 Android 14／15 当前 APK 覆盖安装与会话恢复（2026-12-13）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器从上一候选 `f378ae5e6dff-a99091d060bc` 覆盖安装当前候选 `fc34d2c0b4fe-fb408f83aed1`。以同一临时签名替换后，两台设备核对实际安装 APK SHA-256 `dce54cc5221f89d3dccd848f658b00f5536e119d34635594dd0ccadec1f8c05e`。原生账户面板使用 Keystore 中原账户、设备及测试凭据，**2／2**。两端移除导入原件后，从原书库冷启动恢复 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 的原末页及末句，**6／6**。
+
+首轮手机在旧版精确跳页后仍显示第一页。独立复跑手机及平板均通过，命令与 Android 8.0 小节相同，改用 `--device both`，退出码为 0。本轮使用本地测试会话。临时构建、签名、样书及隔离模拟器已清理。
