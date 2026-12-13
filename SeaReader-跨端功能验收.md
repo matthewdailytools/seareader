@@ -6174,3 +6174,11 @@ iPhone 16 Pro 的 iOS 26.4 隔离模拟器安装临时签名的 Release 可执�
 未签名模拟器构建两次未能从原生入口打开 Safari。改用模拟器临时签名，执行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --cloud-browser-only`，退出码为 0。临时构建、浏览器数据及隔离模拟器已清理。[此前真实身份与四端同步](#workos-public-all-four-native)
 
 **iPad Safari 复验。** iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装临时签名的 Release `bbbad6cfe00a66d76da9e49b10a62d0b4ed2f14b5232cde405408d48effed10d`，通过原生账户页打开系统 Safari 中真实的 WorkOS 托管表单，回到应用后重开表单，再返回取消并检查未登录状态。上一条命令改为 `--device ipad`，退出码为 0。未输入凭据，临时构建、浏览器数据及隔离模拟器已清理。
+
+### iPhone 至 iPad 的真实 WorkOS 授权与阅读同步复验（2026-12-13）
+
+用当前源码的临时签名 Debug 验收构建 `129ed8a6670208196b36a9a3eae0f361747e176f2af370c82503f87594d718e4`，在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器验证。同一个一次性 WorkOS Staging 账号使用保留测试域名。两端均从原生账户入口打开 Safari，再在独立 Chrome 会话完成同一授权，两个 HTTPS 本地回调均返回 303。各端在原生应用中取得独立设备会话，结束进程后从系统 Keychain 恢复。
+
+iPhone 先同步样书《workos-native-harbor》的第二章位置及书签，再上传原书。iPad 同步并下载后从原生书库读到对应原文。两端原书 SHA-256 均为 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`，脚本逐项比对原文位置及书签一致。两端分别从原生账户界面退出，再次启动后均恢复未登录界面。测试账号删除后查询返回 404。
+
+运行 `python3 -B native/tests/verify_apple_workos.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --root-certificate <预览证书>`，配合本地 HTTPS 预览，退出码为 0。首轮测试域名被路由到 SSO，换用保留的 `.test` 域名后以密码授权。Chrome 在 Safari 初次载入结束后接手同一请求，两次回调与同步均通过。临时测试账号、浏览器数据、预览 D1／R2、构建和模拟器已清理。[WorkOS 测试域名](https://workos.com/docs/email#testing-with-example-domains)
