@@ -6725,3 +6725,9 @@ Pixel 2 API 26 隔离模拟器安装发布 APK `53fa1acb79dc1b83a7e57439436304a3
 iPad Pro 11 英寸 M4 隔离模拟器以 `5fd72806` 源码运行 arm64 Release 的 `MobileLayoutTests`，**70 项通过、0 项跳过、0 项失败**。原生渲染及模型覆盖固定版 EPUB 页槽和跨页、PDF 原稿缩放与定位、日文连续竖排、横排及段内语种，以及正文锚点和标注。
 
 复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileLayoutTests` 指定 iPadOS 18.1 隔离模拟器。临时构建、样书、结果包及模拟器已清理。
+
+### FMT-02 iPhone SE 最大辅助字号的 EPUB 脚注（2026-12-14）
+
+第三代 iPhone SE 的 iOS 18.1 隔离模拟器使用当前 Release `62efbb6b70caf2df9b0a1b57e9b3ab65fea86260ce992175e9103613d3cbe5a1`，两份入库 EPUB 哈希均匹配。最大辅助字号下，横排、日文竖排和固定版的原生脚注 **3／3**。核对注释正文和剪贴板纯文本，关闭后返回原阅读位置。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --rich-footnote-only --maximum-text-size`，退出码为 0。临时构建、样书、剪贴板测试文件和模拟器已清理。
