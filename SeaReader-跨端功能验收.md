@@ -7182,3 +7182,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器运行同一 Release，�
 Android 8.0 Pixel 2 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。暂时停用系统 URL 处理应用后，原生账户页的授权仍可重试。恢复系统处理应用 `org.chromium.webview_shell` 后，两次打开默认内测的真实 WorkOS 托管表单。系统返回并取消后，原生登录或注册入口恢复可用。本轮验证最低支持版本的浏览器交接，未提交身份。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-browser-only --apk <当前 APK>`，退出码为 0。测试签名、浏览器数据及隔离模拟器已清理。
+
+### 当前 Android 8.0 的账号隔离、书签冲突及 EPUB 视口同步（2026-12-14）
+
+Android 8.0 Pixel 2 隔离模拟器运行 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。三组原生仪器回归通过。固定版 EPUB 保留同一原稿页的片段偏移和视口，接受其他设备的新页进度，并验证冷重开 SQLite 与流式 EPUB 锚点往返。账号 A → B → A 切换通过旧 SQLite v30 迁移、书签名称往返和阅读记录隔离。原生书签冲突界面验证保留本机、采用云端、明确删除回执、快照丢失、过期选择和恢复书目。
+
+本轮使用测试传输。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-account-switch-only --apk <当前 APK>`，退出码为 0。临时构建、书库、样书、签名和隔离模拟器已清理。
