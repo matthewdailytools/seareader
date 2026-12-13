@@ -6705,3 +6705,9 @@ Android 15 Pixel Tablet 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e5743
 第三代 iPhone SE 独立 iOS 18.1 模拟器运行当前源码的 Release XCTest。三项专项通过。阿拉伯文横排章节的默认语种为 `ar`，UIKit 的无障碍正文保持原文，英文引文另有 `en` 朗读语种。连续日文竖排 WebView 保留 `ja`、`ja-JP` 和英文引文的 `en`，改变阅读宽度并重开后仍定位到原锚点。原书排版方向覆盖首个强方向字符的判断也通过。
 
 使用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES` 在隔离设备执行 `MobileLayoutTests` 的 `testAuthoredEPUBDirectionOverridesTheFirstStrongCharacter`、`testAuthoredVerticalFlowJoinsNativeColumnsAndRestoresCanonicalAnchor`、`testEPUBChapterLanguageReachesTheNativeReader`，退出码为 0。临时构建、样书和模拟器已清理。实际 VoiceOver 语音仍待实体设备验收。
+
+### iOS 18.1 当前候选原生书库回归（2026-12-14）
+
+第三代 iPhone SE 隔离模拟器从 `39d5cab8` 运行 arm64 Release 的 `MobileLibraryTests`。XCTest 结果为 **52 项通过、1 项跳过、0 项失败**。套件涵盖批量导入、重复文件去重、损坏附件报错、续读持久化、系列分组及今日上架的 24 小时边界。
+
+复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileLibraryTests` 并指定隔离 iOS 18.1 模拟器。临时构建、夹具和模拟器已清理。
