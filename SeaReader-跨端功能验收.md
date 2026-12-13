@@ -6459,3 +6459,11 @@ iPhone 可执行文件 SHA-256 为 `b2703d6094c302dcdef594ee7fc83e5c65711731337a
 当前源码在 iPhone 16 Pro 的 iOS 18.1 隔离模拟器通过 `MobileCloudSyncTests` **9／9**。使用测试传输及隔离 Keychain，核对账号切换后的数据隔离、断网退出、Keychain 写入故障后的重试、固定版 EPUB 同页片段和视口、书签冲突与重新确认、TXT／EPUB／PDF 的跨端阅读锚点，以及重新打开 WorkOS 地址后保留同一授权流程。测试覆盖本地状态和协议交互，真实托管页另行复验。
 
 用 `native/ios/check.sh -only-testing:SeaReaderTests/MobileCloudSyncTests` 指向 iOS 18.1 模拟器复跑，退出码为 0。构建、模拟器及对应日志已清理。
+
+<a id="android-cloud-account-dec13-current"></a>
+
+### Android 当前 APK 的断网退出与设备会话（2026-12-13）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 Release APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。两端在原生账户界面用测试传输验证断网退出和设备会话。同步存储暂时不可读时保留操作日志和设备凭据，恢复后读回原设备会话。取消撤销保留其他设备，确认后发送撤销请求，当前设备凭据失效时清除本机会话。WorkOS 浏览器重开复用原授权流程，取消后可新开流程。
+
+用 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only --apk <当前 APK>` 复跑，退出码为 0。临时构建、签名和模拟器已清理。
