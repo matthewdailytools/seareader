@@ -6793,3 +6793,9 @@ Android 15 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754d
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。通过独立 FormatFeed 故障会话验证中断下载、空响应、把 HTML 当作 EPUB 的响应及超限文件。两端从下载面板重试，保留文件名和队列顺序，恢复后的 EPUB 与服务器原件逐字节一致并能分页。错误文件不能作为书打开，普通 HTML 下载仍可读。
 
 复跑用本地 [FormatFeed 故障样本](README.md#书源故障样本)，指定 `--device both --download-faults-only --download-fixture-port 17831 --apk <当前 APK>`，退出码为 0。临时服务、样书、构建、签名及隔离模拟器已清理。
+
+### SRC-02 当前 iPadOS 18.1 书源下载与恢复（2026-12-14）
+
+iPad Pro 11 英寸 M4 隔离模拟器运行 `6576db17` 源码的 arm64 Release，接入本地 FormatFeed 故障服务。完整 `MobileSourceTests` **22 项通过、0 项跳过、0 项失败**。覆盖断流、空响应、超限、误返 HTML、取消后清理、队列持久化故障与重启恢复。服务日志确认从 131072 字节发起 Range 续传，正确的 206 可继续读取，起点错一字节的响应被拒绝。
+
+按 [本地故障书源](README.md#书源故障样本) 配置两个 XCTest 环境变量，再用 `native/ios/check.sh` 指定 iPadOS 18.1 隔离模拟器和 `SeaReaderTests/MobileSourceTests`。临时服务、样书、测试结果包、构建和模拟器已清理。
