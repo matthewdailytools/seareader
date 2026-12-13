@@ -6935,3 +6935,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。PDF 和 AZW4 的同一原稿页包含两个目录目标。两端在单页 230% 缩放下均跳到不同的目标坐标，返回后恢复原视口中心。连续模式下，两个目标在手机分别位于 81、1008 px，在平板位于 159、1983 px，返回均恢复原位。两端两种格式及两种模式共 **8／8**。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --pdf-outline-position-only --apk <当前 APK>`，退出码为 0。临时构建、样书、签名及模拟器已清理。
+
+### Android 阅读交互合并验收入口（2026-12-14）
+
+`python3 -B native/tests/verify_android_multilingual.py --device both --reader-interactions-only --apk <当前 APK>` 一次构建并签署测试包，在每台隔离模拟器依次验收查找续位、书签及选字查找。用例间清除本轮模拟器内的应用数据。Android 15 Pixel 6 和 Android 14 Pixel Tablet 均通过，**6／6**。临时构建、签名和模拟器随运行清理。
+
+试跑将「复制出处」也放入同一轮时，Android 14 平板在长按日文竖排正文时超时。该用例用 `--device tablet --selection-copy-with-source-only` 独立复跑后四种格式全部通过。复制出处继续使用独立入口，合并运行中的超时原因尚未确认。

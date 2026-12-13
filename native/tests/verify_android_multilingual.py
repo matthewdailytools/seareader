@@ -1903,6 +1903,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    catalog_return_focus_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
                    reader_find_continuity_only=False, reader_bookmark_controls_only=False,
+                   reader_interactions=False,
                    selected_text_find_only=False, selection_copy_with_source_only=False,
                    ocr_find_invalidation_only=False,
                    reflowable_note_retry_only=False,
@@ -2001,13 +2002,17 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if reader_find_continuity_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "reader-find-continuity")
-                return
+                if not reader_interactions:
+                    return
+                run(*adb, "shell", "pm", "clear", APP)
             if reader_bookmark_controls_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "reader-bookmark-controls")
                 completed = set(re.findall(r"^READER BOOKMARK PASS (\S+) ", output, re.MULTILINE))
                 if completed != {"TXT", "EPUB", "PDF", "v29"}:
                     raise RuntimeError(f"{key} did not verify bookmarks in all three reader formats and v29 migration")
-                return
+                if not reader_interactions:
+                    return
+                run(*adb, "shell", "pm", "clear", APP)
             if selected_text_find_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "selected-text-find")
                 completed = set(re.findall(r"^SELECTED TEXT FIND PASS (\S+) ", output, re.MULTILINE))
@@ -2536,6 +2541,8 @@ def main():
                        help="Verify that both Back controls restore a scrolled, filtered series overview")
     modes.add_argument("--shelf-batch-actions-only", action="store_true",
                        help="Verify native grid and list selection, batch favorites and custom bookshelf membership")
+    modes.add_argument("--reader-interactions-only", action="store_true",
+                       help="Verify Find, bookmarks and selected-text Find in one build")
     modes.add_argument("--reader-find-continuity-only", action="store_true",
                        help="Verify in-book query and selected result batch survive reopening Find")
     modes.add_argument("--reader-bookmark-controls-only", action="store_true",
@@ -2583,6 +2590,10 @@ def main():
     modes.add_argument("--cloud-browser-only", action="store_true",
                        help="Exercise a real WorkOS browser launch failure, retry and cancellation")
     args = parser.parse_args()
+    if args.reader_interactions_only:
+        args.reader_find_continuity_only = True
+        args.reader_bookmark_controls_only = True
+        args.selected_text_find_only = True
     if args.cloud_browser_only and args.device not in {"phone", "tablet35", "api26"}:
         parser.error("--cloud-browser-only requires --device phone, tablet35, or api26")
     if args.epub_exchange_output is not None:
@@ -2777,6 +2788,7 @@ def main():
                            download_faults_only=args.download_faults_only,
                            series_overview_viewport_only=args.series_overview_viewport_only,
                            shelf_batch_actions_only=args.shelf_batch_actions_only,
+                           reader_interactions=args.reader_interactions_only,
                            reader_find_continuity_only=args.reader_find_continuity_only,
                            reader_bookmark_controls_only=args.reader_bookmark_controls_only,
                            selected_text_find_only=args.selected_text_find_only,
