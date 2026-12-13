@@ -6399,3 +6399,13 @@ Bundletool 1.17.2 将发布 AAB `ab6fc02dbcf5a70bd5a87ee1f30d766da7a2865cb959906
 | 对照样书仅移除英文引文的 `lang`，SHA-256 `b2a07e0287491a0fcaec145d20f6e6810a43853b452e673da2a73595c84bc31f` | 正文合并为一个 `ara` 96 字符合成事件，调用进程确认为 TalkBack。随后英语事件对应系统操作提示。 | 15.906 秒音频中英文引文的转录变成「The lantern chains of the harbour」。 |
 
 两轮录音的阿拉伯文转录均有个别词误差。验收依据为录音中的语言顺序、完整英文引文和系统合成事件。本轮覆盖横排 EPUB 中该两种语言的自动切换。其他语种、竖排实际发音和实体设备待验。仅保留验收摘要，录音、临时样书、测试签名及模拟器语音数据均已清理。
+
+<a id="android-talkback-vertical-audio-diagnostic"></a>
+
+### Android TalkBack 日文竖排正文播报诊断（2026-12-13）
+
+Android 15 Pixel 6 隔离模拟器实装当前 APK `21b2c45a992dd9b4c204723e967ce3e0d3f286c57dacf280ea60026121323d53`，通过 Google 文字转语音安装约 22 MB 日语语音包，保留系统默认语音。日文竖排测试 EPUB 的 SHA-256 为 `d2379822528dba93676b1ee0b0eb350484ff024da871c17d14d9be1117f6ea07`，在日文正文中嵌入声明为英文的引文。
+
+TalkBack 开启时，系统无障碍节点把日文和英文正文合并成一个 62 UTF-16 单元的文本节点。读取到的唯一 `LocaleSpan` 为覆盖整个节点的 `ja`。此前 WebView 检查已确认英文引文自身有 `lang="en"`。Chromium 的 Android 无障碍节点构建器可以用节点语言给整段文本加 `LocaleSpan`，本次结果确认合并节点未交付英文子范围。[Chromium 无障碍节点构建器](https://chromium.googlesource.com/chromium/src/+/7460ef0ef707a3b39849f45cceebdb5f5e6d8424/content/public/android/java/src/org/chromium/content/browser/accessibility/AccessibilityNodeInfoBuilder.java)
+
+触摸探索与横向导航手势未录到正文。保持 TalkBack 运行的独立探针向正文请求系统无障碍焦点，调用返回成功，随后读回的焦点仍在返回按钮。录音及语音合成日志仅确认界面控件播报，竖排正文朗读和自动换语种验收未通过。仅保留诊断摘要，临时探针、样书、录音、语音包及模拟器已清理。
