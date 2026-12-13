@@ -6585,3 +6585,9 @@ Pixel 2 API 26 隔离模拟器安装发布 APK `53fa1acb79dc1b83a7e57439436304a3
 Pixel 2 API 26 隔离模拟器安装 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。原生账户界面使用测试传输通过三个阶段。同步存储不可读时保留操作日志和设备凭据，恢复后沿用原设备会话。离线退出先清理本机会话，再尝试联网撤销，网络失败并冷启动后仍保持退出。取消撤销保留其他设备，确认后发送删除请求，当前凭据返回 401 时清除本机会话。重新打开 WorkOS 浏览器复用同一授权，取消后可发起新的授权。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-offline-sign-out-only --apk <当前 APK>`，退出码为 0。临时构建、签名及模拟器已清理。
+
+### SYS-02 当前 iPadOS 18.1 分享合并后立即冷启动（2026-12-13）
+
+iPad Pro 11 英寸 M4 隔离模拟器安装当前源码的 Release 可执行文件 `28a06362860ac95739ee5a572bef620e809de22f20c6c47907ce3edd0340a554`。从独立发送应用的系统分享面板，以文件 URL 交给 SeaReader 分享扩展一份 Windows v1 阅读数据。取消后可以重新打开附件，确认合并成功后立即结束应用。冷启动后核对书库原书字节、EPUB 第二章续读、偏移 4124 的一条书签和连续滚动默认布局，全部通过。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --shared-exchange-cold-only`，退出码为 0。临时构建、样书、发送应用及隔离模拟器已清理。
