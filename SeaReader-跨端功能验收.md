@@ -6513,3 +6513,11 @@ Bundletool 1.17.2 将当前 AAB `657769923cc45af98b837785eaf481dc22cea08252ad0c7
 由系统文件入口导入十二份六语种 TXT／EPUB，移除导入副本并强制停止应用后，**12／12** 恢复同一末页及末句。Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 分别恢复第 15／15、14／14、18／18 和 14／14 页。
 
 以 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>` 复跑，退出码为 0。临时 SDK 镜像、分包、签名、样书和模拟器已清理。
+
+<a id="ipad18-current-split-dec13"></a>
+
+### iPadOS 18.1 当前源码最大辅助字号分屏复验（2026-12-13）
+
+iPad Pro 11 英寸 M4 隔离模拟器使用当前源码的 Release 可执行文件 `6063ed36c18a2ebb9ee331a08b49040365c7007bad92f957063a457034046997`，通过系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB，入库 SHA-256 全部匹配。最大辅助字号下与 Safari 实际分屏，阅读器窗口宽度 834 → 504 → 834 点。四份样书均保留章节正文，回到全屏时恢复停靠目录选中的章节，**4／4**。
+
+首轮通过前三份样书，第四份的分屏测试尚未开始，XCTest 在应用重开后未找到「书库」按钮。同一源码与原样测试在新建隔离模拟器上通过完整四份，退出码为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --system-split-only --maximum-text-size`。临时构建、样书、模拟器和对应日志已清理。
