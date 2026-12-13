@@ -106,6 +106,8 @@ direction_parts["EPUB/chapter-1.xhtml"] = xhtml_document(
     '<p id="style-override" class="force-left" dir="rtl" style="direction:rtl">هذا سطر ذو نمط.</p>'
     '<p id="after">Ends in the inherited direction.</p>',
 ).encode("utf-8").replace(b'<html ', b'<html dir="rtl" ', 1).replace(
+    b'<body>', b'<body lang="en" xml:lang="ar">', 1,
+).replace(
     b'</head>', b'<style>.force-left { direction:ltr !important }</style></head>', 1,
 )
 direction_book = archive(list(direction_parts.items()), first_stored=True)

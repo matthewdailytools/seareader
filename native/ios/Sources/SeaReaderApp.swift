@@ -4983,7 +4983,7 @@ struct MobileReader: View {
                                     }, emphasis: chapter.emphasis.compactMap { $0.relative(to: range) },
                                     searchRange: activeTextMatch?.range(in: entry),
                                     paragraphDirections: paragraphs?.relativeSpans(in: range) ?? [],
-                                    allowsSelection: !thumbnail, night: palette == .night)
+                                    languageTag: chapter.languageTag, allowsSelection: !thumbnail, night: palette == .night)
             .frame(height: measured != nil && range.length == 0 ? 0 : nil)
     }
 

@@ -296,6 +296,31 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertEqual(measured.paragraphDirections[0]?.relativeSpans(in: whole), directions.relativeSpans(in: whole))
     }
 
+    func testEPUBChapterLanguageReachesTheNativeReader() async throws {
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mobile-epub-paragraph-direction",
+                                                               withExtension: "epub", subdirectory: "Fixtures"))
+        let document = try DocumentLoader.load(url: fixture)
+        XCTAssertEqual(document.chapters.map(\.languageTag), ["ar", "en"])
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true }
+        for chapter in document.chapters {
+            var exposedLanguage: String?
+            let reader = ReaderSelectableText(text: chapter.text, fontSize: 21,
+                typography: MobileTypographyPreset.classic.defaults, ink: .black,
+                linkColor: .blue, highlights: [], links: [], onLink: { _ in },
+                onHighlight: nil, onTranslate: { _ in },
+                onUpdateView: { exposedLanguage = $0.accessibilityLanguage }, languageTag: chapter.languageTag)
+            window.rootViewController = UIHostingController(rootView: reader)
+            window.isHidden = false
+            for _ in 0..<30 where exposedLanguage == nil {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertEqual(exposedLanguage, chapter.languageTag)
+        }
+    }
+
     func testAuthoredEPUBDirectionOverridesTheFirstStrongCharacter() throws {
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mobile-epub-paragraph-direction", withExtension: "epub",
                                                                subdirectory: "Fixtures"))

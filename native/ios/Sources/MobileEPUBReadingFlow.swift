@@ -76,9 +76,10 @@ struct MobileVerticalScrollContent {
             }
         }
         let first = document.chapters[chapters.lowerBound]
+        let language = chapters.allSatisfy { document.chapters[$0].languageTag == first.languageTag } ? first.languageTag : nil
         self.chapter = ReaderChapter(id: first.id, title: first.title, text: text,
                                      illustrations: illustrations, writingMode: first.writingMode,
-                                     ruby: ruby, uprightRuns: upright, emphasis: emphasis)
+                                     ruby: ruby, uprightRuns: upright, emphasis: emphasis, languageTag: language)
         self.links = links
         self.ranges = ranges
     }

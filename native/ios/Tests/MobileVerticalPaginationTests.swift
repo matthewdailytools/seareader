@@ -53,7 +53,7 @@ final class MobileVerticalPaginationTests: XCTestCase {
         let upright = try matches("2026")
         let ruby = try matches("潮汐").map { ReaderRubySpan(range: $0, reading: "ちょうせき") }
         let chapter = ReaderChapter(id: "opening", title: title, text: text, writingMode: .verticalRightToLeft,
-                                    ruby: ruby, uprightRuns: upright)
+                                    ruby: ruby, uprightRuns: upright, languageTag: "ja")
         let document = ReaderDocument(url: URL.applicationSupportDirectory.appendingPathComponent("vertical-ink.epub"),
                                       format: .epub, title: title, author: "", chapters: [chapter])
         let page = MobilePage(chapter: 0, range: NSRange(0..<source.length), title: title)
@@ -99,8 +99,10 @@ final class MobileVerticalPaginationTests: XCTestCase {
             }
             let firstInk = try XCTUnwrap(inset, "The first vertical columns were not painted in the visible leaf")
             XCTAssertEqual(firstInk, 25, accuracy: 5, "Marks \(test.marks), links \(test.links)")
+            let web = try XCTUnwrap(loaded)
+            let language = try await web.evaluateJavaScript("document.documentElement.lang") as? String
+            XCTAssertEqual(language, "ja")
             if !test.links.isEmpty {
-                let web = try XCTUnwrap(loaded)
                 let linkedPart = try await web.callAsyncJavaScript("""
                     const group = document.querySelector('.upright-group');
                     const link = group.querySelector('a');

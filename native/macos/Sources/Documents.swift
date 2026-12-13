@@ -120,6 +120,7 @@ struct ReaderChapter: Hashable, Identifiable {
     var emphasis: [ReaderEmphasis] = []
     var paragraphDirections: [ReaderParagraphDirectionSpan] = []
     var readingFlow: EPUBReadingFlow = .auto
+    var languageTag: String? = nil
 }
 
 enum EPUBReadingFlow: String, Hashable {
@@ -1269,6 +1270,13 @@ private extension DocumentLoader {
             let item = entry.item
             let root = try parseMarkup(archive.read(item.path), html: item.mediaType != "image/svg+xml")
             let content = root.first("body") ?? root
+            let declaredLanguage = (content.declaredLanguage ?? root.declaredLanguage)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let languageTag: String? = declaredLanguage.flatMap { tag in
+                tag.count <= 63 && tag.lowercased() != "und"
+                    && tag.range(of: #"\A[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*\z"#, options: .regularExpression) != nil
+                    ? tag : nil
+            }
             let styles = fixed ? EPUBWritingStyles() : styleCache.chapter(root: root, path: item.path, archive: archive, allowed: cssPaths)
             let writingMode = fixed ? .horizontal : styles.mode(root: root, body: content, fallback: defaultWritingMode)
             let preserveParagraphDirections = !fixed && writingMode == .horizontal
@@ -1291,7 +1299,8 @@ private extension DocumentLoader {
                                           writingMode: writingMode, ruby: builder.ruby, uprightRuns: builder.uprightRuns,
                                           emphasis: builder.emphasis.compactMap { $0.relative(to: textRange) },
                                           paragraphDirections: builder.paragraphDirections.compactMap { $0.relative(to: textRange) },
-                                          readingFlow: entry.readingFlow(defaultFlow: defaultFlow, defaultFixed: defaultFixed)))
+                                          readingFlow: entry.readingFlow(defaultFlow: defaultFlow, defaultFixed: defaultFixed),
+                                          languageTag: languageTag))
             for (index, link) in links.enumerated() where link.referencesNote && referenceCount < 4096 {
                 guard let target = resolveBookLink(link.link.href, relativeTo: item.path),
                       let fragment = target.fragment, textPaths.contains(target.path) else { continue }
@@ -1585,6 +1594,12 @@ private extension XMLElement {
 
     func attributeText(_ name: String) -> String? {
         (attributes ?? []).first { ($0.localName ?? $0.name)?.lowercased() == name.lowercased() }?.stringValue
+    }
+
+    var declaredLanguage: String? {
+        let attributes = attributes ?? []
+        return attributes.first { $0.name?.lowercased() == "xml:lang" }?.stringValue
+            ?? attributes.first { $0.name?.lowercased() == "lang" }?.stringValue
     }
 
     func child(_ name: String) -> XMLElement? { elements.first { $0.tag == name } }

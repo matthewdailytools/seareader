@@ -209,8 +209,9 @@ struct MobileVerticalEPUB {
             : "html, body { writing-mode:horizontal-tb; overflow:hidden; margin:0; height:100%; }"
         let pageContent = viewport == nil ? content : "<main class=\"vertical-sheet\">\(content)</main>"
         func color(_ style: MobileAnnotationStyle) -> String { String(format: "#%06x", style.textColor(night: night)) }
+        let language = chapter.languageTag.map { " lang=\"\(Self.escape($0))\"" } ?? ""
         return """
-        <!doctype html><html><head><meta charset="utf-8">
+        <!doctype html><html\(language)><head><meta charset="utf-8">
         <meta name="viewport" content="width=\(width), initial-scale=1, shrink-to-fit=no">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src seareader-publication:; style-src 'unsafe-inline'; form-action 'none'">
         <style>

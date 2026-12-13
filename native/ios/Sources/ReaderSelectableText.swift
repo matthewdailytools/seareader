@@ -435,6 +435,7 @@ struct ReaderSelectableText: UIViewRepresentable {
     var emphasis: [ReaderEmphasis] = []
     var searchRange: NSRange? = nil
     var paragraphDirections: [ReaderParagraphDirectionSpan] = []
+    var languageTag: String? = nil
     var allowsSelection = true
     var night = false
 
@@ -462,6 +463,7 @@ struct ReaderSelectableText: UIViewRepresentable {
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
+        view.accessibilityLanguage = languageTag
         (view as? ReaderTextView)?.readerKeyActions = keyActions
         context.coordinator.onHighlight = onHighlight
         context.coordinator.onAddNote = onAddNote
