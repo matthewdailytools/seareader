@@ -6651,3 +6651,5 @@ Android 15 Pixel 6 模拟器实际运行页大小为 16,384 字节。先安装�
 第三代 iPhone SE 隔离模拟器安装当前源码的临时签名 Release，可执行文件 SHA-256 为 `e32124de791336f34d92d72abd167a8011ffb13fda0a51f8f26a564c13f2e92e`。从原生账户界面打开 Safari，加载真实 WorkOS AuthKit 托管表单，返回应用后重新打开同一次授权，再返回并取消。取消后可再次点按登录或注册，未产生设备会话。本轮未提交凭据。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --cloud-browser-only`，退出码为 0。临时构建、签名、Safari 数据和隔离模拟器已清理。[真实账号授权与四端同步](#workos-public-all-four-native)
+
+**iPadOS 18.1 平板复验。** iPad Pro 11 英寸 M4 的隔离模拟器以临时签名 Release `7f00f61354a14a33e6f0f90ed88eb877e66c811845fd8fdd42b8a235788082f3` 完成同一流程。原生账户页两次打开 Safari 的真实 WorkOS 表单。取消授权后原生入口恢复可用。本轮未提交凭据。复跑指定 `--device ipad`，退出码为 0。临时构建、签名、Safari 数据和模拟器已清理。
