@@ -59,13 +59,14 @@ struct MobileVerticalEPUB {
     var searchRange: NSRange? = nil
     var viewport: CGSize? = nil
     var isJoinedScroll = false
+    var chapterLanguages: [MobileChapterLanguage] = []
     var illustrationActionsEnabled = false
 
     func hasSameContent(as other: Self) -> Bool {
         chapter == other.chapter && page == other.page && links == other.links && marks == other.marks && notes == other.notes &&
             fontSize == other.fontSize && typography == other.typography && night == other.night &&
             linkColor == other.linkColor && searchRange == other.searchRange && viewport == other.viewport &&
-            isJoinedScroll == other.isJoinedScroll && illustrationActionsEnabled == other.illustrationActionsEnabled
+            isJoinedScroll == other.isJoinedScroll && chapterLanguages == other.chapterLanguages && illustrationActionsEnabled == other.illustrationActionsEnabled
     }
 
     func selectedText(in range: NSRange) -> String? {
@@ -115,6 +116,16 @@ struct MobileVerticalEPUB {
             points.insert(range.location)
             points.insert(NSMaxRange(range))
         }
+        var languageStarts: [Int: String] = [:]
+        var languageEnds: Set<Int> = []
+        for language in chapterLanguages {
+            let visible = NSIntersectionRange(language.range, page.range)
+            guard visible.length > 0 else { continue }
+            languageStarts[visible.location] = language.tag
+            languageEnds.insert(NSMaxRange(visible))
+            points.insert(visible.location)
+            points.insert(NSMaxRange(visible))
+        }
         for image in images {
             points.insert(image.offset)
             points.insert(image.offset + 1)
@@ -134,6 +145,9 @@ struct MobileVerticalEPUB {
                 !ruby.contains { NSIntersectionRange($0.range, range).length > 0 }
         }
         for (offset, next) in zip(sorted, sorted.dropFirst()) {
+            if let language = languageStarts[offset] {
+                content += "<span lang=\"\(Self.escape(language))\">"
+            }
             let group = groupedUpright.first { NSLocationInRange(offset, $0) }
             if let group, group.location == offset {
                 let label = Self.escape(source.substring(with: group))
@@ -190,6 +204,7 @@ struct MobileVerticalEPUB {
                 activeRuby = nil
             }
             if let group, NSMaxRange(group) == next { content += "</span></span>" }
+            if languageEnds.contains(next) { content += "</span>" }
         }
         let writing = chapter.writingMode == .verticalLeftToRight ? "vertical-lr" : "vertical-rl"
         let family: String

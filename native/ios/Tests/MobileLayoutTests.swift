@@ -114,7 +114,10 @@ final class MobileLayoutTests: XCTestCase {
         let web = try await open(library, width: 370)
         let contents = try await web.callAsyncJavaScript("""
             return [getComputedStyle(document.body).writingMode, document.body.textContent,
-                    String(document.documentElement.scrollWidth - innerWidth)];
+                    String(document.documentElement.scrollWidth - innerWidth),
+                    document.documentElement.lang,
+                    ...Array.from(document.body.querySelectorAll('[lang]'), node => node.lang),
+                    document.body.querySelector('a[href^="seareader-vertical://link/"]').closest('[lang]')?.lang ?? ''];
             """, contentWorld: .defaultClient) as? [String]
         let rendered = try XCTUnwrap(contents)
         let text = rendered[1]
@@ -122,6 +125,7 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertTrue(text.contains("朝の見張りの終わり。\n船橋の当直の始まり。"))
         XCTAssertFalse(text.contains("海図の部屋の始まり。"))
         XCTAssertGreaterThan(try XCTUnwrap(Double(rendered[2])), 0)
+        XCTAssertEqual(Array(rendered.dropFirst(3)), ["", "ja", "ja-JP", "ja-JP"])
         _ = try await web.callAsyncJavaScript(MobileVerticalEPUB.restoreSourceScript,
                                              arguments: ["offset": offset], contentWorld: .defaultClient)
         let coordinator = try XCTUnwrap(web.navigationDelegate as? MobileVerticalEPUBView.Coordinator)

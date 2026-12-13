@@ -4713,7 +4713,7 @@ struct MobileReader: View {
             fontSize: fontSize, typography: typography, night: palette == .night, linkColor: UIColor(palette.accent(for: contrast)),
             anchorOffset: sourceAnchor.flatMap(content.offset), searchRange: activeTextMatch.flatMap {
                 content.range(for: $0.range, chapter: $0.chapter)
-            }, isJoinedScroll: true, illustrationActionsEnabled: true)
+            }, isJoinedScroll: true, chapterLanguages: content.chapterLanguages, illustrationActionsEnabled: true)
         let origin = position
         return MobileVerticalEPUBLeaf(document: document, page: page, dataStore: verticalDataStore, onLink: openInlineLink,
             onIllustration: { openIllustration($0, in: document) },

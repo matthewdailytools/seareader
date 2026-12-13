@@ -94,14 +94,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
-当前 Apple 归档包含[EPUB 正文语种修订](#apple-epub-reading-language)、[WorkOS 浏览器重试状态修订](#apple-workos-browser-reopen)、[最大辅助字号下的 iPad 精确跳页修订](#ipad-accessibility-precise-page-fix)，以及[窄屏辅助字号下的流式 EPUB 翻页修订](#apple-stable-accessibility-epub-footer)，以及 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档包含[连续竖排章节语种修订](#apple-joined-vertical-chapter-languages)、[EPUB 正文语种修订](#apple-epub-reading-language)、[WorkOS 浏览器重试状态修订](#apple-workos-browser-reopen)、[最大辅助字号下的 iPad 精确跳页修订](#ipad-accessibility-precise-page-fix)，以及[窄屏辅助字号下的流式 EPUB 翻页修订](#apple-stable-accessibility-epub-footer)，以及 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 包含 [EPUB 正文语种修订](#android-epub-reading-language)、[主题切换中的 TalkBack 正文焦点修订](#android-talkback-same-reader-window)、[WorkOS 浏览器启动失败后的授权重试](#android-workos-browser-failure-release)、旧版 MOBI 原书粗斜体和[自动目录标题样式修订](#android-kindle-generated-headings-release)。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。此前 WorkOS 浏览器修订候选 `0ff4c74ff4e3-6675a66393e4` 已在 Android 15 的 16 KB 环境通过覆盖安装。[当前 AAB 的 16 KB 分包实装及十二份样书冷启动](#android-epub-reading-language-aab)已通过。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `ca85b5109d1f39e06cf25fe0f6e8f33eb3e897ce58529d6e07fd65de171ecdb1` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `b6dd39fd15639a5c2c2feb24ce8157fe44d64ceefd6ee7ad5deaf49a8bfb6caa` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `dd651634a5e858a7f9b18b7dc7fe196af8d94eedf0fc10eb269674c3ef61b6ca` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `e851cfc7aa375f46ed752560037d40d1ce2f1d68e0a5058b2a3350fa79871ffa` |
 | Android 直接安装候选 | `release/android/5dcc7c4aad31-b32ea53feb4c/SeaReader-Android-unsigned.apk` | `5dcc7c4aad314df93e8e09e1691364dc192da28ebac4dd72e44978a46ed8fd32` |
 | Android 分发候选 | `release/android/5dcc7c4aad31-b32ea53feb4c/SeaReader-Android-unsigned.aab` | `b32ea53feb4cc6c54a08d1301ae67be2c0980169f85e7d4a2aef3724d6f8d24e` |
 
@@ -6303,11 +6303,11 @@ Android 8.0 Pixel 2 API 26 隔离模拟器安装当前 Release APK `5dcc7c4aad31
 
 ### iOS EPUB 章节语种与无障碍正文（2026-12-13）
 
-流式 EPUB 读取章节 XHTML 的 `xml:lang` 或 `lang`。横排正文把章节语言交给 UIKit 的 `accessibilityLanguage`，竖排页面在 WebView 根元素声明语言。连续竖排将同语种章节合并时保留共同标签。混合语种合并页面仍缺少逐段语言标记。本轮验证了正文语种属性和页面标记，VoiceOver 的实际自动换语种播报待验。[UIKit 语种属性](https://developer.apple.com/documentation/objectivec/nsobject-swift.class/accessibilitylanguage) · [EPUB 正文语言](https://www.w3.org/TR/2023/REC-epub-33-20230525/#sec-opf-dclanguage)
+流式 EPUB 读取章节 XHTML 的 `xml:lang` 或 `lang`。横排正文把章节语言交给 UIKit 的 `accessibilityLanguage`，竖排页面在 WebView 根元素声明语言。连续竖排将同语种章节合并时保留共同标签。[后续修订](#apple-joined-vertical-chapter-languages)为混合语种合并页保留各章语言标签。本轮验证了正文语种属性和页面标记，VoiceOver 的实际自动换语种播报待验。[UIKit 语种属性](https://developer.apple.com/documentation/objectivec/nsobject-swift.class/accessibilitylanguage) · [EPUB 正文语言](https://www.w3.org/TR/2023/REC-epub-33-20230525/#sec-opf-dclanguage)
 
 iOS 26.4 隔离 iPhone 17 Pro 专项 **2／2**。实际加载双语 EPUB，验证首章正文元素的 `xml:lang="ar"` 覆盖根元素的英文声明，而第二章继承 `en`，UIKit 文本视图分别读回 `ar` 和 `en`。日文竖排 WebView 在常规页、样式标记页和含链接页均读回 `ja`，保留首列画面位置和带链接的直排数字。
 
-`bash native/ios/build-ios.sh` 重新生成上表未签名 IPA 和应用 ZIP。核对两份归档的 20 个文件完全一致，主应用和分享扩展均为 arm64 iOS 18.0 设备目标，支持 iPhone 和 iPad，检查十种文档类型及三种界面语言。实体安装及签名待验。
+此轮以 `bash native/ios/build-ios.sh` 生成未签名 IPA 和应用 ZIP。核对两份归档的 20 个文件完全一致，主应用和分享扩展均为 arm64 iOS 18.0 设备目标，支持 iPhone 和 iPad，检查十种文档类型及三种界面语言。实体安装及签名待验。
 
 <a id="apple-epub-reading-language-iphone"></a>
 
@@ -6324,3 +6324,13 @@ iPhone 16 Pro 隔离模拟器安装语种修订 Release 可执行文件 `f47b5ff
 iPad Pro 11 英寸 M4 隔离模拟器安装与 iPhone 相同的 Release 可执行文件。十二份样书逐本核对入库 SHA-256、第二章、末段和双页冷启动续读，**12／12**。Big5 TXT 恢复第 9–10／10 页，日文竖排 EPUB 恢复第 7–8／8 页及原书页码 23，阿拉伯文 RTL TXT 和 EPUB 分别恢复第 9–10／10 和 7–8／8 页。日语界面的 EPUB 下划线与 TXT 薄荷色高亮均完成选字、保存、重开与删除，**2／2**。
 
 两端用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 复跑，退出码为 0。临时构建、样书、模拟器和对应日志均已清理。
+
+<a id="apple-joined-vertical-chapter-languages"></a>
+
+### iOS 连续竖排 EPUB 的章节语种（2026-12-13）
+
+合并连续竖排章节时，WebView 分别标记各章声明的语言，章内原文、链接和插图继承相应标签。同语种合并页沿用页根标签。语言标记沿用既有 UTF-16 原文位置映射。验收覆盖章节级语种，原始 XHTML 中段内的语言变化及 VoiceOver 实际播报待验。
+
+iOS 26.4 隔离 iPhone 17 Pro 和 iPad Pro 11 英寸 M4 各通过 **2／2** 项 XCTest。原生书库打开连续竖排样书后，从实际 WebView 读回 `ja`、`ja-JP`，第二章链接继承 `ja-JP`。跳到第二章的原文锚点后，调整阅读宽度再重开，锚点仍可见。横排 UIKit 文本视图读回首章 `ar` 和次章 `en`。
+
+按上表重新打包未签名 IPA 和应用 ZIP，两份归档完整性、SHA-256 和 20 个打包文件逐一校验通过。本轮为连续竖排和横排语种专项，十二份样书的完整界面回归对应上一构建。临时构建、样书、模拟器和日志已清理。

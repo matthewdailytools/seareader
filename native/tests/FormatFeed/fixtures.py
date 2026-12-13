@@ -333,6 +333,8 @@ def authored_flow_epub(*, vertical: bool = False) -> bytes:
             content = content.replace('xml:lang="en"', 'xml:lang="ja" lang="ja"', 1).replace(
                 '<body>', '<body style="writing-mode:vertical-rl">', 1,
             )
+            if name == "bridge":
+                content = content.replace('<body style=', '<body xml:lang="ja-JP" style=', 1)
         documents.append((name, content))
         if name == "chart":
             spine.append('<itemref idref="notes" linear="no" properties="rendition:flow-scrolled-doc"/>')

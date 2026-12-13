@@ -34,11 +34,17 @@ struct MobileEPUBReadingFlow {
     }
 }
 
+struct MobileChapterLanguage: Equatable {
+    let range: NSRange
+    let tag: String
+}
+
 /// WebKit scrolls the joined columns as a single strip; these ranges map its offsets back to the EPUB spine.
 struct MobileVerticalScrollContent {
     let chapter: ReaderChapter
     let links: [MobileInlineLink]
     let ranges: [NSRange]
+    let chapterLanguages: [MobileChapterLanguage]
     let chapters: Range<Int>
 
     init(document: ReaderDocument, chapters: Range<Int>) {
@@ -80,6 +86,10 @@ struct MobileVerticalScrollContent {
         self.chapter = ReaderChapter(id: first.id, title: first.title, text: text,
                                      illustrations: illustrations, writingMode: first.writingMode,
                                      ruby: ruby, uprightRuns: upright, emphasis: emphasis, languageTag: language)
+        self.chapterLanguages = language == nil ? zip(chapters, ranges).compactMap { index, range in
+            guard range.length > 0, let tag = document.chapters[index].languageTag else { return nil }
+            return MobileChapterLanguage(range: range, tag: tag)
+        } : []
         self.links = links
         self.ranges = ranges
     }
