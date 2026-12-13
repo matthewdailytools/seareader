@@ -6551,3 +6551,11 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装当前 APK `
 在 iOS／iPadOS 26.4 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器安装同一 Release 可执行文件 `7bea0a8012ae83b6fd99e8ac5b112c188d6b772f5f86050b930e44b15782f9f3`。两台设备分别校验入库 TXT 的 SHA-256。选中第 271 个命中，关闭并重开查找后，该项仍可见并具有无障碍选中状态。再选第 291 个命中并连续两次返回，依次恢复第 271 项的原文与最初的正文位置，**2／2**。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --reader-find-continuity-only`，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### SYS-02 当前 Android 发布候选导出经 iPhone 读取并重导（2026-12-13）
+
+Android 15 Pixel 6 使用发布 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。系统文件选择器可导入纯文本及未知二进制类型的 Windows v1 JSON，拒绝截断和超限文件并保留本机数据。取消、正式合并、重复合并及冷启动均通过，冷启动续读为第 7 页、偏移 339。连续滚动偏好在合并后立即强制停止、重启并输入冲突偏好后仍保留。系统保存界面导出的 JSON SHA-256 为 `2b9189085ab4ce393a2d20f51e19c6f400d110bd498a015a9000b59980838d93`。
+
+iOS 18.1 iPhone 16 Pro 使用当前源码的 Release 可执行文件 `63b138227a7d6b6c84a8cb8750e95b6564c1e59ecdbcf05f83ea300005725e18`。核对共用 EPUB 原件 SHA-256 后，通过系统文件选择器合并 Android 导出的原始 JSON，再冷启动并重导。重导仍为 Windows v1，保留书目 ID、第一章续读章节、第二章末句书签及默认连续滚动偏好。正文滑动、重开和单书切换成单页也通过。
+
+沿用上文 SYS-02 的串联命令替换当前 APK，整轮退出码为 0。临时 JSON、样书、构建及隔离模拟器已清理。
