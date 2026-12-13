@@ -6691,3 +6691,9 @@ iPhone 16 Pro 隔离模拟器使用 `bfc1b571` 源码的 Release，可执行文�
 iPad Pro 11 英寸 M4 隔离模拟器使用 `a5164633` 源码的 Release，可执行文件 SHA-256 为 `091f15994a609c0da449f4e1a0c88e5a738d581ca21669dcea18a2faf7290f2c`。十二份 TXT／EPUB 入库哈希均匹配，双页开篇、章节跳转、末段和冷启动续读 **12／12**。繁体 Big5 TXT 恢复第 9–10／10 页，日文竖排 EPUB 恢复第 7–8／8 页及原书第 23 页，阿拉伯文 RTL TXT 和 EPUB 分别恢复第 9–10／10、7–8／8 页。三套书库外观两档字号 **6／6**，日文界面的 TXT 薄荷色和 EPUB 下划线均通过触屏选字、保存、冷重开、删除和再次重开。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`，退出码为 0。临时构建、样书及隔离模拟器已清理。
+
+### SYS-01 当前 Android 平板候选的 TalkBack 正文焦点与纸色（2026-12-14）
+
+Android 15 Pixel Tablet 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。保持 TalkBack 连接，在阿拉伯文 RTL TXT 和日文竖排 EPUB 分别核对系统浅色、系统深色、独立护眼、系统切回浅色后保留护眼、恢复跟随系统五个阶段。十个阶段均核对实际纸色像素，并从 TalkBack 焦点读回对应正文，**10／10**。本轮检查焦点和无障碍原文，实体探索手势和实际播报声音仍待验。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-theme-only --apk <当前 APK>`，退出码为 0。临时构建、样书、签名及模拟器已清理。
