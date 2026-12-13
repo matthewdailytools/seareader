@@ -6855,3 +6855,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 iPad Pro 11 英寸 M4 隔离模拟器安装 arm64 Release，可执行文件 SHA-256 为 `f4b55040f14ee12e182b91c8bcbe760dedef02e32ebd3e90a04ab3e6c3a36991`。以三份哈希匹配的 TXT 运行原生 XCUITest，经封面多选新建书架、批量加入及取消收藏，再从列表选择另一组加入已有书架并移出一条成员关系。结束应用后重新打开，目标书架保留预期两本，三份原书均留在书库，**1／1**。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --batch-shelf-only`，退出码为 0。临时构建、样书及模拟器已清理。
+
+### RD-04 Android 当前发布候选的原生书签控件（2026-12-14）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。TXT、EPUB、PDF 通过触控菜单和系统键盘事件的书签增删，保留阅读位置与独立页注，两端合计 **6／6**。TXT／EPUB 的 UTF-16 锚点分别为手机 518／582、平板 1044／460，PDF 均为原稿第 2 页。SQLite v29 迁移两端均通过。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。
