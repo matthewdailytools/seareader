@@ -19,6 +19,31 @@ ln -s "$root/native/SeaReader.Native" "$work/native/SeaReader.Native"
 (
     cd "$work/native/ios"
     xcodegen generate
+    python3 -B - <<'PYTHON'
+import json
+from pathlib import Path
+import plistlib
+import subprocess
+
+application_id = "com.matthewdailytools.seareader"
+expected_group = f"group.{application_id}"
+for target, bundle_id in (("SeaReader", application_id), ("SeaReaderShare", f"{application_id}.share")):
+    rows = json.loads(subprocess.check_output([
+        "xcodebuild", "-project", "SeaReader.xcodeproj", "-target", target,
+        "-configuration", "Release", "-sdk", "iphoneos", "-showBuildSettings", "-json",
+    ]))
+    settings, = (row["buildSettings"] for row in rows if row["target"] == target)
+    if settings["PRODUCT_BUNDLE_IDENTIFIER"] != bundle_id:
+        raise SystemExit(f"{target} must use bundle ID {bundle_id}")
+    entitlements = settings.get("CODE_SIGN_ENTITLEMENTS")
+    if not entitlements:
+        raise SystemExit(f"{target} has no Release device signing entitlements")
+    with (Path(settings["SRCROOT"]) / entitlements).open("rb") as source:
+        groups = plistlib.load(source).get("com.apple.security.application-groups", [])
+    if expected_group not in groups:
+        raise SystemExit(f"{target} must declare App Group {expected_group} in {entitlements}")
+print(f"Verified {expected_group} on both Release device targets.")
+PYTHON
     xcodebuild -project SeaReader.xcodeproj -scheme SeaReader -configuration Release \
         -destination 'generic/platform=iOS' -derivedDataPath "$work/build" \
         ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet build

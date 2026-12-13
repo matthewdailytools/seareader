@@ -109,14 +109,16 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `7888dccd90e181086193128ff28cab7835957d5f4eb008b2d4d3655ee86fe874` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `1930c306126049993cc4e8993491700130001041e253bb751ce0e52b88cf60b7` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `fc03bca5496f1c7d5530ffaa4d7d6c7ac374edd98c67277b9c3c00ea4e89f0d4` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `6b83c3f0e93b950a3fc91ea90901127c656df749db5dd80dda32626623b06fed` |
 | Android 直接安装候选 | `release/android/53280e8089e9-34250078726d/SeaReader-Android-unsigned.apk` | `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1` |
 | Android 分发候选 | `release/android/53280e8089e9-34250078726d/SeaReader-Android-unsigned.aab` | `34250078726d59db33b4dc1802542b9e12046901f43c47eb4cc74a06c5f78664` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
 **Apple 工程签名设置复核（2026-12-14）。** 在临时工程生成后，分别用 `xcodebuild -target SeaReader` 和 `-target SeaReaderShare`，追加 `-configuration Release -sdk iphoneos -showBuildSettings -json`。主应用和扩展的生效 Bundle ID 分别为 `com.matthewdailytools.seareader` 与 `com.matthewdailytools.seareader.share`，两目标实际使用同一份 `Shared/AppGroup.entitlements`，都声明 `group.com.matthewdailytools.seareader`。临时工程和输出已清理。此检查覆盖工程声明，Apple 签名证书及设备描述文件仍待配置。
+
+**打包校验。** `native/ios/build-ios.sh` 现在于编译前检查两个 Release 设备目标的 Bundle ID 及 App Group。隔离工程使用错误的 App Group 复现校验失败，未发布归档。正常配置重新打包成功，上表的 IPA 和应用 ZIP 已更新；两份归档包含相同的 20 个应用文件并通过完整性检查。临时工程、失败样本及编译中间产物已清理。
 
 **签名前交接复核（2026-12-14）。** 读取当前本地文件，上表四份归档及两份真机样书包的 SHA-256 和 ZIP 完整性均通过。两份样书包分别按包内清单核对了 12 项和 17 项内容哈希。Apple 双归档的 20 个应用文件逐一匹配，主应用与分享扩展均为 arm64 iOS 设备目标，最低系统为 18.0，均支持 iPhone 和 iPad。两者没有包签名和嵌入描述文件。Android APK 通过 16 KB ZIP 对齐。当前机器未枚举到移动实体设备，Apple 有效签名身份为零。归档复核仅在临时目录提取可执行文件，退出后已清理。
 
