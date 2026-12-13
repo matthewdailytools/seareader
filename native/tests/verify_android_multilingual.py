@@ -424,9 +424,16 @@ class AndroidUI:
         self.button("Go", "前往")
 
 
-def verify_hosted_workos_browser(adb):
+def verify_hosted_workos_browser(adb, *, use_system_browser=False):
     ui = AndroidUI(adb)
-    chrome = "com.android.chrome"
+    browser = "com.android.chrome"
+    if use_system_browser:
+        handler = ui.shell("cmd", "package", "resolve-activity", "--brief",
+                           "-a", "android.intent.action.VIEW", "-d", "https://example.com")
+        component = re.search(r"^([\w.]+)/[\w.]+$", handler, re.MULTILINE)
+        if component is None:
+            raise RuntimeError(f"The system image did not resolve an HTTPS browser: {handler}")
+        browser = component[1]
     reopen = ("Reopen sign-in page", "重新打开登录网页")
     sign_in = ("Sign in or register with WorkOS", "通过 WorkOS 登录或注册")
     browser_error = ("The browser could not be opened.", "无法打开浏览器。")
@@ -435,14 +442,14 @@ def verify_hosted_workos_browser(adb):
         onboarding = {"Use without an account", "Continue without an account", "No thanks", "Not now", "Keep Google"}
 
         def browser_state(nodes):
-            chrome_nodes = [node for node in nodes if node.get("package") == chrome]
-            labels = {label for node in chrome_nodes for label in ui.labels(node)}
+            browser_nodes = [node for node in nodes if node.get("package") == browser]
+            labels = {label for node in browser_nodes for label in ui.labels(node)}
             if (any(".authkit.app" in label for label in labels) and
                     labels.intersection({"Continue with email", "使用电子邮件继续"})):
                 return True, None
             for node in nodes:
                 if (node.get("resource-id", "").endswith(":id/permission_deny_button") or
-                        (node.get("package") == chrome and onboarding.intersection(ui.labels(node)))):
+                        (node.get("package") == browser and onboarding.intersection(ui.labels(node)))):
                     return False, node
             return None
 
@@ -451,20 +458,26 @@ def verify_hosted_workos_browser(adb):
             if ready:
                 return
             ui.tap(node)
-        raise RuntimeError("Chrome did not leave its first-run prompts")
+        raise RuntimeError(f"{browser} did not leave its first-run prompts")
 
     ui.launch()
     ui.button("Settings", "设置")
     ui.button("Cloud sync", "阅读云同步")
     ui.exact(*sign_in)
-    ui.shell("pm", "disable-user", "--user", "0", chrome)
+
+    def cancel_sign_in():
+        ui.button("Cancel sign-in", "取消登录")
+        if ui.exact(*sign_in).get("enabled") != "true":
+            raise RuntimeError("Cancelling WorkOS did not restore an enabled sign-in control")
+
+    ui.shell("pm", "disable-user", "--user", "0", browser)
     try:
         ui.button(*sign_in)
         ui.exact(*browser_error)
         ui.exact(*reopen)
         print("HOSTED WORKOS BROWSER UNAVAILABLE: authorization remains available", flush=True)
     finally:
-        ui.shell("pm", "enable", "--user", "0", chrome)
+        ui.shell("pm", "enable", "--user", "0", browser)
 
     def recovered(nodes):
         labels = {label for node in nodes if node.get("package") == APP for label in ui.labels(node)}
@@ -474,13 +487,13 @@ def verify_hosted_workos_browser(adb):
         ui.button(*reopen)
         hosted_form()
         print(f"HOSTED WORKOS BROWSER LOADED: attempt {attempt}", flush=True)
-        ui.launch()
+        if use_system_browser:
+            ui.shell("input", "keyevent", "KEYCODE_BACK")
+        else:
+            ui.launch()
         ui.wait_for_match(recovered)
-    ui.button("Cancel sign-in", "取消登录")
-    control = ui.exact(*sign_in)
-    if control.get("enabled") != "true":
-        raise RuntimeError("Cancelling WorkOS did not restore an enabled sign-in control")
-    print("HOSTED WORKOS BROWSER PASS: unavailable, opened in Chrome, reopened and cancelled", flush=True)
+    cancel_sign_in()
+    print(f"HOSTED WORKOS BROWSER PASS: unavailable, opened in {browser}, reopened and cancelled", flush=True)
 
 
 def verify_epub_system_exchange(adb, work, exchange_output=None):
@@ -1958,7 +1971,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 instrument(adb, "-e", "multilingual_reader_mode", "cloud-offline-sign-out")
                 return
             if cloud_browser_only:
-                verify_hosted_workos_browser(adb)
+                verify_hosted_workos_browser(adb, use_system_browser=key == "api26")
                 return
             if fixed_svg_viewport_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "fixed-svg-viewport")
@@ -2570,8 +2583,8 @@ def main():
     modes.add_argument("--cloud-browser-only", action="store_true",
                        help="Exercise a real WorkOS browser launch failure, retry and cancellation")
     args = parser.parse_args()
-    if args.cloud_browser_only and args.device != "phone":
-        parser.error("--cloud-browser-only requires --device phone")
+    if args.cloud_browser_only and args.device not in {"phone", "api26"}:
+        parser.error("--cloud-browser-only requires --device phone or api26")
     if args.epub_exchange_output is not None:
         args.epub_exchange_output = args.epub_exchange_output.resolve()
         if not args.epub_system_exchange_only or args.device == "both":

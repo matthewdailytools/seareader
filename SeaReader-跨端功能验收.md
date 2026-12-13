@@ -6653,3 +6653,9 @@ Android 15 Pixel 6 模拟器实际运行页大小为 16,384 字节。先安装�
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --cloud-browser-only`，退出码为 0。临时构建、签名、Safari 数据和隔离模拟器已清理。[真实账号授权与四端同步](#workos-public-all-four-native)
 
 **iPadOS 18.1 平板复验。** iPad Pro 11 英寸 M4 的隔离模拟器以临时签名 Release `7f00f61354a14a33e6f0f90ed88eb877e66c811845fd8fdd42b8a235788082f3` 完成同一流程。原生账户页两次打开 Safari 的真实 WorkOS 表单。取消授权后原生入口恢复可用。本轮未提交凭据。复跑指定 `--device ipad`，退出码为 0。临时构建、签名、Safari 数据和模拟器已清理。
+
+### Android 8.0 的真实 WorkOS 托管页往返（2026-12-13）
+
+Android 8.0 Pixel 2 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。旧镜像使用系统注册的 WebView Browser Tester 处理 HTTPS。禁用该处理程序后，从原生账户页发起授权，确认应用显示浏览器打开失败并保留重试入口。重新启用后两次打开真实 AuthKit 表单，使用系统返回键回到 SeaReader，取消后登录注册入口恢复可用。未提交凭据。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-browser-only --apk <当前 APK>`。测试改为用系统查询定位旧镜像的浏览器，并用系统返回键处理其任务栈，完整重跑退出码为 0。临时签名与模拟器已清理。
