@@ -6579,3 +6579,9 @@ Android 8.0 Pixel 2 API 26 隔离模拟器安装 release APK `53fa1acb79dc1b83a7
 Pixel 2 API 26 隔离模拟器安装发布 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。在模拟同步传输下，原生客户端三个阶段均通过。固定版 EPUB 上报原稿页与书签，同页远端更新保留本机片段和视口，远端换页冷启动读回，流式 EPUB 锚点完成往返。SQLite v30 迁移、书签名称、A → B → A 数据隔离通过。原生书签冲突界面通过本机或云端选择、删除确认、过期选择、旧队列以及书目恢复后的隔离检查。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-account-switch-only --apk <当前 APK>`，退出码为 0。临时构建、签名和隔离模拟器已清理。[四端线上真实 WorkOS 联调](#workos-public-all-four-native)
+
+### Android 8.0 当前发布候选离线退出与设备撤销（2026-12-13）
+
+Pixel 2 API 26 隔离模拟器安装 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。原生账户界面使用测试传输通过三个阶段。同步存储不可读时保留操作日志和设备凭据，恢复后沿用原设备会话。离线退出先清理本机会话，再尝试联网撤销，网络失败并冷启动后仍保持退出。取消撤销保留其他设备，确认后发送删除请求，当前凭据返回 401 时清除本机会话。重新打开 WorkOS 浏览器复用同一授权，取消后可发起新的授权。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-offline-sign-out-only --apk <当前 APK>`，退出码为 0。临时构建、签名及模拟器已清理。
