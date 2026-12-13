@@ -81,7 +81,11 @@ internal class EpubScreenSource(private val publication: Epub) : CharSequence {
     fun languages(start: Int, end: Int): List<EpubLanguageSpan> = buildList {
         for (page in pages(start, end)) for (span in publication.languages(page)) {
             val base = offsets[page]
-            span.copy(start = base + span.start, end = base + span.end).relativeTo(start, end)?.let(::add)
+            val local = span.copy(start = base + span.start, end = base + span.end).relativeTo(start, end) ?: continue
+            val previous = lastOrNull()
+            if (previous?.end == local.start && previous.locale == local.locale) {
+                this[lastIndex] = previous.copy(end = local.end)
+            } else add(local)
         }
     }
 

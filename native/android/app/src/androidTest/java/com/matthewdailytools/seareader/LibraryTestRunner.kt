@@ -4032,7 +4032,8 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun multilingualVertical(
         activity: Activity, marker: String, verifyAnnotations: Boolean = true, writing: String = "vertical-rl",
-        right: Boolean? = null, verifySearchMark: Boolean = false, languageTag: String? = null
+        right: Boolean? = null, verifySearchMark: Boolean = false, languageTag: String? = null,
+        quotedLanguage: Boolean = false
     ) {
         val quoted = JSONObject.quote(marker)
         val script = """
@@ -4049,6 +4050,7 @@ class LibraryTestRunner : Instrumentation() {
                return { marker: !!document.body && document.body.textContent.includes($quoted),
                    writing: getComputedStyle(document.documentElement).writingMode,
                    language: document.documentElement.lang,
+                   quote: [...document.querySelectorAll('[data-source][lang="en"]')].map(node => node.textContent).join(''),
                    ruby: ruby && ruby.textContent, upright: upright,
                    search: [...document.querySelectorAll('.search')].map(node => node.textContent).join('') };
             })()
@@ -4064,6 +4066,7 @@ class LibraryTestRunner : Instrumentation() {
                 val state = runCatching { JSONObject(lastState) }.getOrNull()
                 if (state != null && state.optBoolean("marker") && state.optString("writing") == writing &&
                     (languageTag == null || state.optString("language") == languageTag) &&
+                    (!quotedLanguage || state.optString("quote").trim() == "Harbor Watch") &&
                     (!verifyAnnotations || state.optString("ruby") == "ちょうせき" && state.optBoolean("upright")) &&
                     (!verifySearchMark || state.optString("search") == marker)) return
             }
@@ -8283,7 +8286,12 @@ class LibraryTestRunner : Instrumentation() {
         val asset = "multilingual/$name.$extension"
         val file = "Multilingual $name QA.$extension"
         val title = if (epub) sample.getString("title") else file.substringBeforeLast('.')
-        val bytes = if (epub) uniqueEpubFixture(asset) else context.assets.open(asset).use { it.readBytes() }
+        val bytes = if (epub) uniqueEpubFixture(asset) { path, data ->
+            if (name == "ja-vertical" && path in setOf("EPUB/chapter-1.xhtml", "EPUB/chapter-2.xhtml")) {
+                data.toString(Charsets.UTF_8).replaceFirst("</h1>", "</h1><p><span lang=\"en\">Harbor Watch</span></p>")
+                    .toByteArray(Charsets.UTF_8)
+            } else data
+        } else context.assets.open(asset).use { it.readBytes() }
         val languageTag = java.util.Locale.forLanguageTag(sample.getString("language")).toLanguageTag()
         val writing = sample.getString("epub_writing")
         val vertical = epub && writing.startsWith("vertical-")
@@ -8313,7 +8321,8 @@ class LibraryTestRunner : Instrumentation() {
                     }
                     fun show(activity: Activity, text: String, verifyArabic: Boolean = false): String {
                         if (!vertical) return multilingualText(activity, text, verifyArabic)
-                        multilingualVertical(activity, text, writing = writing, languageTag = languageTag)
+                        multilingualVertical(activity, text, writing = writing, languageTag = languageTag,
+                            quotedLanguage = name == "ja-vertical" && text in setOf(first, second))
                         return ""
                     }
                     NativeDocument.open(library.file(book), book).use { doc ->
@@ -8519,6 +8528,7 @@ class LibraryTestRunner : Instrumentation() {
                             report = "${doc.textEncoding ?: "EPUB"}, $direction, folio ${initial.first}→${next.first}, reopened $savedFolio/${resumed.second}, rendered ending and returned to source$keyboard" +
                                 (if (explicitBig5) ", manual GB18030→Big5 preserved source offset ${saved.sourceOffset}" else "") +
                                 (if (epub) ", reading language $languageTag exposed" else "") +
+                                (if (vertical && name == "ja-vertical") ", inline English quote language exposed" else "") +
                                 alignment + pageKeys + edgeTap + swipe + search + localizedDigits
                         } finally {
                             runOnMainSync { reopened.finish() }

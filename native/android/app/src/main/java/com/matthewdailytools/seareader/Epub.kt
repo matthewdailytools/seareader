@@ -1084,7 +1084,9 @@ internal class Epub private constructor(
                     val contents = rubyFallback.replace(match.groupValues[1], "")
                     val reading = annotation.findAll(contents).map { epubMarkupText(it.groupValues[1]) }.joinToString(" ")
                     val base = annotation.replace(contents, "")
-                    if (reading.isBlank()) base else addVerticalSpan(base, reading)
+                    val annotated = if (reading.isBlank()) base else addVerticalSpan(base, reading)
+                    val opening = match.value.substring(0, checkNotNull(match.groups[1]).range.first - match.range.first)
+                    if (languageAttribute.containsMatchIn(opening)) "$opening$annotated</ruby>" else annotated
                 }
                 markCombinedText(ruby, styles) { addVerticalSpan(it, null) }
             } else if (styles != null && (styles.hasEmphasis || inlineEmphasis.containsMatchIn(body))) {
@@ -1093,7 +1095,7 @@ internal class Epub private constructor(
             val text = SpannableStringBuilder(Html.fromHtml(source, Html.FROM_HTML_MODE_COMPACT))
             val paragraphs = styles?.let { EpubParagraphMarkup.create(body, it, writing) }
             paragraphs?.attach(source, text)
-            if (writing == EpubWriting.HORIZONTAL && styles != null) attachLanguages(source, text, chapterLocale)
+            if (styles != null) attachLanguages(source, text, chapterLocale)
             val spans = text.getSpans(0, text.length, URLSpan::class.java)
             val markerRanges = spans.mapNotNull { span ->
                 val ordinal = span.url.takeIf { it.startsWith(anchorScheme) }?.removePrefix(anchorScheme)?.toIntOrNull()
@@ -1138,7 +1140,7 @@ internal class Epub private constructor(
             }
             return ParsedBody(plain, links, offsets.filterKeys { !it.startsWith("seareader-generated-vertical-") },
                 images, verticalSpans, emphasis, paragraphs?.spans(text, leading, plain).orEmpty(),
-                if (writing == EpubWriting.HORIZONTAL && styles != null) languageSpans(text, leading, plain.length, chapterLocale)
+                if (styles != null) languageSpans(text, leading, plain.length, chapterLocale)
                 else emptyList())
         }
 

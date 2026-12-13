@@ -328,10 +328,15 @@ internal fun verticalPublicationBodyHTML(
     imageURL: (String) -> String, marks: List<TextHighlight> = emptyList(),
     searchMatches: List<TextHighlight> = emptyList(), paged: Boolean = false, chapterBreaks: Set<Int> = emptySet(),
     scrollAnchor: Int? = null, linkGeneration: Long? = null, inspectImages: Boolean = false,
-    notes: List<EpubVerticalNote> = emptyList()
+    notes: List<EpubVerticalNote> = emptyList(), languages: List<EpubLanguageSpan> = emptyList(), languageTag: String? = null
 ): String {
     val boundaries = sortedSetOf(0, text.length)
     boundaries.addAll(chapterBreaks)
+    val specificLanguages = languages.filter { it.locale.toLanguageTag() != languageTag }
+    specificLanguages.forEach {
+        boundaries.add(it.start)
+        boundaries.add(it.end)
+    }
     val anchorStart = scrollAnchor?.takeIf { it > 0 && it in text.indices }?.let { offset ->
         val graphemes = BreakIterator.getCharacterInstance(Locale.ROOT).apply { setText(text) }
         val start = if (graphemes.isBoundary(offset)) offset else graphemes.preceding(offset)
@@ -352,7 +357,11 @@ internal fun verticalPublicationBodyHTML(
             spans.none { it.ruby != null && it.start < span.end && it.end > span.start }
     }
     val content = buildString {
+        var languageIndex = 0
         for ((start, end) in boundaries.zipWithNext()) {
+            while (languageIndex < specificLanguages.size && specificLanguages[languageIndex].end <= start) languageIndex++
+            val language = specificLanguages.getOrNull(languageIndex)?.takeIf { start >= it.start }
+                ?.locale?.toLanguageTag()?.let { " lang=\"${TextUtils.htmlEncode(it)}\"" }.orEmpty()
             if (start in chapterBreaks) append("<br>")
             val anchor = if (start == anchorStart) " id=\"$VERTICAL_READING_ANCHOR\"" else ""
             val group = groupedUpright.firstOrNull { start in it.start until it.end }
@@ -378,7 +387,7 @@ internal fun verticalPublicationBodyHTML(
                     if (linkGeneration != null) append(linkGeneration).append('/')
                     append(imageIndex).append("\">")
                 }
-                append("<img").append(anchor).append(" data-source=\"").append(start).append("\" src=\"")
+                append("<img").append(anchor).append(language).append(" data-source=\"").append(start).append("\" src=\"")
                     .append(TextUtils.htmlEncode(imageURL(image.resource)))
                     .append("\" alt=\"").append(TextUtils.htmlEncode(image.description)).append("\">")
                 if (inspectImages) append("</a>")
@@ -399,7 +408,7 @@ internal fun verticalPublicationBodyHTML(
                     append(note).append("\">")
                 }
                 val upright = group == null && spans.any { it.ruby == null && start in it.start until it.end }
-                append("<span").append(anchor).append(" data-source=\"").append(start).append('"')
+                append("<span").append(anchor).append(language).append(" data-source=\"").append(start).append('"')
                 val background = visibleMarks.lastOrNull {
                     it.style != PdfMarkStyle.UNDERLINE && start in it.start until it.end
                 }?.style
@@ -429,10 +438,10 @@ internal fun verticalPublicationHTML(
     font: String, size: Int, spacing: Int, margin: Int, bold: Boolean, marks: List<TextHighlight> = emptyList(),
     searchMatches: List<TextHighlight> = emptyList(), paged: Boolean = false, chapterBreaks: Set<Int> = emptySet(),
     scrollAnchor: Int? = null, inspectImages: Boolean = false, notes: List<EpubVerticalNote> = emptyList(),
-    languageTag: String? = null
+    languageTag: String? = null, languages: List<EpubLanguageSpan> = emptyList()
 ): String {
     val markup = verticalPublicationBodyHTML(text, spans, links, images, imageURL, marks, searchMatches, paged,
-        chapterBreaks, scrollAnchor, inspectImages = inspectImages, notes = notes)
+        chapterBreaks, scrollAnchor, inspectImages = inspectImages, notes = notes, languages = languages, languageTag = languageTag)
     val authoredScroll = scrollAnchor != null
     // A vertical body propagates its writing mode to the window. Keep the scrolling element in physical LTR coordinates.
     val rootWriting = if (authoredScroll) "writing-mode:horizontal-tb; direction:ltr;" else "writing-mode:${writing.css};"

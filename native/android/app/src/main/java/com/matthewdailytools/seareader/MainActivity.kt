@@ -5462,7 +5462,7 @@ class MainActivity : Activity() {
     private data class VerticalPublicationText(
         val text: String, val writing: EpubWriting, val spans: List<EpubVerticalSpan>,
         val links: List<EpubInlineLink>, val images: List<NativeDocument.Illustration>,
-        val notes: List<EpubVerticalNote> = emptyList()
+        val notes: List<EpubVerticalNote> = emptyList(), val languages: List<EpubLanguageSpan> = emptyList()
     )
 
     private data class VerticalMeasuredBinding(
@@ -5483,7 +5483,7 @@ class MainActivity : Activity() {
                  scrollAnchor: Int? = null, inspectImages: Boolean = false): String = verticalPublicationHTML(
             content.text, content.writing, content.spans, content.links, content.images, ::verticalAssetURL,
             ink, paper, linkColor, font, size, spacing, margin, bold, marks, search, paged, chapterBreaks, scrollAnchor,
-            inspectImages = inspectImages, notes = content.notes, languageTag = languageTag)
+            inspectImages = inspectImages, notes = content.notes, languageTag = languageTag, languages = content.languages)
     }
 
     private fun verticalReaderStyle(): VerticalReaderStyle {
@@ -5507,7 +5507,7 @@ class MainActivity : Activity() {
             source.links(start, end).map { it.target.copy(start = it.start - start, end = it.end - start) },
             source.figures(start, end).map {
                 NativeDocument.Illustration(it.start - start, it.resource, it.description, it.end - it.start)
-            })
+            }, languages = source.languages(start, end))
 
     private fun verticalPageNotes(book: Epub, owner: Book?, index: Int): List<EpubVerticalNote> {
         if (owner == null || !supportsTextSelectionNotes(book)) return emptyList()
@@ -5743,7 +5743,7 @@ class MainActivity : Activity() {
             inspectImages = !thumbnail)
         else verticalPublicationBodyHTML(content.text, content.spans, content.links, content.images,
             ::verticalAssetURL, marks, matches, paged, chapterBreaks, scrollAnchor, linkGeneration = rebind.generation,
-            inspectImages = true, notes = content.notes)
+            inspectImages = true, notes = content.notes, languages = content.languages, languageTag = style.languageTag)
         if (thumbnail) return WebView(this).apply {
             isHorizontalScrollBarEnabled = false
             setBackgroundColor(palette.paper)
@@ -5822,7 +5822,7 @@ class MainActivity : Activity() {
         val text = book.text(index)
         val localBook = current
         val content = VerticalPublicationText(text, book.writing(index), book.verticalSpans(index), book.links(index),
-            book.illustrations(index), verticalPageNotes(book, localBook, index))
+            book.illustrations(index), verticalPageNotes(book, localBook, index), book.languages(index))
         val html = verticalReaderStyle().html(content, paged = false,
             marks = localBook?.let { library.highlights(it.id, index) }.orEmpty(),
             search = textSearchMatch.filter { it.page == index }, inspectImages = true)
