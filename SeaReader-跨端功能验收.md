@@ -6062,3 +6062,9 @@ iPhone 16 Pro 隔离模拟器使用含书库工具图标修订的 Release，可�
 iPad Pro 11 英寸 M4 隔离模拟器的当前 Release 可执行文件 SHA-256 为 `d74a60ae0824dea4bc48c8166341d44230db367c3f2c44ee67645726b63460a8`。系统文件入口导入十二份 TXT／EPUB，核对原件 SHA-256 **12／12**。最大辅助字号下检查开篇、章节跳转、末段和结束进程后续读，**12／12**。繁体 Big5 TXT 恢复第 11／11 页，日文竖排 EPUB 恢复第 7–8／8 页及原书页标 23，阿拉伯文 RTL TXT 与 EPUB 分别恢复第 11／11、7–8／8 页。
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --large-text-only` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
+
+### FMT-02 Android 当前 APK 的 EPUB 脚注与返回（2026-12-13）
+
+Android 15 Pixel 6 隔离模拟器安装 Release APK `f378ae5e6dff06b7654f8aebb50f7dcaeede811029fb6678184b285c79120e5a`。横排、竖排及固定版 EPUB 的原生脚注均通过，**3／3**。脚注面板保留原有行内样式，复制得到纯文本，关闭后返回各自的原文位置。普通书内链接继续保留跳转和返回记录。
+
+以 `python3 -B native/tests/verify_android_multilingual.py --device phone --epub-footnote-styles-only --apk <当前 APK>` 复跑，退出码为 0，临时签名、样书和隔离模拟器已清理。
