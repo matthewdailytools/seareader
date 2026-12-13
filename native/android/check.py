@@ -221,7 +221,7 @@ def main(tasks):
     gradle_command = [str(gradle), "--no-daemon", "-Pkotlin.compiler.execution.strategy=in-process"]
     os.chdir(android)
     if package_release:
-        subprocess.run([*gradle_command, ":app:assembleRelease",
+        subprocess.run([*gradle_command, ":app:verifyReleaseApkAlignment",
                         ":app:bundleRelease", ":app:lintRelease"], check=True)
         publish_release(project, android)
         return 0

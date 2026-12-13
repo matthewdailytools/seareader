@@ -27,6 +27,19 @@ android {
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
+val releaseZipAlign = androidComponents.sdkComponents.sdkDirectory.map { sdk ->
+    val executable = if (System.getProperty("os.name").startsWith("Windows")) "zipalign.exe" else "zipalign"
+    sdk.file("build-tools/${android.buildToolsVersion}/$executable")
+}
+tasks.register<Exec>("verifyReleaseApkAlignment") {
+    dependsOn("assembleRelease")
+    val apk = layout.buildDirectory.file("outputs/apk/release/app-release-unsigned.apk")
+    doFirst {
+        commandLine(releaseZipAlign.get().asFile, "-c", "-P", "16", "4", apk.get().asFile)
+    }
+}
+
+
 dependencies {
     implementation("androidx.annotation:annotation:1.9.1")
     implementation("androidx.customview:customview:1.0.0")
