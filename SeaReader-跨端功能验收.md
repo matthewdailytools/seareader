@@ -94,14 +94,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
-当前 Apple 归档包含[最大辅助字号下的 iPad 精确跳页修订](#ipad-accessibility-precise-page-fix)，以及[窄屏辅助字号下的流式 EPUB 翻页修订](#apple-stable-accessibility-epub-footer)，以及 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档包含[WorkOS 浏览器重试状态修订](#apple-workos-browser-reopen)、[最大辅助字号下的 iPad 精确跳页修订](#ipad-accessibility-precise-page-fix)，以及[窄屏辅助字号下的流式 EPUB 翻页修订](#apple-stable-accessibility-epub-footer)，以及 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 包含 WorkOS 登录页重开、取消操作、旧版 MOBI 原书粗斜体和[自动目录标题样式修订](#android-kindle-generated-headings-release)。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。回退候选 `fc34d2c0b4fe-fb408f83aed1` 已在 Android 15 的 16 KB 环境实际拆分安装并通过十二份样书的冷启动续读。[回退候选的 16 KB 分包实测](#android-legacy-mobi-aab-16k)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `88c1601d731aa59bc51fab8e7d99e859a6dc9f1288841556b8deaa93b20bc7d0` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `5ad9a1d05d624494e1f8a44b02495fd24eeb168f84adce6791557cc5dd923fc6` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `1527a76fa2044dd046bbf3cdc1ca968f064d1512cfab7874cb1b82f0d48024b9` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `5d0fc718f6886d6b73ba74705af79fe7efb9f5809767e0ffad0845a85db44565` |
 | Android 直接安装候选 | `release/android/0187044cf65c-e8f4345088b2/SeaReader-Android-unsigned.apk` | `0187044cf65c681017733b726b649293169254011c008e58ab42f578b3e6bfa6` |
 | Android 分发候选 | `release/android/0187044cf65c-e8f4345088b2/SeaReader-Android-unsigned.aab` | `e8f4345088b28b6a222dfd7a086dc725a1228baecac45d182bdd6393db9181fb` |
 
@@ -6157,8 +6157,12 @@ Android 15 Pixel 6 的修订 Release APK `0187044cf65c681017733b726b649293169254
 
 在上节命令加上 `--verify-upgrade-session --upgrade-from <上一候选 APK>` 可复跑。冷启动和覆盖安装两轮退出码均为 0。测试会话由本地夹具提供。临时 SDK 镜像、分包、签名、样书和隔离模拟器均已清理。
 
+<a id="apple-workos-browser-reopen"></a>
+
 ### iOS WorkOS 浏览器重试状态（2026-12-13）
 
 在 iPhone 16 Pro 的 iOS 26.4 Release 隔离模拟器，模拟系统打开浏览器结果为成功、失败、成功。旧版再次打开成功后仍显示「无法打开系统浏览器」，新回归在旧版失败。修订后，同一次授权继续使用原浏览器 URL，再次打开成功即清除旧提示；已取消或已结束的授权不接收迟到的浏览器结果。随后取消授权，清除待登录入口使用的 URL，测试 Keychain 无新会话。
 
 使用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileCloudSyncTests` 指定隔离模拟器，**9／9**，包括本地会话、书签冲突和同步锚点回归，退出码为 0。浏览器结果和服务传输由夹具提供，临时构建、模拟器和测试凭据已清理。
+
+以 `bash native/ios/build-ios.sh` 重建上表设备 IPA 与应用 ZIP。归档共 20 个应用文件逐一匹配，两份归档均通过完整性和 SHA-256 校验，主应用及分享扩展还通过 arm64 和 iOS 18.0 目标检查。该归档仍需正式签名后安装验证。
