@@ -6817,3 +6817,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 Android 15 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。在 TalkBack 和触摸探索启用时，分别通过长书名定位阿拉伯文 TXT 和日文竖排 EPUB 的书架操作按钮。两本书均可独立取得无障碍焦点并打开对应菜单，加入和移出收藏后核对数据库，变更仅作用于目标书目，**2／2**。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-shelf-actions-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书及模拟器已清理。实体设备的触摸探索和语音播报仍待验收。
+
+### macOS Release 六语种桌面阅读基线复验（2026-12-14）
+
+macOS 26.4.1 Apple Silicon 从 `37499c5a` 构建 arm64 Release，可执行文件 SHA-256 为 `08035630f84110b2fdb400af53e00516eca32c0f469522aff982ae887e4729ad`。原生阅读窗验证简中、英语、韩语、繁中、日语、阿拉伯语 TXT／EPUB 共 **12／12**。逐本检查开篇、正反翻页、第二章原文、末段及移除导入副本后的冷启动续读，库内原件 SHA-256 均与输入一致。繁体 Big5 TXT 恢复第 13／13 页，日文竖排 EPUB 恢复第二章第 7／7 页，阿拉伯文 RTL TXT 和 EPUB 分别恢复第 13／13、8／8 页。
+
+同一 [FormatFeed 样书生成器](native/tests/FormatFeed/multilingual_fixtures.py)用于 Windows CI、iOS 和 Android 验收。按此前 macOS 原生窗口命令复跑 `--case multilingual`，退出码为 0。本轮检查原文、翻页和续读，段落方向的字形坐标见[专项验收](#macos-authored-epub-rtl-paragraphs)。临时 Release、书库及样书已清理。
