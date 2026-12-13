@@ -14,6 +14,7 @@ import android.text.Selection
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.TextUtils
 import android.text.style.LocaleSpan
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
@@ -45,7 +46,11 @@ internal class ReaderTextBlock(context: Context, private val directions: ReaderD
         super.onInitializeAccessibilityNodeInfo(info)
         if (languages.isEmpty()) return
         val spoken = info.text?.takeIf { it.isNotEmpty() } ?: return
-        info.text = SpannableString(spoken).apply {
+        // The node's text has already replaced clickable spans with service-side wrappers.
+        // Start from the view's original spans so Android can resolve link actions back to them.
+        val original = text.takeIf { it.length >= spoken.length }?.subSequence(0, spoken.length)
+        val accessibilityText = if (TextUtils.equals(original, spoken)) checkNotNull(original) else spoken
+        info.text = SpannableString(accessibilityText).apply {
             for (span in languages) {
                 val start = directions.layoutOffset(span.start).coerceAtMost(length)
                 val end = directions.layoutOffset(span.end).coerceAtMost(length)

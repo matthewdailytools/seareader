@@ -3074,7 +3074,16 @@ class LibraryTestRunner : Instrumentation() {
         val linkLabel = "Styled note reference"
         val expected = "PlainBefore StrongHarbor and SlantedTide, UnderlinedReef, StruckMarker, BoldItalicBeacon.\nPlainAfter."
         fun verifyPanel(activity: Activity, folio: Int) {
-            waitForAccessibilityNode("PlainBefore") { it.isVisibleToUser && it.text?.toString() == expected }
+            try {
+                waitForAccessibilityNode("PlainBefore") { it.isVisibleToUser && it.text?.toString() == expected }
+            } catch (failure: IllegalStateException) {
+                val active = uiAutomation.rootInActiveWindow
+                val labels = listOf("Footnote", linkLabel, "PlainBefore").flatMap { label ->
+                    active?.findAccessibilityNodeInfosByText(label).orEmpty()
+                        .mapNotNull { (it.text ?: it.contentDescription)?.toString() }
+                }.distinct()
+                throw IllegalStateException("Footnote on page $folio did not open; active package=${active?.packageName}, labels=$labels", failure)
+            }
             clickAccessibilityNode(activity.getString(R.string.epub_footnote_copy))
             waitForAccessibilityNode(activity.getString(R.string.epub_footnote_copied)) { it.isVisibleToUser }
             var panel: Result<SpannedString>? = null

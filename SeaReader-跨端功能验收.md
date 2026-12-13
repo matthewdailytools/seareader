@@ -96,14 +96,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 当前 Apple 归档包含[EPUB 段内语种修订](#apple-epub-inline-language)、[连续竖排章节语种修订](#apple-joined-vertical-chapter-languages)、[EPUB 正文语种修订](#apple-epub-reading-language)、[WorkOS 浏览器重试状态修订](#apple-workos-browser-reopen)、[最大辅助字号下的 iPad 精确跳页修订](#ipad-accessibility-precise-page-fix)，以及[窄屏辅助字号下的流式 EPUB 翻页修订](#apple-stable-accessibility-epub-footer)，以及 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
-当前 Android APK 和 AAB 包含 [竖排 EPUB 无障碍焦点修订](#android-vertical-epub-accessibility-focus)、[竖排 EPUB 段内语种修订](#android-vertical-epub-inline-language)、[横排 EPUB 段内语种修订](#android-epub-inline-language)、[EPUB 正文语种修订](#android-epub-reading-language)、[主题切换中的 TalkBack 正文焦点修订](#android-talkback-same-reader-window)、[WorkOS 浏览器启动失败后的授权重试](#android-workos-browser-failure-release)、旧版 MOBI 原书粗斜体和[自动目录标题样式修订](#android-kindle-generated-headings-release)。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。此前 WorkOS 浏览器修订候选 `0ff4c74ff4e3-6675a66393e4` 已在 Android 15 的 16 KB 环境通过覆盖安装。[当前 AAB 的 16 KB 分包实装及十二份样书冷启动](#android-focus-aab-16kb-dec13)已通过。
+当前 Android APK 和 AAB 包含 [EPUB 无障碍链接修订](#android-accessible-epub-links-dec14)、[竖排 EPUB 无障碍焦点修订](#android-vertical-epub-accessibility-focus)、[竖排 EPUB 段内语种修订](#android-vertical-epub-inline-language)、[横排 EPUB 段内语种修订](#android-epub-inline-language)、[EPUB 正文语种修订](#android-epub-reading-language)、[主题切换中的 TalkBack 正文焦点修订](#android-talkback-same-reader-window)、[WorkOS 浏览器启动失败后的授权重试](#android-workos-browser-failure-release)、旧版 MOBI 原书粗斜体和[自动目录标题样式修订](#android-kindle-generated-headings-release)。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。此前 WorkOS 浏览器修订候选 `0ff4c74ff4e3-6675a66393e4` 已在 Android 15 的 16 KB 环境通过覆盖安装。[上一 AAB 的 16 KB 分包实装及十二份样书冷启动](#android-focus-aab-16kb-dec13)已通过。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `7888dccd90e181086193128ff28cab7835957d5f4eb008b2d4d3655ee86fe874` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `1930c306126049993cc4e8993491700130001041e253bb751ce0e52b88cf60b7` |
-| Android 直接安装候选 | `release/android/53fa1acb79dc-657769923cc4/SeaReader-Android-unsigned.apk` | `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4` |
-| Android 分发候选 | `release/android/53fa1acb79dc-657769923cc4/SeaReader-Android-unsigned.aab` | `657769923cc45af98b837785eaf481dc22cea08252ad0c738699ed6504ef2c92` |
+| Android 直接安装候选 | `release/android/53280e8089e9-34250078726d/SeaReader-Android-unsigned.apk` | `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1` |
+| Android 分发候选 | `release/android/53280e8089e9-34250078726d/SeaReader-Android-unsigned.aab` | `34250078726d59db33b4dc1802542b9e12046901f43c47eb4cc74a06c5f78664` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
@@ -6731,3 +6731,11 @@ iPad Pro 11 英寸 M4 隔离模拟器以 `5fd72806` 源码运行 arm64 Release �
 第三代 iPhone SE 的 iOS 18.1 隔离模拟器使用当前 Release `62efbb6b70caf2df9b0a1b57e9b3ab65fea86260ce992175e9103613d3cbe5a1`，两份入库 EPUB 哈希均匹配。最大辅助字号下，横排、日文竖排和固定版的原生脚注 **3／3**。核对注释正文和剪贴板纯文本，关闭后返回原阅读位置。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --rich-footnote-only --maximum-text-size`，退出码为 0。临时构建、样书、剪贴板测试文件和模拟器已清理。
+
+<a id="android-accessible-epub-links-dec14"></a>
+
+### FMT-02／SYS-01 Android EPUB 语种标记保留无障碍链接（2026-12-14）
+
+Android 15 Pixel Tablet 用上一 APK 复现横排 EPUB 无障碍脚注动作无效。触摸验证通过后，原生无障碍测试也复现普通书内链接无法激活。正文语言标记生成时使用了节点文字中的链接包装对象，系统无法按原对象识别动作。修订后，从实际显示的文本保留原链接 span，再给无障碍文字添加语种。正文与选区使用的文本保持不变。修订版在 Android 15 平板通过原先失败的无障碍动作。
+
+用 `python3 -B native/android/check.py --package-release` 重建上表 APK／AAB，Release lint、归档验证和 APK 16 KB ZIP 对齐通过。用新 APK 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 运行 `--device both --epub-footnote-styles-only`，横排、日文竖排及固定版脚注各 **3／3**，行内样式、纯文本复制和关闭回原位均通过，普通链接的跳转与返回记录也通过。临时构建、样书、签名和隔离模拟器已清理。
