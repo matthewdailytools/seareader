@@ -6661,3 +6661,5 @@ Android 8.0 Pixel 2 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e57439436
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-browser-only --apk <当前 APK>`。测试改为用系统查询定位旧镜像的浏览器，并用系统返回键处理其任务栈，完整重跑退出码为 0。临时签名与模拟器已清理。
 
 **Android 15 Chrome 回归。** 同一 APK 在 Pixel 6 隔离模拟器执行新版浏览器专项。禁用 Chrome 后授权保留重试入口，恢复 Chrome 后两次加载真实 AuthKit 表单，返回并取消后登录入口恢复可用。Android 无障碍树短暂为空后由测试重试恢复。复跑指定 `--device phone`，退出码为 0。未提交凭据，临时签名和模拟器已清理。
+
+**Android 15 平板复验。** Pixel Tablet 隔离模拟器安装同一 APK。由平板原生账户页启动授权，Chrome 禁用时呈现错误和重试入口，重新启用后两次读到真实 AuthKit 邮箱表单。返回应用并取消后恢复登录或注册按钮。未提交凭据。使用 `--device tablet35 --cloud-browser-only --apk <当前 APK>` 复跑。一次空白无障碍树由脚本重试恢复，完整流程退出码为 0，临时签名和模拟器已清理。

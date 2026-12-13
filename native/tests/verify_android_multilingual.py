@@ -2583,8 +2583,8 @@ def main():
     modes.add_argument("--cloud-browser-only", action="store_true",
                        help="Exercise a real WorkOS browser launch failure, retry and cancellation")
     args = parser.parse_args()
-    if args.cloud_browser_only and args.device not in {"phone", "api26"}:
-        parser.error("--cloud-browser-only requires --device phone or api26")
+    if args.cloud_browser_only and args.device not in {"phone", "tablet35", "api26"}:
+        parser.error("--cloud-browser-only requires --device phone, tablet35, or api26")
     if args.epub_exchange_output is not None:
         args.epub_exchange_output = args.epub_exchange_output.resolve()
         if not args.epub_system_exchange_only or args.device == "both":
