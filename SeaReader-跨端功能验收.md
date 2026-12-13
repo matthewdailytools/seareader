@@ -6230,3 +6230,9 @@ Pixel Tablet 隔离模拟器安装发布 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6
 Android 15 Pixel 6 隔离模拟器安装 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60`，启用系统 TalkBack 和触摸探索。首轮从系统浅色切到深色时，阿拉伯文 RTL TXT 纸色和正文正确，焦点落到返回按钮。独立复跑核对浅色、深色、护眼纸色、切回系统浅色仍保留护眼、恢复跟随系统，**5／5**。两次系统主题切换均自动恢复同一段原文焦点。本轮只确认无障碍焦点和纸色，首轮的焦点偏移仍有待复现定位。
 
 以 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-text-focus-only --apk <当前 APK>` 复跑，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
+
+### SYS-01 当前 Android APK 的 TalkBack 英文 TXT 实际播报（2026-12-13）
+
+Android 15 Pixel 6 隔离模拟器安装发布 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60`。通过系统文件入口导入英文 TXT，原件 SHA-256 为 `c58b73067ef4f7508c8ce66b48b77ad7638999640730960bc9139753b78542ef`。启用系统 TalkBack 及触摸探索。部分试跑受首次通知权限弹窗遮挡。关闭弹窗并确认读窗持有系统焦点后，通过模拟器触摸事件在正文上滚动指尖。
+
+同一操作通过模拟器本机 gRPC 音频流录得 48 kHz 单声道 PCM，1443 个音频包，约 17.0 秒。以本机离线 Whisper 核对实际播报，读到了「English opening marker. The harbor master writes down the wind direction. Sailors read the notes before the fog reaches the pier.」，随后播报可用操作。此前只有短暂音频的试跑未计作正文播报通过。仅保留本摘要，临时依赖、签名、样书、音频和模拟器已清理。实体设备和当前版其他语种的播报仍待验收。
