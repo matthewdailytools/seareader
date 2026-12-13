@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 书库工具图标修订后的 Release `55ef0fa5…`。[当前 26.4 回归](#iphone-current-dec13-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。最大辅助字号下核对系统文件交接、章节跳转、末段及冷启动续读，另通过系统分屏 4／4。 | 书库工具图标修订后的 Release `d74a60ae…`。[当前 26.4 多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#apple-current-ipad-accessibility) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | Pixel 6 的 `fc34d2c0…` APK 通过 12／12。上一候选 AAB 在 16 KB 环境通过 12／12 系统导入与冷启动；上一候选 APK 在平板通过分屏 4／4。 | [当前 APK](#android-legacy-mobi-release) · [上一候选 16 KB AAB](#android-workos-aab-16k) · [平板系统分屏](#android-workos-current-system-split) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | Pixel 6 的 `fc34d2c0…` APK 通过 12／12。上一候选 AAB 在 16 KB 环境通过 12／12 系统导入与冷启动。当前 APK 在平板通过分屏 4／4。 | [当前 APK](#android-legacy-mobi-release) · [上一候选 16 KB AAB](#android-workos-aab-16k) · [当前平板系统分屏](#android-legacy-mobi-tablet-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | `f378ae5e…` APK 完整多语言与冷启动各通过 12／12，旧编码 5／5。回退候选覆盖安装续读 3／3。 | [当前 APK](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | `f378ae5e…` APK 通过 12／12 和 RTL 固定版旋转，回退候选另通过竖屏固定版片段定位。 | [当前 APK](#android-workos-current-multilingual) · [当前平板片段定位](#android-tablet-fragment-return) |
 
@@ -6100,3 +6100,11 @@ Android 15 Pixel 6 的上一候选 `f378ae5e…` 在新断言复现「Final」�
 `python3 -B native/android/check.py --package-release` 构建并发布上表的未签名 APK 和 AAB，Release lint 及两份归档和 SHA-256 校验通过。APK 与已通过原生仪器回归的构建逐字节一致，并通过 16 KB ZIP 对齐检查。
 
 用同一发布 APK 在 Android 15 Pixel 6 隔离模拟器执行 `--device phone --apk <当前 APK>`，十二份 TXT／EPUB **12／12**，旧编码 **5／5**。日文竖排 EPUB 核对注音、双向翻页和旋转后查找返回，阿拉伯文 RTL TXT／EPUB 核对混排、旋转后原位返回和本地数字跳页。临时构建、签名、样书和隔离模拟器已清理。
+
+<a id="android-legacy-mobi-tablet-split"></a>
+
+### Android 15 平板旧版 MOBI 修订 APK 系统分屏（2026-12-13）
+
+Pixel Tablet 隔离模拟器实装 APK `fc34d2c0b4fed365a71afe313251ecad7adc43835e8cb06a6bfe13cce8019b50`。繁体 Big5 TXT、日文右起竖排 EPUB、阿拉伯文 RTL TXT 与 EPUB 与系统「设置」分屏并恢复全宽，窗口宽度均为 2560 → 1270 → 2560 px。原文和目录检查 **4／4**，日文在全宽状态核对原书页标 23 及缩窄前后的原文段落重叠。
+
+首轮在日文竖排页未取到正文无障碍节点。独立隔离设备用同一 APK 完整复跑，四份均通过，其中阿拉伯文 TXT 从系统分隔条退出时使用验收脚本已有的拖动重试。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --apk <当前 APK>`，退出码为 0。临时签名、样书和模拟器已清理。
