@@ -6773,3 +6773,9 @@ Android 15 Pixel 6 隔离模拟器实际运行页大小为 16,384 字节。从�
 通过系统文件入口导入六种语言的十二份 TXT／EPUB。移除系统导入副本并强制停止后，从原生书库逐本冷启动，**12／12** 保留末页和末句。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 与 EPUB 分别恢复第 15／15、14／14、18／18 和 14／14 页。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>`，退出码为 0。临时 SDK、分包、样书、签名和模拟器已清理。
+
+### SYS-01 Android 当前修订版的竖排停靠目录重排（2026-12-14）
+
+Android 15 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`，WebView 124.0.6367.219。分别在无障碍服务早接入、晚接入和持续接入时关闭停靠目录。重排后 **16／16** 个页面仍使用同一个 WebView 和文档，系统均能读取正文节点。持续接入阶段有两次重排前首次取样为空，重排后三次取样均恢复该页正文。英文引文的语种和节点另由同一 APK 的[多语言回归](#android-dec14-current-phone-and-tablet-multilingual)验证。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --vertical-dock-accessibility-diagnostic --apk <当前 APK>`，退出码为 0。临时构建、样书、签名及模拟器已清理。
