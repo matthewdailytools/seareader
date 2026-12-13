@@ -7093,3 +7093,5 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两端从物理第 2 页实际选中 `LanternEntry`，验证取消草稿、保存失败后保留草稿并重试、从正文及页边打开笔记、有色与无高亮的像素差异，以及 Windows v1 往返。结束进程后恢复并定位到原批注区域，另通过缩放平移、连续滚动及双页模式的原文操作。手机保留一个选区矩形，平板保留十二个字形矩形。
 
 首轮手机在关闭批注后点击空白左页缘，仍停在第 2 页。用同一 APK 在新的隔离模拟器完整复跑，手机和平板的保存及冷启动均通过，共 **4／4**。首轮触发条件尚未确认。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --pdf-selection-note-only --apk <当前 APK>`。两轮临时构建、样书、测试签名和隔离模拟器已清理。
+
+**补充复验。** PDF 仪器测试现在等到批注弹窗交还窗口焦点、原 PDF 页仍可见后，再实际点击页缘。仍要求一次触摸完成翻页。相同 APK 在 Pixel 6 与 Pixel Tablet 上重新通过保存和冷启动四个阶段，进程退出码为 0。该改动只涉及仪器测试，首轮现象的根因尚未确认。

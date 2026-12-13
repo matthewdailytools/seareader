@@ -6874,6 +6874,11 @@ class LibraryTestRunner : Instrumentation() {
                     check(pdfNoteButton(activity, quote).performAction(AccessibilityNodeInfo.ACTION_CLICK))
                     inlineDetails(note)
                     click(R.string.close)
+                    waitForReaderView(activity, "PDF page focused after closing the annotation") { view ->
+                        (view as? FixedPageView)?.takeIf {
+                            activity.hasWindowFocus() && it.isShown && it.originalPage == physicalPage
+                        }
+                    }
                     check(library.books().single { it.id == book.id }.page == physicalPage)
                     tapMultilingualPageEdge(activity, left = true, vertical = false)
                     multilingualFolio(activity, 1)
