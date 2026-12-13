@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 书库工具图标修订后的 Release `55ef0fa5…`。[当前 26.4 回归](#iphone-current-dec13-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。最大辅助字号下核对系统文件交接、章节跳转、末段及冷启动续读，另通过系统分屏 4／4。 | 书库工具图标修订后的 Release `d74a60ae…`。[当前 26.4 多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#apple-current-ipad-accessibility) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 上一候选 `fc34d2c0…` APK 在 Pixel 6 通过 12／12、在平板通过分屏 4／4，同批 AAB 在 16 KB 环境通过 12／12 系统导入与冷启动。 | [上一候选 APK](#android-legacy-mobi-release) · [16 KB AAB](#android-legacy-mobi-aab-16k) · [平板系统分屏](#android-legacy-mobi-tablet-split) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 上一候选 `fc34d2c0…` APK 在 Pixel 6 通过 12／12、在平板通过分屏 4／4，当前 AAB 在 16 KB 环境通过 12／12 系统导入与冷启动。 | [上一候选 APK](#android-legacy-mobi-release) · [当前 16 KB AAB](#android-kindle-headings-aab-16k) · [平板系统分屏](#android-legacy-mobi-tablet-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | `f378ae5e…` APK 完整多语言与冷启动各通过 12／12，旧编码 5／5。回退候选覆盖安装续读 3／3。 | [当前 APK](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | `f378ae5e…` APK 通过 12／12 和 RTL 固定版旋转，回退候选另通过竖屏固定版片段定位。 | [当前 APK](#android-workos-current-multilingual) · [当前平板片段定位](#android-tablet-fragment-return) |
 
@@ -6141,4 +6141,12 @@ Android 15 Pixel 6 的修订 Release APK `0187044cf65c681017733b726b649293169254
 
 `python3 -B native/android/check.py --package-release` 通过 Release lint 并发布上表的 APK 和 AAB。两份归档通过完整性及 SHA-256 校验，APK 另通过 16 KB ZIP 对齐，且与 Android 15 仪器测试 APK 逐字节一致。该发布 APK 在最低支持版本 Android 8.0 Pixel 2 隔离模拟器以 `--device api26 --native-only --apk <当前 APK>` 通过整套原生仪器回归，含有 NCX 和无 NCX 的 PalmDOC 样书，退出码为 0。
 
-临时构建、签名、样书和模拟器已清理。当前 AAB 的实体分发及 16 KB 分包安装仍待实测。
+临时构建、签名、样书和模拟器已清理。当前 AAB 的 16 KB 分包实测见下节，正式签名实体分发仍待验收。
+
+<a id="android-kindle-headings-aab-16k"></a>
+
+### Android 自动目录标题样式修订 AAB 的 16 KB 冷启动（2026-12-13）
+
+以 Bundletool 1.17.2 从 AAB `e8f4345088b28b6a222dfd7a086dc725a1228baecac45d182bdd6393db9181fb` 为 Android 15 Pixel 6 隔离模拟器生成基础、arm64 和 xxhdpi 分包。三个分包均通过 16 KB ZIP 对齐，设备读回哈希与安装文件一致，运行时页大小为 16,384 字节。十二份 TXT／EPUB 经系统文件入口导入，移除导入副本并结束进程后，从原生书库重新打开均恢复末页和末句，**12／12**。Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 分别恢复第 15、14、18、14 页。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>`。
