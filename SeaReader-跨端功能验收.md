@@ -7055,3 +7055,11 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器均安装 APK `532
 | Huffman MOBI | `bb1409ecaccee634d795dbe3e4eff4ebf0591ab94e06e52b377ae30b740b52e4` |
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --catalog-download-formats-only --apk <当前 APK>`，退出码为 0。临时 HTTP 服务、样书、签名和隔离模拟器已清理。
+
+### VIS-02／SYS-01 当前 iOS／iPadOS 18.1 的系统深浅色与阅读纸色（2026-12-14）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器运行同一 Release，可执行文件 SHA-256 为 `21144113e114cfac32bcc0c5e33caf6589cc27c964767a1af5aff6c8b95f5a2d`。两端分别核对入库后的阿拉伯文 RTL TXT 和日文竖排 EPUB 与样书的 SHA-256 一致。
+
+每本依次通过系统浅色、系统深色、手动选择护眼纸色、系统切回浅色时保留护眼纸色、恢复跟随书库。两端共 **20／20**。每阶段检查开篇正文的无障碍元素与阅读窗口相交，并在实际截图中测得对应纸色。iPhone 的日文 EPUB 在系统切回浅色前后均测得 44,353 个护眼纸色采样点，iPad 均为 53,066。实体设备的 VoiceOver 播报与焦点交接仍待验收。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --system-theme-only`，退出码为 0。临时构建、样书、报告和隔离模拟器已清理。
