@@ -6212,3 +6212,9 @@ Android 15 Pixel 6 隔离模拟器的运行时页大小为 16,384 字节。从�
 在 Android 15 Pixel 6 隔离模拟器安装发布 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60`。临时停用模拟器的 Chrome，从原生账户界面发起真实线上 WorkOS 授权。系统启动失败后，应用显示浏览器无法打开，并保留「重新打开登录网页」。恢复 Chrome 后，第一次重开进入实际 AuthKit 托管表单。回到 SeaReader 确认失败提示已消失，再次重开同样进入表单。回到应用取消后，恢复可点按的登录入口。未输入账号凭据。
 
 以 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --apk <当前 APK>` 复跑，退出码为 0。本轮同时覆盖 Chrome 首次启动的通知及搜索引擎提示，浏览器设置只在隔离模拟器中处理。测试签名、Chrome 数据和模拟器已清理。
+
+### SYS-01 当前 Android 15 平板竖排 EPUB 正文无障碍节点（2026-12-13）
+
+Pixel Tablet 隔离模拟器安装发布 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60`，使用 WebView 124.0.6367.219。关闭停靠目录后，早接入、晚接入及持续接入三种无障碍服务时序下，**16／16** 页均在原 WebView 和文档内显示完整重排原文，系统树都有正文节点。六次本地采样也都有正文。一次重排前系统正文节点为零，重排后的三次采样均恢复可读节点。
+
+首轮与 API 26 检查并行时，三组仪器未通过。使用单台隔离模拟器独立运行 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --vertical-dock-accessibility-diagnostic --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。本轮验证正文节点，实际读屏语音另行验收。
