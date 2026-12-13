@@ -714,7 +714,7 @@ def verify_epub_system_exchange(adb, work, exchange_output=None):
         print(f"Android system export SHA-256 {hashlib.sha256(export_bytes).hexdigest()}", flush=True)
 
 
-def verify_mixed_files_import(adb, work):
+def verify_mixed_files_import(adb, work, *, share=False):
     from FormatFeed.multilingual_fixtures import write_device_archive
 
     archive = work / "mixed-device-samples.zip"
@@ -736,9 +736,22 @@ def verify_mixed_files_import(adb, work):
         return ui.wait_for(lambda node: node.get("package") != APP and any(
             label == name or label.startswith(name + ", ") for label in ui.labels(node)))
 
-    ui.launch()
+    if not share:
+        ui.launch()
     for _ in range(2):
-        ui.open_import_picker()
+        if share:
+            component = ui.shell("cmd", "package", "resolve-activity", "--brief",
+                                 "-a", "android.intent.action.OPEN_DOCUMENT",
+                                 "-c", "android.intent.category.OPENABLE", "-t", "'*/*'").splitlines()[-1]
+            documents = component.partition("/")[0]
+            if documents not in ("com.android.documentsui", "com.google.android.documentsui"):
+                raise RuntimeError(f"Unexpected system file manager: {component}")
+            ui.shell("am", "force-stop", documents)
+            ui.shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-n",
+                     f"{documents}/com.android.documentsui.files.FilesActivity",
+                     "-d", "content://com.android.providers.downloads.documents/root/downloads")
+        else:
+            ui.open_import_picker()
         first = "zh-hant-big5.txt"
         item = ui.wait_for(lambda node: any(
             label == first or label.startswith(first + ", ") or label in ("Show roots", "Open navigation drawer")
@@ -749,16 +762,40 @@ def verify_mixed_files_import(adb, work):
         layout = ui.exact("List view", "Grid view")
         if "List view" in ui.labels(layout):
             ui.tap(layout)
+            ui.exact("Grid view")
         x1, y1, x2, y2 = ui.bounds(file_node(first))
         x, y = str((x1 + x2) // 2), str((y1 + y2) // 2)
         ui.shell("input", "swipe", x, y, x, y, "800")
-        for name in files:
-            if name != first:
-                ui.tap(file_node(name))
-        ui.button("Select", "Open", "选择", "打开")
+        if share:
+            ui.exact("1 selected")
+            ui.button("More options")
+            ui.button("Select all")
+            ui.exact("5 selected")
+        else:
+            for name in files:
+                if name != first:
+                    ui.tap(file_node(name))
+        if share:
+            ui.button("Share", "分享")
+            for _ in range(3):
+                node = ui.wait_for(lambda item: any(label in ("Sharing 5 files", "Share")
+                                                     for label in ui.labels(item)))
+                if "Sharing 5 files" in ui.labels(node):
+                    header = node
+                    break
+                ui.tap(node)
+            else:
+                header = ui.exact("Sharing 5 files")
+            x1, y1, x2, y2 = ui.bounds(header)
+            x = str((x1 + x2) // 2)
+            ui.shell("input", "swipe", x, str((y1 + y2) // 2), x, "180", "400")
+            ui.button("SeaReader")
+        else:
+            ui.button("Select", "Open", "选择", "打开")
         ui.wait_for(lambda node: node.get("package") == APP and any(
             "truncated.epub" in label for label in ui.labels(node)))
         ui.button("OK", "确定")
+        print("Mixed file batch displayed the damaged EPUB error", flush=True)
 
     checksums = sorted({hashlib.sha256(path.read_bytes()).hexdigest()
                         for name, path in files.items() if name != "truncated.epub"})
@@ -1950,7 +1987,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, epub_exchange_output=None,
                    catalog_assets=None, wifi_policy=False,
-                   image_ocr_files_only=False, mixed_files_import_only=False, translation_only=False, talkback_theme_only=False,
+                   image_ocr_files_only=False, mixed_files_import_only=False, mixed_files_share_only=False, translation_only=False, talkback_theme_only=False,
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False, epub_footnote_styles_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False, home_resume_cards_only=False,
@@ -2235,8 +2272,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if shelf_batch_actions_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "shelf-batch-actions")
                 return
-            if mixed_files_import_only:
-                verify_mixed_files_import(adb, work)
+            if mixed_files_import_only or mixed_files_share_only:
+                verify_mixed_files_import(adb, work, share=mixed_files_share_only)
                 return
             if image_ocr_files_only:
                 verify_image_ocr_files(adb, work)
@@ -2579,6 +2616,8 @@ def main():
                        help="Verify that OPDS Back restores the exact source control and scroll position")
     modes.add_argument("--mixed-files-import-only", action="store_true",
                        help="Verify mixed system Files import, duplicate rejection and original hashes")
+    modes.add_argument("--mixed-files-share-only", action="store_true",
+                       help="Verify mixed attachments sent through the system Files share sheet")
     modes.add_argument("--image-ocr-files-only", action="store_true",
                        help="Verify system Files OCR, clipboard readback and blank/damaged image handling")
     modes.add_argument("--pdf-outline-position-only", action="store_true",
@@ -2828,6 +2867,7 @@ def main():
                            wifi_policy=args.wifi_download_policy,
                            image_ocr_files_only=args.image_ocr_files_only,
                            mixed_files_import_only=args.mixed_files_import_only,
+                           mixed_files_share_only=args.mixed_files_share_only,
                            translation_only=args.translation_only,
                            talkback_theme_only=args.talkback_theme_only,
                            talkback_text_focus_only=args.talkback_text_focus_only,
