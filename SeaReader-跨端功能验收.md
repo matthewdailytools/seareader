@@ -7028,3 +7028,5 @@ Android 15 Pixel 6 arm64 隔离模拟器实测页大小为 16,384 字节。Bundl
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。经本机 HTTP 服务依次打开目录、同名第 17 卷和下一页，再逐次用系统返回。真实目录及分页请求均返回 200。两端均恢复第 17 卷、下一页和订阅入口原输入焦点与列表坐标，共 **6／6**。手机第 17 卷和下一页恢复在 y=2043 px，订阅为 y=422 px，平板分别为 y=1384 px 和 y=272 px。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --catalog-return-focus-only --apk <当前 APK>`，退出码为 0。临时 HTTP 服务、构建、签名及模拟器已清理。
+
+**当前 Android 候选的 OPDS 刷新位置。** Android 15 Pixel 6 与 Android 14 Pixel Tablet 使用同一 APK。目录刷新时，本机 HTTP 服务回送九个新插入的同名条目。手机第 19–28 卷、平板第 18–26 卷均保留原屏幕坐标，未被新条目替换。两端各两次实际目录请求返回 200。复跑用 `--device both --catalog-refresh-position-only --apk <当前 APK>`，退出码为 0。临时服务、构建、签名及模拟器已清理。
