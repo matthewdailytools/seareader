@@ -7087,3 +7087,9 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器运行 Release `5b0ed7bf8
 ### RD-04／SYS-02 当前 Android 手机和平板的固定版 EPUB 批注交换（2026-12-14）
 
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两端使用 Windows v1 固定版 EPUB 批注样本，均通过原稿矩形的薄荷绿像素、相邻留白、原书链接跳转并精确返回、编辑及导出批注，共 **2／2**。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --fixed-epub-geometry-note-only --apk <当前 APK>`，退出码为 0。临时构建、样书、测试签名和隔离模拟器已清理。
+
+### FMT-03／RD-04 当前 Android 候选的 PDF 原文选字与冷启动（2026-12-14）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两端从物理第 2 页实际选中 `LanternEntry`，验证取消草稿、保存失败后保留草稿并重试、从正文及页边打开笔记、有色与无高亮的像素差异，以及 Windows v1 往返。结束进程后恢复并定位到原批注区域，另通过缩放平移、连续滚动及双页模式的原文操作。手机保留一个选区矩形，平板保留十二个字形矩形。
+
+首轮手机在关闭批注后点击空白左页缘，仍停在第 2 页。用同一 APK 在新的隔离模拟器完整复跑，手机和平板的保存及冷启动均通过，共 **4／4**。首轮触发条件尚未确认。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --pdf-selection-note-only --apk <当前 APK>`。两轮临时构建、样书、测试签名和隔离模拟器已清理。
