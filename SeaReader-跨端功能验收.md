@@ -6957,3 +6957,9 @@ Android 15 Pixel 6 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d1
 **Android 15 系统分享面板。** Pixel 6 隔离模拟器安装同一 Release APK，从系统文件管理器两次选择并分享全部五个附件，在系统分享面板点选 SeaReader。两次分别显示损坏 EPUB 的文件名，最终三份唯一入库原件 SHA-256 均匹配。新增 `--device phone --mixed-files-share-only --apk <当前 APK>` 复跑入口，退出码为 0。测试重开文件管理器以复位多选，并展开分享面板查找应用。临时构建、签名、样书及模拟器已清理。实体设备仍待验收。
 
 **Android 14 平板系统分享面板。** Pixel Tablet 隔离模拟器安装同一 Release APK，从系统文件管理器两次分享同一批五个附件。两次均在系统面板选择 SeaReader，应用报告损坏 EPUB 的文件名。最终三个有效原件的 SHA-256 全部匹配，改名的 Big5 副本未新增书目。将复跑设备改为 `--device tablet`，退出码为 0。临时构建、签名、样书及模拟器已清理。
+
+### LIB-01 Apple 混合分享附件的入库与续读（2026-12-14）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器运行 arm64 Release XCTest。用与 Android 系统分享测试同源的五份真机样书，构造原生文件 URL 提供方并经分享收件箱两次入库。两端只保留三份有效原件，逐字节一致。损坏 EPUB 按文件名报告，改名 Big5 副本去重，重开书库后保留 Big5 原文锚点，收件箱处理完成后清空。**两台设备各通过 1 项**。
+
+复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileLibraryTests/testSharedMultilingualBatchKeepsThreeOriginalsAndReadingPosition` 指定隔离模拟器。测试从原生附件提供方开始，实体设备上的系统分享面板及 App Group 签名仍待验收。临时编译、样书、结果包、模拟器和对应设备日志已清理。

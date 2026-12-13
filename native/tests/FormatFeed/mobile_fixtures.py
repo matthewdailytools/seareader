@@ -14,6 +14,8 @@ from fixtures import (
     write_fixture, xhtml_document,
 )
 
+from multilingual_fixtures import write_device_archive
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--native-root", type=Path, required=True)
 native = parser.parse_args().native_root.resolve()
@@ -42,6 +44,15 @@ for name in ("kindle-kf8.azw3", "kindle-ncx.azw",
     source = android / name
     if source.is_file():
         write_fixture(ios / name, source.read_bytes())
+
+(ios / "mixed-share").mkdir(exist_ok=True)
+with tempfile.TemporaryDirectory(prefix="seareader-mobile-share-") as scratch:
+    share_archive = Path(scratch) / "books.zip"
+    write_device_archive(share_archive, mixed_share=True)
+    with ZipFile(share_archive) as batch:
+        for name in batch.namelist():
+            if name.startswith("mixed-share/"):
+                write_fixture(ios / name, batch.read(name))
 
 write_fixture(ios / "mobile-duplicate-page-labels.pdf", pdf_book(page_labels=("1", "1")))
 note_pages = [("Upper passage", ("The cropped PDF retains its selectable text.",)),

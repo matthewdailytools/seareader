@@ -488,6 +488,43 @@ final class MobileLibraryTests: XCTestCase {
         }
     }
 
+    func testSharedMultilingualBatchKeepsThreeOriginalsAndReadingPosition() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/mixed-share")
+        let validNames = ["zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.epub"]
+        let names = validNames + ["renamed-big5.txt", "truncated.epub"]
+        let inbox = root.appendingPathComponent("Inbox")
+        let libraryRoot = root.appendingPathComponent("Library")
+        let library = MobileLibrary(directory: libraryRoot)
+        let originals = try Set(validNames.map { try Data(contentsOf: fixtures.appendingPathComponent($0)) })
+
+        func submitBatch() async throws {
+            let providers = names.map { name in
+                NSItemProvider(item: fixtures.appendingPathComponent(name) as NSURL,
+                               typeIdentifier: UTType.fileURL.identifier)
+            }
+            let staged = try await ShareInbox.publishAttachments(
+                providers, books: inbox, readingData: root.appendingPathComponent("Reading Data"))
+            XCTAssertEqual(staged.books, names.count)
+            XCTAssertTrue(staged.failures.isEmpty)
+            _ = await library.importSharedBatches(in: inbox)
+            XCTAssertTrue(library.sharedImportError?.contains("truncated.epub") == true)
+            XCTAssertTrue(try ShareInbox.batches(in: inbox).isEmpty)
+            XCTAssertEqual(library.books.count, originals.count)
+            XCTAssertEqual(Set(try library.books.map { try Data(contentsOf: library.url(for: $0)) }), originals)
+        }
+        try await submitBatch()
+        let big5 = try XCTUnwrap(library.books.first { $0.format == .txt })
+        let anchor = ReadingPosition(chapter: 0, offset: 12)
+        library.update(big5.id) { $0.sourcePosition = anchor }
+        try await submitBatch()
+        let reopened = MobileLibrary(directory: libraryRoot)
+        XCTAssertEqual(reopened.books.count, 3)
+        XCTAssertEqual(reopened.books.first { $0.id == big5.id }?.sourcePosition, anchor)
+    }
+
     func testSharedBatchCanRetryAfterLibraryWriteFailure() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
