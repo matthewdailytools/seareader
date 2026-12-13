@@ -6200,3 +6200,9 @@ Android 在系统无法启动浏览器时保留该次授权，账户面板显示
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器均实装发布 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60`。十二份 TXT／EPUB 各 **12／12**，旧编码各 **5／5**。Big5 更正编码保持 UTF-16 位置 1712，日文竖排 EPUB 验证注音、页缘翻页和旋转后查找返回，阿拉伯文 RTL TXT／EPUB 验证混排、本地数字跳页和原位返回。平板另通过固定版 RTL 封面、物理页槽、缩略图跳页与旋转定位。
 
 以 `python3 -B native/tests/verify_android_multilingual.py --device both --apk <当前 APK>` 复跑，退出码为 0。临时构建、签名、样书和两台隔离模拟器已清理。
+
+### SYS-02 Android WorkOS 浏览器失败修订 AAB 的 16 KB 覆盖安装（2026-12-13）
+
+Android 15 Pixel 6 隔离模拟器的运行时页大小为 16,384 字节。从上一候选 `0187044cf65c-e8f4345088b2` 的 APK 用同一临时签名覆盖安装 AAB `6675a66393e495b584301afd9fcd4c061166106081700d5598bae44f9803a2ac` 的基础、arm64 和 xxhdpi 分包。三份安装分包均匹配主机文件哈希并通过 16 KB ZIP 对齐。由正常的主页「设置 → 云同步」入口确认升级前后的原账户、设备及 Keystore 测试会话。移除导入副本后，Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 从原书库恢复各自第 15、14、18 页及末句，**3／3**。
+
+首轮验收直接调用当前版本的内部账户面板构造函数，旧版 APK 缺少该签名。改为在两个版本中通过正常账户界面核对后，复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --verify-upgrade-session --upgrade-from <上一候选 APK> --bundle <当前 AAB> --bundletool <可执行文件>`，退出码为 0。临时镜像、分包、签名、样书和隔离模拟器已清理。

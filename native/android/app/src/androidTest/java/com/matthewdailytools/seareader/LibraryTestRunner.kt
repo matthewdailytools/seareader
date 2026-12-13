@@ -1467,17 +1467,15 @@ class LibraryTestRunner : Instrumentation() {
         val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
-            Library(targetContext).use { library ->
-                val api = CloudApiClient(connect = { error("Unexpected network request while restoring the device session") })
-                val panel = CloudAccountPanel(activity, library, api) {}
-                try {
-                    runOnMainSync(panel::show)
-                    waitForAccessibilityNode(identity.email) { it.isVisibleToUser }
-                    waitForAccessibilityNode(activity.getString(R.string.cloud_sync_now)) { it.isVisibleToUser && it.isEnabled }
-                } finally {
-                    runOnMainSync(panel::close)
-                }
-            }
+            // The same instrumentation runs against both releases. Use the public UI rather
+            // than calling an internal panel constructor that can differ between versions.
+            clickAccessibilityNode(activity.getString(R.string.home))
+            clickAccessibilityNode(activity.getString(R.string.settings))
+            val account = waitForAccessibilityNode(activity.getString(R.string.cloud_sync)) { it.isVisibleToUser }
+            check(generateSequence(account) { it.parent }.first { it.isClickable }
+                .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitForAccessibilityNode(identity.email) { it.isVisibleToUser }
+            waitForAccessibilityNode(activity.getString(R.string.cloud_sync_now)) { it.isVisibleToUser && it.isEnabled }
         } finally {
             runOnMainSync(activity::finish)
             if (!seed) store.clear(saved)
