@@ -6473,3 +6473,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 Release APK
 Android 15 Pixel 6 隔离模拟器安装同一 Release APK。停用 Chrome 后，从原生账户页发起线上 WorkOS 授权，界面显示浏览器不可用并保留重新打开入口。启用 Chrome 后，两次从原生界面打开真实 AuthKit 登录表单，返回后可取消并恢复注册登录按钮。本轮覆盖真实托管页及重开、取消，未提交用户身份。
 
 首轮 Chrome 无响应，待其他 Android 模拟器退出后在新建 Pixel 6 上复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --apk <当前 APK>`，退出码为 0。临时签名、浏览器配置和模拟器已清理。
+
+#### iPhone 与 iPad Safari 的真实 WorkOS 托管页复验（2026-12-13）
+
+iOS 26.4 iPhone 16 Pro 与 iPadOS 26.4 iPad Pro 11 英寸 M4 隔离模拟器安装同一 Release 可执行文件，SHA-256 为 `323c5bc12952ee312cc117b79a26bf26f2a8bd8d91159473264837e81b7c9d8e`。两端分别从原生账户界面发起授权，Safari 两次打开真实托管登录表单。取消后原生注册登录按钮恢复可用，重开入口收起。测试到达真实表单，未提交账号密码。
+
+用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --cloud-browser-only` 复跑，退出码为 0，临时构建、浏览器会话、模拟器及对应日志已清理。
