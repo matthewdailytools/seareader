@@ -6969,3 +6969,5 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器运行 arm64 Rel
 iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装临时签名 Release，可执行文件 SHA-256 为 `46c2175d7bf16a00dcf250fca297b472e4983b57f8f5b5b5591ed7d24479b10a`。独立发送应用两次通过系统分享面板向 SeaReader 扩展交付同一批五个附件。两次都在接收应用看到 `truncated.epub` 的错误提示。最终仅三份有效原件，库内内容与繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL EPUB 输入逐字节一致，改名 Big5 副本未重复入库。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --mixed-files-share-only`，退出码为 0。临时签名、构建、样书、测试发送应用及模拟器已清理。真机分发签名仍待验收。
+
+**iPadOS 18.1 系统分享面板复验。** iPad Pro 11 英寸 M4 隔离模拟器安装临时签名 Release，可执行文件 SHA-256 为 `9d93c6c13d0c90461c84d016e5bbbd65d855c2deae300a7bcec235467b18cd7c`。独立发送应用两次从平板系统分享面板向 SeaReader 扩展传送五份混合附件。两次均显示截断 EPUB 的文件名；库内最终三份原件与输入逐字节一致。复跑使用上述命令并将设备改为 `--device ipad`，退出码为 0。临时签名、发送应用、样书及模拟器已清理。
