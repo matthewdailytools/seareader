@@ -1643,7 +1643,11 @@ class LibraryTestRunner : Instrumentation() {
         try {
             store.save(session)
             Library(targetContext).use { library ->
-                val panel = CloudAccountPanel(activity, library, api) {}
+                val rejectBrowser = java.util.concurrent.atomic.AtomicBoolean(true)
+                val panel = CloudAccountPanel(activity, library, api, launchBrowser = { intent ->
+                    if (rejectBrowser.getAndSet(false)) throw android.content.ActivityNotFoundException()
+                    activity.startActivity(intent)
+                }) {}
                 try {
                     val devices = activity.getString(R.string.cloud_devices)
                     val revoke = activity.getString(R.string.cloud_revoke_device)
@@ -1686,9 +1690,15 @@ class LibraryTestRunner : Instrumentation() {
                         val reopen = activity.getString(R.string.cloud_reopen_browser)
                         val cancel = activity.getString(R.string.cloud_cancel_sign_in)
                         clickAccessibilityNode(signIn)
+                        val unavailable = activity.getString(R.string.cloud_browser_unavailable)
+                        waitForAccessibilityNode(unavailable) { it.isVisibleToUser }
                         waitForAccessibilityNode(reopen) { it.isVisibleToUser }
                         waitForIdleSync()
+                        check(browser.hits == 0 && authorizationStarts.get() == 1)
+                        clickAccessibilityNode(reopen)
+                        waitForIdleSync()
                         check(browser.hits == 1 && authorizationStarts.get() == 1)
+                        check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(unavailable).isEmpty())
                         clickAccessibilityNode(reopen)
                         waitForIdleSync()
                         check(browser.hits == 2 && authorizationStarts.get() == 1)

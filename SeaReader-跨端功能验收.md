@@ -6182,3 +6182,9 @@ iPhone 16 Pro 的 iOS 26.4 隔离模拟器安装临时签名的 Release 可执�
 iPhone 先同步样书《workos-native-harbor》的第二章位置及书签，再上传原书。iPad 同步并下载后从原生书库读到对应原文。两端原书 SHA-256 均为 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`，脚本逐项比对原文位置及书签一致。两端分别从原生账户界面退出，再次启动后均恢复未登录界面。测试账号删除后查询返回 404。
 
 运行 `python3 -B native/tests/verify_apple_workos.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --root-certificate <预览证书>`，配合本地 HTTPS 预览，退出码为 0。首轮测试域名被路由到 SSO，换用保留的 `.test` 域名后以密码授权。Chrome 在 Safari 初次载入结束后接手同一请求，两次回调与同步均通过。临时测试账号、浏览器数据、预览 D1／R2、构建和模拟器已清理。[WorkOS 测试域名](https://workos.com/docs/email#testing-with-example-domains)
+
+### Android WorkOS 无可用浏览器时保留授权重试入口（2026-12-13）
+
+Android 在系统无法启动浏览器时保留该次授权，账户面板显示失败原因，并保留重开及取消入口。浏览器成功打开后恢复等待提示，并沿用原授权 URL。用户取消后仍可另建独立授权。
+
+在原生账户面板用测试注入模拟首次 `ActivityNotFoundException`，旧逻辑构建 `cf0ba184…` 未出现重开入口。Android 15 Pixel 6 与 Android 14 Pixel Tablet 在修订 Release `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60` 上均通过失败后重开、清除失败提示、再次重开复用原授权和取消后重新创建授权，**2／2**。同期通过设备撤销、离线退出和本机状态恢复。以 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only` 复跑，退出码为 0。网络与浏览器启动结果由测试夹具提供，临时构建、签名和隔离模拟器已清理。

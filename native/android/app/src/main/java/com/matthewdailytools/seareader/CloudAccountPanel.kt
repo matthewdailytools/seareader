@@ -22,6 +22,7 @@ internal class CloudAccountPanel(
     private val library: Library,
     private val api: CloudApiClient = CloudApiClient(),
     private val storageContext: android.content.Context = activity.applicationContext,
+    private val launchBrowser: (Intent) -> Unit = activity::startActivity,
     private val libraryChanged: () -> Unit,
 ) {
     private val sessionStore = CloudSessionStore(storageContext)
@@ -76,7 +77,7 @@ internal class CloudAccountPanel(
     fun pause() {
         foreground = false
         handler.removeCallbacks(poll)
-        if (flow != null) waitingForBrowser = true
+        if (flow != null && status != R.string.cloud_browser_unavailable) waitingForBrowser = true
     }
 
     fun close() {
@@ -123,13 +124,15 @@ internal class CloudAccountPanel(
         status = R.string.cloud_complete_in_browser
         render()
         try {
-            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(current.browserUrl))
+            launchBrowser(Intent(Intent.ACTION_VIEW, Uri.parse(current.browserUrl))
                 .addCategory(Intent.CATEGORY_BROWSABLE))
+            return
         } catch (_: android.content.ActivityNotFoundException) {
-            stopWorkOs(R.string.cloud_browser_unavailable)
+            // The reader can choose a browser and try this same authorization again.
         } catch (_: SecurityException) {
-            stopWorkOs(R.string.cloud_browser_unavailable)
         }
+        waitingForBrowser = false
+        setStatus(R.string.cloud_browser_unavailable)
     }
 
     private fun stopWorkOs(message: Int) {
