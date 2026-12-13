@@ -48,7 +48,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章、末段和重开续读，另通过 Big5 编码恢复、日文竖排双向翻页、阿拉伯文 RTL 及两组本地数字跳页。 | `fe0035a0` 同源码树 Release 便携包。[最新 Windows 回归](#windows-current-multilingual-fe0035a0) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 语种修订后的 Release `f47b5ff…`。[当前 26.4 回归](#apple-epub-reading-language-iphone) · [18.1 实测](#apple-18-1-current-full-regression) |
-| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。最大辅助字号下核对系统文件交接、章节跳转、末段及冷启动续读，另通过系统分屏 4／4。 | 书库工具图标修订后的 Release `d74a60ae…`。[当前 26.4 多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#apple-current-ipad-accessibility) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 当前双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。此前通过最大辅助字号多语言回归和系统分屏 4／4。 | 语种修订后的 Release `f47b5ff…`。[当前 26.4 回归](#apple-epub-reading-language-ipad) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#apple-current-ipad-accessibility) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种。当前 AAB 在 16 KB 环境通过十二份样书冷启动。此前候选在平板通过系统分屏 4／4。 | [当前 APK](#android-epub-reading-language) · [当前 16 KB AAB](#android-epub-reading-language-aab) · [平板系统分屏](#android-legacy-mobi-tablet-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 当前 APK 完整多语言与冷启动各 12／12、旧编码 5／5、六份 EPUB 语种通过。回退候选覆盖安装续读 3／3。 | [当前 APK](#android-epub-reading-language-api26) · [此前候选](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 当前 APK 通过 12／12、旧编码 5／5、六份 EPUB 语种和 RTL 固定版旋转。 | [当前 APK](#android-epub-reading-language) · [此前片段定位实测](#android-tablet-fragment-return) |
@@ -6316,3 +6316,11 @@ iOS 26.4 隔离 iPhone 17 Pro 专项 **2／2**。实际加载双语 EPUB，验�
 iPhone 16 Pro 隔离模拟器安装语种修订 Release 可执行文件 `f47b5ffab0e79b119b49d84c249e50bcfa480f7e0fcb2ca39112be3810440417`。逐本核对入库 SHA-256、第二章、末段和冷启动续读，**12／12**。Big5 TXT 恢复第 16／16 页，日文竖排 EPUB 恢复第 14／14 页及原书页码 23，阿拉伯文 RTL TXT 和 EPUB 分别恢复第 20／20 和 16／16 页。英文界面下的 EPUB 下划线和 TXT 薄荷色高亮均完成选字、保存、重开与删除，**2／2**。
 
 同一共享 EPUB 解析器在本机通过 `native/macos/Tests/smoke.sh`，退出码为 0。
+
+<a id="apple-epub-reading-language-ipad"></a>
+
+#### iPad 26.4 十二份样书回归
+
+iPad Pro 11 英寸 M4 隔离模拟器安装与 iPhone 相同的 Release 可执行文件。十二份样书逐本核对入库 SHA-256、第二章、末段和双页冷启动续读，**12／12**。Big5 TXT 恢复第 9–10／10 页，日文竖排 EPUB 恢复第 7–8／8 页及原书页码 23，阿拉伯文 RTL TXT 和 EPUB 分别恢复第 9–10／10 和 7–8／8 页。日语界面的 EPUB 下划线与 TXT 薄荷色高亮均完成选字、保存、重开与删除，**2／2**。
+
+两端用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 复跑，退出码为 0。临时构建、样书、模拟器和对应日志均已清理。
