@@ -99,6 +99,9 @@ def sign_apks(work, sdk, candidate, runner, bundle, bundletool, *, previous_apk=
         run(str(signer), "verify", str(target))
         if name != "runner.apk" and payload(original) != payload(target):
             raise RuntimeError(f"Signing changed the APK payload for {original.name}")
+        if name == "candidate.apk":
+            run(str(sdk / "build-tools/35.0.0/zipalign"), "-c", "-P", "16", "4", str(target))
+            print("Verified the signed candidate APK retains 16 KB ZIP alignment.", flush=True)
         signed.append(target)
 
     if previous_apk is not None:
