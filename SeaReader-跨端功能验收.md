@@ -6116,3 +6116,9 @@ Pixel Tablet 隔离模拟器实装 APK `fc34d2c0b4fed365a71afe313251ecad7adc4383
 以 Bundletool 1.17.2 从 AAB `fb408f83aed13f46b3fd05db91189a7f71d34522319756a46e93384e27df7b99` 生成适配 Android 15 Pixel 6 的基础、arm64、xxhdpi 分包。三个分包均通过 16 KB ZIP 对齐和安装后设备字节校验，系统运行时页大小为 16,384 字节。系统文件导入十二份六语种 TXT／EPUB，移除导入副本并结束进程后，逐本从书库恢复末页和原文末句，**12／12**。繁体 Big5 TXT 和日文竖排 EPUB 均恢复第 14／14 页，阿拉伯文 RTL TXT 和 EPUB 分别恢复第 17／17、14／14 页。
 
 使用本机缓存的 Bundletool 与运行库及临时安装的官方 16 KB SDK 镜像。以 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>` 复跑，退出码为 0。临时镜像、分包、签名、样书和模拟器已清理。
+
+### SYS-02 Android 8.0 旧版 MOBI 修订候选覆盖安装（2026-12-13）
+
+Pixel 2 API 26 隔离模拟器以同一临时签名从上一候选 `f378ae5e6dff-a99091d060bc` 覆盖安装当前候选 `fc34d2c0b4fe-fb408f83aed1`。替换后的安装 APK SHA-256 为 `26a6a3cb543c3dc51dd023d8767491d32c5964ae73913e435a44f74a28c37db3`。冷启动后，原生账户面板和本机 Keystore 会话继续使用原账户、设备和测试凭据。移除导入原件后，从原书库读回 Big5 TXT 的第 20／20 页、日文竖排 EPUB 的第 16／16 页和阿拉伯文 RTL TXT 的第 25／25 页，原末句 **3／3**。
+
+使用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cold-only --verify-upgrade-session --upgrade-from <上一候选 APK> --apk <当前 APK>`。首轮在旧应用进程查询时收到 ADB 退出码 255，独立复跑退出码为 0。会话由本地夹具写入，本轮未访问 WorkOS。临时构建、签名、样书和隔离模拟器已清理。
