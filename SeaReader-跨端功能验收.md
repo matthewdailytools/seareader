@@ -7036,3 +7036,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器安装 Release `2fa460ceabd14b6b1171087c0f996aaa0c28bef635f25653e3823a8cd2a5a545`。先从原生长目录打开第 31 卷，普通返回前后入口中心保持在手机 y=622.67 pt、平板 y=1105 pt。结束进程重开后，两端无需重新滚动即可打开对应子目录，下一页和订阅返回也通过。每端实际请求一次目录、四次同一子目录和一次下一页，均返回 HTTP 200。
 
 复跑用 `python3 -B native/tests/verify_apple_catalog_return.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`，退出码为 0。本轮验证触控视口和入口，未取得外接键盘焦点。临时服务、构建、报告和模拟器已清理。
+
+### SRC-01／FMT-01 当前 iOS／iPadOS 18.1 的 Big5 RSS 下载与冷启动（2026-12-14）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器运行同一 Release，可执行文件 SHA-256 为 `4497b61ca6058c5d12f213ea2b0a6924e9036c2eb8a66187e2979d3a0cc76d35`。本机 HTTP 服务提供 Big5 RSS，下载地址以 `.html` 结尾并返回 `application/octet-stream` 的 Big5 TXT。两端均识别繁体书目及正文，经过下载与入库后，库内 TXT 的 SHA-256 均为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`，与服务端原件一致。冷启动恢复第二章原末段，iPhone 第 16／16 页，iPad 第 8／8 页。
+
+复跑用 `python3 -B native/tests/verify_apple_big5_rss.py --device iphone --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --html-endpoint`，退出码为 0。临时服务、样书、构建、报告和模拟器已清理。
