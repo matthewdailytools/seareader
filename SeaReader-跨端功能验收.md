@@ -6443,3 +6443,11 @@ Android 8.0 Pixel 2 API 26 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e5
 iOS 18.1 iPhone 16 Pro 和 iPadOS 18.1 iPad Pro 11 英寸 M4 隔离模拟器从当前源码各通过 **3／3** 项 XCTest。横排 UIKit 正文保留阿拉伯语章节语种，英文引文范围单独提供英语朗读属性，阿拉伯文左右排版通过。连续竖排 WebView 保留两章标签及英文引文语种，改变阅读宽度并重开后仍恢复到原文锚点。
 
 用 `native/ios/check.sh` 分设备运行 `testAuthoredEPUBDirectionOverridesTheFirstStrongCharacter`、`testAuthoredVerticalFlowJoinsNativeColumnsAndRestoresCanonicalAnchor` 和 `testEPUBChapterLanguageReachesTheNativeReader`，两个进程退出码均为 0。临时构建、测试样书、模拟器和对应日志已清理。实际 VoiceOver 播报、iOS 18.0 实体安装与正式签名待验。
+
+#### iOS 18.1 原文查找、旋转与本地数字跳页（2026-12-13）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 使用当前源码的隔离 Release 构建，分别从系统文件入口导入日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB，入库后核对原书 SHA-256。两端各通过 **3／3** 项书内查找、原文高亮像素检查、旋转回位和搜索返回；阿拉伯文两种格式均在阅读进度和查找中通过本地数字跳页，**2／2**。
+
+iPhone 可执行文件 SHA-256 为 `b2703d6094c302dcdef594ee7fc83e5c65711731337a2baf93056e44129649d7`。同一轮 iPad 测完前两份样书后，在阿拉伯文 EPUB 的粘贴权限查询处异常退出。宿主崩溃报告记录 `EXC_BAD_ACCESS`，崩溃栈顶为 `XCTAutomationSupport` 的日志回调，调用链包含无障碍快照与系统日志限流。用相同源码和原样测试在新建 iPad 复跑全部三份，退出码为 0，可执行文件 SHA-256 为 `c2fac49fd85fc33c9d41973900477cf1caa7b6442d059b0fc911e7e3af5eca9c`。未能稳定复现首轮崩溃，保留宿主诊断报告。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --search-only`。iPhone 可用 `--device iphone` 执行同一专项。临时构建、测试书库、模拟器及对应日志已清理。
