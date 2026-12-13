@@ -6224,3 +6224,9 @@ Pixel Tablet 隔离模拟器安装发布 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6
 在 API 26 Pixel 2 隔离模拟器安装 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60`，通过书库暖读、结束进程后冷启动和下载预览三阶段。书内在第 2 页从系统选区发起翻译，面板只接收 `HarborArchive`，下载预览同页只接收 `Ledger`，未将预览书加入书库。冷启动保留薄荷色高亮和空笔记，并通过 Windows v1 原稿矩形精确核对。
 
 首轮与平板并行时通过书内翻译交接后仪器退出失败。单台隔离模拟器用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --fixed-epub-selection-note-only --apk <当前 APK>` 独立复跑，三阶段均通过，退出码为 0。临时构建、签名、样书和模拟器已清理。本轮核对选中文字到翻译面板的交接。
+
+### SYS-01 当前 Android APK 的 TalkBack 正文焦点与纸色（2026-12-13）
+
+Android 15 Pixel 6 隔离模拟器安装 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60`，启用系统 TalkBack 和触摸探索。首轮从系统浅色切到深色时，阿拉伯文 RTL TXT 纸色和正文正确，焦点落到返回按钮。独立复跑核对浅色、深色、护眼纸色、切回系统浅色仍保留护眼、恢复跟随系统，**5／5**。两次系统主题切换均自动恢复同一段原文焦点。本轮只确认无障碍焦点和纸色，首轮的焦点偏移仍有待复现定位。
+
+以 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-text-focus-only --apk <当前 APK>` 复跑，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
