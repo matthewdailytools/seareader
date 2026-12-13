@@ -90,7 +90,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-2026-12-13 复核四份候选归档及两份真机样书包的 SHA-256，均与下列记录一致。Android APK 再次通过 16 KB ZIP 对齐。Apple 包基于[系列筛选位置修订](#apple-series-filtered-viewport-fix)的生产源码，Android 包包含[重新打开 WorkOS 登录页的修订](#android-workos-reopen)。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
+2026-12-13 复核四份候选归档及两份真机样书包的 SHA-256，均与下列记录一致。Android APK 再次通过 16 KB ZIP 对齐。Apple 包包含[窄屏辅助字号工具图标修订](#apple-compact-shelf-tools)和[系列筛选位置修订](#apple-series-filtered-viewport-fix)，Android 包包含[重新打开 WorkOS 登录页的修订](#android-workos-reopen)。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
@@ -100,8 +100,8 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `b1bc535daaa3c84e784cce35f89831f0cd56ca05eaf91172d3df7eb5453baa47` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `f3640a87fdb1b5762433132db48122d698f6e7e3371f99f2fd9368eaf0668e5d` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `88c1601d731aa59bc51fab8e7d99e859a6dc9f1288841556b8deaa93b20bc7d0` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `5ad9a1d05d624494e1f8a44b02495fd24eeb168f84adce6791557cc5dd923fc6` |
 | Android 直接安装候选 | `release/android/f378ae5e6dff-a99091d060bc/SeaReader-Android-unsigned.apk` | `f378ae5e6dff06b7654f8aebb50f7dcaeede811029fb6678184b285c79120e5a` |
 | Android 分发候选 | `release/android/f378ae5e6dff-a99091d060bc/SeaReader-Android-unsigned.aab` | `a99091d060bc1e4b5464176cd7d5a63c223af7308509831eabd4897ef56a72eb` |
 
@@ -5996,3 +5996,11 @@ scripts/with-scratch.sh sh -eu -c '
 iPhone SE 第三代 375 pt 隔离模拟器安装 Release `4f4629fd7255706c48337ce6373f5b1bab2618c55b7d6e3716f6929ae94373ab`，导入十二份样书并核对 SHA-256。标准字号下暖纸、清透及墨色分别为 3／2／3 列，最大辅助字号均为两列，卡片宽 160.5 pt，**6／6**。两档字号均通过工具栏与筛选区无重叠、格式筛选、取消系统导入、同书菜单、加入及移出收藏和切回封面后首位保持。实际画面核对暖纸大字号下搜索、四个工具入口、首排封面和底栏可见，长标题通过书库滚动继续查看。[iPhone SE 最大辅助字号原生截图](native/ios/验收/2026-12-13/iphone-se-ios18-large-warm-paper.jpg)
 
 首轮在 iOS 18.1 的 XCTest 无障碍日志回调崩溃。逐套外观独立运行后，清透首轮读到了此前列表操作留下的状态。修订测试为纯外观阶段显式指定封面布局，保留暖纸阶段的真实列表往返。完整复跑用 `--device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --shelf-layout-only` 加 `--shelf-evidence-dir`，退出码为 0。保留一张验收图，临时构建、原始截图、模拟器与本轮崩溃报告已清理。
+
+<a id="apple-compact-shelf-tools"></a>
+
+### VIS-01 Apple 窄屏辅助字号下的书库工具（2026-12-13）
+
+将书架筛选、格式筛选、书库显示和导入文件的独立图标限制在标准字号范围的最高档。搜索、书名和菜单文本继续使用系统辅助字号，四个工具入口保留 44 pt 高的触控区。iPhone SE 第三代 iOS 26.4 安装 Release `9f207e49db525f955d59a6bdc240a1617fab6c97f812ea7dd9d8c4ce58b4e2a3`，十二份原件均匹配 SHA-256，两档字号和三套外观 **6／6**，取消导入、筛选、单书菜单和收藏往返通过。逐张验收保留一张大字号暖纸原生画面。[修订后的原生截图](native/ios/验收/2026-12-13/iphone-se-ios26-large-compact-tools.jpg)
+
+iOS 18.1 的新版测试通过标准字号三套外观与最大辅助字号四个 44 pt 工具入口、导入取消、筛选及收藏操作。在旧系统的重复快照检查中仍触发 XCTest 无障碍回调崩溃，该系统的新版完整流程仍待复验。通过 `native/ios/build-ios.sh` 重建未签名 IPA 与应用 ZIP，双归档 20 个应用文件匹配，主应用与分享扩展均为 arm64 iOS 18.0 设备目标。十种文档类型和三套界面语言校验通过。临时构建、模拟器及本轮崩溃报告已清理。

@@ -1039,6 +1039,7 @@ private struct MobileShelf: View {
         layoutMenu
         Button { importing = true } label: {
             Image(systemName: "plus")
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -1073,6 +1074,7 @@ private struct MobileShelf: View {
                     Label(title, systemImage: icon).labelStyle(.titleAndIcon)
                 } else {
                     Image(systemName: icon)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
             }
             .frame(minWidth: 44, minHeight: 44)
@@ -1144,6 +1146,7 @@ private struct MobileShelf: View {
             Button("管理书架", systemImage: "folder") { managingShelves = true }
         } label: {
             Image(systemName: "line.3.horizontal.decrease.circle")
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -1173,6 +1176,7 @@ private struct MobileShelf: View {
             }
         } label: {
             Image(systemName: "slider.horizontal.3")
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }

@@ -846,6 +846,11 @@ final class MultilingualReadingTests: XCTestCase {
             }
             if !hasSidebar { XCTAssertFalse(shelfPicker.frame.intersects(format.frame)) }
             XCTAssertFalse(tools[0].frame.intersects(tools[1].frame))
+            if phone && accessibilitySize {
+                for control in tools + filters {
+                    XCTAssertEqual(control.frame.height, 44, accuracy: 0.01, control.label)
+                }
+            }
             let displayFrame = tools[0].frame
             let displayButton = app.coordinate(withNormalizedOffset: .zero).withOffset(
                 CGVector(dx: displayFrame.midX - app.frame.minX, dy: displayFrame.midY - app.frame.minY)
