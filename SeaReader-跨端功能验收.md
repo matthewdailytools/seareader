@@ -6711,3 +6711,5 @@ Android 15 Pixel Tablet 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e5743
 第三代 iPhone SE 隔离模拟器从 `39d5cab8` 运行 arm64 Release 的 `MobileLibraryTests`。XCTest 结果为 **52 项通过、1 项跳过、0 项失败**。套件涵盖批量导入、重复文件去重、损坏附件报错、续读持久化、系列分组及今日上架的 24 小时边界。
 
 复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileLibraryTests` 并指定隔离 iOS 18.1 模拟器。临时构建、夹具和模拟器已清理。
+
+**补齐真实 KindleGen 样书。** 同一 iPhone SE／iOS 18.1 Release 书库套件通过本机 HTTP 加载固定版本的 `sample-multimedia.mobi`，下载前核对原件 SHA-256 为 `a301cce8187f1f1ea9562196c46328ca75585da280d4b742827cebd4698697c9`。补测覆盖默认 KF8 和旧版 MOBI 两种正文，以及原书目录与嵌入图片。完整 XCTest 结果为 **53 项通过、0 项跳过、0 项失败**。复跑时设置 `TEST_RUNNER_SEAREADER_HYBRID_FIXTURE_URL` 指向临时本机 HTTP 样书。服务、原件、构建、结果包和模拟器已清理。[固定样本](https://github.com/bfabiszewski/libmobi/blob/906274205c11944b628da1c553b255acb1af7c55/tests/samples/sample-multimedia.mobi)
