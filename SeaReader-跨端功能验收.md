@@ -6533,3 +6533,9 @@ iPad Pro 11 英寸 M4 隔离模拟器使用当前源码的 Release 可执行文�
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 使用 iOS／iPadOS 26.4 模拟器，Release 可执行文件 SHA-256 为 `7e8191084dba64a243cffa5234f2f7a280e4c9ac86b974af8de4a78bdf9bd570`。两端各导入十二份六语种 TXT／EPUB，导入文件 SHA-256 全部匹配。标准及大字号下分别检查暖纸、清透、夜读封面网格，**12／12** 通过。暖纸列表在两端两档字号下通过，**4／4**。两端两档字号的筛选检查均通过。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only`，退出码为 0。临时构建、样书、模拟器和其余截图已清理。[iPhone 标准字号暖纸](native/ios/验收/2026-12-13/current-iphone-ios-26-4-standard-warm-paper.jpg) · [iPad 大字号清透](native/ios/验收/2026-12-13/current-ipad-ios-26-4-large-cool-light.jpg)
+
+### RD-04 Android 发布候选的原生书签复验（2026-12-13）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装发布候选 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。由原生菜单和系统键盘事件添加及移除书签，TXT、EPUB、PDF 两端 **6／6** 通过，保留阅读位置与独立页注。TXT／EPUB 的 UTF-16 锚点在手机为 518／582、平板为 1044／460，PDF 均位于原稿第 2 页。SQLite v29 迁移在两台设备均通过。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only --apk <当前 APK>`，两个仪器结果码均为 −1，整轮退出码为 0。临时构建、签名、样书与隔离模拟器已清理。
