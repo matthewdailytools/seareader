@@ -6659,3 +6659,5 @@ Android 15 Pixel 6 模拟器实际运行页大小为 16,384 字节。先安装�
 Android 8.0 Pixel 2 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。旧镜像使用系统注册的 WebView Browser Tester 处理 HTTPS。禁用该处理程序后，从原生账户页发起授权，确认应用显示浏览器打开失败并保留重试入口。重新启用后两次打开真实 AuthKit 表单，使用系统返回键回到 SeaReader，取消后登录注册入口恢复可用。未提交凭据。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-browser-only --apk <当前 APK>`。测试改为用系统查询定位旧镜像的浏览器，并用系统返回键处理其任务栈，完整重跑退出码为 0。临时签名与模拟器已清理。
+
+**Android 15 Chrome 回归。** 同一 APK 在 Pixel 6 隔离模拟器执行新版浏览器专项。禁用 Chrome 后授权保留重试入口，恢复 Chrome 后两次加载真实 AuthKit 表单，返回并取消后登录入口恢复可用。Android 无障碍树短暂为空后由测试重试恢复。复跑指定 `--device phone`，退出码为 0。未提交凭据，临时签名和模拟器已清理。
