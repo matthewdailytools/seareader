@@ -7042,3 +7042,16 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器安装 Release `2fa460cea
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器运行同一 Release，可执行文件 SHA-256 为 `4497b61ca6058c5d12f213ea2b0a6924e9036c2eb8a66187e2979d3a0cc76d35`。本机 HTTP 服务提供 Big5 RSS，下载地址以 `.html` 结尾并返回 `application/octet-stream` 的 Big5 TXT。两端均识别繁体书目及正文，经过下载与入库后，库内 TXT 的 SHA-256 均为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`，与服务端原件一致。冷启动恢复第二章原末段，iPhone 第 16／16 页，iPad 第 8／8 页。
 
 复跑用 `python3 -B native/tests/verify_apple_big5_rss.py --device iphone --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --html-endpoint`，退出码为 0。临时服务、样书、构建、报告和模拟器已清理。
+
+### SRC-01／FMT-01 当前 Android 候选的书源下载格式识别与冷启动（2026-12-14）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器均安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。从原生 RSS／OPDS 书源打开目录、用系统返回并重新进入，再经 HTTP 下载、预览、正式入库、移除下载队列副本、结束进程并从书库重开。两端的 Big5 TXT、旧 MOBI、AZW3／KF8 和带查询参数的 Huffman MOBI 均通过，共 **8／8**。服务统一以 `application/octet-stream` 提供样书。两端均写入正确的书库格式，冷启动后显示对应正文。每份库内原件均与 HTTP 样本字节一致。
+
+| 样书 | 两端入库原件 SHA-256 |
+| --- | --- |
+| Big5 TXT | `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa` |
+| 旧 MOBI | `495c227eb394a58dee981af8c7f30e8892021a49bb19d29826c826d749793029` |
+| AZW3／KF8 | `92e8d43da9656abfec0b27329061acee5f0de17e873f11bf8646eeb23f27f345` |
+| Huffman MOBI | `bb1409ecaccee634d795dbe3e4eff4ebf0591ab94e06e52b377ae30b740b52e4` |
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --catalog-download-formats-only --apk <当前 APK>`，退出码为 0。临时 HTTP 服务、样书、签名和隔离模拟器已清理。
