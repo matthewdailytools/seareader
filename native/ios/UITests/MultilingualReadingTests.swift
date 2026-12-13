@@ -1859,14 +1859,46 @@ final class MultilingualReadingTests: XCTestCase {
         }
 
         if mixedBooks {
-            for _ in 0..<2 {
+            func importBatch() throws {
                 try sendAttachment(book: true)
                 app.activate()
                 let error = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "truncated.epub")).firstMatch
                 XCTAssertTrue(error.waitForExistence(timeout: 20), app.debugDescription)
                 tap(app.buttons["关闭"].firstMatch)
             }
-            print("APPLE_MULTILINGUAL_MIXED_SHARE_PASS")
+            func openBig5() {
+                tap(app.buttons["书库"].firstMatch)
+                tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                        "zh-hant-big5", "TXT")).firstMatch)
+            }
+            try importBatch()
+            openBig5()
+            waitForVisibleText("繁體中文舊編碼起點。")
+            let progress = app.buttons["阅读进度"].firstMatch
+            let paginated = NSPredicate { _, _ in (progress.value as? String)?.contains("，共 ") == true }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: paginated, object: nil)],
+                                          timeout: 20), .completed)
+            let initial = try XCTUnwrap(progress.value as? String)
+            let count = try XCTUnwrap(initial.range(of: #"共 [0-9]+ 页"#, options: .regularExpression))
+            tap(progress)
+            let field = app.textFields["页码"].firstMatch
+            tap(field)
+            let existing = try XCTUnwrap(field.value as? String)
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) +
+                           initial[count].filter(\.isNumber))
+            tap(app.buttons["前往"].firstMatch)
+            waitForVisibleText("繁體中文舊編碼終點。")
+            let expected = try XCTUnwrap(progress.value as? String)
+            XCTAssertNotEqual(expected, initial)
+            tap(app.buttons["返回"].firstMatch)
+
+            try importBatch()
+            app.terminate()
+            app.launch()
+            openBig5()
+            waitForVisibleText("繁體中文舊編碼終點。")
+            XCTAssertEqual(progress.value as? String, expected)
+            print("APPLE_MULTILINGUAL_MIXED_SHARE_PASS folio=\(expected)")
             return
         }
 
