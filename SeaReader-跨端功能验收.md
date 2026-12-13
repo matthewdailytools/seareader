@@ -6429,3 +6429,9 @@ TalkBack 开启时，系统无障碍节点把日文和英文正文合并成一�
 Android 8.0 Pixel 2 API 26 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。十二份六语种样书 **12／12**、旧编码 **5／5**。日文竖排 WebView 保留外语语种标记，安卓系统无障碍树从节点的正文或内容说明读回独立英文引文。Big5 手动更正保留 UTF-16 位置 1712，阿拉伯文 RTL 混排和本地数字跳页通过。
 
 以 `python3 -B native/tests/verify_android_multilingual.py --device api26 --apk <当前 APK>` 复跑，退出码为 0。临时构建、签名、样书和模拟器已清理。
+
+#### Android 15 TalkBack 连续朗读入口复验（2026-12-13）
+
+同一 APK 与日英混合竖排样书在 Pixel 6 隔离模拟器复跑。开启 TalkBack 并安装日语语音包，系统无障碍探针确认焦点在第一段日文。三指手势打开 TalkBack 菜单，录音辨识出「Read from focused item」。双击触发首次连续朗读说明，探针点击「OK」后重新打开菜单并再执行一次双击。录音及合成事件仍未确认日文正文或英文引文。首次说明弹窗和菜单语音可重复复现，竖排实际朗读仍待验收。[TalkBack 菜单与连续朗读](https://support.google.com/accessibility/android/answer/6007066)
+
+临时录音、探针、样书、语音数据及模拟器已清理。
