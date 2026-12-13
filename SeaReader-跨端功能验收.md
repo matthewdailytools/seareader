@@ -6068,3 +6068,9 @@ iPad Pro 11 英寸 M4 隔离模拟器的当前 Release 可执行文件 SHA-256 �
 Android 15 Pixel 6 隔离模拟器安装 Release APK `f378ae5e6dff06b7654f8aebb50f7dcaeede811029fb6678184b285c79120e5a`。横排、竖排及固定版 EPUB 的原生脚注均通过，**3／3**。脚注面板保留原有行内样式，复制得到纯文本，关闭后返回各自的原文位置。普通书内链接继续保留跳转和返回记录。
 
 以 `python3 -B native/tests/verify_android_multilingual.py --device phone --epub-footnote-styles-only --apk <当前 APK>` 复跑，退出码为 0，临时签名、样书和隔离模拟器已清理。
+
+### RD-02 iPadOS 26.4 当前 Release 最大辅助字号精确跳页（2026-12-13）
+
+iPad Pro 11 英寸 M4 隔离模拟器的 Release 可执行文件 SHA-256 为 `f1c74cbffa5f8579dd54f6c15e75f7b0ecec6b93d9224f8fe007169569f42e18`。最大辅助字号下核对四份入库原件的 SHA-256。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 与 EPUB 均通过滑杆拖动后取消、确认跳至末页、返回原位和精确输入页码，**4／4**。两份 TXT 到达第 11／11 页，两份 EPUB 到达第 7–8／8 页，日文 EPUB 保留原书页标 23。
+
+以 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --progress-scrubber-only --maximum-text-size` 复跑，退出码为 0。临时构建、样书和隔离模拟器已清理。
