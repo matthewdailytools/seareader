@@ -6206,3 +6206,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器均实装发布 AP
 Android 15 Pixel 6 隔离模拟器的运行时页大小为 16,384 字节。从上一候选 `0187044cf65c-e8f4345088b2` 的 APK 用同一临时签名覆盖安装 AAB `6675a66393e495b584301afd9fcd4c061166106081700d5598bae44f9803a2ac` 的基础、arm64 和 xxhdpi 分包。三份安装分包均匹配主机文件哈希并通过 16 KB ZIP 对齐。由正常的主页「设置 → 云同步」入口确认升级前后的原账户、设备及 Keystore 测试会话。移除导入副本后，Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 从原书库恢复各自第 15、14、18 页及末句，**3／3**。
 
 首轮验收直接调用当前版本的内部账户面板构造函数，旧版 APK 缺少该签名。改为在两个版本中通过正常账户界面核对后，复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --verify-upgrade-session --upgrade-from <上一候选 APK> --bundle <当前 AAB> --bundletool <可执行文件>`，退出码为 0。临时镜像、分包、签名、样书和隔离模拟器已清理。
+
+### Android WorkOS 浏览器启动失败的真实系统复验（2026-12-13）
+
+在 Android 15 Pixel 6 隔离模拟器安装发布 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60`。临时停用模拟器的 Chrome，从原生账户界面发起真实线上 WorkOS 授权。系统启动失败后，应用显示浏览器无法打开，并保留「重新打开登录网页」。恢复 Chrome 后，第一次重开进入实际 AuthKit 托管表单。回到 SeaReader 确认失败提示已消失，再次重开同样进入表单。回到应用取消后，恢复可点按的登录入口。未输入账号凭据。
+
+以 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --apk <当前 APK>` 复跑，退出码为 0。本轮同时覆盖 Chrome 首次启动的通知及搜索引擎提示，浏览器设置只在隔离模拟器中处理。测试签名、Chrome 数据和模拟器已清理。
