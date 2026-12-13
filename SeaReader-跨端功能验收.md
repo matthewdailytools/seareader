@@ -107,7 +107,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
-**签名前交接复核。** 上表四份归档及两份真机样书包的 SHA-256 和 ZIP 完整性均通过。两份样书包分别核对了 12 项和 17 项文件清单，Android APK 通过 16 KB ZIP 对齐。Apple 主应用和分享扩展均无签名及嵌入描述文件，Android APK 和 AAB 均未签名。当前机器未枚举到移动实体设备，Apple 有效签名身份为零。
+**签名前交接复核（2026-12-14）。** 读取当前本地文件，上表四份归档及两份真机样书包的 SHA-256 和 ZIP 完整性均通过。两份样书包分别按包内清单核对了 12 项和 17 项内容哈希。Apple 双归档的 20 个应用文件逐一匹配，主应用与分享扩展均为 arm64 iOS 设备目标，最低系统为 18.0，均支持 iPhone 和 iPad。两者没有包签名和嵌入描述文件。Android APK 通过 16 KB ZIP 对齐。当前机器未枚举到移动实体设备，Apple 有效签名身份为零。归档复核仅在临时目录提取可执行文件，退出后已清理。
 
 可用模拟器证据包括 [iPadOS 18.1 覆盖安装](#ipad18-current-upgrade)、[iOS 26.4 覆盖安装](#iphone26-current-upgrade)及[当前 AAB 在 16 KB 环境覆盖安装](#android16kb-current-upgrade)。真机交接时仍需执行上方四项验收，记录候选签名、实体触控和读屏、设备网络能力、真实 WorkOS 与跨端同步。
 
