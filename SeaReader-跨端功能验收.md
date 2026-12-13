@@ -6951,3 +6951,5 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 Android 15 Pixel 6 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。从系统文件选择器两次导入同一批五个附件，两次均显示截断 EPUB 的文件名。书库最终只保留繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL EPUB 三份唯一原件。原生仪器读取库内文件，逐本核对 SHA-256；改名 Big5 未增加书目。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --mixed-files-import-only --apk <当前 APK>`。生成器复用真机混合样书，测试切换到列表模式并使用系统多选确认按钮。退出码为 0，临时构建、签名、样书和模拟器已清理。本轮覆盖应用的系统文件选择入口，实体设备的分享面板另待验收。
+
+**Android 14 平板复验。** Pixel Tablet 隔离模拟器安装同一 Release APK。连续两次从系统文件选择器提交五个混合附件，均提示 `truncated.epub`。最终恰有三条书目，Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL EPUB 的库内原件 SHA-256 均匹配，改名副本未重复入库。复跑同一命令改用 `--device tablet`，退出码为 0。临时构建、签名、样书和模拟器已清理。
