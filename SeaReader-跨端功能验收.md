@@ -6823,3 +6823,11 @@ Android 15 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754d
 macOS 26.4.1 Apple Silicon 从 `37499c5a` 构建 arm64 Release，可执行文件 SHA-256 为 `08035630f84110b2fdb400af53e00516eca32c0f469522aff982ae887e4729ad`。原生阅读窗验证简中、英语、韩语、繁中、日语、阿拉伯语 TXT／EPUB 共 **12／12**。逐本检查开篇、正反翻页、第二章原文、末段及移除导入副本后的冷启动续读，库内原件 SHA-256 均与输入一致。繁体 Big5 TXT 恢复第 13／13 页，日文竖排 EPUB 恢复第二章第 7／7 页，阿拉伯文 RTL TXT 和 EPUB 分别恢复第 13／13、8／8 页。
 
 同一 [FormatFeed 样书生成器](native/tests/FormatFeed/multilingual_fixtures.py)用于 Windows CI、iOS 和 Android 验收。按此前 macOS 原生窗口命令复跑 `--case multilingual`，退出码为 0。本轮检查原文、翻页和续读，段落方向的字形坐标见[专项验收](#macos-authored-epub-rtl-paragraphs)。临时 Release、书库及样书已清理。
+
+### FMT-01／FMT-02 macOS 当前 Release 排版方向复验（2026-12-14）
+
+macOS 26.4.1 Apple Silicon 从 `628a5b57` 构建 arm64 Release，可执行文件 SHA-256 为 `197ab448f40300665717fd4fef133a34df78a0a2267452976331d993647e4f44`。在原生阅读窗量测字形范围。原书指定右起、以拉丁词开头的阿拉伯文 EPUB 段落首词横坐标为 676.3，跨页后以拉丁词续接的阿拉伯文 TXT 为 659.1，两组相邻左起对照均为 410.5，**2／2**。
+
+混合竖排 EPUB 的两种竖排方向均按阅读顺序呈现全部 59 个编号标记。双页模式通过取消手势、惯性翻页、窄窗重排和进程重启续读。连续模式通过双向跨章、取消手势、惯性和 Page Up／Down。这里使用原生窗口的合成输入事件。
+
+分别用 `multilingual_fixtures.py` 和 `native/macos/Tests/format_fixtures.py` 生成样书，再运行 `native/macos/Tests/Window/reader_window.py` 的 `--case rtl-paragraphs` 与 `--case both`，退出码为 0。临时 Release、样书及书库已清理。
