@@ -7030,3 +7030,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --catalog-return-focus-only --apk <当前 APK>`，退出码为 0。临时 HTTP 服务、构建、签名及模拟器已清理。
 
 **当前 Android 候选的 OPDS 刷新位置。** Android 15 Pixel 6 与 Android 14 Pixel Tablet 使用同一 APK。目录刷新时，本机 HTTP 服务回送九个新插入的同名条目。手机第 19–28 卷、平板第 18–26 卷均保留原屏幕坐标，未被新条目替换。两端各两次实际目录请求返回 200。复跑用 `--device both --catalog-refresh-position-only --apk <当前 APK>`，退出码为 0。临时服务、构建、签名及模拟器已清理。
+
+### SRC-01 当前 iOS／iPadOS 18.1 的 OPDS 返回与冷启动定位（2026-12-14）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器安装 Release `2fa460ceabd14b6b1171087c0f996aaa0c28bef635f25653e3823a8cd2a5a545`。先从原生长目录打开第 31 卷，普通返回前后入口中心保持在手机 y=622.67 pt、平板 y=1105 pt。结束进程重开后，两端无需重新滚动即可打开对应子目录，下一页和订阅返回也通过。每端实际请求一次目录、四次同一子目录和一次下一页，均返回 HTTP 200。
+
+复跑用 `python3 -B native/tests/verify_apple_catalog_return.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`，退出码为 0。本轮验证触控视口和入口，未取得外接键盘焦点。临时服务、构建、报告和模拟器已清理。
