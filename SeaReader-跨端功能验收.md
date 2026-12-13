@@ -6861,3 +6861,9 @@ iPad Pro 11 英寸 M4 隔离模拟器安装 arm64 Release，可执行文件 SHA-
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。TXT、EPUB、PDF 通过触控菜单和系统键盘事件的书签增删，保留阅读位置与独立页注，两端合计 **6／6**。TXT／EPUB 的 UTF-16 锚点分别为手机 518／582、平板 1044／460，PDF 均为原稿第 2 页。SQLite v29 迁移两端均通过。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。
+
+### 移动验收共用临时目录的清理复验（2026-12-14）
+
+在 macOS 本机隔离测试共用 `scripts/with-scratch.py`。在发布卷内创建中间产物，命令正常退出及返回 17 后，本轮目录均删除，原退出码保留。向非交互运行发送 SIGTERM，子进程完成信号处理后目录删除，包装器返回 143。独立清理预览只列出过期且未锁定的租约，执行后只删除该目录。持有锁的过期租约与无租约目录均保留，释放锁后下一次清理才删除该过期目录。
+
+本地检查工作目录约 5.4 GiB，其中 Android 发布目录约 2.0 GiB，macOS 约 2.7 GiB。Android 当前候选、回退及带 `.keep` 的候选按既有规则保留。执行检查未发现其余可回收的 Android 候选或本项目遗留临时目录。macOS 旧归档和验收物仍在原路径，本轮仅核验具备租约的清理路径。
