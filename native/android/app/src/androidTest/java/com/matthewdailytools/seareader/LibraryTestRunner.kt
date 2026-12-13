@@ -2119,7 +2119,7 @@ class LibraryTestRunner : Instrumentation() {
                 val data = context.assets.open("multilingual/$file").use { it.readBytes() }
                 setNight(false)
                 check(prefs.edit().putString("reader_paper", "FOLLOW").putInt("theme", 0).commit())
-                withResumedTestBook(file, data, "OFF", ReaderLayout.SINGLE) {
+                withResumedTestBook(file, data, "OFF", ReaderLayout.SINGLE) { activity ->
                     fun verify(phase: String, rgb: Int) {
                         val expected = rgb or (0xff shl 24)
                         val deadline = SystemClock.elapsedRealtime() + 15_000
@@ -2154,6 +2154,11 @@ class LibraryTestRunner : Instrumentation() {
                                         }
                                         check(focus?.text?.contains(marker) == true) {
                                             "$file $phase: system theme change moved focus to ${focus?.text ?: focus?.contentDescription}"
+                                        }
+                                        runOnMainSync {
+                                            check(!activity.isDestroyed && activity.hasWindowFocus()) {
+                                                "$file $phase: the focused reader window was replaced"
+                                            }
                                         }
                                     } else {
                                         focusOpening(marker)

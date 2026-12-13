@@ -96,14 +96,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 当前 Apple 归档包含[WorkOS 浏览器重试状态修订](#apple-workos-browser-reopen)、[最大辅助字号下的 iPad 精确跳页修订](#ipad-accessibility-precise-page-fix)，以及[窄屏辅助字号下的流式 EPUB 翻页修订](#apple-stable-accessibility-epub-footer)，以及 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
-当前 Android APK 和 AAB 包含 [WorkOS 浏览器启动失败后的授权重试](#android-workos-browser-failure-release)、旧版 MOBI 原书粗斜体和[自动目录标题样式修订](#android-kindle-generated-headings-release)。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。回退候选 `0187044cf65c-e8f4345088b2` 已在 Android 15 的 16 KB 环境通过拆分安装、十二份样书冷启动续读和覆盖安装。[回退候选的 16 KB 分包实测](#android-kindle-headings-aab-16k)
+当前 Android APK 和 AAB 包含 [主题切换中的 TalkBack 正文焦点修订](#android-talkback-same-reader-window)、[WorkOS 浏览器启动失败后的授权重试](#android-workos-browser-failure-release)、旧版 MOBI 原书粗斜体和[自动目录标题样式修订](#android-kindle-generated-headings-release)。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。此前 WorkOS 浏览器修订候选 `0ff4c74ff4e3-6675a66393e4` 已在 Android 15 的 16 KB 环境通过覆盖安装。当前 AAB 的分包实装仍待复验。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `1527a76fa2044dd046bbf3cdc1ca968f064d1512cfab7874cb1b82f0d48024b9` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `5d0fc718f6886d6b73ba74705af79fe7efb9f5809767e0ffad0845a85db44565` |
-| Android 直接安装候选 | `release/android/0ff4c74ff4e3-6675a66393e4/SeaReader-Android-unsigned.apk` | `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60` |
-| Android 分发候选 | `release/android/0ff4c74ff4e3-6675a66393e4/SeaReader-Android-unsigned.aab` | `6675a66393e495b584301afd9fcd4c061166106081700d5598bae44f9803a2ac` |
+| Android 直接安装候选 | `release/android/0299d35f8342-60ac10fff960/SeaReader-Android-unsigned.apk` | `0299d35f8342a73a0d393ee737b01ee169a78378bfebf2b8b39b6f0f23ad9215` |
+| Android 分发候选 | `release/android/0299d35f8342-60ac10fff960/SeaReader-Android-unsigned.aab` | `60ac10fff960437b8b5729d7ff441b70c1667431de9b7cf00452e6e52e1e1961` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
@@ -6242,3 +6242,13 @@ Android 15 Pixel 6 隔离模拟器安装发布 APK `0ff4c74ff4e393f6ea267d7abf2c
 系统主题切换会重建原生读窗。修订在窗口已获得焦点、同一本书的目标正文已完成布局后请求 TalkBack 焦点。如果读窗随后再次失焦，则停止本次恢复。仍只处理切换前已聚焦的原生正文。
 
 在 Android 15 Pixel 6 的隔离模拟器启用 TalkBack 和触摸探索，用阿拉伯文 RTL TXT 比对。上一候选 APK `0ff4c74f…` 在连续深浅主题切换的第九项复现焦点落到返回按钮。新版 APK `a3be941e611643c54ac98f3b072208f6ca46ab76e5f88c8eba2d7f8bba71ca85` 两轮均通过九项原生断言，核对系统浅深色、独立护眼和连续切换后的实际纸色及同一段原文焦点。修订后的验收入口会按顺序核对新增检查点，手机测试退出码为 0。临时构建、样书和模拟器已清理。
+
+<a id="android-talkback-same-reader-window"></a>
+
+### SYS-01 Android 在同一读窗切换主题并保留 TalkBack 正文焦点（2026-12-13）
+
+仅延后恢复焦点的 APK `a3be941e…` 在 Android 15 平板首轮仍发生焦点落到返回按钮。最终修订在系统切换深浅色时，从已聚焦的 TXT 正文记录焦点，保留原 Activity 和读窗并重绘纸色；如果窗口再次失焦，停止待执行的焦点恢复。
+
+Android 15 Pixel 6 和 Pixel Tablet 隔离模拟器安装上表 APK `0299d35f8342a73a0d393ee737b01ee169a78378bfebf2b8b39b6f0f23ad9215`，各通过阿拉伯文 RTL TXT 的九项纸色和焦点检查，共 **18／18**。每次系统切换额外断言原 Activity 未销毁且仍持有窗口焦点，两端均读回同一正文。复跑分别以 `--device phone` 和 `--device tablet35` 加 `--talkback-text-focus-only --apk <当前 APK>`，退出码均为 0。Android 14 默认平板镜像未安装 TalkBack，因此使用 Android 15 平板镜像。
+
+`python3 -B native/android/check.py --package-release` 已通过 Release lint 并发布上述 APK 和 AAB。两份归档通过完整性与 SHA-256 校验，APK 另通过 16 KB ZIP 对齐。临时构建、签名、样书和隔离模拟器已清理。

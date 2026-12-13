@@ -253,6 +253,7 @@ class MainActivity : Activity() {
     private var readerBody: View? = null
     private var readerUiMode = Configuration.UI_MODE_TYPE_UNDEFINED
     private var restoringReaderTextFocus: Pair<String, String>? = null
+    private var readerTextFocusBeforeThemeChange: Pair<String, String>? = null
     private var restoringVerticalReadingFocus: VerticalReadingAccessibility.Anchor? = null
     private var readerTextSelection: ActionMode? = null
     private data class ReaderSwipe(
@@ -744,6 +745,9 @@ class MainActivity : Activity() {
         catalogPage?.let { CatalogNavigation(it, catalogBack.toList()) }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
+        val nightModeChanged = (readerUiMode and Configuration.UI_MODE_NIGHT_MASK) !=
+            (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK)
+        val focusedText = if (nightModeChanged) focusedReaderText() else null
         super.onConfigurationChanged(newConfig)
         if (readerUiMode != newConfig.uiMode) {
             val doc = document
@@ -754,7 +758,13 @@ class MainActivity : Activity() {
                 // Retheme the rendered leaves so Chromium keeps their accessible document tree.
                 readerUiMode = newConfig.uiMode
                 refreshReaderLayout(reuseVerticalLeaves = true)
+            } else if (sameModeType && doc?.plainTextSource != null && focusedText != null) {
+                // Keep the window so TalkBack does not choose a new initial focus for the activity.
+                readerUiMode = newConfig.uiMode
+                restoringReaderTextFocus = focusedText
+                refreshReaderLayout()
             } else {
+                readerTextFocusBeforeThemeChange = focusedText
                 recreate()
             }
             return
@@ -786,8 +796,8 @@ class MainActivity : Activity() {
         textSearchMatch.saveTextMatch()?.let { out.putBundle("textMatch", it) }
         out.putString("book", current?.id ?: pendingOpenId)
         out.putInt("readerNightMode", readerUiMode and Configuration.UI_MODE_NIGHT_MASK)
-        val focused = readerTextLeaf((readerBody as? FrameLayout)?.getChildAt(0)) { it.isAccessibilityFocused }
-        if (focused != null) out.putString("readerFocusedText", focused.readerFocusText().take(160).toString())
+        val focusedText = readerTextFocusBeforeThemeChange?.takeIf { it.first == current?.id } ?: focusedReaderText()
+        focusedText?.let { out.putString("readerFocusedText", it.second) }
         out.putInt("readerWidthDp", resources.configuration.screenWidthDp)
         val source = (document as? Epub)?.screenText
         val book = current?.id
@@ -4577,6 +4587,12 @@ class MainActivity : Activity() {
 
     private fun TextView.readerFocusText(): CharSequence =
         (this as? ReaderTextBlock)?.sourceText ?: text
+
+    private fun focusedReaderText(): Pair<String, String>? {
+        val book = current?.id ?: return null
+        val focused = readerTextLeaf((readerBody as? FrameLayout)?.getChildAt(0)) { it.isAccessibilityFocused } ?: return null
+        return book to focused.readerFocusText().take(160).toString()
+    }
 
     private fun restoreReaderTextFocus(body: FrameLayout) {
         val (book, text) = restoringReaderTextFocus ?: return
