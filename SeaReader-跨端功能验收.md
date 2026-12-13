@@ -7122,3 +7122,9 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器使用临时签名的 Rel
 Android 15 Pixel Tablet Google APIs 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。禁用 Chrome 后，从原生账户页发起默认内测 WorkOS 登录，授权仍可重试。重新启用 Chrome 后两次显示实际托管表单。回到应用并取消后，原生登录或注册入口恢复可用。系统无障碍树一次短暂为空，测试重新读取后通过。本轮未提交凭据。[四端真实授权与同步验收](#workos-public-all-four-native)
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --cloud-browser-only --apk <当前 APK>`，退出码为 0。临时签名、Chrome 测试数据和隔离模拟器已清理。
+
+### FMT-02／RD-02 当前 Android 固定版 EPUB 的横竖屏与原位返回（2026-12-14）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两端通过固定版 RTL 封面、原书跨页排列、居中单叶、缩略图跳转及横竖屏切换后保留所选页。手机另在 230% 下通过原书链接触摸、返回后还原平移和缩放、旋转、切换纸色和双页往返。
+
+首轮手机在原书链接触摸后未读到第 2 页，第二轮未取得第 1 页的横向无障碍平移动作。复测明确指定单页作为起始布局，并在注入一次真实触摸前，用当前渲染标记与 DOM 命中共同确认链接坐标。两项改动只涉及测试。以 `python3 -B native/tests/verify_android_multilingual.py --device both --fixed-epub-rotation-only --apk <当前 APK>` 复跑，三组仪器结果通过，退出码为 0。临时构建、样书、签名和隔离模拟器已清理。

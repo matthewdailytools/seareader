@@ -2448,7 +2448,8 @@ class LibraryTestRunner : Instrumentation() {
                 else -> bytes
             }
         }
-        withResumedTestBook("Fixed Publication Pan QA.epub", fixture, "OFF", layout = fragmentLayout) { activity ->
+        withResumedTestBook("Fixed Publication Pan QA.epub", fixture, "OFF",
+            layout = fragmentLayout ?: ReaderLayout.SINGLE) { activity ->
             if (fragmentLayout == ReaderLayout.CONTINUOUS) {
                 waitForReaderView(activity, "continuous fixed reader list") { view ->
                     Unit.takeIf { view is android.widget.AbsListView && findFixedPublication(view, 0) != null }
@@ -2525,38 +2526,36 @@ class LibraryTestRunner : Instrumentation() {
             }
             fun tapAuthoredLink() {
                 var link = waitForRenderedMarker(markerColor)
-                if (fragmentLayout != null) {
-                    val authoredHref = "chapter-2.xhtml#ledger%20entry"
-                    var hit: String? = null
-                    for (attempt in 1..12) {
-                        if (attempt > 1) link = waitForRenderedMarker(markerColor)
-                        val rendered = CountDownLatch(1)
-                        runOnMainSync {
-                            val web = checkNotNull(findFixedPublication(activity.window.decorView, 0))
-                                .getChildAt(0) as android.webkit.WebView
-                            val origin = IntArray(2).also(web::getLocationOnScreen)
-                            val x = (link.x - origin[0]) / (web.width * web.scaleX)
-                            val y = (link.y - origin[1]) / (web.height * web.scaleY)
-                            check(x in 0f..1f && y in 0f..1f) { "Source marker $link is outside the active page" }
-                            web.evaluateJavascript("""(() => {
-                                if (document.readyState !== 'complete') return null;
-                                const viewport = window.visualViewport;
-                                const width = viewport ? viewport.width : window.innerWidth;
-                                const height = viewport ? viewport.height : window.innerHeight;
-                                const node = document.elementFromPoint($x * width, $y * height);
-                                const anchor = node && node.closest('a');
-                                return anchor && anchor.getAttribute('href');
-                            })()""".trimIndent()) { value -> hit = value; rendered.countDown() }
-                        }
-                        check(rendered.await(2, TimeUnit.SECONDS))
-                        if (hit == JSONObject.quote(authoredHref)) break
-                        SystemClock.sleep(100)
+                val authoredHref = "chapter-2.xhtml#ledger%20entry"
+                var hit: String? = null
+                for (attempt in 1..12) {
+                    if (attempt > 1) link = waitForRenderedMarker(markerColor)
+                    val rendered = CountDownLatch(1)
+                    runOnMainSync {
+                        val web = checkNotNull(findFixedPublication(activity.window.decorView, 0))
+                            .getChildAt(0) as android.webkit.WebView
+                        val origin = IntArray(2).also(web::getLocationOnScreen)
+                        val x = (link.x - origin[0]) / (web.width * web.scaleX)
+                        val y = (link.y - origin[1]) / (web.height * web.scaleY)
+                        check(x in 0f..1f && y in 0f..1f) { "Source marker $link is outside the active page" }
+                        web.evaluateJavascript("""(() => {
+                            if (document.readyState !== 'complete') return null;
+                            const viewport = window.visualViewport;
+                            const width = viewport ? viewport.width : window.innerWidth;
+                            const height = viewport ? viewport.height : window.innerHeight;
+                            const node = document.elementFromPoint($x * width, $y * height);
+                            const anchor = node && node.closest('a');
+                            return anchor && anchor.getAttribute('href');
+                        })()""".trimIndent()) { value -> hit = value; rendered.countDown() }
                     }
-                    check(hit == JSONObject.quote(authoredHref)) { "Source marker $link hit $hit on the active page" }
-                    sendStatus(1, Bundle().apply {
-                        putString("stream", "\nFIXED FRAGMENT $fragmentLayout authored hit=$authoredHref at $link\n")
-                    })
+                    check(rendered.await(2, TimeUnit.SECONDS))
+                    if (hit == JSONObject.quote(authoredHref)) break
+                    SystemClock.sleep(100)
                 }
+                check(hit == JSONObject.quote(authoredHref)) { "Source marker $link hit $hit on the active page" }
+                sendStatus(1, Bundle().apply {
+                    putString("stream", "\nFIXED FRAGMENT $fragmentLayout authored hit=$authoredHref at $link\n")
+                })
                 val start = SystemClock.uptimeMillis()
                 for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
                     val motion = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, link.x, link.y, 0)
