@@ -7160,3 +7160,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 APK `53280e
 | Pixel Tablet | 单行 | 3.720 秒 | 2.981 秒 | 12,783 |
 
 采样从点按书目开始，各组一次。首屏采样包含截图与像素检查，页数采样包含界面查询，二者的先后顺序受采样开销影响。平板首轮显示了双页页码，但脚本只识别单页。第二轮与第三轮在重复跳转时点击目录开关，关闭了仍在显示的停靠目录。脚本现识别双页页码，并优先点击已可见章节。手机先通过，修订后平板完整通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --large-txt-import-only --apk <当前 APK>`，手机用 `--device phone`。临时构建、样书、签名和隔离模拟器已清理。
+
+### 当前 iOS／iPadOS 18.1 的账户界面和 iPhone 同步回归（2026-12-14）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器运行同一 Release，可执行文件 SHA-256 为 `4446981c775faf0bd0e8bb97609584500c9762bdf2cfd75d1e19bdf53b3f10a2`。从系统语言为英语、简体中文与日语的原生设置进入账户页，三语账户入口和 WorkOS 登录注册按钮 **6／6**。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --cloud-account-only`。
+
+另在独立 iPhone 16 Pro 18.1 隔离模拟器执行 Release 的 `MobileCloudSyncTests`，**9／9**。隔离 Keychain 与测试传输覆盖离线清除本机会话、Keychain 失败重试、同步存储恢复、账号隔离、固定 EPUB 同页保留缩放与视口，以及书签冲突和恢复书目的待同步书签。复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileCloudSyncTests` 指定隔离模拟器。两轮退出码均为 0，临时构建、书库、报告与隔离模拟器已清理。[真实 WorkOS 四端联调](#workos-public-all-four-native)
