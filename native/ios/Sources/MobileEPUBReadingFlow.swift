@@ -57,6 +57,7 @@ struct MobileVerticalScrollContent {
         var upright: [NSRange] = []
         var illustrations: [ReaderIllustration] = []
         var emphasis: [ReaderEmphasis] = []
+        var languageSpans: [ReaderLanguageSpan] = []
         for index in chapters {
             let item = document.chapters[index]
             let length = item.text.utf16.count
@@ -74,6 +75,7 @@ struct MobileVerticalScrollContent {
                 ReaderIllustration(offset: $0.offset + offset, path: $0.path, description: $0.description)
             }
             emphasis += item.emphasis.map { ReaderEmphasis(range: shifted($0.range), style: $0.style) }
+            languageSpans += item.languageSpans.map { ReaderLanguageSpan(range: shifted($0.range), tag: $0.tag) }
             text.append(item.text)
             offset += length
             if index != chapters.last {
@@ -85,7 +87,7 @@ struct MobileVerticalScrollContent {
         let language = chapters.allSatisfy { document.chapters[$0].languageTag == first.languageTag } ? first.languageTag : nil
         self.chapter = ReaderChapter(id: first.id, title: first.title, text: text,
                                      illustrations: illustrations, writingMode: first.writingMode,
-                                     ruby: ruby, uprightRuns: upright, emphasis: emphasis, languageTag: language)
+                                     ruby: ruby, uprightRuns: upright, emphasis: emphasis, languageTag: language, languageSpans: languageSpans)
         self.chapterLanguages = language == nil ? zip(chapters, ranges).compactMap { index, range in
             guard range.length > 0, let tag = document.chapters[index].languageTag else { return nil }
             return MobileChapterLanguage(range: range, tag: tag)

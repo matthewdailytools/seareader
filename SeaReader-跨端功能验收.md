@@ -94,14 +94,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
-当前 Apple 归档包含[连续竖排章节语种修订](#apple-joined-vertical-chapter-languages)、[EPUB 正文语种修订](#apple-epub-reading-language)、[WorkOS 浏览器重试状态修订](#apple-workos-browser-reopen)、[最大辅助字号下的 iPad 精确跳页修订](#ipad-accessibility-precise-page-fix)，以及[窄屏辅助字号下的流式 EPUB 翻页修订](#apple-stable-accessibility-epub-footer)，以及 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档包含[EPUB 段内语种修订](#apple-epub-inline-language)、[连续竖排章节语种修订](#apple-joined-vertical-chapter-languages)、[EPUB 正文语种修订](#apple-epub-reading-language)、[WorkOS 浏览器重试状态修订](#apple-workos-browser-reopen)、[最大辅助字号下的 iPad 精确跳页修订](#ipad-accessibility-precise-page-fix)，以及[窄屏辅助字号下的流式 EPUB 翻页修订](#apple-stable-accessibility-epub-footer)，以及 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 包含 [EPUB 正文语种修订](#android-epub-reading-language)、[主题切换中的 TalkBack 正文焦点修订](#android-talkback-same-reader-window)、[WorkOS 浏览器启动失败后的授权重试](#android-workos-browser-failure-release)、旧版 MOBI 原书粗斜体和[自动目录标题样式修订](#android-kindle-generated-headings-release)。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。此前 WorkOS 浏览器修订候选 `0ff4c74ff4e3-6675a66393e4` 已在 Android 15 的 16 KB 环境通过覆盖安装。[当前 AAB 的 16 KB 分包实装及十二份样书冷启动](#android-epub-reading-language-aab)已通过。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `dd651634a5e858a7f9b18b7dc7fe196af8d94eedf0fc10eb269674c3ef61b6ca` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `e851cfc7aa375f46ed752560037d40d1ce2f1d68e0a5058b2a3350fa79871ffa` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `7888dccd90e181086193128ff28cab7835957d5f4eb008b2d4d3655ee86fe874` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `1930c306126049993cc4e8993491700130001041e253bb751ce0e52b88cf60b7` |
 | Android 直接安装候选 | `release/android/5dcc7c4aad31-b32ea53feb4c/SeaReader-Android-unsigned.apk` | `5dcc7c4aad314df93e8e09e1691364dc192da28ebac4dd72e44978a46ed8fd32` |
 | Android 分发候选 | `release/android/5dcc7c4aad31-b32ea53feb4c/SeaReader-Android-unsigned.aab` | `b32ea53feb4cc6c54a08d1301ae67be2c0980169f85e7d4a2aef3724d6f8d24e` |
 
@@ -6329,8 +6329,20 @@ iPad Pro 11 英寸 M4 隔离模拟器安装与 iPhone 相同的 Release 可执�
 
 ### iOS 连续竖排 EPUB 的章节语种（2026-12-13）
 
-合并连续竖排章节时，WebView 分别标记各章声明的语言，章内原文、链接和插图继承相应标签。同语种合并页沿用页根标签。语言标记沿用既有 UTF-16 原文位置映射。验收覆盖章节级语种，原始 XHTML 中段内的语言变化及 VoiceOver 实际播报待验。
+合并连续竖排章节时，WebView 分别标记各章声明的语言，章内原文、链接和插图继承相应标签。同语种合并页沿用页根标签。语言标记沿用既有 UTF-16 原文位置映射。本轮验收覆盖章节级语种。[后续修订](#apple-epub-inline-language)保留 XHTML 中嵌套的语种声明。
 
 iOS 26.4 隔离 iPhone 17 Pro 和 iPad Pro 11 英寸 M4 各通过 **2／2** 项 XCTest。原生书库打开连续竖排样书后，从实际 WebView 读回 `ja`、`ja-JP`，第二章链接继承 `ja-JP`。跳到第二章的原文锚点后，调整阅读宽度再重开，锚点仍可见。横排 UIKit 文本视图读回首章 `ar` 和次章 `en`。
 
 按上表重新打包未签名 IPA 和应用 ZIP，两份归档完整性、SHA-256 和 20 个打包文件逐一校验通过。本轮为连续竖排和横排语种专项，十二份样书的完整界面回归对应上一构建。临时构建、样书、模拟器和日志已清理。
+
+<a id="apple-epub-inline-language"></a>
+
+### iOS EPUB 段内语种（2026-12-13）
+
+共享 EPUB 解析器记录正文中相对于章节语种的声明及 UTF-16 范围。横排 UIKit 文本视图通过 `accessibilityAttributedValue` 为引文提供 `accessibilitySpeechLanguage`，连续竖排 WebView 为相应原文片段保留语言标签。验收覆盖系统接口可读的语种元数据，VoiceOver 实际自动换语种播报仍待验。[Apple 朗读语种属性](https://developer.apple.com/documentation/foundation/nsattributedstring/key/accessibilityspeechlanguage)
+
+macOS 的共享解析器冒烟测试输出 182 项通过，退出码为 0。
+
+iOS／iPadOS 26.4 隔离 iPhone 17 Pro 与 iPad Pro 11 英寸 M4 各通过 **3／3** 项 XCTest。阿拉伯文横排正文的语言仍为 `ar`，实际 UIKit 无障碍正文只有英文引文的范围标为 `en`，原文与无障碍文本逐字一致，RTL 布局验证通过。实际连续竖排 WebView 读回第二章的 `ja-JP` 及章内英文短句的 `en`，原文锚点在改变阅读宽度并重开后保持可见。
+
+重新生成上表两份未签名候选。归档完整性、SHA-256 和 20 个文件的逐一核对均通过，临时构建、样书、模拟器和对应日志已清理。

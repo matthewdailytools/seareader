@@ -334,7 +334,10 @@ def authored_flow_epub(*, vertical: bool = False) -> bytes:
                 '<body>', '<body style="writing-mode:vertical-rl">', 1,
             )
             if name == "bridge":
-                content = content.replace('<body style=', '<body xml:lang="ja-JP" style=', 1)
+                content = content.replace('<body style=', '<body xml:lang="ja-JP" style=', 1).replace(
+                    '船橋の当直の原文標識。</p>',
+                    '船橋の当直の原文標識。<span lang="en">Harbor Watch</span></p>', 1,
+                )
         documents.append((name, content))
         if name == "chart":
             spine.append('<itemref idref="notes" linear="no" properties="rendition:flow-scrolled-doc"/>')

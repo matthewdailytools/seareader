@@ -121,6 +121,18 @@ struct ReaderChapter: Hashable, Identifiable {
     var paragraphDirections: [ReaderParagraphDirectionSpan] = []
     var readingFlow: EPUBReadingFlow = .auto
     var languageTag: String? = nil
+    var languageSpans: [ReaderLanguageSpan] = []
+}
+
+struct ReaderLanguageSpan: Hashable {
+    let range: NSRange
+    let tag: String
+
+    func relative(to block: NSRange) -> Self? {
+        let overlap = NSIntersectionRange(range, block)
+        guard overlap.length > 0 else { return nil }
+        return Self(range: NSRange(location: overlap.location - block.location, length: overlap.length), tag: tag)
+    }
 }
 
 enum EPUBReadingFlow: String, Hashable {
@@ -1270,13 +1282,7 @@ private extension DocumentLoader {
             let item = entry.item
             let root = try parseMarkup(archive.read(item.path), html: item.mediaType != "image/svg+xml")
             let content = root.first("body") ?? root
-            let declaredLanguage = (content.declaredLanguage ?? root.declaredLanguage)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let languageTag: String? = declaredLanguage.flatMap { tag in
-                tag.count <= 63 && tag.lowercased() != "und"
-                    && tag.range(of: #"\A[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*\z"#, options: .regularExpression) != nil
-                    ? tag : nil
-            }
+            let languageTag = readingLanguageTag(content.declaredLanguage ?? root.declaredLanguage)
             let styles = fixed ? EPUBWritingStyles() : styleCache.chapter(root: root, path: item.path, archive: archive, allowed: cssPaths)
             let writingMode = fixed ? .horizontal : styles.mode(root: root, body: content, fallback: defaultWritingMode)
             let preserveParagraphDirections = !fixed && writingMode == .horizontal
@@ -1284,7 +1290,8 @@ private extension DocumentLoader {
                                      preserveEmphasis: preserveParagraphDirections,
                                      preserveParagraphDirections: preserveParagraphDirections,
                                      inheritedParagraphDirection: preserveParagraphDirections && root !== content
-                                         ? styles.paragraphDirection(root, inherited: nil) : nil)
+                                         ? styles.paragraphDirection(root, inherited: nil) : nil,
+                                     preserveLanguages: !fixed, inheritedLanguage: languageTag)
             builder.append(content)
             let text = builder.textWithoutTrailingNewlines
             textLength += text.utf8.count
@@ -1300,7 +1307,8 @@ private extension DocumentLoader {
                                           emphasis: builder.emphasis.compactMap { $0.relative(to: textRange) },
                                           paragraphDirections: builder.paragraphDirections.compactMap { $0.relative(to: textRange) },
                                           readingFlow: entry.readingFlow(defaultFlow: defaultFlow, defaultFixed: defaultFixed),
-                                          languageTag: languageTag))
+                                          languageTag: languageTag,
+                                          languageSpans: builder.languageSpans.compactMap { $0.relative(to: textRange) }))
             for (index, link) in links.enumerated() where link.referencesNote && referenceCount < 4096 {
                 guard let target = resolveBookLink(link.link.href, relativeTo: item.path),
                       let fragment = target.fragment, textPaths.contains(target.path) else { continue }
@@ -1584,6 +1592,14 @@ private extension DocumentLoader {
                               height: dimension("height", axis: 3, fallback: previous?.height ?? fallbackSize.1),
                               side: side, allowsSpread: spread != "none", landscapeSpreadOnly: spread == "landscape")
     }
+}
+
+private func readingLanguageTag(_ declared: String?) -> String? {
+    guard let tag = declared?.trimmingCharacters(in: .whitespacesAndNewlines), tag.count <= 63,
+          tag.lowercased() != "und",
+          tag.range(of: #"\A[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*\z"#, options: .regularExpression) != nil
+    else { return nil }
+    return tag
 }
 
 private extension XMLElement {
@@ -2314,6 +2330,7 @@ private struct MarkupText {
     private(set) var uprightRuns: [NSRange] = []
     private(set) var emphasis: [ReaderEmphasis] = []
     private(set) var paragraphDirections: [ReaderParagraphDirectionSpan] = []
+    private(set) var languageSpans: [ReaderLanguageSpan] = []
     private let styles: EPUBWritingStyles
     private let sourcePath: String?
     private let illustrationPaths: Set<String>
@@ -2322,6 +2339,9 @@ private struct MarkupText {
     private let kindleImage: ((XMLElement) -> String?)?
     private let preserveEmphasis: Bool
     private let preserveParagraphDirections: Bool
+    private let preserveLanguages: Bool
+    private let defaultLanguage: String?
+    private var language: String?
     private var outputLength = 0
     private var pendingSpace = false
     private var boldText = false
@@ -2332,7 +2352,8 @@ private struct MarkupText {
     init(sourcePath: String? = nil, illustrationPaths: Set<String> = [], notesExcerpt: Bool = false,
          styles: EPUBWritingStyles = EPUBWritingStyles(), fictionBookImages: [String: String] = [:],
          kindleImage: ((XMLElement) -> String?)? = nil, preserveEmphasis: Bool = false,
-         preserveParagraphDirections: Bool = false, inheritedParagraphDirection: ReaderParagraphDirection? = nil) {
+         preserveParagraphDirections: Bool = false, inheritedParagraphDirection: ReaderParagraphDirection? = nil,
+         preserveLanguages: Bool = false, inheritedLanguage: String? = nil) {
         self.styles = styles
         self.sourcePath = sourcePath
         self.illustrationPaths = illustrationPaths
@@ -2342,6 +2363,9 @@ private struct MarkupText {
         self.preserveEmphasis = preserveEmphasis
         self.preserveParagraphDirections = preserveParagraphDirections
         paragraphDirection = inheritedParagraphDirection
+        self.preserveLanguages = preserveLanguages
+        defaultLanguage = inheritedLanguage
+        language = inheritedLanguage
     }
 
     var textWithoutTrailingNewlines: String {
@@ -2400,6 +2424,8 @@ private struct MarkupText {
             let inheritedItalic = italicText
             let inheritedDecoration = textDecoration
             let inheritedDirection = paragraphDirection
+            let inheritedLanguage = language
+            if preserveLanguages, let declared = element.declaredLanguage { language = readingLanguageTag(declared) }
             let isBlock = Self.blocks.contains(name)
             if kindleImage != nil || preserveEmphasis { applyEmphasis(element) }
             if preserveParagraphDirections && (isBlock || Self.directionContainers.contains(name)) {
@@ -2410,6 +2436,7 @@ private struct MarkupText {
                 italicText = inheritedItalic
                 textDecoration = inheritedDecoration
                 paragraphDirection = inheritedDirection
+                language = inheritedLanguage
             }
             let roles = tokens(element.attributeText("role"))
             let types = tokens(element.attributeText("type"))
@@ -2478,6 +2505,15 @@ private struct MarkupText {
             } else { write(value) }
             if let direction = paragraphDirection, outputLength > start {
                 recordParagraphDirection(direction, from: start)
+            }
+            if language != defaultLanguage, let range = textRange(from: start) {
+                let tag = language ?? "und"
+                if let last = languageSpans.last, last.tag == tag, NSMaxRange(last.range) == range.location {
+                    languageSpans[languageSpans.count - 1] = ReaderLanguageSpan(
+                        range: NSUnionRange(last.range, range), tag: tag)
+                } else {
+                    languageSpans.append(ReaderLanguageSpan(range: range, tag: tag))
+                }
             }
             if (boldText || italicText || !textDecoration.isEmpty), let range = textRange(from: start) {
                 if boldText { emphasis.append(ReaderEmphasis(range: range, style: .bold)) }

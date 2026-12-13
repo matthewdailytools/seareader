@@ -436,6 +436,7 @@ struct ReaderSelectableText: UIViewRepresentable {
     var searchRange: NSRange? = nil
     var paragraphDirections: [ReaderParagraphDirectionSpan] = []
     var languageTag: String? = nil
+    var languageSpans: [ReaderLanguageSpan] = []
     var allowsSelection = true
     var night = false
 
@@ -485,6 +486,18 @@ struct ReaderSelectableText: UIViewRepresentable {
         if !attributed.isEqual(to: view.attributedText ?? NSAttributedString()) {
             view.attributedText = attributed
         }
+        if !languageSpans.isEmpty {
+            let spoken = NSMutableAttributedString(string: text)
+            for language in languageSpans {
+                spoken.addAttribute(.accessibilitySpeechLanguage, value: language.tag, range: language.range)
+            }
+            if view.accessibilityAttributedValue != spoken {
+                view.accessibilityAttributedValue = spoken
+            }
+        } else if context.coordinator.hasSpeechLanguageOverrides {
+            view.accessibilityAttributedValue = nil
+        }
+        context.coordinator.hasSpeechLanguageOverrides = !languageSpans.isEmpty
         onUpdateView?(view)
     }
 
@@ -549,6 +562,7 @@ struct ReaderSelectableText: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+        var hasSpeechLanguageOverrides = false
         var onHighlight: ((NSRange) -> Void)?
         var onAddNote: ((NSRange) -> Void)?
         var onFindSelection: ((String) -> Void)?

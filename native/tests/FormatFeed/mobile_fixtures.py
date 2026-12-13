@@ -100,7 +100,7 @@ direction_parts["EPUB/chapter-1.xhtml"] = xhtml_document(
     "Book Directions",
     '<p id="inherited">SeaReader B12 مرحبًا.</p>'
     '<p id="explicit-left" dir="ltr">مرحبا من اليسار.</p>'
-    '<p id="automatic" dir="auto">Natural English direction.</p>'
+    '<p id="automatic" dir="auto"><span lang="en">Natural English direction.</span></p>'
     '<section dir="ltr"><p id="nested">النص من القسم.</p>'
     '<p id="explicit-right" dir="rtl">Right within a left section.</p></section>'
     '<p id="style-override" class="force-left" dir="rtl" style="direction:rtl">هذا سطر ذو نمط.</p>'

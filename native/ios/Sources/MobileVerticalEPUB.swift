@@ -116,6 +116,14 @@ struct MobileVerticalEPUB {
             points.insert(range.location)
             points.insert(NSMaxRange(range))
         }
+        let inlineLanguages = chapter.languageSpans.compactMap { language -> ReaderLanguageSpan? in
+            let visible = NSIntersectionRange(language.range, page.range)
+            return visible.length > 0 ? ReaderLanguageSpan(range: visible, tag: language.tag) : nil
+        }
+        for language in inlineLanguages {
+            points.insert(language.range.location)
+            points.insert(NSMaxRange(language.range))
+        }
         var languageStarts: [Int: String] = [:]
         var languageEnds: Set<Int> = []
         for language in chapterLanguages {
@@ -139,12 +147,19 @@ struct MobileVerticalEPUB {
         var content = ""
         var activeRuby: ReaderRubySpan?
         var rubyIndex = 0
+        var languageIndex = 0
         let sorted = points.sorted()
         let groupedUpright = upright.filter { range in
             sorted.contains { $0 > range.location && $0 < NSMaxRange(range) } &&
                 !ruby.contains { NSIntersectionRange($0.range, range).length > 0 }
         }
         for (offset, next) in zip(sorted, sorted.dropFirst()) {
+            while languageIndex < inlineLanguages.count && NSMaxRange(inlineLanguages[languageIndex].range) <= offset {
+                languageIndex += 1
+            }
+            let inlineLanguage = languageIndex < inlineLanguages.count &&
+                NSLocationInRange(offset, inlineLanguages[languageIndex].range)
+                ? " lang=\"\(Self.escape(inlineLanguages[languageIndex].tag))\"" : ""
             if let language = languageStarts[offset] {
                 content += "<span lang=\"\(Self.escape(language))\">"
             }
@@ -192,7 +207,7 @@ struct MobileVerticalEPUB {
                 } else {
                     spoken = combinesUpright && viewport != nil ? " role=\"text\" aria-label=\"\(text)\"" : ""
                 }
-                let span = "<span data-source=\"\(offset)\" class=\"\(classes)\"\(spoken)>\(text)</span>"
+                let span = "<span data-source=\"\(offset)\" class=\"\(classes)\"\(inlineLanguage)\(spoken)>\(text)</span>"
                 if let index = linkIndex {
                     content += "<a href=\"seareader-vertical://link/\(index)\">\(span)</a>"
                 } else {

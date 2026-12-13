@@ -116,7 +116,8 @@ final class MobileLayoutTests: XCTestCase {
             return [getComputedStyle(document.body).writingMode, document.body.textContent,
                     String(document.documentElement.scrollWidth - innerWidth),
                     document.documentElement.lang,
-                    ...Array.from(document.body.querySelectorAll('[lang]'), node => node.lang),
+                    ...Array.from(document.body.querySelectorAll('body > [lang]'), node => node.lang),
+                    Array.from(document.body.querySelectorAll('[data-source][lang="en"]'), node => node.textContent).join(''),
                     document.body.querySelector('a[href^="seareader-vertical://link/"]').closest('[lang]')?.lang ?? ''];
             """, contentWorld: .defaultClient) as? [String]
         let rendered = try XCTUnwrap(contents)
@@ -125,7 +126,7 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertTrue(text.contains("朝の見張りの終わり。\n船橋の当直の始まり。"))
         XCTAssertFalse(text.contains("海図の部屋の始まり。"))
         XCTAssertGreaterThan(try XCTUnwrap(Double(rendered[2])), 0)
-        XCTAssertEqual(Array(rendered.dropFirst(3)), ["", "ja", "ja-JP", "ja-JP"])
+        XCTAssertEqual(Array(rendered.dropFirst(3)), ["", "ja", "ja-JP", "Harbor Watch", "ja-JP"])
         _ = try await web.callAsyncJavaScript(MobileVerticalEPUB.restoreSourceScript,
                                              arguments: ["offset": offset], contentWorld: .defaultClient)
         let coordinator = try XCTUnwrap(web.navigationDelegate as? MobileVerticalEPUBView.Coordinator)
@@ -311,17 +312,32 @@ final class MobileLayoutTests: XCTestCase {
         defer { window.isHidden = true }
         for chapter in document.chapters {
             var exposedLanguage: String?
+            var spokenBody: NSAttributedString?
             let reader = ReaderSelectableText(text: chapter.text, fontSize: 21,
                 typography: MobileTypographyPreset.classic.defaults, ink: .black,
                 linkColor: .blue, highlights: [], links: [], onLink: { _ in },
                 onHighlight: nil, onTranslate: { _ in },
-                onUpdateView: { exposedLanguage = $0.accessibilityLanguage }, languageTag: chapter.languageTag)
+                onUpdateView: {
+                    exposedLanguage = $0.accessibilityLanguage
+                    spokenBody = $0.accessibilityAttributedValue
+                }, languageTag: chapter.languageTag, languageSpans: chapter.languageSpans)
             window.rootViewController = UIHostingController(rootView: reader)
             window.isHidden = false
             for _ in 0..<30 where exposedLanguage == nil {
                 try await Task.sleep(for: .milliseconds(50))
             }
             XCTAssertEqual(exposedLanguage, chapter.languageTag)
+            if chapter.languageTag == "ar" {
+                let body = try XCTUnwrap(spokenBody)
+                XCTAssertEqual(body.string, chapter.text)
+                let quote = (chapter.text as NSString).range(of: "Natural English direction.")
+                XCTAssertNotEqual(quote.location, NSNotFound)
+                var effectiveRange = NSRange()
+                XCTAssertEqual(body.attribute(.accessibilitySpeechLanguage, at: quote.location,
+                                              effectiveRange: &effectiveRange) as? String, "en")
+                XCTAssertEqual(effectiveRange, quote)
+                XCTAssertNil(body.attribute(.accessibilitySpeechLanguage, at: 0, effectiveRange: nil))
+            }
         }
     }
 
