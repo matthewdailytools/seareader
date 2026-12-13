@@ -2021,7 +2021,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 glossary = set(re.findall(r"^SELECTED GLOSSARY PASS (\S+)$", output, re.MULTILINE))
                 if glossary != {"EPUB", "VERTICAL"}:
                     raise RuntimeError(f"{key} did not verify selected glossary definitions in both EPUB layouts")
-                return
+                if not reader_interactions:
+                    return
+                run(*adb, "shell", "pm", "clear", APP)
             if selection_copy_with_source_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "selection-copy-with-source")
                 completed = set(re.findall(r"^COPY WITH SOURCE PASS (\S+) ", output, re.MULTILINE))
@@ -2542,7 +2544,7 @@ def main():
     modes.add_argument("--shelf-batch-actions-only", action="store_true",
                        help="Verify native grid and list selection, batch favorites and custom bookshelf membership")
     modes.add_argument("--reader-interactions-only", action="store_true",
-                       help="Verify Find, bookmarks and selected-text Find in one build")
+                       help="Verify Find, bookmarks, selected-text Find and copy with source in one build")
     modes.add_argument("--reader-find-continuity-only", action="store_true",
                        help="Verify in-book query and selected result batch survive reopening Find")
     modes.add_argument("--reader-bookmark-controls-only", action="store_true",
@@ -2594,6 +2596,7 @@ def main():
         args.reader_find_continuity_only = True
         args.reader_bookmark_controls_only = True
         args.selected_text_find_only = True
+        args.selection_copy_with_source_only = True
     if args.cloud_browser_only and args.device not in {"phone", "tablet35", "api26"}:
         parser.error("--cloud-browser-only requires --device phone, tablet35, or api26")
     if args.epub_exchange_output is not None:

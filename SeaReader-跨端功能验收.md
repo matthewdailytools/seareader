@@ -6941,3 +6941,5 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-interactions-only --apk <当前 APK>` 一次构建并签署测试包，在每台隔离模拟器依次验收查找续位、书签及选字查找。用例间清除本轮模拟器内的应用数据。Android 15 Pixel 6 和 Android 14 Pixel Tablet 均通过，**6／6**。临时构建、签名和模拟器随运行清理。
 
 试跑将「复制出处」也放入同一轮时，Android 14 平板在长按日文竖排正文时超时。该用例用 `--device tablet --selection-copy-with-source-only` 独立复跑后四种格式全部通过。复制出处继续使用独立入口，合并运行中的超时原因尚未确认。
+
+**复制出处合并复验。** 竖排长按探针在找到正文后等待 WebView 的绘制就绪回调，再取同一阅读视图的坐标并注入触摸，仍核对完整选区和剪贴板。将「复制出处」纳入 `--reader-interactions-only` 后，Android 15 Pixel 6 和 Android 14 Pixel Tablet 的四组用例共 **8／8**。两端在 TXT、横排 EPUB、日文竖排 EPUB 和 PDF 中均通过来源引用、纯文本复制和阅读位置保持。本轮只修改验收工具，使用同一发布 APK。临时构建、签名和模拟器已清理。

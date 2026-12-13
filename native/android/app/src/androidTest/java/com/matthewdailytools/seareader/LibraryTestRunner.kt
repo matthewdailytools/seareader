@@ -8229,7 +8229,7 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun longPressVerticalNoteText(activity: Activity, quote: String): android.webkit.WebView {
-        val (web, point) = waitForVerticalLeaf(activity, """
+        val hitTest = """
             (() => {
                 const quote = ${JSONObject.quote(quote)}, range = document.createRange();
                 const viewport = window.visualViewport || { offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight };
@@ -8247,7 +8247,20 @@ class LibraryTestRunner : Instrumentation() {
                 }
                 return null;
             })()
-        """.trimIndent())
+        """.trimIndent()
+        val (leaf, _) = waitForVerticalLeaf(activity, hitTest)
+        val ready = CountDownLatch(1)
+        runOnMainSync {
+            // JavaScript can see the new page before WebView can receive touches for it.
+            leaf.postVisualStateCallback(0, object : android.webkit.WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    ready.countDown()
+                }
+            })
+        }
+        check(ready.await(5, TimeUnit.SECONDS)) { "Vertical page was not ready for touch" }
+        val (web, point) = waitForVerticalLeaf(activity, hitTest)
+        check(web === leaf) { "Vertical page changed before the selection gesture" }
         val origin = IntArray(2)
         runOnMainSync { web.getLocationOnScreen(origin) }
         val x = (origin[0] + web.width * point.getDouble(0)).toInt()
