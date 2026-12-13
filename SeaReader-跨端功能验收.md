@@ -7022,3 +7022,9 @@ Android 15 Pixel 6 arm64 隔离模拟器实测页大小为 16,384 字节。Bundl
 翻译专项五阶段全部通过。先验证未缓存时的提示，再在线下载中文和日文模型。禁用 Wi-Fi 和蜂窝数据并确认无活动默认网络，结束应用进程后用缓存模型完成英译中、英译日和日译英。复跑用 `--device phone16k --translation-only --bundle <当前 AAB> --bundletool <可执行文件>`，退出码为 0。临时 SDK、镜像、翻译模型、工具、分包、签名和模拟器已清理。
 
 **Android 历史构建中间文件清理。** 复核旧归档 `legacy-3eb6b7110f24-a6e55f1f7d23` 的 APK、AAB 完整 SHA-256 与历史验收日志匹配后，只删除其中 Gradle 生成的原生调试符号 ZIP 和 SDK 依赖清单，合计 27,154,478 字节。保留历史 APK、AAB、验收报告、当前候选、回退及固定标记的归档。现行发布入口只交付 APK、AAB 和 SHA-256 清单，这两类中间文件随临时构建清理。独立清理未发现额外可回收的目录。
+
+### SRC-01 当前 Android 候选的 OPDS 返回位置与输入焦点（2026-12-14）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。经本机 HTTP 服务依次打开目录、同名第 17 卷和下一页，再逐次用系统返回。真实目录及分页请求均返回 200。两端均恢复第 17 卷、下一页和订阅入口原输入焦点与列表坐标，共 **6／6**。手机第 17 卷和下一页恢复在 y=2043 px，订阅为 y=422 px，平板分别为 y=1384 px 和 y=272 px。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --catalog-return-focus-only --apk <当前 APK>`，退出码为 0。临时 HTTP 服务、构建、签名及模拟器已清理。
