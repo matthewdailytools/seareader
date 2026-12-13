@@ -725,7 +725,7 @@ def prepare_fixed_geometry_notes(device, records):
     index.write_text(json.dumps(library), encoding="utf-8")
 
 
-def build_exchange_fixture_provider(work, *, books=(), fixed_epub=None, epub_exchange_input=None):
+def build_exchange_fixture_provider(work, *, books=(), fixed_epub=None, epub_exchange_input=None, mixed_share=()):
     app = work / "ExchangeFixtures.app"
     app.mkdir()
     (app / "Info.plist").write_bytes(plistlib.dumps({
@@ -774,6 +774,11 @@ def build_exchange_fixture_provider(work, *, books=(), fixed_epub=None, epub_exc
         folder.mkdir()
         for source in books:
             shutil.copy2(source, folder / file_picker_filename(source))
+    if mixed_share:
+        folder = app / "Mixed Share"
+        folder.mkdir()
+        for path in mixed_share:
+            shutil.copy2(path, folder / path.name)
     source = work / "ExchangeFixtures.m"
     source.write_text("""#import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -843,7 +848,18 @@ def build_exchange_fixture_provider(work, *, books=(), fixed_epub=None, epub_exc
                 return nil;
             }];
     }
-    UIActivityItemsConfiguration *items = [UIActivityItemsConfiguration activityItemsConfigurationWithItemProviders:@[provider]];
+    NSArray<NSItemProvider *> *providers = @[provider];
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"mixedShareFixture"]) {
+        NSMutableArray<NSItemProvider *> *batch = [NSMutableArray new];
+        NSURL *folder = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"Mixed Share" isDirectory:YES];
+        for (NSString *name in @[@"zh-hant-big5.txt", @"ja-vertical.epub", @"ar-rtl.epub",
+                                  @"renamed-big5.txt", @"truncated.epub"]) {
+            NSURL *attachment = [folder URLByAppendingPathComponent:name];
+            [batch addObject:[[NSItemProvider alloc] initWithItem:attachment typeIdentifier:UTTypeFileURL.identifier]];
+        }
+        providers = batch;
+    }
+    UIActivityItemsConfiguration *items = [UIActivityItemsConfiguration activityItemsConfigurationWithItemProviders:providers];
     UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItemsConfiguration:items];
     sheet.popoverPresentationController.sourceView = sender;
     sheet.popoverPresentationController.sourceRect = sender.bounds;
@@ -1112,6 +1128,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "shared-exchange-invalid": "testMalformedReadingDataThroughSystemShare",
         "shared-exchange-oversized": "testOversizedReadingDataThroughSystemShare",
         "shared-exchange-fallback": "testBookThroughAlternateSystemShareRepresentation",
+        "shared-exchange-mixed": "testMixedMultilingualBooksThroughSystemShare",
         "epub-exchange": "testEPUBDefaultThroughSystemExchange",
         "epub-export": "testEPUBDefaultThroughSystemExport",
         "epub-roundtrip": "testEPUBDefaultThroughSystemRoundTrip",
@@ -1354,6 +1371,17 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "hardware-keyboard":
         if "APPLE_MULTILINGUAL_HARDWARE_KEYBOARD_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the hardware keyboard reader commands")
+        return
+    if mode == "shared-exchange-mixed":
+        if "APPLE_MULTILINGUAL_MIXED_SHARE_PASS" not in output:
+            raise RuntimeError(f"{label} did not complete repeated mixed system share")
+        shelf = (Path(sim("get_app_container", device, BUNDLE_ID, "data"))
+                 / "Library/Application Support/SeaReader")
+        books = json.loads((shelf / "library.json").read_text())["books"]
+        expected = {path.read_bytes() for path in samples}
+        if len(books) != 3 or {(shelf / book["filename"]).read_bytes() for book in books} != expected:
+            raise RuntimeError(f"{label} did not retain exactly three byte-identical books")
+        print(f"{label} retained three unique mixed-share originals with matching bytes", flush=True)
         return
     if shared_exchange:
         fallback_book = mode == "shared-exchange-fallback"
@@ -1644,6 +1672,8 @@ def main():
                        help="Create notes directly from native TXT, horizontal EPUB, and vertical EPUB selections")
     modes.add_argument("--authored-vertical-note-only", dest="mode", action="store_const", const="authored-vertical-note",
                        help="Open notes and authored links in a continuous vertical EPUB and verify the cold source")
+    modes.add_argument("--mixed-files-share-only", dest="mode", action="store_const", const="shared-exchange-mixed",
+                       help="Verify five mixed multilingual attachments through the system share sheet")
     modes.add_argument("--shared-exchange-fallback-only", dest="mode", action="store_const", const="shared-exchange-fallback",
                        help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
@@ -1680,7 +1710,18 @@ def main():
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
         if args.mode in ("system-split", "progress-scrubber"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub", "zh-hant-big5.txt")]
-        if args.mode and args.mode.startswith("shared-exchange"):
+        mixed_share = []
+        if args.mode == "shared-exchange-mixed":
+            from zipfile import ZipFile
+            from FormatFeed.multilingual_fixtures import write_device_archive
+
+            archive = work / "mixed-share.zip"
+            write_device_archive(archive, mixed_share=True)
+            with ZipFile(archive) as books:
+                mixed_share = [Path(books.extract(name, work)) for name in books.namelist()
+                               if name.startswith("mixed-share/")]
+            samples = [path for path in mixed_share if path.name not in ("renamed-big5.txt", "truncated.epub")]
+        elif args.mode and args.mode.startswith("shared-exchange"):
             samples = [ROOT / "native/tests/FormatFeed/epub-exchange/en.epub"]
         elif args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip",
                            "reading-display", "hardware-keyboard"):
@@ -1829,7 +1870,7 @@ def main():
                 args.mode in ("files-import", "epub-exchange", "epub-export", "epub-roundtrip")):
             build_exchange_fixture_provider(work, books=samples if args.mode == "files-import" else (),
                                             fixed_epub=samples[0] if args.mode in FIXED_GEOMETRY_MODES else None,
-                                            epub_exchange_input=args.epub_exchange_input)
+                                            epub_exchange_input=args.epub_exchange_input, mixed_share=mixed_share)
         app, test_plan = build_for_testing(ios, work, "current", simulator_signing=args.mode == "cloud-browser")
         if shared_exchange:
             entitlements = ios / "Shared/AppGroup.entitlements"

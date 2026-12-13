@@ -6963,3 +6963,9 @@ Android 15 Pixel 6 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d1
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器运行 arm64 Release XCTest。用与 Android 系统分享测试同源的五份真机样书，构造原生文件 URL 提供方并经分享收件箱两次入库。两端只保留三份有效原件，逐字节一致。损坏 EPUB 按文件名报告，改名 Big5 副本去重，重开书库后保留 Big5 原文锚点，收件箱处理完成后清空。**两台设备各通过 1 项**。
 
 复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileLibraryTests/testSharedMultilingualBatchKeepsThreeOriginalsAndReadingPosition` 指定隔离模拟器。测试从原生附件提供方开始，实体设备上的系统分享面板及 App Group 签名仍待验收。临时编译、样书、结果包、模拟器和对应设备日志已清理。
+
+### LIB-01 iPhone 系统分享面板的混合多语言附件（2026-12-14）
+
+iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装临时签名 Release，可执行文件 SHA-256 为 `46c2175d7bf16a00dcf250fca297b472e4983b57f8f5b5b5591ed7d24479b10a`。独立发送应用两次通过系统分享面板向 SeaReader 扩展交付同一批五个附件。两次都在接收应用看到 `truncated.epub` 的错误提示。最终仅三份有效原件，库内内容与繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL EPUB 输入逐字节一致，改名 Big5 副本未重复入库。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --mixed-files-share-only`，退出码为 0。临时签名、构建、样书、测试发送应用及模拟器已清理。真机分发签名仍待验收。

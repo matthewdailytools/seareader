@@ -1778,11 +1778,15 @@ final class MultilingualReadingTests: XCTestCase {
         try verifyReadingDataThroughSystemShare(fallbackBook: true)
     }
 
+    func testMixedMultilingualBooksThroughSystemShare() throws {
+        try verifyReadingDataThroughSystemShare(mixedBooks: true)
+    }
+
     private func verifyReadingDataThroughSystemShare(terminateAfterMerge: Bool = false,
                                                      repeatMerge: Bool = false,
                                                      rejectMalformed: Bool = false,
                                                      rejectOversized: Bool = false,
-                                                     fallbackBook: Bool = false) throws {
+                                                     fallbackBook: Bool = false, mixedBooks: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
@@ -1796,6 +1800,7 @@ final class MultilingualReadingTests: XCTestCase {
         func sendAttachment(book: Bool = false, malformed: Bool = false, oversized: Bool = false) throws {
             sender.launchArguments = malformed ? ["-malformedFixture", "YES"] : []
             if book { sender.launchArguments += ["-bookFixture", "YES"] }
+            if mixedBooks { sender.launchArguments += ["-mixedShareFixture", "YES"] }
             if book && fallbackBook { sender.launchArguments += ["-fallbackBookFixture", "YES"] }
             if oversized { sender.launchArguments += ["-oversizedFixture", "YES"] }
             if terminateAfterMerge || oversized { sender.launchArguments += ["-shareFileURL", "YES"] }
@@ -1851,6 +1856,18 @@ final class MultilingualReadingTests: XCTestCase {
             tap(app.buttons["首页"].firstMatch)
             tap(app.buttons["设置"].firstMatch)
             tap(app.buttons["阅读数据交换"].firstMatch)
+        }
+
+        if mixedBooks {
+            for _ in 0..<2 {
+                try sendAttachment(book: true)
+                app.activate()
+                let error = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "truncated.epub")).firstMatch
+                XCTAssertTrue(error.waitForExistence(timeout: 20), app.debugDescription)
+                tap(app.buttons["关闭"].firstMatch)
+            }
+            print("APPLE_MULTILINGUAL_MIXED_SHARE_PASS")
+            return
         }
 
         let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
