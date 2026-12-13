@@ -6873,3 +6873,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 Pixel 2 API 26 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。原生仪器通过系统无障碍节点打开脚注、跳到书内链接对应原文并返回原位，同时验证带样式的链接保留高亮、旧分页位置迁移后可续读竖排 EPUB、查找命中可标记。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --epub-link-accessibility-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。实体设备上的 TalkBack 触摸探索仍待验收。
+
+### RD-02／SYS-01 当前 Android 候选取消正在打开的书（2026-12-14）
+
+Android 8.0 Pixel 2 与 Android 15 Pixel 6 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。原生仪器暂缓后台打开任务，从首页续读和书库各点开一本 TXT 后按系统返回键。两项打开均取消，释放后台任务后原书不会重新打开，原有打开时间不变。随后在同一书库选择另一份 TXT，可读到对应正文，退出后返回原书库。两端均通过。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --pending-reader-back-only --apk <当前 APK>`，退出码为 0。此模式的 `both` 使用 API 26 和 API 35 手机。临时构建、签名、样书和模拟器已清理。
