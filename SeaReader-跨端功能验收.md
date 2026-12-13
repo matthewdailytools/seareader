@@ -6565,3 +6565,11 @@ iOS 18.1 iPhone 16 Pro 使用当前源码的 Release 可执行文件 `63b138227a
 Android 8.0 Pixel 2 API 26 隔离模拟器安装 release APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。四份日文 EPUB **4／4** 通过。左起和右起竖排两份均显示注音和行内直排数字，页缘与 Page Down／Page Up 按原书翻页方向工作，选择正文后首次点击页缘只收起选区。两份横竖混排分别核对两个章节的页缘及相反滑动方向，返回同一页和原文。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --direction-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。
+
+### RD-01 iOS 18.1 窄屏最大辅助字号方向复验（2026-12-13）
+
+在 iPhone SE 第三代 iOS 18.1 隔离模拟器上，将系统字号设为最大辅助字号。七份样书导入 SHA-256 均匹配。首轮在首份横竖混排 EPUB 的选词步骤停住，UIKit 将高亮操作置于可滚动菜单，测试原有的集合视图查询没有覆盖这类菜单。补充从可见的拷贝菜单项开始滚动，原有翻页及选区断言继续执行。
+
+重跑的 Release 可执行文件 SHA-256 为 `53e5b61abf954ed8109cbf6701b6b0a92954aa5bf9dd643b0930cd5430816a70`。五份日文竖排及混排 EPUB、阿拉伯文 RTL EPUB、英文 TXT，页缘前后翻页及首次点击页缘只关闭选区均 **7／7**。两份混排 EPUB 均通过两章的页缘、滑动方向与原文回位。阿拉伯文 EPUB 向前翻到第 2／34 页，再返回第 1／34 页。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --direction-only --maximum-text-size`，退出码为 0。两轮临时构建、样书及模拟器已清理。

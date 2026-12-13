@@ -1220,8 +1220,17 @@ final class MultilingualReadingTests: XCTestCase {
                         more.tap()
                     } else {
                         let actions = app.collectionViews.containing(.button, identifier: "查找选中文字").firstMatch
-                        guard actions.exists else { break }
-                        actions.swipeUp(velocity: .slow)
+                        if actions.exists {
+                            actions.swipeUp(velocity: .slow)
+                        } else {
+                            let visibleAction = app.menuItems.matching(NSPredicate(
+                                format: "label IN %@", ["Copy", "拷贝", "コピー"]
+                            )).firstMatch
+                            guard visibleAction.isHittable else { break }
+                            let start = visibleAction.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                            let end = start.withOffset(CGVector(dx: 0, dy: -180))
+                            start.press(forDuration: 0.05, thenDragTo: end)
+                        }
                     }
                 }
             }
