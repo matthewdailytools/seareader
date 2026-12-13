@@ -45,8 +45,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 | 平台与实际环境 | 十二份样书结果 | 构建及证据 |
 | --- | --- | --- |
-| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章、末段和重开续读，另通过 Big5 编码恢复、日文竖排双向翻页、阿拉伯文 RTL 及两组本地数字跳页。 | `fe0035a0` 同源码树 Release 便携包。[最新 Windows 回归](#windows-current-multilingual-fe0035a0) |
-| macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
+| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章、末段和重开续读，另通过 Big5 编码恢复、日文竖排双向翻页、阿拉伯文 RTL 及两组本地数字跳页。 | `ea2a9a2c` Release 便携包。[最新 Windows 回归](#windows-dec13-current-multilingual) |
+| macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `68c0d648` arm64 Release。[最新 macOS 回归](#macos-dec13-current-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 语种修订后的 Release `f47b5ff…`。[当前 26.4 回归](#apple-epub-reading-language-iphone) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 当前双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。当前源码在最大辅助字号下通过系统分屏 4／4。 | 语种修订后的 Release `f47b5ff…`。[当前 26.4 回归](#apple-epub-reading-language-ipad) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#ipad-current-split-dec13-language) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种，横排段内语种专项通过。当前 AAB 在 16 KB 环境通过十二份样书冷启动。当前 APK 在 Android 15 平板通过系统分屏 4／4。 | [当前 APK](#android-vertical-epub-accessibility-focus) · [当前 16 KB AAB](#android-focus-aab-16kb-dec13) · [平板系统分屏](#android-current-tablet-split-dec13) |
@@ -6669,3 +6669,9 @@ Android 8.0 Pixel 2 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e57439436
 ### macOS 当前源码十二份多语言样书复验（2026-12-13）
 
 macOS 26.4.1 Apple Silicon 使用 `68c0d648` 源码的临时 arm64 Release，可执行文件 SHA-256 为 `c199a6b9ceb1b93d61f93a612bef8f127d1a598614ce7f19dc4156587b3b6c4d`。原生窗口实测六种语言的 TXT 和 EPUB，十二份均核对开篇、前后翻页、第二章、末段以及从书库冷启动恢复。移除导入副本后原书继续可读，库内 SHA-256 与原件一致。阿拉伯文 RTL TXT 与 EPUB 分别恢复第 13／13、8／8 页。使用 `native/macos/Tests/Window/reader_window.py <临时 Release 应用> <生成的样书目录> --case multilingual`，退出码为 0。临时构建、书库和样书已清理。
+
+<a id="windows-dec13-current-multilingual"></a>
+
+### Windows 当前源码十二份多语言样书复验（2026-12-13）
+
+Windows Server 2025 x64 托管原生桌面运行 `ea2a9a2c` 的 Release 便携包，SHA-256 为 `23b3a1fbade63981f58f528d6415bbf519c69fe69b834280b25042a381e568bf`。日志逐本确认六种语言的 TXT 和 EPUB **12／12**，均通过开篇、第二章、末段和重开恢复。繁体 Big5、日文竖排及阿拉伯文 RTL 的方向和原文检查通过。便携包测试临时目录清理通过。CI 日志记录共享英文 EPUB 的 SHA-256，样书字节保留在对应短期验收归档。[Windows 原生桌面作业](https://github.com/matthewdailytools/seareader/actions/runs/49126080813/job/151118034582)
