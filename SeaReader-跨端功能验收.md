@@ -107,6 +107,10 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
+**签名前交接复核。** 上表四份归档及两份真机样书包的 SHA-256 和 ZIP 完整性均通过。两份样书包分别核对了 12 项和 17 项文件清单，Android APK 通过 16 KB ZIP 对齐。Apple 主应用和分享扩展均无签名及嵌入描述文件，Android APK 和 AAB 均未签名。当前机器未枚举到移动实体设备，Apple 有效签名身份为零。
+
+可用模拟器证据包括 [iPadOS 18.1 覆盖安装](#ipad18-current-upgrade)、[iOS 26.4 覆盖安装](#iphone26-current-upgrade)及[当前 AAB 在 16 KB 环境覆盖安装](#android16kb-current-upgrade)。真机交接时仍需执行上方四项验收，记录候选签名、实体触控和读屏、设备网络能力、真实 WorkOS 与跨端同步。
+
 真机样书包已生成到本地 `release/device-acceptance/SeaReader-multilingual-device-samples.zip`，SHA-256 为 `d955eb7d2577b1b3eabe132d36493dd63160776866779dad837431ab88ed68b7`。它含同一生成器的十二份原始 TXT／EPUB、`manifest.json` 中的标题与正文标记，以及逐本 `SHA256SUMS`。两次独立生成的样书逐字节相同。设备解压后可经系统文件选择器导入十二份书。仅保留 19 KB 样书包，生成及比对目录已清理。复核当前 Apple IPA 和 ZIP 内的 20 个应用文件一致，Android APK 和 AAB 校验和与发布清单一致。
 
 可在其他检出目录生成同一真机样书包。生成器使用临时目录，仅保留指定 ZIP，已存在的目标会被保留。普通目录模式仍支持额外的日文阅读方向样本。
@@ -6612,11 +6616,15 @@ iPad Pro 11 英寸 M4 隔离模拟器安装当前源码的 Release 可执行文�
 
 **Android 14 平板复验。** Pixel Tablet 隔离模拟器以相同旧版与当前 APK 完成覆盖安装，六条文本标注的原文、UTF-16 范围、样式和笔记内容均保留。繁体 Big5 TXT 和阿拉伯文 RTL TXT 均恢复第 13–14／14 页，日文竖排 EPUB 恢复第 10／10 页。三本书均可从原生标注面板点开旧书签，返回第 1–2 页。旧版本保存的测试设备会话成功恢复。复跑指定 `--device tablet`，并使用 `--verify-upgrade-session --verify-upgrade-annotations --verify-upgrade-bookmarks`，退出码为 0。临时构建、样书、签名及隔离模拟器已清理。
 
+<a id="ipad18-current-upgrade"></a>
+
 ### SYS-02 当前 iPadOS 18.1 候选保留旧版书签与续读（2026-12-13）
 
 iPad Pro 11 英寸 M4 的 iPadOS 18.1 隔离模拟器从 `fcc7cff1` 的 Release 覆盖安装当前 Release，覆盖后可执行文件 SHA-256 为 `e3c8f3c8727cf37339431e1a96717fa9e6e3d0adafa4ee615f45272a8f61f5c8`。繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 的原书 SHA-256、续读锚点和完整书签记录均一致。三本书冷启动读回原末段，分别是第 9–10／10、7–8／8（原书第 23 页）和 9–10／10，原生书签回开篇验证通过。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --replace-from-ref fcc7cff1`，退出码为 0。临时构建、样书与隔离模拟器已清理。
+
+<a id="iphone26-current-upgrade"></a>
 
 ### SYS-02 当前 iOS 26.4 候选覆盖安装与竖排重新分页（2026-12-13）
 
@@ -6627,6 +6635,8 @@ iPhone 16 Pro 隔离模拟器从 `fcc7cff1` 的 Release 覆盖安装当前 Relea
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref fcc7cff1`，退出码为 0。两轮临时构建、样书与模拟器已清理。
 
 **Android 15 手机复验。** Pixel 6 隔离模拟器用同一对 APK 覆盖安装。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 分别恢复第 15／15、14／14、18／18 页及原末句。三本均从标注面板使用旧书签返回第 1 页，六条文本标注的原文、UTF-16 范围、样式和笔记内容保留，旧版测试设备会话也在新版账户页读回。复跑指定 `--device phone`，并使用 `--verify-upgrade-session --verify-upgrade-annotations --verify-upgrade-bookmarks`。UI 自动化树暂时为空后由原入口重试恢复，整轮退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
+
+<a id="android16kb-current-upgrade"></a>
 
 ### SYS-02 当前 Android AAB 的 16 KB 分包覆盖安装（2026-12-13）
 
