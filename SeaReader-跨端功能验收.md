@@ -6150,3 +6150,9 @@ Android 15 Pixel 6 的修订 Release APK `0187044cf65c681017733b726b649293169254
 以 Bundletool 1.17.2 从 AAB `e8f4345088b28b6a222dfd7a086dc725a1228baecac45d182bdd6393db9181fb` 为 Android 15 Pixel 6 隔离模拟器生成基础、arm64 和 xxhdpi 分包。三个分包均通过 16 KB ZIP 对齐，设备读回哈希与安装文件一致，运行时页大小为 16,384 字节。十二份 TXT／EPUB 经系统文件入口导入，移除导入副本并结束进程后，从原生书库重新打开均恢复末页和末句，**12／12**。Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 分别恢复第 15、14、18、14 页。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>`。
+
+### SYS-02 Android 自动目录标题样式修订 AAB 的 16 KB 覆盖安装（2026-12-13）
+
+在另一台 Android 15 Pixel 6 隔离模拟器上从上一候选 `fc34d2c0b4fe-fb408f83aed1` 的 APK 覆盖安装上节 AAB 的三个分包，使用同一临时签名。分包对齐及设备哈希校验通过，运行时页大小为 16,384 字节。升级后读回原账户、设备及 Keystore 测试会话。从原书库冷启动打开 Big5 TXT、日文竖排 EPUB 与阿拉伯文 RTL TXT，分别恢复升级前第 15、14、18 页及原文末句，**3／3**。已移除系统文件导入副本。
+
+在上节命令加上 `--verify-upgrade-session --upgrade-from <上一候选 APK>` 可复跑。冷启动和覆盖安装两轮退出码均为 0。测试会话由本地夹具提供。临时 SDK 镜像、分包、签名、样书和隔离模拟器均已清理。
