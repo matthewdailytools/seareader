@@ -7176,3 +7176,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器运行同一 Release，�
 本轮在 iOS／iPadOS 18.1 执行 `python3 -B native/tests/verify_apple_workos.py --default-staging --preflight`。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的签名模拟器 Debug 可执行文件 SHA-256 为 `6ca1cf13aacbfff2405e24109b02d8d3d7a37314e23827dcdd9cf82ae2c32622`。两个阶段均从原生账户页进入真实 Safari 托管表单并取消，**2／2**，退出码为 0。临时构建、样书、签名、浏览器数据与隔离模拟器已清理。本轮未提交身份，默认内测的实际登录、兑换与同步仍待验收。
 
 **当前官网与同步服务回归。** `scripts/with-scratch.sh node website/workflow.mjs check` 完整通过，四条迁移应用到临时 D1，认证、WorkOS 和同步测试通过，随后完成本地 HTTP 冒烟和内测 Worker 打包 dry-run。测试覆盖原生授权仅兑换一次、取消与过期、已验证内测用户限制、账号间隔离、跨设备记录和原件哈希。该轮用测试凭据和临时存储，未发布 Worker。临时安装、D1 数据和构建已清理。线上内测接入仍要求一个邮箱已验证、位于当前部署白名单且可完成 AuthKit 登录的专用测试身份；本轮未确认有可用身份。
+
+### 当前 Android 8.0 的 WorkOS 系统浏览器交接（2026-12-14）
+
+Android 8.0 Pixel 2 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。暂时停用系统 URL 处理应用后，原生账户页的授权仍可重试。恢复系统处理应用 `org.chromium.webview_shell` 后，两次打开默认内测的真实 WorkOS 托管表单。系统返回并取消后，原生登录或注册入口恢复可用。本轮验证最低支持版本的浏览器交接，未提交身份。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-browser-only --apk <当前 APK>`，退出码为 0。测试签名、浏览器数据及隔离模拟器已清理。
