@@ -6218,3 +6218,9 @@ Android 15 Pixel 6 隔离模拟器的运行时页大小为 16,384 字节。从�
 Pixel Tablet 隔离模拟器安装发布 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60`，使用 WebView 124.0.6367.219。关闭停靠目录后，早接入、晚接入及持续接入三种无障碍服务时序下，**16／16** 页均在原 WebView 和文档内显示完整重排原文，系统树都有正文节点。六次本地采样也都有正文。一次重排前系统正文节点为零，重排后的三次采样均恢复可读节点。
 
 首轮与 API 26 检查并行时，三组仪器未通过。使用单台隔离模拟器独立运行 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --vertical-dock-accessibility-diagnostic --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。本轮验证正文节点，实际读屏语音另行验收。
+
+### RD-04 Android 8.0 当前发布 APK 固定版 EPUB 选区复验（2026-12-13）
+
+在 API 26 Pixel 2 隔离模拟器安装 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60`，通过书库暖读、结束进程后冷启动和下载预览三阶段。书内在第 2 页从系统选区发起翻译，面板只接收 `HarborArchive`，下载预览同页只接收 `Ledger`，未将预览书加入书库。冷启动保留薄荷色高亮和空笔记，并通过 Windows v1 原稿矩形精确核对。
+
+首轮与平板并行时通过书内翻译交接后仪器退出失败。单台隔离模拟器用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --fixed-epub-selection-note-only --apk <当前 APK>` 独立复跑，三阶段均通过，退出码为 0。临时构建、签名、样书和模拟器已清理。本轮核对选中文字到翻译面板的交接。
