@@ -30,8 +30,9 @@ def build_candidate(ios, work):
     return app, plan
 
 
-def verify_stage(device, stage, app, plan, sample, work, certificate):
-    qa.sim("keychain", device, "add-root-cert", str(certificate))
+def verify_stage(device, stage, app, plan, sample, work, certificate, *, preflight=False):
+    if certificate is not None:
+        qa.sim("keychain", device, "add-root-cert", str(certificate))
     if stage == "publish":
         qa.prepare_shelf_fixtures(device, stage, app, [sample])
     else:
@@ -44,6 +45,8 @@ def verify_stage(device, stage, app, plan, sample, work, certificate):
     receipt = work / f"{stage}-operator-complete"
     print(f"{stage} optional operator receipt: {receipt}", flush=True)
     plan = qa.test_plan_with_environment(plan, stage, {"SEAREADER_WORKOS_LIVE_STAGE": stage,
+                                                       "SEAREADER_WORKOS_DEFAULT_STAGING": "1" if certificate is None else "0",
+                                                       "SEAREADER_WORKOS_PREFLIGHT": "1" if preflight else "0",
                                                        "SEAREADER_WORKOS_OPERATOR_RECEIPT": str(receipt),
                                                        "SEAREADER_WORKOS_FIXTURE_SHA256": hashlib.sha256(sample.read_bytes()).hexdigest()})
     log = work / f"{stage}.log"
@@ -85,6 +88,10 @@ def verify_stage(device, stage, app, plan, sample, work, certificate):
                 print("Synced book count:", len(remote), "target original available:",
                       fixture.get("hasOriginal") if fixture else "fixture missing", flush=True)
         raise RuntimeError(f"{stage} native test failed\n" + "\n".join(failures[-6:]))
+    if preflight:
+        if markers != [f"APPLE_LIVE_WORKOS_SAFARI_READY {stage}", f"APPLE_LIVE_WORKOS_PREFLIGHT_PASS {stage}"]:
+            raise RuntimeError(f"{stage} did not reach and cancel the hosted sign-in form")
+        return None
     if (len(markers) != 4 or markers[0] != f"APPLE_LIVE_WORKOS_SAFARI_READY {stage}" or
             markers[1] not in {f"APPLE_LIVE_WORKOS_HOSTED_CALLBACK {stage} {route}" for route in ("safari", "external")} or
             markers[2:] != [f"APPLE_LIVE_WORKOS_READING_SYNC {stage}", f"APPLE_LIVE_WORKOS_KEYCHAIN_SIGN_OUT {stage}"]):
@@ -120,13 +127,18 @@ def reading_fixture(fixtures):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root-certificate", type=Path, required=True,
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--root-certificate", type=Path,
                         help="PEM or DER root for the local WorkOS preview at https://localhost:8787")
+    target.add_argument("--default-staging", action="store_true",
+                        help="Use the normal online staging endpoint with a dedicated WorkOS QA account")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
+    parser.add_argument("--preflight", action="store_true",
+                        help="Open and cancel the hosted sign-in form without supplying an identity")
     parser.add_argument("--stage", choices=("both", "publish", "retrieve"), default="both",
-                        help="Rerun only the selected stage against the same preview")
+                        help="Rerun only the selected stage against the same environment")
     args = parser.parse_args()
-    certificate = args.root_certificate.resolve(strict=True)
+    certificate = None if args.default_staging else args.root_certificate.resolve(strict=True)
     work = Path(os.environ["SEAREADER_SCRATCH"]) / "native-workos"
     work.mkdir()
     print(f"Disposable Apple WorkOS run: {work}", flush=True)
@@ -139,8 +151,8 @@ def main():
             continue
         label, device_type = qa.DEVICES[key]
         with qa.booted_simulator(f"SeaReader Hosted WorkOS QA {label}", device_type, args.runtime) as device:
-            results.append(verify_stage(device, stage, app, plan, sample, work, certificate))
-    if args.stage == "both":
+            results.append(verify_stage(device, stage, app, plan, sample, work, certificate, preflight=args.preflight))
+    if args.stage == "both" and not args.preflight:
         if results[0] != results[1]:
             raise RuntimeError("iPad source location or bookmark differs from the one published on iPhone")
         print(f"APPLE_LIVE_WORKOS_CROSS_DEVICE_PASS {hashlib.sha256(sample.read_bytes()).hexdigest()}", flush=True)

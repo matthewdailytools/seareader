@@ -7168,3 +7168,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 APK `53280e
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器运行同一 Release，可执行文件 SHA-256 为 `4446981c775faf0bd0e8bb97609584500c9762bdf2cfd75d1e19bdf53b3f10a2`。从系统语言为英语、简体中文与日语的原生设置进入账户页，三语账户入口和 WorkOS 登录注册按钮 **6／6**。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --cloud-account-only`。
 
 另在独立 iPhone 16 Pro 18.1 隔离模拟器执行 Release 的 `MobileCloudSyncTests`，**9／9**。隔离 Keychain 与测试传输覆盖离线清除本机会话、Keychain 失败重试、同步存储恢复、账号隔离、固定 EPUB 同页保留缩放与视口，以及书签冲突和恢复书目的待同步书签。复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileCloudSyncTests` 指定隔离模拟器。两轮退出码均为 0，临时构建、书库、报告与隔离模拟器已清理。[真实 WorkOS 四端联调](#workos-public-all-four-native)
+
+### 默认内测的 Apple WorkOS 联调入口（2026-12-14）
+
+`verify_apple_workos.py` 可以用 `--default-staging` 从 iPhone 与 iPad 原生账户页连接默认内测。该入口使用客户端固定的线上地址与独立测试 Keychain，无需本地预览证书或指定 Worker 版本。完整运行应由操作者在两个隔离模拟器的 Safari 中使用同一专用 WorkOS 测试账号授权，随后自动核对会话、原书、续读和书签。已有的本地预览模式继续使用 `--root-certificate`。
+
+本轮在 iOS／iPadOS 18.1 执行 `python3 -B native/tests/verify_apple_workos.py --default-staging --preflight`。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的签名模拟器 Debug 可执行文件 SHA-256 为 `6ca1cf13aacbfff2405e24109b02d8d3d7a37314e23827dcdd9cf82ae2c32622`。两个阶段均从原生账户页进入真实 Safari 托管表单并取消，**2／2**，退出码为 0。临时构建、样书、签名、浏览器数据与隔离模拟器已清理。本轮未提交身份，默认内测的实际登录、兑换与同步仍待验收。

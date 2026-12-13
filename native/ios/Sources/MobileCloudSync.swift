@@ -8,6 +8,10 @@ extension MobileCloudSync {
 
     static func liveQATestClient() -> SeaReaderCloudClient {
         guard liveQAEnabled else { return SeaReaderCloudClient() }
+        let credentials = SeaReaderCloudKeychain(service: "com.matthewdailytools.seareader.cloud.simulator-qa.v1")
+        if ProcessInfo.processInfo.environment["SEAREADER_WORKOS_DEFAULT_STAGING"] == "1" {
+            return SeaReaderCloudClient(credentials: credentials)
+        }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
@@ -15,7 +19,6 @@ extension MobileCloudSync {
         configuration.urlCache = nil
         configuration.connectionProxyDictionary = ["HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0]
         let session = URLSession(configuration: configuration, delegate: LiveQARedirectGuard(), delegateQueue: nil)
-        let credentials = SeaReaderCloudKeychain(service: "com.matthewdailytools.seareader.cloud.simulator-qa.v1")
         return try! SeaReaderCloudClient(testOrigin: URL(string: "https://localhost:8787")!, credentials: credentials) { request in
             let (data, response) = try await session.data(for: request)
             guard let response = response as? HTTPURLResponse else { throw SeaReaderCloudError.invalidResponse }

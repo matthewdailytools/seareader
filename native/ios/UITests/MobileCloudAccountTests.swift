@@ -55,13 +55,15 @@ final class MobileCloudAccountTests: XCTestCase {
 
     func testHostedWorkOSHandoffAndReadingSync() throws {
         guard let stage = ProcessInfo.processInfo.environment["SEAREADER_WORKOS_LIVE_STAGE"] else {
-            throw XCTSkip("Run with verify_apple_workos.py and the disposable local preview")
+            throw XCTSkip("Run with verify_apple_workos.py")
         }
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
         app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        app.launchEnvironment["SEAREADER_WORKOS_DEFAULT_STAGING"] =
+            ProcessInfo.processInfo.environment["SEAREADER_WORKOS_DEFAULT_STAGING"]
         let accountTitle = "Account and Cloud Sync"
         let accountBar = app.navigationBars[accountTitle].firstMatch
         let bookTitle = "workos-native-harbor"
@@ -135,6 +137,14 @@ final class MobileCloudAccountTests: XCTestCase {
             XCTFail("Native sign-in did not open Safari. Account state: \(state).")
         }
         print("APPLE_LIVE_WORKOS_SAFARI_READY \(stage)")
+        if ProcessInfo.processInfo.environment["SEAREADER_WORKOS_PREFLIGHT"] == "1" {
+            XCTAssertTrue(safari.webViews.textFields.firstMatch.waitForExistence(timeout: 60))
+            app.activate()
+            tap(app.buttons["Cancel Sign-In"].firstMatch)
+            XCTAssertTrue(app.buttons["cloud-workos-sign-in"].firstMatch.isEnabled)
+            print("APPLE_LIVE_WORKOS_PREFLIGHT_PASS \(stage)")
+            return
+        }
         let success = safari.staticTexts.matching(NSPredicate(format: "label IN %@",
             ["SeaReader sign-in complete", "SeaReader 登录已授权"])).firstMatch
         let operatorPath = try XCTUnwrap(ProcessInfo.processInfo.environment["SEAREADER_WORKOS_OPERATOR_RECEIPT"])
