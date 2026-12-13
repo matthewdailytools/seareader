@@ -6627,3 +6627,11 @@ iPhone 16 Pro 隔离模拟器从 `fcc7cff1` 的 Release 覆盖安装当前 Relea
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref fcc7cff1`，退出码为 0。两轮临时构建、样书与模拟器已清理。
 
 **Android 15 手机复验。** Pixel 6 隔离模拟器用同一对 APK 覆盖安装。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 分别恢复第 15／15、14／14、18／18 页及原末句。三本均从标注面板使用旧书签返回第 1 页，六条文本标注的原文、UTF-16 范围、样式和笔记内容保留，旧版测试设备会话也在新版账户页读回。复跑指定 `--device phone`，并使用 `--verify-upgrade-session --verify-upgrade-annotations --verify-upgrade-bookmarks`。UI 自动化树暂时为空后由原入口重试恢复，整轮退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
+
+### SYS-02 当前 Android AAB 的 16 KB 分包覆盖安装（2026-12-13）
+
+Android 15 Pixel 6 模拟器实际运行页大小为 16,384 字节。先安装旧 APK `21b2c45a992dd9b4c204723e967ce3e0d3f286c57dacf280ea60026121323d53`，再将当前 AAB `657769923cc45af98b837785eaf481dc22cea08252ad0c738699ed6504ef2c92` 生成基础、arm64 和 xxhdpi 三份 APK，以同一临时证书覆盖安装。三份分包均通过 16 KB ZIP 对齐及设备安装字节哈希验证。
+
+繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 分别恢复第 15／15、14／14、18／18 页和原末句。三条旧书签均跳到第 1 页，六条高亮和无着色笔记的原文、范围、样式及内容均保留，原生账户页恢复原测试设备会话。
+
+使用 Bundletool 1.17.2 与 Android 35 的 16 KB 镜像，复跑指定 `--device phone16k --cold-only --verify-upgrade-session --verify-upgrade-annotations --verify-upgrade-bookmarks --upgrade-from <上一候选 APK> --bundle <当前 AAB> --bundletool <可执行文件>`。系统禁用增量安装，ADB 自动回退流式安装。一次临时 SDK 缺少 AVD 管理工具，补齐后整轮退出码为 0。临时 SDK、分包、样书、签名和模拟器已清理。
