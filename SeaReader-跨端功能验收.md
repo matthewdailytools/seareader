@@ -6527,3 +6527,9 @@ iPad Pro 11 英寸 M4 隔离模拟器使用当前源码的 Release 可执行文�
 在 Pixel 6 与 Pixel Tablet 隔离模拟器安装当前候选 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`，用简中、英文、韩文 TXT 和 EPUB 核对原生书库。按暖纸、清透、夜读顺序，标准字号的手机为 3／2／3 列、平板为 5／4／5 列。200% 字号下手机各两列、平板各三列，**12／12** 布局组合通过。两端在两档字号下均通过列表与封面切换、收藏与取消收藏、系统导入取消。平板在窄宽度下通过侧栏切换检查。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-layout-only --apk <当前 APK>`。隔离模拟器和临时样书已清理。
+
+### iPhone 和 iPad 当前候选书库外观复验（2026-12-13）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 使用 iOS／iPadOS 26.4 模拟器，Release 可执行文件 SHA-256 为 `7e8191084dba64a243cffa5234f2f7a280e4c9ac86b974af8de4a78bdf9bd570`。两端各导入十二份六语种 TXT／EPUB，导入文件 SHA-256 全部匹配。标准及大字号下分别检查暖纸、清透、夜读封面网格，**12／12** 通过。暖纸列表在两端两档字号下通过，**4／4**。两端两档字号的筛选检查均通过。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only`，退出码为 0。临时构建、样书、模拟器和其余截图已清理。[iPhone 标准字号暖纸](native/ios/验收/2026-12-13/current-iphone-ios-26-4-standard-warm-paper.jpg) · [iPad 大字号清透](native/ios/验收/2026-12-13/current-ipad-ios-26-4-large-cool-light.jpg)
