@@ -7107,3 +7107,9 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器使用同一 Release `d42
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器使用临时签名的 Release，可执行文件 SHA-256 为 `ac3ff35dfa0aa920e7c625749a24600b021574677cf8cbb703b0290b01708945`。两端从原生「账户与云同步」启动默认内测 WorkOS 登录，Safari 均显示托管表单。回到应用后通过「重新打开登录页」再次进入表单。随后返回并取消，注册登录按钮恢复可用，重开与立即同步入口均未出现。两端 **2／2**，本轮未提交账号凭据。[四端真实授权与同步验收](#workos-public-all-four-native)
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --cloud-browser-only`，退出码为 0。临时构建、测试签名、Safari 数据及隔离模拟器已清理。
+
+### 当前 Android 15 平板的 WorkOS 浏览器恢复（2026-12-14）
+
+Android 15 Pixel Tablet Google APIs 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。禁用 Chrome 后，从原生账户页发起默认内测 WorkOS 登录，授权仍可重试。重新启用 Chrome 后两次显示实际托管表单。回到应用并取消后，原生登录或注册入口恢复可用。系统无障碍树一次短暂为空，测试重新读取后通过。本轮未提交凭据。[四端真实授权与同步验收](#workos-public-all-four-native)
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --cloud-browser-only --apk <当前 APK>`，退出码为 0。临时签名、Chrome 测试数据和隔离模拟器已清理。
