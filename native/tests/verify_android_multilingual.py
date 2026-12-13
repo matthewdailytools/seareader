@@ -1186,8 +1186,11 @@ def verify_large_txt_import(adb, work, *, single_line=False):
     def folio(node):
         if node.get("package") != APP:
             return None
-        found = re.match(r"^(\d+) / (\d+)(?:\n|$)", node.get("text", ""))
-        return tuple(map(int, found.groups())) if found else None
+        found = re.match(r"^(\d+)(?:[–-](\d+))? / (\d+)(?:\n|$)", node.get("text", ""))
+        if found:
+            first, last, total = found.groups()
+            return int(first), int(last or first), int(total)
+        return None
 
     def folio_node(match_page):
         return ui.wait_for(lambda node: (pages := folio(node)) and match_page(*pages))
@@ -1197,19 +1200,26 @@ def verify_large_txt_import(adb, work, *, single_line=False):
 
     def jump_to_last_page():
         if single_line:
-            progress = folio_node(lambda page, total: page == 1 and total > 1000)
+            progress = folio_node(lambda first, last, total: first == 1 and total > 1000)
             ui.go_to_page(progress, progress.get("text").splitlines()[0].split(" / ")[1])
         else:
-            control = ui.wait_for(lambda node: any(
-                label in ("Contents", "目录") or label.startswith(("Reading Tools", "阅读工具"))
-                for label in ui.labels(node)
-            ))
+            chapter = "Chapter 2: Harbor departure"
+
+            def chapter_or_contents(nodes):
+                for labels in ((chapter,), ("Contents", "目录"), ("Reading Tools", "阅读工具")):
+                    control = next((node for node in nodes if any(label in labels for label in ui.labels(node))), None)
+                    if control is not None:
+                        return control, labels[0]
+                return None
+
+            control, label = ui.wait_for_match(chapter_or_contents)
             ui.tap(control)
-            if not any(label in ("Contents", "目录") for label in ui.labels(control)):
-                ui.button("Contents", "目录")
-            ui.button("Chapter 2: Harbor departure")
+            if label != chapter:
+                if label == "Reading Tools":
+                    ui.button("Contents", "目录")
+                ui.button(chapter)
         reader_text(ending)
-        return show_folio(lambda page, total: page == total and total > 1000)
+        return show_folio(lambda first, last, total: last == total and total > 1000)
 
     imported = ui.import_book(source)
     started = ui.open_book(source.stem, "TXT")
@@ -1222,7 +1232,7 @@ def verify_large_txt_import(adb, work, *, single_line=False):
         observed = time.monotonic()
         if complete is None:
             for node in nodes:
-                if (pages := folio(node)) and pages[0] == 1 and pages[1] > 1000:
+                if (pages := folio(node)) and pages[0] == 1 and pages[2] > 1000:
                     complete = (observed, node.get("text").splitlines()[0])
                     break
         if painted is None:
@@ -1243,15 +1253,15 @@ def verify_large_txt_import(adb, work, *, single_line=False):
     (first_paint, ink_count), (stable, first) = ui.wait_for_match(observe_opening)
     print(f"LARGE TXT UI TIMING {source.name} painted-body={round((first_paint - started) * 1000)} ms "
           f"stable-folio={round((stable - started) * 1000)} ms ink-samples={ink_count}", flush=True)
-    progress = folio_node(lambda page, total: page == 1 and total > 1000)
-    total = folio(progress)[1]
+    progress = folio_node(lambda first, last, total: first == 1 and total > 1000)
+    total = folio(progress)[2]
     ui.tap(progress)
     left, top, right, bottom = ui.bounds(ui.exact("Quick Page Jump", "快速跳页"))
     ui.shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
     draft = ui.wait_for(lambda node: node.get("class") == "android.widget.EditText"
                         and node.get("text", "").isdecimal() and 1 < int(node.get("text")) < total)
     ui.button("Cancel", "取消")
-    if show_folio(lambda page, pages: page == 1 and pages == total) != first:
+    if show_folio(lambda first, last, pages: first == 1 and pages == total) != first:
         raise RuntimeError(f"{source.name}: cancelling the page scrubber changed the opening folio")
     reader_text(opening)
     print(f"LARGE TXT SCRUBBER PASS {source.name} draft={draft.get('text')} total={total}; cancel kept page 1",
@@ -1259,7 +1269,7 @@ def verify_large_txt_import(adb, work, *, single_line=False):
     last = jump_to_last_page()
     ui.button("Return to Previous Location", "返回原位")
     reader_text(opening)
-    restored = show_folio(lambda page, total: page == 1 and total > 1000)
+    restored = show_folio(lambda first, last, total: first == 1 and total > 1000)
     if restored != first or last.split(" / ")[1] != first.split(" / ")[1]:
         raise RuntimeError(f"Large TXT folios changed: {first} → {last} → {restored}")
     if jump_to_last_page() != last:
@@ -1274,7 +1284,7 @@ def verify_large_txt_import(adb, work, *, single_line=False):
     ui.button("Library", "书库")
     ui.open_book(source.stem, "TXT")
     reader_text(ending)
-    reopened = show_folio(lambda page, total: page == total and total > 1000)
+    reopened = show_folio(lambda first, last, total: last == total and total > 1000)
     new_pid = ui.shell("pidof", APP)
     if reopened != last or not new_pid or new_pid == pid:
         raise RuntimeError(f"Large TXT cold reopen changed process {pid} → {new_pid} or folio {last} → {reopened}")

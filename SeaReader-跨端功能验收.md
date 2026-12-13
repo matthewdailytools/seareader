@@ -7147,3 +7147,16 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器使用同一 Release，�
 | iPad Pro 11 英寸 M4 | 单行 | 2.040 秒 | 6.148 秒 | 9,062 |
 
 各组单次采样，从点按书目起计，包含 XCUITest 查询和首屏像素采样。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --large-txt-import-only`，退出码为 0。临时构建、样书、报告和隔离模拟器已清理。
+
+### FMT-01 当前 Android 大 TXT 的单页与双页续读（2026-12-14）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两端各经系统文件选择器导入约 14 MiB 的分行和单行 UTF-8 样书。首段繁体正文、滑杆取消、末页跳转、返回原位、结束进程后恢复末页 **4／4**。两份分行样书通过第二章目录跳转，两份单行样书通过页码输入跳转。
+
+| 设备 | 样书 | 首屏采样 | 页数采样 | 恢复末页 |
+| --- | --- | --- | --- | --- |
+| Pixel 6 | 分行 | 3.171 秒 | 6.284 秒 | 18,397 |
+| Pixel 6 | 单行 | 2.771 秒 | 4.766 秒 | 18,396 |
+| Pixel Tablet | 分行 | 2.946 秒 | 4.982 秒 | 22,725 |
+| Pixel Tablet | 单行 | 3.720 秒 | 2.981 秒 | 12,783 |
+
+采样从点按书目开始，各组一次。首屏采样包含截图与像素检查，页数采样包含界面查询，二者的先后顺序受采样开销影响。平板首轮显示了双页页码，但脚本只识别单页。第二轮与第三轮在重复跳转时点击目录开关，关闭了仍在显示的停靠目录。脚本现识别双页页码，并优先点击已可见章节。手机先通过，修订后平板完整通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --large-txt-import-only --apk <当前 APK>`，手机用 `--device phone`。临时构建、样书、签名和隔离模拟器已清理。
