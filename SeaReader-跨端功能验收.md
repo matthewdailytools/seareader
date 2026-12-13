@@ -7002,3 +7002,5 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器安装临时签名 Release，可执行
 **Android APK 16 KB 对齐发布校验。** `--package-release` 现在通过 Gradle 调用 SDK Build Tools 的 `zipalign -c -P 16 4`，在发布前检查 APK。构造的未对齐原生库 ZIP 项被 `zipalign` 拒绝。正常发布通过对齐检查、Release lint、分享入口和归档完整性检查，APK／AAB SHA-256 继续与交接表一致。临时样本、构建和报告已清理。AAB 的分包实际安装证据见[16 KB 模拟器复验](#android16kb-accessible-links-cold-dec14)。
 
 **Android 原生库 16 KB 复核。** 发布前同时检查 APK 和 AAB 内臂架构及 x86-64 的 ELF 可加载段。两份归档各有四个库，OCR 和翻译库的全部可加载段均通过 16 KB 对齐。隔离试验将一个 ELF 可加载段声明改为 4 KB 后被拒绝。正常 `--package-release` 的 APK ZIP 对齐、Release lint 和两份归档校验均通过，SHA-256 与交接表一致。临时样本、构建和报告已清理。
+
+**当前 Android APK 的签名演练。** 在隔离目录为上表 APK 使用一次性测试证书签名。Build Tools 35.0.0 按最低 API 26 验证，v2 和 v3 签名均通过。签名前后分别通过 16 KB ZIP 对齐。比对 ZIP 内容时识别出三项新增的 `META-INF` 签名文件，原 638 项负载的名称和字节均一致。临时证书与签名 APK 已清理，正式发布密钥及真机安装仍待验收。
