@@ -49,9 +49,9 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 书库工具图标修订后的 Release `55ef0fa5…`。[当前 26.4 回归](#iphone-current-dec13-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。最大辅助字号下核对系统文件交接、章节跳转、末段及冷启动续读，另通过系统分屏 4／4。 | 书库工具图标修订后的 Release `d74a60ae…`。[当前 26.4 多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#apple-current-ipad-accessibility) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 上一候选 `fc34d2c0…` APK 在 Pixel 6 通过 12／12、在平板通过分屏 4／4，标题样式修订的 AAB 在 16 KB 环境通过 12／12 系统导入与冷启动。 | [APK 实测](#android-legacy-mobi-release) · [16 KB AAB 实测](#android-kindle-headings-aab-16k) · [平板系统分屏](#android-legacy-mobi-tablet-split) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过 12／12。此前候选在平板通过系统分屏 4／4、16 KB 环境通过十二份样书冷启动。 | [当前 APK](#android-talkback-reader-multilingual) · [标题样式候选 AAB](#android-kindle-headings-aab-16k) · [平板系统分屏](#android-legacy-mobi-tablet-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | `f378ae5e…` APK 完整多语言与冷启动各通过 12／12，旧编码 5／5。回退候选覆盖安装续读 3／3。 | [当前 APK](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
-| Android 14 Pixel Tablet 原生 Release 模拟器 | `f378ae5e…` APK 通过 12／12 和 RTL 固定版旋转，回退候选另通过竖屏固定版片段定位。 | [当前 APK](#android-workos-current-multilingual) · [当前平板片段定位](#android-tablet-fragment-return) |
+| Android 14 Pixel Tablet 原生 Release 模拟器 | 当前 APK 通过 12／12、旧编码 5／5 和 RTL 固定版旋转。 | [当前 APK](#android-talkback-reader-multilingual) · [此前片段定位实测](#android-tablet-fragment-return) |
 
 Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两种退出均清除了便携包解压目录、样书与测试数据。另一套完整冒烟连续两次在阅读器「更多」菜单的滚轮消息探针超时。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48306307060/job/148313567892)
 
@@ -6252,3 +6252,11 @@ Android 15 Pixel 6 隔离模拟器安装发布 APK `0ff4c74ff4e393f6ea267d7abf2c
 Android 15 Pixel 6 和 Pixel Tablet 隔离模拟器安装上表 APK `0299d35f8342a73a0d393ee737b01ee169a78378bfebf2b8b39b6f0f23ad9215`，各通过阿拉伯文 RTL TXT 的九项纸色和焦点检查，共 **18／18**。每次系统切换额外断言原 Activity 未销毁且仍持有窗口焦点，两端均读回同一正文。复跑分别以 `--device phone` 和 `--device tablet35` 加 `--talkback-text-focus-only --apk <当前 APK>`，退出码均为 0。Android 14 默认平板镜像未安装 TalkBack，因此使用 Android 15 平板镜像。
 
 `python3 -B native/android/check.py --package-release` 已通过 Release lint 并发布上述 APK 和 AAB。两份归档通过完整性与 SHA-256 校验，APK 另通过 16 KB ZIP 对齐。临时构建、签名、样书和隔离模拟器已清理。
+
+<a id="android-talkback-reader-multilingual"></a>
+
+### Android TalkBack 焦点修订 APK 的六语种手机与平板复验（2026-12-13）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器均安装发布 APK `0299d35f8342a73a0d393ee737b01ee169a78378bfebf2b8b39b6f0f23ad9215`。两端六语种 TXT／EPUB 各 **12／12**，五项旧编码各 **5／5**。Big5 手动更正后保留 UTF-16 原文偏移 1712。日文竖排 EPUB 核对注音、左右页缘与旋转后的查找返回。阿拉伯文 RTL TXT／EPUB 核对混排、本地数字跳页及原位恢复，EPUB 另通过系统注入的触摸滑动。平板通过 RTL 固定版的物理页槽、缩略图跳转及旋转后同页恢复。
+
+以 `python3 -B native/tests/verify_android_multilingual.py --device both --apk <当前 APK>` 复跑，退出码为 0。临时构建、签名、样书和隔离模拟器已清理。
