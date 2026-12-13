@@ -7063,3 +7063,9 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器运行同一 Release，�
 每本依次通过系统浅色、系统深色、手动选择护眼纸色、系统切回浅色时保留护眼纸色、恢复跟随书库。两端共 **20／20**。每阶段检查开篇正文的无障碍元素与阅读窗口相交，并在实际截图中测得对应纸色。iPhone 的日文 EPUB 在系统切回浅色前后均测得 44,353 个护眼纸色采样点，iPad 均为 53,066。实体设备的 VoiceOver 播报与焦点交接仍待验收。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --system-theme-only`，退出码为 0。临时构建、样书、报告和隔离模拟器已清理。
+
+### VIS-02／SYS-01 当前 Android 15 平板的 TalkBack 与主题切换（2026-12-14）
+
+Android 15 Pixel Tablet Google APIs 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。在阿拉伯文 RTL TXT 和日文竖排 EPUB 内分别执行系统浅色、系统深色、独立护眼纸色、系统切回浅色并保留护眼纸色、恢复跟随系统。**10／10**，各阶段从 TalkBack 聚焦节点核对对应正文，并从截图核对实际纸色。阿拉伯文各阶段有 15,044／16,000 个采样点匹配预期纸色，日文为 12,995／16,000。实际播报音频及实体触摸探索仍待验收。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-theme-only --apk <当前 APK>`，退出码为 0。临时构建、样书、测试签名和隔离模拟器已清理。
