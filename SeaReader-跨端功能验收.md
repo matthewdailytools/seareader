@@ -6617,3 +6617,11 @@ iPad Pro 11 英寸 M4 隔离模拟器安装当前源码的 Release 可执行文�
 iPad Pro 11 英寸 M4 的 iPadOS 18.1 隔离模拟器从 `fcc7cff1` 的 Release 覆盖安装当前 Release，覆盖后可执行文件 SHA-256 为 `e3c8f3c8727cf37339431e1a96717fa9e6e3d0adafa4ee615f45272a8f61f5c8`。繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 的原书 SHA-256、续读锚点和完整书签记录均一致。三本书冷启动读回原末段，分别是第 9–10／10、7–8／8（原书第 23 页）和 9–10／10，原生书签回开篇验证通过。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --replace-from-ref fcc7cff1`，退出码为 0。临时构建、样书与隔离模拟器已清理。
+
+### SYS-02 当前 iOS 26.4 候选覆盖安装与竖排重新分页（2026-12-13）
+
+iPhone 16 Pro 隔离模拟器从 `fcc7cff1` 的 Release 覆盖安装当前 Release，复跑可执行文件 SHA-256 为 `5c02140f0d337b3cc26e956a811a62192aac0c7588d31119db56e5c533e4322c`。繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 的原书哈希、续读锚点和完整书签记录均一致。三本书均在冷启动后读到原末段，可从旧书签跳回开篇并再次回到末段。
+
+日文竖排 EPUB 的屏幕分页由 16／16 变为 14／14，保留原书第 23 页和第二章。首轮脚本按屏幕页码逐字比对，因重新分页退出。调整后仅允许该竖排样书的屏幕总页数变化，同时核对两版均为末页，且原书页码和章节一致。两个 TXT 仍严格比对页码，分别为 16／16 与 20／20。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref fcc7cff1`，退出码为 0。两轮临时构建、样书与模拟器已清理。
