@@ -275,6 +275,8 @@ final class PDFSelectionNoteTests: XCTestCase {
         let title = "reader-note-clipped"
         let quote = "AnchorBeacon"
         let app = XCUIApplication()
+        // iOS 18.1's XCTest logging callback can crash under snapshot logging load.
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
         app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
         app.launch()
         let library = app.buttons["Library"].firstMatch
@@ -327,7 +329,7 @@ final class PDFSelectionNoteTests: XCTestCase {
         let zoom = app.buttons["Page Zoom"].firstMatch
         zoom.tap()
         let scale = app.sliders["Fixed-layout Zoom"].firstMatch
-        XCTAssertTrue(scale.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(scale.waitForExistence(timeout: 8), "The Page Zoom sheet did not expose its slider")
         scale.adjust(toNormalizedSliderPosition: 1)
         app.buttons["Apply"].firstMatch.tap()
         // XCTest can stop just short of the native slider's maximum on iPad.

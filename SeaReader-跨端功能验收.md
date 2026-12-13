@@ -7095,3 +7095,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 首轮手机在关闭批注后点击空白左页缘，仍停在第 2 页。用同一 APK 在新的隔离模拟器完整复跑，手机和平板的保存及冷启动均通过，共 **4／4**。首轮触发条件尚未确认。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --pdf-selection-note-only --apk <当前 APK>`。两轮临时构建、样书、测试签名和隔离模拟器已清理。
 
 **补充复验。** PDF 仪器测试现在等到批注弹窗交还窗口焦点、原 PDF 页仍可见后，再实际点击页缘。仍要求一次触摸完成翻页。相同 APK 在 Pixel 6 与 Pixel Tablet 上重新通过保存和冷启动四个阶段，进程退出码为 0。该改动只涉及仪器测试，首轮现象的根因尚未确认。
+
+### FMT-03／RD-04 当前 iOS／iPadOS 18.1 的 PDF 选字批注与缩放（2026-12-14）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 隔离模拟器使用同一 Release `d422f095bee6e2896998a3d95aa8bc87b8a2f2ba651f5035640637da4d6fd7a6`，各核对两份 PDF 原件哈希。两端通过四项原生触控测试，从物理第 2 页选中 `Lighthouse` 写笔记，冷启动后从原文读回。再修改薄荷绿笔记，实际捏合至 iPhone 133%、iPad 145%，仍能在原处打开。密排 `AnchorBeacon` 样书在两端均于 300% 缩放下直接点原文打开笔记，关闭后验证原处坐标、缩放和已有记录。
+
+前两轮密排用例中，iOS 18.1 应用进程分别在查询滑块和等待编辑面板消失时崩溃。两份报告的触发线程均落在 `XCTAutomationSupport` 的运行时日志回调，经过高日志量隔离分支。复测仅在密排用例的应用启动环境降低系统活动日志，并用局部断言消息替代滑块检查时的全应用快照。原生触摸和验收断言均保留。复跑 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --pdf-selection-note-only`，退出码为 0。临时构建、样书、报告目录和隔离模拟器已清理。
