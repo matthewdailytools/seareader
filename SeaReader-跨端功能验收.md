@@ -6156,3 +6156,9 @@ Android 15 Pixel 6 的修订 Release APK `0187044cf65c681017733b726b649293169254
 在另一台 Android 15 Pixel 6 隔离模拟器上从上一候选 `fc34d2c0b4fe-fb408f83aed1` 的 APK 覆盖安装上节 AAB 的三个分包，使用同一临时签名。分包对齐及设备哈希校验通过，运行时页大小为 16,384 字节。升级后读回原账户、设备及 Keystore 测试会话。从原书库冷启动打开 Big5 TXT、日文竖排 EPUB 与阿拉伯文 RTL TXT，分别恢复升级前第 15、14、18 页及原文末句，**3／3**。已移除系统文件导入副本。
 
 在上节命令加上 `--verify-upgrade-session --upgrade-from <上一候选 APK>` 可复跑。冷启动和覆盖安装两轮退出码均为 0。测试会话由本地夹具提供。临时 SDK 镜像、分包、签名、样书和隔离模拟器均已清理。
+
+### iOS WorkOS 浏览器重试状态（2026-12-13）
+
+在 iPhone 16 Pro 的 iOS 26.4 Release 隔离模拟器，模拟系统打开浏览器结果为成功、失败、成功。旧版再次打开成功后仍显示「无法打开系统浏览器」，新回归在旧版失败。修订后，同一次授权继续使用原浏览器 URL，再次打开成功即清除旧提示；已取消或已结束的授权不接收迟到的浏览器结果。随后取消授权，清除待登录入口使用的 URL，测试 Keychain 无新会话。
+
+使用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileCloudSyncTests` 指定隔离模拟器，**9／9**，包括本地会话、书签冲突和同步锚点回归，退出码为 0。浏览器结果和服务传输由夹具提供，临时构建、模拟器和测试凭据已清理。

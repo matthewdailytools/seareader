@@ -5,6 +5,40 @@ import XCTest
 
 @MainActor
 final class MobileCloudSyncTests: XCTestCase {
+    func testSuccessfulWorkOSReopenClearsBrowserErrorWithoutRestartingSignIn() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        var opened: [URL] = []
+        let model = MobileCloudSync(library: MobileLibrary(directory: directory), client: client, openBrowser: { url in
+            opened.append(url)
+            return opened.count != 2
+        })
+        defer { model.cancelSignIn() }
+        model.signIn(locale: "en")
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while model.browserURL == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let url = try XCTUnwrap(model.browserURL)
+        await model.reopenBrowser()
+        XCTAssertEqual(model.message, .browserUnavailable)
+        await model.reopenBrowser()
+        XCTAssertNil(model.message)
+        XCTAssertEqual(opened, [url, url, url])
+        XCTAssertTrue(model.signingIn)
+        model.cancelSignIn()
+        await waitForSignIn(model)
+        XCTAssertNil(model.browserURL)
+        XCTAssertNil(try credentials.load())
+    }
+
     func testPortableAnchorsWithOriginalTXTAndEPUBAndPDF() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)

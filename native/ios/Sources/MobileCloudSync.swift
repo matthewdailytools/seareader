@@ -342,7 +342,13 @@ final class MobileCloudSync: ObservableObject {
 
     func reopenBrowser() async {
         guard let browserURL else { return }
-        if !(await openBrowser(browserURL)) { message = .browserUnavailable }
+        let opened = await openBrowser(browserURL)
+        guard self.browserURL == browserURL, signInTask?.isCancelled == false else { return }
+        if !opened {
+            message = .browserUnavailable
+        } else if message == .browserUnavailable {
+            message = nil
+        }
     }
 
     private func activate(_ account: SeaReaderCloudIdentity) throws {
