@@ -6719,3 +6719,9 @@ Android 15 Pixel Tablet 隔离模拟器安装当前 APK `53fa1acb79dc1b83a7e5743
 Pixel 2 API 26 隔离模拟器安装发布 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`，从临时 HTTP 服务导入同一份经 SHA-256 校验的 `sample-multimedia.mobi`。原生仪器核对默认 KF8 的书名、原文和目录，再读取旧版 MOBI 正文版本，两版均通过嵌入插图校验。完整原生仪器套件同时通过导入去重、损坏文件、注释、阅读交换以及其他格式回归。
 
 复跑指定 `--device api26 --native-only --kindlegen-fixture-port <临时 HTTP 端口> --apk <当前 APK>`，退出码为 0。临时服务、原件、构建、签名和模拟器已清理。
+
+### RD-01／RD-02 当前 iPadOS 18.1 原生排版套件（2026-12-14）
+
+iPad Pro 11 英寸 M4 隔离模拟器以 `5fd72806` 源码运行 arm64 Release 的 `MobileLayoutTests`，**70 项通过、0 项跳过、0 项失败**。原生渲染及模型覆盖固定版 EPUB 页槽和跨页、PDF 原稿缩放与定位、日文连续竖排、横排及段内语种，以及正文锚点和标注。
+
+复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileLayoutTests` 指定 iPadOS 18.1 隔离模拟器。临时构建、样书、结果包及模拟器已清理。
