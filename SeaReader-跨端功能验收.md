@@ -6923,3 +6923,9 @@ iPad Pro 11 英寸 M4 隔离模拟器运行 `051ea8bd` 的 arm64 Release，`Mobi
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两端重开查找均恢复第二批和当前命中，保留未提交的查询及两次正文返回位置。主动清除、改编码和换书均重置旧查询。流式 EPUB 用触控在第 250 和 251 条命中间双向切换，核对原文高亮、列表选中行和返回历史。原文的相邻结果切换跳过 OCR 命中。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-find-continuity-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。
+
+### RD-04 当前 Android 候选的系统文件图片 OCR（2026-12-14）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两端均从系统文件选择器选择正常、空白和截断的 PNG。正常图识别后复制，前台进程读回系统剪贴板与识别文字一致。空白及损坏图片均显示对应错误并禁用复制，共 **6／6**。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --image-ocr-files-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样图和模拟器已清理。
