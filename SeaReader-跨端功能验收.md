@@ -6236,3 +6236,9 @@ Android 15 Pixel 6 隔离模拟器安装 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6
 Android 15 Pixel 6 隔离模拟器安装发布 APK `0ff4c74ff4e393f6ea267d7abf2cfb09b6ed8fe06da895bd97e41502bb1e7c60`。通过系统文件入口导入英文 TXT，原件 SHA-256 为 `c58b73067ef4f7508c8ce66b48b77ad7638999640730960bc9139753b78542ef`。启用系统 TalkBack 及触摸探索。部分试跑受首次通知权限弹窗遮挡。关闭弹窗并确认读窗持有系统焦点后，通过模拟器触摸事件在正文上滚动指尖。
 
 同一操作通过模拟器本机 gRPC 音频流录得 48 kHz 单声道 PCM，1443 个音频包，约 17.0 秒。以本机离线 Whisper 核对实际播报，读到了「English opening marker. The harbor master writes down the wind direction. Sailors read the notes before the fog reaches the pier.」，随后播报可用操作。此前只有短暂音频的试跑未计作正文播报通过。仅保留本摘要，临时依赖、签名、样书、音频和模拟器已清理。实体设备和当前版其他语种的播报仍待验收。
+
+### SYS-01 Android 主题切换后等待读窗恢复 TalkBack 正文焦点（2026-12-13）
+
+系统主题切换会重建原生读窗。修订在窗口已获得焦点、同一本书的目标正文已完成布局后请求 TalkBack 焦点。如果读窗随后再次失焦，则停止本次恢复。仍只处理切换前已聚焦的原生正文。
+
+在 Android 15 Pixel 6 的隔离模拟器启用 TalkBack 和触摸探索，用阿拉伯文 RTL TXT 比对。上一候选 APK `0ff4c74f…` 在连续深浅主题切换的第九项复现焦点落到返回按钮。新版 APK `a3be941e611643c54ac98f3b072208f6ca46ab76e5f88c8eba2d7f8bba71ca85` 两轮均通过九项原生断言，核对系统浅深色、独立护眼和连续切换后的实际纸色及同一段原文焦点。修订后的验收入口会按顺序核对新增检查点，手机测试退出码为 0。临时构建、样书和模拟器已清理。

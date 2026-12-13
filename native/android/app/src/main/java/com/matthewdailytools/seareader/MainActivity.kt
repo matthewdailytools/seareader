@@ -4582,13 +4582,23 @@ class MainActivity : Activity() {
         val (book, text) = restoringReaderTextFocus ?: return
         restoringReaderTextFocus = null
         if (current?.id != book || !getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) return
+        // A rebuilt view can accept accessibility focus before TalkBack has switched windows.
+        var heldWindowFocus = false
         fun focus(remaining: Int) {
             if (readerBody !== body || current?.id != book) return
-            val target = readerTextLeaf(body.getChildAt(0)) { it.readerFocusText().startsWith(text) && it.isShown }
-            if (target?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) == true) return
+            if (hasWindowFocus()) {
+                heldWindowFocus = true
+                val target = readerTextLeaf(body.getChildAt(0)) {
+                    it.isShown && it.isLaidOut && it.readerFocusText().startsWith(text)
+                }
+                if (target?.isAccessibilityFocused == true ||
+                    target?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) == true) return
+            } else if (heldWindowFocus) {
+                return
+            }
             if (remaining > 0) body.postDelayed({ focus(remaining - 1) }, 100)
         }
-        body.post { focus(15) }
+        body.post { focus(38) }
     }
 
     private fun readerLandscape(): Boolean = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE

@@ -2250,12 +2250,14 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     return
                 output = instrument(adb, "-e", "multilingual_reader_mode", mode)
                 files = ("ar-rtl.txt",) if talkback_text_focus_only else ("ar-rtl.txt", "ja-vertical.epub")
-                expected = {(file, phase) for file in files
-                            for phase in ("light", "dark", "sepia", "sepia-in-light", "follow-restored")}
+                phases = ("light", "dark", "sepia", "sepia-in-light", "follow-restored")
+                if talkback_text_focus_only:
+                    phases += ("dark", "light-restored") * 2
+                expected = [(file, phase) for file in files for phase in phases]
                 suffix = " TalkBack-focused" if talkback else ""
                 checks = re.findall(rf"^THEME ACCESSIBILITY PASS (\S+) (\S+) paper=\d+/\d+{suffix}$",
                                     output, re.MULTILINE)
-                if len(checks) != len(expected) or set(checks) != expected:
+                if checks != expected:
                     raise RuntimeError(f"{key} did not verify every continuously connected accessibility phase")
                 return
             if cold_assets is not None:

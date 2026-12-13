@@ -2145,7 +2145,7 @@ class LibraryTestRunner : Instrumentation() {
                             }
                             if (exposed && paper > total / 2 && total - paper > total / 20) {
                                 if (talkBack) {
-                                    if (restoreTextFocus && (phase == "dark" || phase == "sepia-in-light")) {
+                                    if (restoreTextFocus && (phase == "dark" || phase == "sepia-in-light" || phase == "light-restored")) {
                                         val focusDeadline = SystemClock.elapsedRealtime() + 2_000
                                         var focus = automation.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
                                         while (focus?.text?.contains(marker) != true && SystemClock.elapsedRealtime() < focusDeadline) {
@@ -2179,6 +2179,12 @@ class LibraryTestRunner : Instrumentation() {
                     verify("sepia-in-light", 0xf3e6cc)
                     choosePaper(R.string.paper_follow)
                     verify("follow-restored", 0xfffdf7)
+                    if (restoreTextFocus) repeat(2) {
+                        setNight(true)
+                        verify("dark", 0x252f29)
+                        setNight(false)
+                        verify("light-restored", 0xfffdf7)
+                    }
                     click(R.string.back)
                 }
             }
