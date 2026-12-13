@@ -6849,3 +6849,9 @@ iPad Pro 11 英寸 M4 隔离模拟器使用当前 Release，可执行文件 SHA-
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两端各用四份 TXT 核对封面和列表多选、批量收藏和取消收藏、加入已有书架、创建书架时处理重名，以及移出书架成员。重开主界面后，通过新的数据库连接核对既有和新建书架的准确书籍 ID，以及未选书的收藏保留，**2／2**。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-batch-actions-only --apk <当前 APK>`，退出码为 0。临时构建、样书、签名和模拟器已清理。
+
+### LIB-02 当前 iPadOS 18.1 发布构建的批量书架操作（2026-12-14）
+
+iPad Pro 11 英寸 M4 隔离模拟器安装 arm64 Release，可执行文件 SHA-256 为 `f4b55040f14ee12e182b91c8bcbe760dedef02e32ebd3e90a04ab3e6c3a36991`。以三份哈希匹配的 TXT 运行原生 XCUITest，经封面多选新建书架、批量加入及取消收藏，再从列表选择另一组加入已有书架并移出一条成员关系。结束应用后重新打开，目标书架保留预期两本，三份原书均留在书库，**1／1**。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --batch-shelf-only`，退出码为 0。临时构建、样书及模拟器已清理。
