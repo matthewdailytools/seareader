@@ -6559,3 +6559,9 @@ Android 15 Pixel 6 使用发布 APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81
 iOS 18.1 iPhone 16 Pro 使用当前源码的 Release 可执行文件 `63b138227a7d6b6c84a8cb8750e95b6564c1e59ecdbcf05f83ea300005725e18`。核对共用 EPUB 原件 SHA-256 后，通过系统文件选择器合并 Android 导出的原始 JSON，再冷启动并重导。重导仍为 Windows v1，保留书目 ID、第一章续读章节、第二章末句书签及默认连续滚动偏好。正文滑动、重开和单书切换成单页也通过。
 
 沿用上文 SYS-02 的串联命令替换当前 APK，整轮退出码为 0。临时 JSON、样书、构建及隔离模拟器已清理。
+
+### RD-01 当前 Android 发布候选在最低系统上的日文 EPUB 翻页（2026-12-13）
+
+Android 8.0 Pixel 2 API 26 隔离模拟器安装 release APK `53fa1acb79dc1b83a7e57439436304a301289f8cb81959be456b2b36c39d0cd4`。四份日文 EPUB **4／4** 通过。左起和右起竖排两份均显示注音和行内直排数字，页缘与 Page Down／Page Up 按原书翻页方向工作，选择正文后首次点击页缘只收起选区。两份横竖混排分别核对两个章节的页缘及相反滑动方向，返回同一页和原文。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --direction-only --apk <当前 APK>`，退出码为 0。临时构建、签名、样书和模拟器已清理。
