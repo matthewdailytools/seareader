@@ -6172,3 +6172,5 @@ Android 15 Pixel 6 的修订 Release APK `0187044cf65c681017733b726b649293169254
 iPhone 16 Pro 的 iOS 26.4 隔离模拟器安装临时签名的 Release 可执行文件 `0b91daeff019b1c19d1a060d32c01935d6519865d4af8e1730cca33980ab4b2c`。从原生账户页发起线上内测授权，实际进入系统 Safari 并定位托管登录表单；返回 SeaReader 后点击「重新打开登录网页」，再次看到 Safari 中的表单。返回应用并取消后，恢复可操作的登录入口，重开和同步按钮均不可见。全程未输入凭据。
 
 未签名模拟器构建两次未能从原生入口打开 Safari。改用模拟器临时签名，执行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --cloud-browser-only`，退出码为 0。临时构建、浏览器数据及隔离模拟器已清理。[此前真实身份与四端同步](#workos-public-all-four-native)
+
+**iPad Safari 复验。** iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器安装临时签名的 Release `bbbad6cfe00a66d76da9e49b10a62d0b4ed2f14b5232cde405408d48effed10d`，通过原生账户页打开系统 Safari 中真实的 WorkOS 托管表单，回到应用后重开表单，再返回取消并检查未登录状态。上一条命令改为 `--device ipad`，退出码为 0。未输入凭据，临时构建、浏览器数据及隔离模拟器已清理。
