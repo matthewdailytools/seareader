@@ -7365,3 +7365,5 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器运行 Release `MobileCloudSyncTests`�
 ### 当前 Apple WorkOS 修订版的多语言阅读回归
 
 iPhone 16 Pro 的 iOS 18.1 隔离模拟器使用 Release 可执行文件 `9d8b392691fce1bb7e6f1da9736168f96b4ef13411859fc28bba2e196e534687`，与 `caf0f302` 候选使用同一生产源码。十二份 TXT／EPUB 的入库哈希、第二章跳转、末页末句和冷启动续读 **12／12**。繁体 Big5 TXT 恢复第 16／16 页，日文竖排 EPUB 恢复第 14／14 页及原书页标 23，阿拉伯文 RTL TXT／EPUB 分别恢复第 20／20、16／16 页。标准及最大辅助字号下三套书库外观通过，TXT 薄荷色和 EPUB 下划线均通过选区、保存、重开、删除与再次重开。
+
+iPad Pro 11 英寸（M4）的 iPadOS 18.1 隔离模拟器运行同一 Release，在双页模式下通过十二份入库哈希、第二章跳转及末页冷启动续读，**12／12**。繁体 Big5 TXT 恢复第 9–10／10 页，日文竖排 EPUB 恢复第 7–8／8 页与原书页标 23，阿拉伯文 RTL TXT／EPUB 分别恢复第 9–10／10、7–8／8 页。三套书库外观在两种字号下均通过，日语界面的两项标注也通过完整往返。iPhone 与 iPad 共 **24／24**。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`，整轮退出码为 0。两台隔离模拟器、临时样书、构建及报告已清理。
