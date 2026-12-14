@@ -124,7 +124,7 @@ Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩
 
 **签名前交接复核（2026-12-14）。** 读取当前本地文件，上表四份归档及两份真机样书包的 SHA-256 和 ZIP 完整性均通过。两份样书包分别按包内清单核对了 12 项和 17 项内容哈希。Apple 双归档的 20 个应用文件逐一匹配，主应用与分享扩展均为 arm64 iOS 设备目标，最低系统为 18.0，均支持 iPhone 和 iPad。两者没有包签名和嵌入描述文件。Android APK 通过 16 KB ZIP 对齐。当前机器未枚举到移动实体设备，Apple 有效签名身份为零。归档复核仅在临时目录提取可执行文件，退出后已清理。
 
-可用模拟器证据包括 [当前 iPadOS 18.1 覆盖安装](#ipad-original-account-upgrade)、[iOS 26.4 覆盖安装](#iphone26-current-upgrade)及[当前 AAB 在 16 KB 环境覆盖安装](#android-original-account-aab-16kb)。真机交接时仍需执行上方四项验收，记录候选签名、实体触控和读屏、设备网络能力、真实 WorkOS 与跨端同步。
+可用模拟器证据包括 [当前 iPadOS 18.1 覆盖安装](#ipad-original-account-upgrade)、[当前 iOS 26.4 覆盖安装](#iphone-original-account-upgrade)及[当前 AAB 在 16 KB 环境覆盖安装](#android-original-account-aab-16kb)。真机交接时仍需执行上方四项验收，记录候选签名、实体触控和读屏、设备网络能力、真实 WorkOS 与跨端同步。
 
 | 真机验收项 | 每台设备需记录的证据 |
 | --- | --- |
@@ -7395,3 +7395,7 @@ iPad Pro 11 英寸（M4）的 iPadOS 18.1 隔离模拟器运行同一 Release，
 <a id="ipad-original-account-upgrade"></a>
 
 **含原书账号归属提示的 iPadOS 18.1 覆盖安装。** iPad Pro 11 英寸（M4）隔离模拟器先安装 `caf0f302` Release，将繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 通过系统文档打开路径导入，逐本核对原件哈希、保存末页和书签。覆盖安装当前 Release 后，实装可执行文件 SHA-256 为 `4e8bbb5baf920b07cf2bde6dcef9e96271d96607075da03762c43faa7b78c193`。入库原件、保存的原文锚点和三条书签记录逐项匹配。实测重开后三本分别恢复到第 9–10／10、7–8／8、9–10／10 页，日文仍为原书第 23 页，三本均读回末页原句。用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --replace-from-ref caf0f302` 复跑，退出码为 0。临时工程、构建、样书和模拟器已清理。
+
+<a id="iphone-original-account-upgrade"></a>
+
+**含原书账号归属提示的 iOS 26.4 覆盖安装。** iPhone 16 Pro 隔离模拟器先安装 `caf0f302` Release，逐本导入并核对繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 的文件哈希。旧版保存三本的末页锚点和书签。覆盖安装当前 Release 后，实装可执行文件 SHA-256 为 `564450e2363be730d2797ee54b0f212fffc47859d34e77e5615f2e1c2c56a316`，原件、三个原文锚点和三条书签记录均保持一致。重开三本分别回到第 16／16、14／14、20／20 页并读到对应末句，日文仍显示原书第 23 页。用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref caf0f302` 复跑，退出码为 0，临时工程、报告、样书和模拟器已清理。
