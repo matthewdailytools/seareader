@@ -5416,8 +5416,58 @@ class LibraryTestRunner : Instrumentation() {
         return "PASS: exact citation and plain Copy from native TXT, horizontal EPUB, vertical EPUB and PDF selections without saving marks or moving the reader"
     }
 
+    private fun verifyBookmarkExcerpts() {
+        val fixtures = listOf("txt" to bookmarkExcerptText(),
+            "epub" to uniqueEpubFixture("multilingual/en.epub", ::bookmarkExcerptChapter))
+        for ((format, fixture) in fixtures) {
+            val prefix = if (format == "txt") "T" else "E"
+            val first = "${prefix}000000"
+            val second = "${prefix}000001"
+            lateinit var book: Book
+            lateinit var marks: List<PageMark>
+            withResumedTestBook("Scroll Ledger.$format", fixture, "OFF", ReaderLayout.SINGLE, prepare = { library, imported ->
+                book = imported
+                marks = seedBookmarkExcerpts(library, book, first, second)
+            }) { activity ->
+                multilingualFolio(activity, 1)
+                sendReaderBookmarkShortcut(activity, shift = true)
+                val page = activity.getString(R.string.annotation_export_page, "1")
+                val firstRow = "$page · $first"
+                val secondRow = "$page · $second"
+                for (label in listOf(firstRow, secondRow)) {
+                    waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.toString() == label }
+                }
+                val search = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                check(search.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, second.lowercase())
+                }))
+                var row: AccessibilityNodeInfo? = waitForAccessibilityNode(secondRow) {
+                    it.isVisibleToUser && it.text?.toString() == secondRow &&
+                        uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(firstRow)?.isEmpty() == true
+                }
+                while (row != null && !row.isClickable) row = row.parent
+                check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+                waitForAccessibilityNode(secondRow) { it.isVisibleToUser && it.text?.toString() == secondRow }
+                clickAccessibilityNode(activity.getString(R.string.annotation_jump))
+                waitForReaderView(activity, "bookmark excerpt jump") { activity.takeIf { it.hasWindowFocus() } }
+                multilingualFolio(activity, 1)
+                Library(targetContext).use { library ->
+                    val saved = library.books().single { it.id == book.id }
+                    check(saved.page == marks[1].page && saved.sourceOffset == marks[1].sourceOffset) {
+                        "$format opened at ${saved.page}/${saved.sourceOffset} instead of ${marks[1]}"
+                    }
+                    check(library.marks(book.id) == marks)
+                }
+                sendStatus(1, Bundle().apply {
+                    putString("stream", "\nBOOKMARK EXCERPT PASS ${format.uppercase()} $first $second offset=${marks[1].sourceOffset}\n")
+                })
+            }
+        }
+    }
+
     private fun verifyReaderBookmarkControls(): String {
         verifyBookmarkMigration()
+        verifyBookmarkExcerpts()
         val source = "Keyboard bookmark opening ${UUID.randomUUID()}.\n\n" +
             (1..90).joinToString("\n\n") { "Reading paragraph $it. " + "A lantern marks the harbor entrance. ".repeat(6) }
         val passage = "The harbor master writes down the wind direction. Sailors read the notes before the fog reaches the pier."
@@ -5491,10 +5541,9 @@ class LibraryTestRunner : Instrumentation() {
                     sendReaderBookmarkShortcut(activity, shift = true)
                     val filter = activity.getString(R.string.annotation_bookmarks)
                     waitForAccessibilityNode(filter) { it.isVisibleToUser && it.text?.toString() == filter }
-                    waitForAccessibilityNode(pageNote) { it.isVisibleToUser && it.text?.toString()?.contains(pageNote) == true }
-                    if (cloudLabel != null) waitForAccessibilityNode(cloudLabel) {
-                        it.isVisibleToUser && it.text?.toString()?.contains(cloudLabel) == true
-                    }
+                    val expected = listOfNotNull(activity.getString(R.string.annotation_export_page, "2"), cloudLabel, pageNote)
+                        .joinToString(" · ")
+                    waitForAccessibilityNode(pageNote) { it.isVisibleToUser && it.text?.toString() == expected }
                     sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
                     waitForReaderView(activity, "$format reading window after Escape") { activity.takeIf { it.hasWindowFocus() } }
 

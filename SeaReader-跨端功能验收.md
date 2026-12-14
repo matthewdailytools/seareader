@@ -7982,3 +7982,9 @@ iPhone 16 Pro，iOS 18.1 隔离模拟器，Debug 临时签名。通过 `native/i
 - 用 `scripts/with-scratch.sh` 调用 Android 验收脚本的临时工程生成、Release 构建、临时签名和 `verify_profile(home_resume_cards_only=True)`，复跑入口为 `python3 -B native/tests/verify_android_multilingual.py --device both --home-resume-cards-only`。两台隔离模拟器实装同一份 16 KB 对齐的 Release APK，SHA-256 为 `73974c4380dbc77027f3f871c603f9b2845846ef4ac4dbe227854b4d6c89936a`，仪器包为 `a501f13b6fc8fd498aa0376c77446638e623e085285cb3dd0bc6070cceb19041`。
 - 4 份 Harbor Notes EPUB 与 1 份同名同作者 TXT。完整列表选择重读 EPUB，第 2／2 页、第二章正文及重读状态均正确。TXT 用本地同步接口写入源块 1、UTF-16 偏移 1820，确认旧的 1／8 和源块号都不显示。点开核对南码头原文标记与偏移，返回首页后再进完整列表。Pixel 6（Android 15）两处均显示第 4／7 页，Pixel Tablet（Android 14）两处均为第 5／9 页。焦点恢复和关闭返回通过。
 - 首轮手机检查未滚到屏幕外的首页卡片，后续一次未匹配系统大写的关闭按钮。修正测试操作，应用二进制未变。最终两台仪器测试均返回 -1，临时工程和模拟器均已回收。此项未使用网络或登录线上账号。
+
+### Android 同页书签的原文摘录、搜索与精确跳转（2026-12-15）
+
+- RD-04a。无名称和笔记的 TXT、流式 EPUB 书签按原文偏移读取第一个非空行。每条最多扫描 256 个 UTF-16 单元、展示 72 个及必要的省略号，保留组合字符，清掉文字方向覆盖符。EPUB 可以续读同章下一块，不取下一章的文字。原有名称和笔记优先，摘录进入本地筛选，不写数据库或同步。
+- 通过 `scripts/with-scratch.sh` 封装 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only`，另外核对实装 SHA-256 和两种摘录的成功标记。Pixel 6（Android 15，1080×2400）及 Pixel Tablet（Android 14，2560×1600）隔离模拟器均为 arm64-v8a，Release APK 为 `be12efc7428d21d2fc56b4d07a4af1a8a5371e699eb3b04c3a13c77877ca81d1`，仪器包为 `9d4d1c425494ccddf6961a338de04454e28fd7609447a28c4defca0240e93752`。
+- 两端均一次通过 6 项。TXT 的 T000000 与 T000001、EPUB 的 E000000 与 E000001 同页可分辨，小写搜索只命中第二条，菜单跳转的原文偏移均为 8，原始书签和笔记未改。另核对缺省位置、跨块与章末、空白、方向控制符、表情肤色修饰符及截断。既有 TXT、EPUB、PDF 第 2 页书签操作和 v29 迁移通过。仪器均返回 -1。手机临时截图核对两种格式原文各自可读。两台 AVD、构建、临时签名和截图已回收。
