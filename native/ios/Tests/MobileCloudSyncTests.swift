@@ -5,6 +5,38 @@ import XCTest
 
 @MainActor
 final class MobileCloudSyncTests: XCTestCase {
+    func testWorkOSRedemptionRetriesTemporaryServiceFailureOnTheSameFlow() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin, firstRedemptionStatus: 503)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        var browserOpens = 0
+        let model = MobileCloudSync(library: MobileLibrary(directory: directory), client: client, openBrowser: { _ in
+            browserOpens += 1
+            return true
+        })
+        defer { model.cancelSignIn() }
+        model.signIn(locale: "en")
+        let deadline = ContinuousClock.now.advanced(by: .seconds(6))
+        while model.signingIn && model.message != .signInRetrying && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(model.message, .signInRetrying)
+        XCTAssertTrue(model.signingIn)
+        XCTAssertNotNil(model.browserURL)
+        XCTAssertNil(try credentials.load())
+        await waitForSignIn(model)
+        XCTAssertEqual(model.message, .signedIn)
+        let account = try XCTUnwrap(model.identity)
+        XCTAssertEqual(try credentials.load()?.identity, account)
+        XCTAssertEqual(browserOpens, 1)
+    }
+
     func testSuccessfulWorkOSReopenClearsBrowserErrorWithoutRestartingSignIn() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -593,6 +625,7 @@ private actor MockMobileCloud {
     private let token = String(repeating: "b", count: 64)
     private var challenge: String?
     private var pollCount = 0
+    private var firstRedemptionStatus: Int?
     private var books: [String: SeaReaderCloudBook] = [:]
     private var progress: [String: SeaReaderCloudProgress] = [:]
     private var bookmarks: [String: SeaReaderCloudBookmark] = [:]
@@ -601,7 +634,10 @@ private actor MockMobileCloud {
     private var disconnectsNextBookmarkPush = false
     private(set) var bookmarkPushes: [SeaReaderCloudOperation] = []
 
-    init(origin: URL) { self.origin = origin }
+    init(origin: URL, firstRedemptionStatus: Int? = nil) {
+        self.origin = origin
+        self.firstRedemptionStatus = firstRedemptionStatus
+    }
 
     var didPollBeforeAuthorization: Bool { pollCount == 2 }
 
@@ -683,6 +719,10 @@ private actor MockMobileCloud {
                 .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
                 .replacingOccurrences(of: "=", with: "")
             XCTAssertEqual(hash, challenge)
+            if let status = firstRedemptionStatus {
+                firstRedemptionStatus = nil
+                return try reply(["error": "service_unavailable"], request, status: status)
+            }
             pollCount += 1
             if pollCount == 1 { return try reply(["status": "pending"], request, status: 202) }
             let cookie = "__Host-seareader=" + token + "; Secure; HttpOnly; Path=/; Max-Age=3600"

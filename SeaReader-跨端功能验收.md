@@ -7349,3 +7349,7 @@ Android 15 Pixel Tablet 的隔离模拟器持续启用 TalkBack 和触摸探索�
 **默认 WorkOS 内测环境的测试身份核对。** 默认内测的能力接口返回 WorkOS 可用、注册开启、旧验证码关闭。一次原生启动请求的 AuthKit 重定向使用与本地配置相同的 WorkOS 应用、S256 和内测 HTTPS 回调。提交正确设备验证器、浏览器尚未授权时，返回 `202 pending` 且没有会话 Cookie。用本地对应的 WorkOS API 凭据只读查询该环境的 AuthKit 用户列表，HTTP 200、零条用户且无下一页。内测 Worker 仍要求已验证邮箱位于白名单内，目前缺少可用于默认入口真实授权和同步的测试身份。本次没有修改 WorkOS 或 Worker 配置。
 
 `scripts/with-scratch.sh node website/workflow.mjs check` 以 0 退出。四条迁移、认证与同步自动测试、HTTP 冒烟及 Worker 打包 dry-run 均通过。临时数据库及构建已清理。
+
+**iOS WorkOS 兑换暂时失败后保留原授权。** 原生账户模型在兑换暂遇网络错误、429 或 5xx 时保留同一浏览器地址和授权，显示重试状态，每五秒再尝试兑换。恢复为待授权后回到正常轮询，过期仍由原期限及 HTTP 410 判定。简中、英语和日语均有状态文案。
+
+iPhone 16 Pro 的 iOS 18.1 隔离模拟器运行 Release `MobileCloudSyncTests`，**10／10**。本次新增用例用隔离传输返回 503、待授权及成功三种响应，核对浏览器仅打开一次、等待时无设备凭据，完成后相同授权写入 Keychain。自动测试使用模拟服务，默认线上真实会话另待专用身份验证。构建、模拟器和临时测试数据已清理。

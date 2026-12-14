@@ -186,7 +186,7 @@ private struct MobileCloudFiles {
 final class MobileCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
-        case browserUnavailable, originalTooLarge, originalMismatch, storage, deviceRevoked
+        case browserUnavailable, signInRetrying, originalTooLarge, originalMismatch, storage, deviceRevoked
         case signOutUnconfirmed, signOutStorageFailed
 
         var title: String {
@@ -202,6 +202,7 @@ final class MobileCloudSync: ObservableObject {
             case .rateLimited: String(localized: "尝试次数过多，请稍后重试。", table: "MobileCloud")
             case .signInExpired: String(localized: "WorkOS 登录已过期，请重新登录。", table: "MobileCloud")
             case .browserUnavailable: String(localized: "无法打开系统浏览器。", table: "MobileCloud")
+            case .signInRetrying: String(localized: "登录服务暂时无法连接，正在重试。", table: "MobileCloud")
             case .originalTooLarge: String(localized: "原书超过 25 MB，无法上传。", table: "MobileCloud")
             case .originalMismatch: String(localized: "原书校验失败。", table: "MobileCloud")
             case .storage: String(localized: "无法保存同步状态，请检查书库和磁盘空间。", table: "MobileCloud")
@@ -318,15 +319,24 @@ final class MobileCloudSync: ObservableObject {
                         return
                     }
                     browserURL = flow.browserURL
+                    var pollDelay = Duration.seconds(2)
                     while true {
-                        try await Task.sleep(for: .seconds(2))
+                        try await Task.sleep(for: pollDelay)
                         do {
-                            guard let account = try await client.redeemWorkOS(flow) else { continue }
+                            guard let account = try await client.redeemWorkOS(flow) else {
+                                pollDelay = .seconds(2)
+                                if message == .signInRetrying { message = nil }
+                                continue
+                            }
                             try activate(account)
                             message = .signedIn
                             return
                         } catch is URLError where !Task.isCancelled {
-                            continue
+                            pollDelay = .seconds(5)
+                            if message == nil { message = .signInRetrying }
+                        } catch SeaReaderCloudError.server(let status, _) where status == 429 || (500...599).contains(status) {
+                            pollDelay = .seconds(5)
+                            if message == nil { message = .signInRetrying }
                         }
                     }
                 } catch {

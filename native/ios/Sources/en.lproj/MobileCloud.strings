@@ -50,3 +50,4 @@
 "保留本机书签" = "Keep Local Bookmark";
 "云端没有此书签" = "Bookmark Missing from Cloud";
 "上传本机书签" = "Upload Local Bookmark";
+"登录服务暂时无法连接，正在重试。" = "The sign-in service is temporarily unavailable. Retrying…";
