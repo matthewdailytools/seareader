@@ -1147,10 +1147,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         index = root / "Library/Application Support/SeaReader/library.json"
         library = json.loads(index.read_text())
         for book in library["books"]:
-            # As after a remote change, there is no device-specific viewport. Both
-            # targets are in the middle of a line, well below the start of a block.
+            # An accepted cloud move has an exact source but no local page or viewport.
+            # Both targets are mid-line, well below the start of a block.
             txt = book["format"] == "TXT"
-            book.update(location=1 if txt else 2,
+            book.update(opened=100 if txt else 90,
                         sourcePosition=dict(chapter=0 if txt else 2, offset=1963 if txt else 563))
         index.write_text(json.dumps(library, ensure_ascii=False))
     shelf_exchange = None

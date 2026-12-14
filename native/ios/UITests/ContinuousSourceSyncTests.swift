@@ -58,6 +58,10 @@ extension MultilingualReadingTests {
                 XCTAssertEqual(row["location"] as? Int, block)
                 return try XCTUnwrap(anchor["offset"])
             }
+            let incoming = try book(format)
+            for key in ["location", "readingPageCount", "textScrollProgress"] {
+                XCTAssertNil(incoming[key], "Cloud resume must not depend on \(key)")
+            }
             open()
             waitFor("\(format) should open at the supplied line") {
                 abs(line.frame.minY - back.frame.maxY) < 35
@@ -83,12 +87,14 @@ extension MultilingualReadingTests {
                 XCTAssertEqual(progress[key] as? [String: Int], ["chapter": chapter, "offset": saved])
             }
 
-            // Discard pixel geometry as on another device receiving this position.
+            // Keep the source, dropping all device-specific pagination and pixel geometry.
             app.terminate()
             var snapshot = try shelf()
             var books = try XCTUnwrap(snapshot["books"] as? [JSON])
             let row = try XCTUnwrap(books.firstIndex { $0["format"] as? String == format })
-            books[row].removeValue(forKey: "textScrollProgress")
+            for key in ["location", "readingPageCount", "textScrollProgress"] {
+                books[row].removeValue(forKey: key)
+            }
             snapshot["books"] = books
             try JSONSerialization.data(withJSONObject: snapshot).write(to: index, options: .atomic)
             app.launch()
