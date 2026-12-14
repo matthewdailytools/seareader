@@ -187,6 +187,7 @@ final class MobileCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
         case browserUnavailable, signInRetrying, originalTooLarge, originalMismatch, originalOtherAccount, storage, deviceRevoked
+        case originalUploaded, originalDownloaded, originalChanged
         case signOutUnconfirmed, signOutStorageFailed
 
         var title: String {
@@ -206,6 +207,9 @@ final class MobileCloudSync: ObservableObject {
             case .originalTooLarge: String(localized: "原书超过 25 MB，无法上传。", table: "MobileCloud")
             case .originalMismatch: String(localized: "原书校验失败。", table: "MobileCloud")
             case .originalOtherAccount: String(localized: "此原书已与另一账号关联。", table: "MobileCloud")
+            case .originalUploaded: String(localized: "原书已上传。", table: "MobileCloud")
+            case .originalDownloaded: String(localized: "原书已下载。", table: "MobileCloud")
+            case .originalChanged: String(localized: "云端书目已更新，请先轻点「立即同步」。", table: "MobileCloud")
             case .storage: String(localized: "无法保存同步状态，请检查书库和磁盘空间。", table: "MobileCloud")
             case .deviceRevoked: String(localized: "已撤销设备登录。", table: "MobileCloud")
             }
@@ -440,23 +444,53 @@ final class MobileCloudSync: ObservableObject {
         }
     }
 
-    func upload(_ book: SeaReaderCloudBook) async {
-        guard let account = identity?.accountId, let local = localBook(for: book) else { return }
+    // A transfer may inspect newer events, but only an explicit sync consumes the account cursor and pending edits.
+    private func currentOriginal(_ book: SeaReaderCloudBook, ledger: MobileCloudLedger) async throws -> MobileCloudRemote? {
+        guard let cached = ledger.remote, cached.books[book.id] == book else {
+            message = .originalChanged
+            return nil
+        }
+        let latest = try await refresh(cached)
+        guard latest.books[book.id] == book else {
+            message = .originalChanged
+            return nil
+        }
+        return latest
+    }
+
+    func upload(_ book: SeaReaderCloudBook, accountID: String) async {
+        guard accountID == identity?.accountId, !book.hasOriginal, let index = shelf.firstIndex(of: book),
+              let local = localBook(for: book) else { return }
         await perform {
+            var ledger = try files.ledger(account: accountID)
             let source = library.url(for: local)
             let bytes = try await Task.detached(priority: .utility) {
                 let handle = try FileHandle(forReadingFrom: source)
                 defer { try? handle.close() }
-                return try handle.read(upToCount: SeaReaderCloudClient.maximumOriginalBytes + 1) ?? Data()
+                var bytes = Data()
+                let maximum = SeaReaderCloudClient.maximumOriginalBytes
+                while let chunk = try handle.read(upToCount: min(1_048_576, maximum + 1 - bytes.count)), !chunk.isEmpty {
+                    bytes += chunk
+                    guard bytes.count <= maximum else { throw SeaReaderCloudError.originalTooLarge }
+                }
+                return bytes
             }.value
             try Task.checkCancellation()
-            _ = try await client.uploadOriginal(bytes, for: book.id)
-            try await synchronize(account: account, resolving: nil)
+            guard try await currentOriginal(book, ledger: ledger) != nil else { return }
+            let updated = try await client.uploadOriginal(bytes, for: book.id)
+            guard updated.hasOriginal, updated.restoredAtRev == book.restoredAtRev else {
+                message = .originalChanged
+                return
+            }
+            ledger.remote?.books[book.id] = updated
+            try files.save(ledger, account: accountID)
+            shelf[index] = updated
+            message = .originalUploaded
         }
     }
 
     func download(_ book: SeaReaderCloudBook) async {
-        guard let account = identity?.accountId, localBook(for: book) == nil else { return }
+        guard let account = identity?.accountId, book.hasOriginal, shelf.contains(book), localBook(for: book) == nil else { return }
         await perform {
             guard book.id == "\(book.format.rawValue):\(book.sha256)" else {
                 throw SeaReaderCloudError.originalMismatch
@@ -465,6 +499,8 @@ final class MobileCloudSync: ObservableObject {
                 message = .originalOtherAccount
                 return
             }
+            var ledger = try files.ledger(account: account)
+            guard let remote = try await currentOriginal(book, ledger: ledger) else { return }
             let bytes = try await client.downloadOriginal(for: book.id)
             try Task.checkCancellation()
             if localBook(for: book) != nil { return }
@@ -473,12 +509,14 @@ final class MobileCloudSync: ObservableObject {
             defer { try? FileManager.default.removeItem(at: folder) }
             let source = folder.appendingPathComponent("SeaReader").appendingPathExtension(book.format.rawValue)
             try bytes.write(to: source, options: .atomic)
+            let repairing = library.books.contains { $0.id == book.sha256 }
             let previousOwner = ownership.originals[book.sha256]
             var owners = ownership
             owners.originals[book.sha256] = account
             try saveOwnership(owners)
+            let imported: MobileBook
             do {
-                let imported = try await library.importFile(source, details: (title: book.title, author: book.author))
+                imported = try await library.importFile(source, details: (title: book.title, author: book.author))
                 guard imported.cloudID == book.id else { throw SeaReaderCloudError.originalMismatch }
             } catch {
                 if localBook(for: book) == nil {
@@ -488,7 +526,23 @@ final class MobileCloudSync: ObservableObject {
                 }
                 throw error
             }
-            try await synchronize(account: account, resolving: nil)
+            // Restoring missing bytes must preserve unsent reading data and its last synced baseline.
+            guard !repairing, imported.sourcePosition == nil, imported.location == nil,
+                  imported.marks?.isEmpty != false else {
+                message = .originalDownloaded
+                return
+            }
+            let capture = try await capture(imported, id: book.id, account: account, remote: remote, old: nil)
+            let applied = try await apply(remote, to: imported, id: book.id, account: account,
+                                          expected: capture.local, declined: ledger.declinedBookmarks)
+            ledger.observed[book.id] = applied.observed
+            // Retain the revisions used for this book if the reader edits it before the next sync.
+            ledger.remote?.progress[book.id] = remote.progress[book.id]
+            for key in applied.observed.bookmarks.keys {
+                ledger.remote?.bookmarks[key] = remote.bookmarks[key]
+            }
+            try files.save(ledger, account: account)
+            message = applied.unavailable || applied.deferred ? .attention : .originalDownloaded
         }
     }
 

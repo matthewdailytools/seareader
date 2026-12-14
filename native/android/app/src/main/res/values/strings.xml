@@ -524,4 +524,6 @@
     <string name="cloud_original_too_large">每本原书最多 25 MiB。</string>
     <string name="cloud_transfer_running">正在传输原书…</string>
     <string name="cloud_transfer_complete">原书传输完成。</string>
+    <string name="cloud_original_changed">云端书目已变化，请重新打开原书列表。</string>
+    <string name="cloud_original_unmapped">原书已下载，部分阅读位置或书签无法定位。</string>
 </resources>

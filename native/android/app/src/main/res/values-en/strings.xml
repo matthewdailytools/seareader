@@ -522,4 +522,6 @@
     <string name="cloud_original_too_large">An original can be up to 25 MiB.</string>
     <string name="cloud_transfer_running">Transferring the original…</string>
     <string name="cloud_transfer_complete">Original transfer complete.</string>
+    <string name="cloud_original_changed">The cloud entry changed. Reopen the list of originals.</string>
+    <string name="cloud_original_unmapped">Original downloaded. Some reading positions or bookmarks could not be located.</string>
 </resources>

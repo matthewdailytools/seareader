@@ -269,9 +269,10 @@ internal class CloudAccountPanel(
         is CloudReadingAnchor.Pdf -> activity.getString(R.string.cloud_page_position, anchor.page)
     }
 
-    private fun showOriginals(current: CloudSession, originals: List<CloudOriginal>) {
+    private fun showOriginals(current: CloudSession) {
+        val openedGeneration = generation
         status = R.string.cloud_loading
-        runTask({ sync.localOriginals(current) }) { local ->
+        runTask({ sync.originals(current) to sync.localOriginals(current) }) { (originals, local) ->
             status = 0
             render()
             val books = originals.filter { book ->
@@ -292,11 +293,16 @@ internal class CloudAccountPanel(
             }
             AlertDialog.Builder(activity).setTitle(R.string.cloud_originals).setAdapter(rows) { _, index ->
                 val book = books.getOrNull(index) ?: return@setAdapter
-                if (book.original) transferOriginal(current, book)
+                fun transfer() {
+                    if (generation == openedGeneration && session == current && dialog?.isShowing == true && !busy) {
+                        transferOriginal(current, book)
+                    }
+                }
+                if (book.original) transfer()
                 else AlertDialog.Builder(activity).setTitle(R.string.cloud_upload_original)
                     .setMessage(activity.getString(R.string.cloud_upload_confirmation, book.title))
                     .setNegativeButton(R.string.cancel, null)
-                    .setPositiveButton(R.string.cloud_upload_original) { _, _ -> transferOriginal(current, book) }
+                    .setPositiveButton(R.string.cloud_upload_original) { _, _ -> transfer() }
                     .show()
             }.setNegativeButton(R.string.close, null).show()
         }
@@ -304,15 +310,10 @@ internal class CloudAccountPanel(
 
     private fun transferOriginal(current: CloudSession, book: CloudOriginal) {
         status = R.string.cloud_transfer_running
-        runTask({
-            if (book.original) sync.download(current, book) else sync.upload(current, book.id)
-            sync.synchronize(current)
-        }) { result ->
-            automation = result
-            bookmarkReviews = result.bookmarkReviews
-            status = R.string.cloud_transfer_complete
+        runTask({ sync.transferOriginal(current, book) }) { unmapped ->
+            status = if (unmapped == 0) R.string.cloud_transfer_complete else R.string.cloud_original_unmapped
             render()
-            if (book.original || result.received > 0) libraryChanged()
+            if (book.original) libraryChanged()
         }
     }
 
@@ -456,6 +457,7 @@ internal class CloudAccountPanel(
             failure?.code == "session_storage_unavailable" -> R.string.cloud_storage_failed
             error is CloudSyncStorageFailure -> R.string.cloud_sync_storage_failed
             failure?.code == "file_too_large" -> R.string.cloud_original_too_large
+            failure?.code == "original_changed" -> R.string.cloud_original_changed
             failure?.status == 503 -> R.string.cloud_service_unavailable
             else -> R.string.cloud_operation_failed
         }
@@ -492,7 +494,7 @@ internal class CloudAccountPanel(
             if (bookmarkReviews.isNotEmpty()) {
                 content.addView(button(R.string.cloud_bookmark_conflicts, !busy) { showBookmarkReviews(current, bookmarkReviews) })
             }
-            if (result != null) content.addView(button(R.string.cloud_originals, !busy) { showOriginals(current, result.originals) })
+            content.addView(button(R.string.cloud_originals, !busy) { showOriginals(current) })
             content.addView(button(R.string.cloud_devices, !busy) { showDevices(current) })
             content.addView(button(R.string.cloud_sign_out, !busy) { signOut(current) })
         }

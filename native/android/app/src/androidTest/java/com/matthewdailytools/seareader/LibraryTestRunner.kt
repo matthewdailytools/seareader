@@ -288,6 +288,7 @@ class LibraryTestRunner : Instrumentation() {
                     "pending-reader-back" -> verifyPendingReaderBack()
                     "cloud-account-switch" -> listOf(
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
+                        verifyScopedOriginalTransfers(targetContext, ::exerciseSingleOriginalTransfer),
                         verifyCloudBookmarkConflicts(targetContext, ::exerciseBookmarkReviewPanel)
                     ).joinToString("\n")
                     "cloud-offline-sign-out" -> listOf(verifyCloudAccountRecovery(), verifyCloudOfflineSignOut(),
@@ -1457,7 +1458,6 @@ class LibraryTestRunner : Instrumentation() {
             try {
                 check(activity.resources.configuration.fontScale == 2f) { "The original transfer dialog needs 200% system text" }
                 runOnMainSync(panel::show)
-                clickAccessibilityNode(activity.getString(R.string.cloud_sync_now))
                 clickAccessibilityNode(activity.getString(R.string.cloud_originals))
                 val blocked = activity.getString(R.string.cloud_original_other_account, blockedTitle)
                 val allowed = activity.getString(R.string.cloud_upload_title, allowedTitle)
@@ -1478,6 +1478,32 @@ class LibraryTestRunner : Instrumentation() {
         } finally {
             if (previousScale == null) settings("delete system font_scale")
             else settings("put system font_scale $previousScale")
+        }
+    }
+
+    private fun exerciseSingleOriginalTransfer(storage: Context, library: Library, api: CloudApiClient,
+                                               title: String, download: Boolean) {
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        var refreshed = false
+        val panel = CloudAccountPanel(activity, library, api, storage) { refreshed = true }
+        try {
+            runOnMainSync(panel::show)
+            clickAccessibilityNode(activity.getString(R.string.cloud_originals))
+            val label = activity.getString(if (download) R.string.cloud_download_title else R.string.cloud_upload_title, title)
+            var row: AccessibilityNodeInfo? = waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.toString() == label }
+            while (row != null && !row.isClickable) row = row.parent
+            check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+            if (!download) {
+                val confirmation = activity.getString(R.string.cloud_upload_confirmation, title)
+                waitForAccessibilityNode(confirmation) { it.isVisibleToUser }
+                clickAccessibilityNode(activity.getString(R.string.cloud_upload_original))
+            }
+            waitForAccessibilityNode(activity.getString(R.string.cloud_transfer_complete)) { it.isVisibleToUser }
+            runOnMainSync { check(refreshed == download) }
+        } finally {
+            runOnMainSync { panel.close(); activity.finish() }
+            waitForIdleSync()
         }
     }
 

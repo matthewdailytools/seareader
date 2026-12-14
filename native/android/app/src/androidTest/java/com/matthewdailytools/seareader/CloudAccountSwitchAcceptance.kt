@@ -221,6 +221,90 @@ private fun verifyCloudOriginalMetadata(context: Context): String {
     }
 }
 
+internal fun verifyScopedOriginalTransfers(context: Context,
+    transfer: (Context, Library, CloudApiClient, String, Boolean) -> Unit): String {
+    val name = "cloud-transfer-${UUID.randomUUID()}"
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val expires = System.currentTimeMillis() + 120_000
+    val session = CloudSession(CloudIdentity("transfer", "sender", "a@example.test", null), "a".repeat(64), expires)
+    val second = CloudSession(CloudIdentity("second", "other", "b@example.test", null), "b".repeat(64), expires)
+    val server = SwitchServer(session, second)
+    val api = CloudApiClient(server::connect)
+    val cloud = server.accountA
+    val store = CloudSessionStore(scratch)
+    val upload = SwitchBook("Harbor", "The morning at the harbor. ".repeat(40))
+    val download = SwitchBook("Island", "The island across the bay. ".repeat(40))
+    val queued = SwitchBook("Queued", "An offline bookmark. ".repeat(40))
+    val privateBook = SwitchBook("Private", "Only on this device. ".repeat(40))
+    val path = File(directory, "cloud-sync-${sha256OfCloudString(session.identity.accountId)}.json")
+    fun ledger() = JSONObject(path.readText())
+    try {
+        store.save(session)
+        cloud.seed(upload)
+        cloud.seed(download, original = true)
+        cloud.seed(queued)
+        Library(scratch, name, File(directory, "books")).use { library ->
+            fun importLocal(source: SwitchBook) = library.importBook("${source.title}.txt", source.bytes.inputStream())
+            fun local(source: SwitchBook) = library.books().single { it.id == source.sha256 }
+            val sync = CloudLibrarySync(scratch, library, api)
+            importLocal(upload)
+            importLocal(queued)
+            check(sync.synchronize(session).sent == 0)
+            library.saveMark(queued.sha256, 0, "Waiting", 7)
+            cloud.retryBookmarks = true
+            check(sync.synchronize(session).pending == 1)
+            val pending = cloud.writes.single().getString("opId")
+            val cursor = ledger().getJSONObject("remote").getLong("cursor")
+            cloud.retryBookmarks = false
+            importLocal(privateBook)
+            library.setPosition(privateBook.sha256, 0, 32, reopened = true)
+            library.saveMark(privateBook.sha256, 0, "Local", 17)
+            cloud.peerProgress(queued, CloudReadingAnchor.Txt(14, "utf-8"))
+            cloud.peerProgress(download, CloudReadingAnchor.Txt(23, "utf-8"))
+            cloud.peerBookmark(download, CloudReadingAnchor.Txt(35, "utf-8"), "海島")
+
+            transfer(scratch, library, api, upload.title, false)
+            transfer(scratch, library, api, download.title, true)
+            check(local(download).sourceOffset == 23)
+            check(library.marks(download.sha256).single().let { it.sourceOffset == 35 && it.bookmarkLabel == "海島" })
+            library.setPosition(download.sha256, 0, 46, reopened = true)
+            library.saveMark(download.sha256, 0, "Unsent", 58, slot = 1)
+            val marks = library.marks(download.sha256)
+            check(marks.map { it.sourceOffset } == listOf(35, 58))
+            check(library.file(local(download)).delete())
+            transfer(scratch, library, api, download.title, true)
+            check(library.file(local(download)).readBytes().contentEquals(download.bytes))
+            check(local(download).sourceOffset == 46 && library.marks(download.sha256) == marks)
+            check(local(queued).opened == 0L && ledger().getJSONObject("remote").getLong("cursor") == cursor)
+            check(ledger().getJSONArray("pending").getJSONObject(0).getString("opId") == pending)
+            check(cloud.writes.size == 1)
+            check(cloud.originalRequests == listOf("PUT" to upload.id, "GET" to download.id, "GET" to download.id))
+            val explicit = CloudLibrarySync(scratch, library, api).synchronize(session)
+            check(explicit.pending == 0 && explicit.rejected == 0 && local(queued).sourceOffset == 14)
+            check(cloud.writes[1].getString("opId") == pending)
+            val writes = cloud.writes.drop(2)
+            check(writes.filter { it.optJSONObject("value")?.optString("bookId") == privateBook.id || it.optString("id") == privateBook.id }
+                .map { it.getString("type") }.toSet() == setOf("book.upsert", "progress.set", "bookmark.upsert"))
+            check(writes.single { it.getString("type") == "progress.set" && it.getString("id") == download.id }
+                .getLong("baseRev") == 1L)
+            check(cloud.bookmarkLabel(download, 58) != null && cloud.bookmarkLabel(download, 35) == "海島")
+            val displayed = sync.originals(session).single { it.id == queued.id }
+            cloud.restoreBook(queued, 3)
+            val stale = runCatching { sync.transferOriginal(session, displayed) }.exceptionOrNull()
+            check(stale is CloudApiFailure && stale.code == "original_changed" && cloud.originalRequests.size == 3)
+        }
+        return "PASS: Android single-original upload, download, repair, pending queue and unrelated books isolated until explicit sync"
+    } finally {
+        store.clear(session)
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
 private fun verifyFixedEpubCloudAnchors(context: Context): String {
     val name = "cloud-fixed-epub-${UUID.randomUUID()}"
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
@@ -754,6 +838,7 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
                     }
                 }
                 val rows = when (type) {
+                    "book.upsert" -> books
                     "progress.set" -> positions
                     "bookmark.upsert" -> marks
                     else -> error("Unexpected synthetic operation $type")

@@ -29,6 +29,10 @@
 "保留云端位置" = "Keep Cloud Position";
 "云端书架" = "Cloud Library";
 "上传原书" = "Upload Original";
+"将《%@》的原书上传到 %@ 的私有云书架？" = "Upload the original file for “%@” to the private cloud library for %@?";
+"原书已上传。" = "Original uploaded.";
+"原书已下载。" = "Original downloaded.";
+"云端书目已更新，请先轻点「立即同步」。" = "The cloud entry changed. Tap Sync Now before transferring the original.";
 "下载原书" = "Download Original";
 "等待原书上传" = "Waiting for the original file";
 "已登录设备" = "Signed-In Devices";

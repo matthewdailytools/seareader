@@ -2,6 +2,13 @@ import SwiftUI
 
 struct MobileCloudAccountView: View {
     @EnvironmentObject private var cloud: MobileCloudSync
+    @State private var pendingUpload: PendingUpload?
+
+    private struct PendingUpload: Identifiable {
+        let book: SeaReaderCloudBook
+        let account: SeaReaderCloudIdentity
+        var id: String { book.id }
+    }
 
     static var title: String { String(localized: "账户与云同步", table: "MobileCloud") }
 
@@ -109,6 +116,15 @@ struct MobileCloudAccountView: View {
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)
         .task { await cloud.prepare() }
+        .alert(item: $pendingUpload) { upload in
+            Alert(title: Text("上传原书", tableName: "MobileCloud"),
+                  message: Text("将《\(upload.book.title)》的原书上传到 \(upload.account.email) 的私有云书架？", tableName: "MobileCloud"),
+                  primaryButton: .default(Text("上传原书", tableName: "MobileCloud")) {
+                      Task { await cloud.upload(upload.book, accountID: upload.account.accountId) }
+                  },
+                  secondaryButton: .cancel(Text("取消")))
+        }
+        .onChange(of: cloud.identity) { _, _ in pendingUpload = nil }
         .onChange(of: cloud.message) { _, message in
             if let message { AccessibilityNotification.Announcement(message.title).post() }
         }
@@ -161,9 +177,11 @@ struct MobileCloudAccountView: View {
                         Text(MobileCloudSync.Message.originalOtherAccount.title)
                             .foregroundStyle(.secondary)
                     } else if cloud.localBook(for: book) != nil {
-                        if !book.hasOriginal {
-                            Button { Task { await cloud.upload(book) } } label: {
+                        if !book.hasOriginal, let account = cloud.identity {
+                            Button { pendingUpload = PendingUpload(book: book, account: account) } label: {
                                 Text("上传原书", tableName: "MobileCloud")
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                             .disabled(cloud.busy)
                             .accessibilityIdentifier("cloud-upload-original-\(book.sha256)")
@@ -171,6 +189,8 @@ struct MobileCloudAccountView: View {
                     } else if book.hasOriginal {
                         Button { Task { await cloud.download(book) } } label: {
                             Text("下载原书", tableName: "MobileCloud")
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .disabled(cloud.busy)
                         .accessibilityIdentifier("cloud-download-original-\(book.sha256)")

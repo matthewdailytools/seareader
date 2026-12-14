@@ -181,11 +181,22 @@ final class MobileCloudAccountTests: XCTestCase {
         if stage == "publish" {
             let upload = cloudAction("upload")
             tap(upload)
+            let confirmation = app.alerts["Upload Original"].firstMatch
+            XCTAssertTrue(confirmation.waitForExistence(timeout: 10))
+            XCTAssertTrue(confirmation.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS %@ AND label CONTAINS '@'", bookTitle)).firstMatch.exists)
+            tap(confirmation.buttons["Cancel"].firstMatch)
+            XCTAssertTrue(confirmation.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(upload.isEnabled)
+            tap(upload)
+            tap(confirmation.buttons["Upload Original"].firstMatch)
             XCTAssertTrue(upload.waitForNonExistence(timeout: 30), "The original has not reached the cloud library")
+            XCTAssertTrue(app.staticTexts["Original uploaded."].firstMatch.waitForExistence(timeout: 10))
         } else {
             let download = cloudAction("download")
             tap(download)
             XCTAssertTrue(download.waitForNonExistence(timeout: 30), "The original has not reached the local library")
+            XCTAssertTrue(app.staticTexts["Original downloaded."].firstMatch.waitForExistence(timeout: 10))
             returnToLibrary()
             tap(book)
             verifyText(passage)

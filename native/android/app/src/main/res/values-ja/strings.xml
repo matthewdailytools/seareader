@@ -518,4 +518,6 @@
     <string name="cloud_original_too_large">原本の上限は 25 MiB です。</string>
     <string name="cloud_transfer_running">原本を転送しています…</string>
     <string name="cloud_transfer_complete">原本の転送が完了しました。</string>
+    <string name="cloud_original_changed">クラウドの書誌情報が変わりました。原本の一覧を開き直してください。</string>
+    <string name="cloud_original_unmapped">原本をダウンロードしました。一部の読書位置またはしおりを特定できませんでした。</string>
 </resources>

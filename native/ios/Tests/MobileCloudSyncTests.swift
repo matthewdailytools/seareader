@@ -39,12 +39,19 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertNil(mobile.localBook(for: original))
         XCTAssertFalse(mobile.originalBelongsToAnotherAccount(original))
         await mobile.download(original)
-        XCTAssertEqual(mobile.message, .complete)
+        XCTAssertEqual(mobile.message, .originalDownloaded)
         let restored = try XCTUnwrap(mobile.localBook(for: original))
         XCTAssertEqual(library.books.map(\.id), [downloaded.id])
         XCTAssertEqual(restored.sourcePosition, ReadingPosition(offset: 5))
         XCTAssertEqual(restored.marks?.map(\.id), [bookmark.id])
         XCTAssertEqual(try Data(contentsOf: library.url(for: restored)), bytes)
+        let repaired = await relay.snapshot
+        XCTAssertTrue(repaired.progress.isEmpty)
+        XCTAssertTrue(repaired.bookmarks.isEmpty)
+        await mobile.synchronize()
+        let synced = await relay.snapshot
+        XCTAssertEqual(synced.progress.map(\.anchor), [.txt(offset: 5, encoding: "utf-8")])
+        XCTAssertEqual(synced.bookmarks.map(\.label), [bookmark.note])
 
         await mobile.signOut()
         await relay.switchAccount()
@@ -62,6 +69,127 @@ final class MobileCloudSyncTests: XCTestCase {
         let downloadRequests = await relay.originalDownloads
         XCTAssertEqual(downloadRequests, 2)
         XCTAssertEqual(try Data(contentsOf: library.url(for: downloaded)), bytes)
+    }
+
+    func testOriginalUploadRejectsAChangedAccountOrRestoredBook() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = MobileLibrary(directory: folder.appendingPathComponent("Library"))
+        let source = folder.appendingPathComponent("Harbor.txt")
+        try Data("My local manuscript.".utf8).write(to: source)
+        try await library.importFile(source)
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        await mobile.synchronize()
+        let firstAccount = try XCTUnwrap(mobile.identity?.accountId)
+        let displayed = try XCTUnwrap(mobile.shelf.first)
+        await mobile.signOut()
+        await relay.switchAccount()
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        await mobile.synchronize()
+        let currentAccount = try XCTUnwrap(mobile.identity?.accountId)
+        XCTAssertNotEqual(firstAccount, currentAccount)
+        XCTAssertEqual(mobile.shelf, [displayed])
+        await mobile.upload(displayed, accountID: firstAccount)
+        try await relay.restoreBook(displayed.id)
+        await mobile.upload(displayed, accountID: currentAccount)
+        XCTAssertEqual(mobile.message, .originalChanged)
+        await mobile.synchronize()
+        XCTAssertNotEqual(mobile.shelf, [displayed])
+        await mobile.upload(displayed, accountID: currentAccount)
+        let uploads = await relay.originalUploads
+        XCTAssertEqual(uploads, 0)
+        XCTAssertEqual(mobile.shelf.first?.hasOriginal, false)
+    }
+
+    func testOriginalTransfersDoNotSyncOtherBooksOrDrainThePendingQueue() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = MobileLibrary(directory: folder.appendingPathComponent("Library"))
+        func addBook(_ name: String) async throws -> MobileBook {
+            let source = folder.appendingPathComponent(name + ".txt")
+            try Data("\(name) starts here.\nAnother chapter of the fixture.".utf8).write(to: source)
+            return try await library.importFile(source)
+        }
+        let upload = try await addBook("Harbor")
+        let other = try await addBook("Other")
+        let otherID = try XCTUnwrap(other.cloudID)
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let bytes = Data("Downloaded manuscript.\nAnother chapter of the fixture.".utf8)
+        await relay.seedOriginal(bytes)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        await mobile.synchronize()
+        let account = try XCTUnwrap(mobile.identity?.accountId)
+        let outgoing = try XCTUnwrap(mobile.shelf.first { $0.id == upload.cloudID })
+        let incoming = try XCTUnwrap(mobile.shelf.first(where: \.hasOriginal))
+
+        library.update(other.id) { $0.marks = [MobileMark(chapter: 0, offset: 8, note: "Queued bookmark")] }
+        await relay.disconnectNextBookmarkPush()
+        await mobile.synchronize()
+        XCTAssertEqual(mobile.message, .retry)
+        let pending = await relay.bookmarkPushes
+        XCTAssertEqual(pending.count, 1)
+        let queuedID = try XCTUnwrap(pending.first?.opId)
+        let cursor = await relay.snapshot.cursor
+        let privateBook = try await addBook("Local only")
+        library.update(privateBook.id) {
+            $0.sourcePosition = ReadingPosition(offset: 7)
+            $0.marks = [MobileMark(chapter: 0, offset: 14, note: "Private bookmark")]
+        }
+        await relay.setProgress(bookID: otherID, anchor: .txt(offset: 25, encoding: "utf-8"))
+        await relay.addReadingFromAnotherDevice(bookID: incoming.id)
+
+        await mobile.upload(outgoing, accountID: account)
+        XCTAssertEqual(mobile.message, .originalUploaded)
+        XCTAssertEqual(mobile.shelf.first { $0.id == outgoing.id }?.hasOriginal, true)
+        await mobile.download(incoming)
+        XCTAssertEqual(mobile.message, .originalDownloaded)
+        let imported = try XCTUnwrap(mobile.localBook(for: incoming))
+        XCTAssertEqual(try Data(contentsOf: library.url(for: imported)), bytes)
+        XCTAssertEqual(imported.sourcePosition, ReadingPosition(offset: 25))
+        XCTAssertEqual(imported.marks?.map(\.note), ["Remote marker"])
+        let afterTransfers = await relay.snapshot
+        XCTAssertEqual(Set(afterTransfers.books.map(\.id)), [outgoing.id, incoming.id, otherID])
+        XCTAssertEqual(afterTransfers.bookmarks.map(\.label), ["Remote marker"])
+        let afterPushes = await relay.bookmarkPushes
+        XCTAssertEqual(afterPushes.map(\.opId), pending.map(\.opId))
+        XCTAssertNil(library.books.first { $0.id == other.id }?.sourcePosition)
+        let ledger = library.directory.appendingPathComponent("CloudReading/\(account.lowercased())-v1.json")
+        let state = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: ledger)) as? [String: Any])
+        let cached = try XCTUnwrap(state["remote"] as? [String: Any])
+        XCTAssertEqual(cached["cursor"] as? Int64, cursor)
+
+        let reopenedLibrary = MobileLibrary(directory: library.directory)
+        let reopened = MobileCloudSync(library: reopenedLibrary, client: client)
+        await reopened.prepare()
+        XCTAssertEqual(reopened.shelf.first { $0.id == outgoing.id }?.hasOriginal, true)
+        XCTAssertEqual(reopened.localBook(for: incoming)?.marks, imported.marks)
+        await reopened.synchronize()
+        XCTAssertEqual(reopened.message, .complete)
+        let synced = await relay.snapshot
+        XCTAssertEqual(synced.books.count, 4)
+        XCTAssertEqual(synced.progress.first { $0.id == privateBook.cloudID }?.anchor, .txt(offset: 7, encoding: "utf-8"))
+        XCTAssertEqual(Set(synced.bookmarks.map(\.label)), ["Queued bookmark", "Private bookmark", "Remote marker"])
+        XCTAssertEqual(reopenedLibrary.books.first { $0.id == other.id }?.sourcePosition, ReadingPosition(offset: 25))
+        let pushes = await relay.bookmarkPushes
+        XCTAssertEqual(pushes.prefix(2).map(\.opId), [queuedID, queuedID])
     }
 
     func testWorkOSCanReopenAfterTheInitialBrowserLaunchFails() async throws {
@@ -724,6 +852,7 @@ private actor MockMobileCloud {
     private var books: [String: SeaReaderCloudBook] = [:]
     private var originals: [String: Data] = [:]
     private(set) var originalDownloads = 0
+    private(set) var originalUploads = 0
     private var progress: [String: SeaReaderCloudProgress] = [:]
     private var bookmarks: [String: SeaReaderCloudBookmark] = [:]
     private var deletedBookmarks: Set<String> = []
@@ -860,6 +989,20 @@ private actor MockMobileCloud {
             return try reply([:], request)
         case "/api/v1/sync/snapshot":
             return try encoded(snapshot, request)
+        case let path where request.httpMethod == "PUT" && path.hasSuffix("/original"):
+            originalUploads += 1
+            let bytes = try XCTUnwrap(request.httpBody)
+            let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            let prior = try XCTUnwrap(books.values.first { $0.sha256 == digest })
+            XCTAssertEqual(path, "/api/v1/books/\(prior.id)/original")
+            XCTAssertFalse(prior.hasOriginal)
+            let updated = SeaReaderCloudBook(id: prior.id, bookId: prior.id, rev: prior.rev + 1,
+                                             format: prior.format, sha256: digest, title: prior.title,
+                                             author: prior.author, hasOriginal: true, restoredAtRev: prior.restoredAtRev)
+            books[prior.id] = updated
+            originals[path] = bytes
+            events.append(.init(kind: .book, id: prior.id, entity: .book(updated)))
+            return try encoded(["book": updated], request)
         case let path where request.httpMethod == "GET" && originals[path] != nil:
             let bytes = try XCTUnwrap(originals[path])
             let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",

@@ -11,7 +11,8 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.UUID
 
-internal data class CloudOriginal(val id: String, val title: String, val original: Boolean, val author: String? = null)
+internal data class CloudOriginal(val id: String, val title: String, val original: Boolean, val author: String? = null,
+                                 val restoredAt: Long? = null)
 
 internal data class CloudLocalOriginals(val available: Set<String>, val foreign: Set<String>)
 
@@ -146,6 +147,44 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     }
 
     private fun journalFile(account: String) = AtomicFile(File(records, "cloud-sync-$account.json"))
+
+    fun originals(session: CloudSession): List<CloudOriginal> =
+        api.snapshot(session).rows("books").map { it.original() }
+
+    // Transferring a file must never flush the outbox or consume another book's changes.
+    fun transferOriginal(session: CloudSession, selected: CloudOriginal): Int = synchronized(syncLock) {
+        val account = session.accountKey
+        val path = journalFile(account)
+        val journal = load(path)
+        val remote = Remote.from(api.snapshot(session))
+        val id = selected.id
+        val row = remote.books[id]
+        if (row == null || row.original() != selected) throw CloudApiFailure("original_changed")
+        if (!selected.original) {
+            val receipt = upload(session, id)
+            if (receipt.optString("id") != id || !receipt.optBoolean("hasOriginal")) throw CloudApiFailure("invalid_response")
+            return@synchronized 0
+        }
+
+        val repairing = library.books().any { it.cloudId == id }
+        val imported = download(session, selected)
+        // Missing bytes can be restored without changing existing local edits or their sync baseline.
+        if (repairing || imported.cloudOriginalOwner != account || imported.opened > 0 ||
+            library.marks(imported.id).isNotEmpty()) return@synchronized 0
+        val item = Local(id, imported)
+        val (_, unavailable) = applyRemote(remote, journal.remote, mapOf(id to item), emptySet(), account, journal)
+        journal.local = journal.local + (id to item.baseline())
+        // Remember only the revisions used by this import. A first transfer precedes any full sync.
+        val previous = journal.remote ?: Remote(mutableMapOf(), mutableMapOf(), mutableMapOf(), mutableMapOf(), 0)
+        previous.books[id] = row
+        previous.progress.remove(id)
+        remote.progress[id]?.let { previous.progress[id] = it }
+        previous.bookmarks.values.removeAll { it.optString("bookId") == id }
+        previous.bookmarks.putAll(remote.bookmarks.filterValues { it.optString("bookId") == id })
+        journal.remote = previous
+        save(path, journal)
+        unavailable
+    }
 
     fun upload(session: CloudSession, id: String) = synchronized(syncLock) {
         val book = library.books().firstOrNull { it.cloudId == id && it.originalAvailableTo(session.accountKey) }
@@ -699,10 +738,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                     conflict.getString("id"), row.cloudLong("rev"), book.restoration())
             }
             return CloudSyncResult(sent, received, pending, rejected, unavailable, candidates,
-                books.values.map {
-                    CloudOriginal(it.getString("id"), it.getString("title"), it.optBoolean("hasOriginal"), it.opt("author") as? String)
-                },
-                bookmarkReviews, bookmarkReviewChanged)
+                books.values.map { it.original() }, bookmarkReviews, bookmarkReviewChanged)
         }
 
         companion object {
@@ -731,6 +767,8 @@ private fun checkInterrupted() {
 }
 
 private fun JSONObject.restoration() = if (isNull("restoredAtRev")) null else cloudLong("restoredAtRev")
+private fun JSONObject.original() = CloudOriginal(getString("id"), getString("title"), optBoolean("hasOriginal"),
+    opt("author") as? String, restoration())
 private fun JSONObject.anchor(key: String = "anchor") = optJSONObject(key)?.let(CloudReadingAnchor::parse)
 private fun JSONObject.bookmarkVersion() = anchor()?.let {
     CloudBookmarkVersion(it, (opt("label") as? String).orEmpty(), cloudLong("rev"))
