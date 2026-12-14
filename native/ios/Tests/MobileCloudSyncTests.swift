@@ -520,6 +520,37 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(pushes.prefix(2).map(\.opId), [queuedID, queuedID])
     }
 
+    func testWorkOSStartUsesTheAppLocalizationAndMapsRegionalTags() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let selected = try XCTUnwrap(Bundle.main.preferredLocalizations.first)
+        let cases: [(String?, String)] = [
+            (nil, selected), ("en-US", "en"), ("ja-JP", "ja"), ("en_GB", "en"),
+            ("zh-Hans-CN", "zh-Hans"), ("zh-Hant-TW", "zh-Hans"), ("ko-KR", "zh-Hans")
+        ]
+        for (locale, expected) in cases {
+            let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+                let url = try XCTUnwrap(request.url)
+                XCTAssertEqual(url.path, "/api/v1/auth/native/start")
+                let body = try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody))
+                XCTAssertEqual(body["locale"], expected, locale ?? "App language")
+                // Stop at the start request without opening a browser or polling for authorization.
+                let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 429, httpVersion: nil, headerFields: nil))
+                return (Data(#"{"error":"rate_limited"}"#.utf8), response)
+            }
+            let mobile = MobileCloudSync(library: MobileLibrary(directory: directory), client: client, openBrowser: { _ in
+                XCTFail("Unexpected browser launch")
+                return false
+            })
+            if let locale { mobile.signIn(locale: locale) } else { mobile.signIn() }
+            await waitForSignIn(mobile)
+            XCTAssertEqual(mobile.message, .rateLimited)
+        }
+    }
+
     func testWorkOSCanReopenAfterTheInitialBrowserLaunchFails() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

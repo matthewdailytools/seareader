@@ -63,6 +63,11 @@ export async function runSmoke(baseUrl) {
   }
 
   await Promise.all([
+    ...[['en-US', 'en'], ['ja_JP', 'ja'], ['zh-Hans-CN', 'zh-Hans']].map(async ([locale, expected]) => {
+      const result = await request(`/auth/native/result?locale=${locale}&status=failed`);
+      assert.equal(result.status, 200);
+      assert.ok((await result.text()).includes(`<html lang="${expected}">`), locale);
+    }),
     ...pagesByLocale.map(({ path }) => path).filter((path) => path !== '/').map(async (canonical) => {
       const response = await request(canonical.slice(0, -1));
       assert.equal(response.status, 200, canonical);

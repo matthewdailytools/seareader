@@ -135,6 +135,29 @@ async function fixture(t, siteOrigin = origin) {
   return { DB, env, exchanges, authorize, call, identity, native };
 }
 
+test("native WorkOS return pages match the app language for regional locale tags", async (t) => {
+  const { call, native } = await fixture(t);
+  for (const [locale, language, cancelled] of [
+    ["en-US", "en", false],
+    ["ja-JP", "ja", true],
+    ["en_GB", "en", true],
+    ["ja", "ja", false],
+    ["zh-Hans-CN", "zh-Hans", false],
+    ["ko-KR", "zh-Hans", true],
+    ["en/invalid", "zh-Hans", true],
+  ]) {
+    const app = await native({ locale });
+    const browser = await app.authorizeBrowser();
+    const result = await browser.callback(cancelled ? { state: browser.state, error: "access_denied" } : undefined);
+    const path = result.headers.get("Location");
+    assert.equal(path, `/auth/native/result?locale=${language}&status=${cancelled ? "failed" : "success"}`, locale);
+    const page = await call(path, { requestOrigin: null });
+    assert.equal(page.status, 200);
+    assert.ok((await page.text()).includes(`<html lang="${language}">`), locale);
+    assert.equal((await app.redeem()).status, cancelled ? 410 : 200);
+  }
+});
+
 test("native WorkOS authorization links the same account and issues exactly one app device", async (t) => {
   const { authorize, call, identity, native } = await fixture(t);
   const browser = await authorize();

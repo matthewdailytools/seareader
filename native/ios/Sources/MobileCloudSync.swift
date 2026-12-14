@@ -356,7 +356,8 @@ final class MobileCloudSync: ObservableObject {
         return account != nil
     }
 
-    func signIn(locale: String) {
+    // Use the localization iOS selected for SeaReader, including its per-app language setting.
+    func signIn(locale: String = Bundle.main.preferredLocalizations.first ?? "zh-Hans") {
         guard !busy, signInTask == nil, identity == nil else { return }
         signingIn = true
         signInTask = Task {
@@ -373,7 +374,9 @@ final class MobileCloudSync: ObservableObject {
                 }
                 let fallback = UIDevice.current.userInterfaceIdiom == .pad ? "SeaReader for iPad" : "SeaReader for iPhone"
                 let name = MobileCloudReading.label(UIDevice.current.name, fallback: fallback)
-                let flow = try await client.startWorkOS(locale: locale, deviceName: name)
+                let language = Locale(identifier: locale).language.languageCode?.identifier ?? "zh"
+                let flow = try await client.startWorkOS(locale: ["en", "ja"].contains(language) ? language : "zh-Hans",
+                                                        deviceName: name)
                 do {
                     try Task.checkCancellation()
                     #if DEBUG && targetEnvironment(simulator) && SEAREADER_LIVE_WORKOS_QA

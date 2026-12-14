@@ -83,7 +83,7 @@ struct MobileCloudAccountView: View {
                     }
                 } else {
                     Button {
-                        cloud.signIn(locale: Locale.preferredLanguages.first ?? "en")
+                        cloud.signIn()
                     } label: {
                         Label {
                             Text("使用 WorkOS 登录或注册", tableName: "MobileCloud")

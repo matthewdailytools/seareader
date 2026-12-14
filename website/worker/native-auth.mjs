@@ -13,7 +13,14 @@ const browserPage = {
 };
 
 function language(locale) {
-  return typeof locale === "string" && Object.hasOwn(browserPage, locale) ? locale : "zh-Hans";
+  if (typeof locale !== "string") return "zh-Hans";
+  // Older native clients send system identifiers such as en-US or ja_JP.
+  try {
+    const code = new Intl.Locale(locale.replaceAll("_", "-")).language;
+    return Object.hasOwn(browserPage, code) ? code : "zh-Hans";
+  } catch {
+    return "zh-Hans";
+  }
 }
 
 export async function startNativeWorkos(request, db, normalizeDeviceName) {
