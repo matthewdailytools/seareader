@@ -376,7 +376,8 @@ class LibraryTestRunner : Instrumentation() {
                     "selected-text-note" -> verifySelectedTextNote()
                     "download-faults" -> {
                         verifyDownloadFaults(checkNotNull(queueFaults))
-                        "PASS: interrupted download recovery, empty response retry, HTML response and size limit"
+                        "PASS: interrupted download recovery, empty response retry, HTML response and size limit; " +
+                            "disguised HTML rejected, EPUB retry and explicit HTML preview/import"
                     }
                     else -> verifyMultilingualReaders(multilingual)
                 }
@@ -14335,6 +14336,7 @@ class LibraryTestRunner : Instrumentation() {
         val empty = base.resolve("empty.epub")
         try {
             queue.wifiOnly = false
+            verifyDisguisedHtml(queue, fixture, ids)
             val interrupted = queue.enqueue(base.resolve("interrupted.epub"), "Interrupted.epub").also(ids::add)
             awaitDownload(queue, interrupted, DownloadManager.STATUS_FAILED)
             check(runCatching { queue.open(interrupted).close() }.isFailure)
@@ -14359,7 +14361,7 @@ class LibraryTestRunner : Instrumentation() {
                 val failedEmpty = SourceDownloads(targetContext).records().single { it.id == emptyId }
                 check(failedEmpty.rejection == SourceDownloads.Rejection.EMPTY)
                 check(runCatching { queue.copyPreview(failedEmpty.id, cache) }.isFailure)
-                retryEmptyDownloadInQueue(failedEmpty.name)
+                retryRejectedDownloadInQueue(failedEmpty.name, R.string.download_rejected_empty)
                 val replacement = queue.records().single { it.url == empty }
                 val retriedEmpty = replacement.id.also(ids::add)
                 check(retriedEmpty != emptyId && replacement.name == failedEmpty.name && replacement.queueOrder == failedEmpty.queueOrder)
@@ -14391,6 +14393,63 @@ class LibraryTestRunner : Instrumentation() {
         } finally {
             ids.forEach(queue::remove)
             queue.wifiOnly = wifiOnly
+        }
+    }
+
+    private fun verifyDisguisedHtml(queue: SourceDownloads, fixture: String, ids: MutableList<Long>) {
+        val base = BookSources.address(fixture).resolve("/faults/${UUID.randomUUID()}/")
+        val cache = File(targetContext.cacheDir, "html-response-${UUID.randomUUID()}").apply { check(mkdir()) }
+        try {
+            for (name in listOf("masked.epub", "masked-text.epub")) {
+                val rejected = queue.enqueue(base.resolve(name), name).also(ids::add)
+                if (name == "masked-text.epub") {
+                    // Enter between DownloadManager completing and the app's next background poll.
+                    val manager = targetContext.getSystemService(DownloadManager::class.java)
+                    val query = DownloadManager.Query().setFilterById(rejected)
+                    val deadline = SystemClock.elapsedRealtime() + 15_000
+                    while (!manager.query(query).use { row ->
+                        row.moveToFirst() && row.getInt(row.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) ==
+                            DownloadManager.STATUS_SUCCESSFUL
+                    }) {
+                        check(SystemClock.elapsedRealtime() < deadline) { "System download did not complete" }
+                        Thread.sleep(100)
+                    }
+                    runOnMainSync { check(queue.records().single { it.id == rejected }.isActive) }
+                    check(runCatching { queue.copyPreview(rejected, cache) }.isFailure)
+                    check(cache.list().isNullOrEmpty())
+                }
+                awaitDownload(queue, rejected, DownloadManager.STATUS_FAILED)
+                val restarted = SourceDownloads(targetContext)
+                val record = restarted.records().single { it.id == rejected }
+                check(record.rejection == SourceDownloads.Rejection.UNEXPECTED_HTML && !record.needsCleanup) { record }
+                check(runCatching { restarted.open(rejected).close() }.isFailure)
+                check(runCatching { restarted.copyPreview(rejected, cache) }.isFailure && cache.list().isNullOrEmpty())
+            }
+            val failed = queue.records().single { it.url == base.resolve("masked.epub") }
+            val connection = base.resolve("recover").toURL().openConnection() as java.net.HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                check(connection.responseCode == 204)
+            } finally {
+                connection.disconnect()
+            }
+            retryRejectedDownloadInQueue(failed.name, R.string.download_rejected_html)
+            val replacement = queue.records().single { it.url == failed.url }
+            ids.add(replacement.id)
+            check(replacement.id != failed.id && replacement.name == failed.name && replacement.queueOrder == failed.queueOrder)
+            awaitDownload(queue, replacement.id, DownloadManager.STATUS_SUCCESSFUL)
+            val restored = queue.copyPreview(replacement.id, cache)
+            check(restored.readBytes().contentEquals(base.resolve("/books/harbor-notes.epub").toURL().openStream().use { it.readBytes() }))
+            NativeDocument.open(restored).use { check(it.format == "EPUB" && it.title == "Harbor Notes") }
+
+            val html = queue.enqueue(base.resolve("masked.html"), "masked.html").also(ids::add)
+            awaitDownload(queue, html, DownloadManager.STATUS_SUCCESSFUL)
+            NativeDocument.open(queue.copyPreview(html, cache)).use {
+                check(it.format == "HTML" && it.title == "Harbor Gate" && it.text(0).orEmpty().contains("Sign in to read"))
+            }
+            verifyDownloadShelfTransfer(queue.records().single { it.id == html }, R.string.library)
+        } finally {
+            cache.deleteRecursively()
         }
     }
 
@@ -14442,21 +14501,21 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun retryEmptyDownloadInQueue(name: String) {
+    private fun retryRejectedDownloadInQueue(name: String, rejection: Int) {
         val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
         val previous = settings.all["source_show_downloads"] as? Boolean
         val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
             clickMultilingualControl(activity, R.string.sources)
             clickMultilingualControl(activity, R.string.downloads)
-            val status = "$name · ${activity.getString(R.string.download_rejected_empty)}"
+            val status = "$name · ${activity.getString(rejection)}"
             val retry = waitForReaderView(activity, status) { view ->
                 if ((view as? TextView)?.text?.toString() != status) return@waitForReaderView null
                 val list = view.parent as ViewGroup
                 val actions = list.getChildAt(list.indexOfChild(view) + 1) as ViewGroup
                 val buttons = (0 until actions.childCount).map { actions.getChildAt(it) as Button }
                 check(buttons.map { it.text.toString() } == listOf(activity.getString(R.string.retry),
-                    activity.getString(R.string.remove))) { "The empty download offered unexpected actions" }
+                    activity.getString(R.string.remove))) { "The rejected download $name offered unexpected actions" }
                 buttons.first()
             }
             runOnMainSync { check(retry.performClick()) }

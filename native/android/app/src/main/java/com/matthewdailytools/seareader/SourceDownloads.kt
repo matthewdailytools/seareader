@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
+import android.system.Os
 import android.system.OsConstants
 import org.json.JSONObject
 import java.io.File
@@ -22,7 +23,7 @@ internal class SourceDownloads(
         val id: Long, val url: URI, val name: String, val status: Int,
         val libraryBookId: String? = null, val queueOrder: Long = id,
         val rejection: Rejection? = null, val wifiOnly: Boolean = false, val pause: Pause? = null,
-        val needsCleanup: Boolean = false
+        val needsCleanup: Boolean = false, val pendingInspection: Boolean = false
     ) {
         val isActive: Boolean
             get() = status == DownloadManager.STATUS_PENDING || status == DownloadManager.STATUS_RUNNING ||
@@ -77,7 +78,8 @@ internal class SourceDownloads(
             else previousRecord?.let { JSONObject(it).optLong("queueOrder", replacing) } ?: replacing
         val change = entries.edit()
             .putString(id.toString(), JSONObject().put("url", url.toString()).put("name", name)
-                .put("queueOrder", queueOrder).put("wifiOnly", restrictToWifi).toString())
+                .put("queueOrder", queueOrder).put("wifiOnly", restrictToWifi)
+                .put(CHECK_CONTENT, !isHtmlBook(name)).toString())
         val pendingReplacement = previousRecord?.let { JSONObject(it).put(CLEANUP, REMOVE_RECORD) }
         if (previousKey != null && pendingReplacement != null) change.putString(previousKey, pendingReplacement.toString())
         if (!change.commit()) {
@@ -105,11 +107,43 @@ internal class SourceDownloads(
         check(enqueueJournal.edit().remove(KNOWN_DOWNLOADS).commit()) { "无法保存下载记录" }
     }
 
-    fun records(): List<Download> = systemRecords().map(::displayState)
+    fun records(): List<Download> = systemRecords().map { displayState(it) }
 
-    private fun displayState(job: Download): Download =
-        if (job.status == DownloadManager.STATUS_SUCCESSFUL && job.id in missingCopies)
-            job.copy(status = DownloadManager.STATUS_FAILED) else job
+    private fun displayState(job: Download, refresh: Boolean = false): Download {
+        if (job.status != DownloadManager.STATUS_SUCCESSFUL) return job
+        // Never read attachments while drawing the queue or holding its lock. New transfers
+        // cannot offer Preview / Import until a worker has checked their actual contents.
+        val canInspect = Looper.myLooper() !== Looper.getMainLooper() && !Thread.holdsLock(entries)
+        if (canInspect && (job.pendingInspection || refresh)) {
+            val html = try {
+                openCopy(job.id).use { isUnexpectedHtml(job.name, it) }
+            } catch (_: Exception) {
+                // openCopy tracks confirmed loss. A provider outage must not invalidate a download.
+                null
+            }
+            if (html == true) {
+                val rejected = reject(job.id, Rejection.UNEXPECTED_HTML)
+                return job.copy(status = rejected.status, rejection = rejected.rejection,
+                    needsCleanup = rejected.needsCleanup, pendingInspection = false)
+            }
+            if (html == false && job.pendingInspection) {
+                synchronized(entries) {
+                    val key = job.id.toString()
+                    val record = entries.getString(key, null)?.let(::JSONObject)
+                    if (record?.optBoolean(CHECK_CONTENT) == true) {
+                        record.remove(CHECK_CONTENT)
+                        entries.edit().putString(key, record.toString()).apply()
+                    }
+                }
+                return job.copy(pendingInspection = false)
+            }
+        }
+        return when {
+            job.id in missingCopies -> job.copy(status = DownloadManager.STATUS_FAILED)
+            job.pendingInspection -> job.copy(status = DownloadManager.STATUS_PENDING)
+            else -> job
+        }
+    }
 
     private fun systemRecords(): List<Download> = synchronized(entries) {
         runCatching(::recoverInterruptedEnqueue)
@@ -126,7 +160,8 @@ internal class SourceDownloads(
         val state = downloadStatus(id, stored)
         Download(id, URI(stored.getString("url")), name, state.status,
             stored.optString("libraryBookId").takeIf { it.isNotEmpty() }, stored.optLong("queueOrder", id),
-            state.rejection, stored.optBoolean("wifiOnly"), state.pause, cleanupDeferred || state.needsCleanup)
+            state.rejection, stored.optBoolean("wifiOnly"), state.pause, cleanupDeferred || state.needsCleanup,
+            state.status == DownloadManager.STATUS_SUCCESSFUL && stored.optBoolean(CHECK_CONTENT))
     }.sortedByDescending { it.queueOrder }
 
     data class Snapshot(val records: List<Download>, val needsMonitoring: Boolean)
@@ -143,19 +178,9 @@ internal class SourceDownloads(
         }
         // Check completed attachments outside the queue lock, on resume and when transfers
         // settle. Avoid reopening the entire queue on every 750 ms transfer update.
-        if (Looper.myLooper() !== Looper.getMainLooper()) {
-            if (!polling || !snapshot.needsMonitoring) {
-                snapshot.records.filter { it.status == DownloadManager.STATUS_SUCCESSFUL }.forEach { job ->
-                    try {
-                        openCopy(job.id).close()
-                    } catch (_: Exception) {
-                        // openCopy tracks confirmed loss. A provider outage must not invalidate a download.
-                    }
-                }
-            }
-            polling = snapshot.needsMonitoring
-        }
-        return Snapshot(snapshot.records.map(::displayState), snapshot.needsMonitoring)
+        val records = snapshot.records.map { displayState(it, refresh = !polling || !snapshot.needsMonitoring) }
+        polling = snapshot.needsMonitoring || records.any { it.isActive || it.needsCleanup }
+        return Snapshot(records, polling)
     }
 
     private fun recordedRejection(record: JSONObject): Rejection? =
@@ -177,11 +202,10 @@ internal class SourceDownloads(
             val type = row.getString(row.getColumnIndexOrThrow(DownloadManager.COLUMN_MEDIA_TYPE))
                 ?.substringBefore(';')?.trim()
             val html = type.equals("text/html", ignoreCase = true)
-            val htmlBook = name.endsWith(".html", ignoreCase = true) || name.endsWith(".xhtml", ignoreCase = true)
             val rejected = when {
                 total > MAX_DOWNLOAD_BYTES || received > MAX_DOWNLOAD_BYTES -> Rejection.TOO_LARGE
                 state == DownloadManager.STATUS_SUCCESSFUL && received == 0L -> Rejection.EMPTY
-                state == DownloadManager.STATUS_SUCCESSFUL && html && !htmlBook -> Rejection.UNEXPECTED_HTML
+                state == DownloadManager.STATUS_SUCCESSFUL && html && !isHtmlBook(name) -> Rejection.UNEXPECTED_HTML
                 else -> null
             }
             val pause = if (state == DownloadManager.STATUS_PAUSED) {
@@ -195,6 +219,21 @@ internal class SourceDownloads(
             DownloadState(state, rejected, pause)
         }
         val rejection = snapshot.rejection ?: return snapshot
+        return reject(id, rejection)
+    }
+
+    private fun isHtmlBook(name: String) = name.endsWith(".html", true) || name.endsWith(".xhtml", true)
+
+    private fun isUnexpectedHtml(name: String, descriptor: ParcelFileDescriptor): Boolean {
+        if (isHtmlBook(name)) return false
+        // Some login and error pages arrive as generic binary data. A positional read
+        // preserves every byte for the preview or import using this same descriptor.
+        val prefix = ByteArray(4096)
+        val count = Os.pread(descriptor.fileDescriptor, prefix, 0, prefix.size, 0L)
+        return count > 0 && StructuredDocument.isHtmlPrefix(if (count == prefix.size) prefix else prefix.copyOf(count))
+    }
+
+    private fun reject(id: Long, rejection: Rejection): DownloadState {
         return synchronized(entries) {
             val key = id.toString()
             val original = entries.getString(key, null)
@@ -242,7 +281,17 @@ internal class SourceDownloads(
             downloadStatus(id, record).status != DownloadManager.STATUS_SUCCESSFUL) {
             throw IOException("该下载已不可用。")
         }
-        return ParcelFileDescriptor.AutoCloseInputStream(openCopy(id))
+        val descriptor = openCopy(id)
+        try {
+            if (isUnexpectedHtml(record.getString("name"), descriptor)) {
+                reject(id, Rejection.UNEXPECTED_HTML)
+                throw IOException("该下载已不可用。")
+            }
+            return ParcelFileDescriptor.AutoCloseInputStream(descriptor)
+        } catch (error: Exception) {
+            descriptor.close()
+            throw error
+        }
     }
 
     fun copyPreview(id: Long, cache: File): File {
@@ -320,6 +369,7 @@ internal class SourceDownloads(
     companion object {
         const val CANCELLED = -1
         private const val KNOWN_DOWNLOADS = "knownDownloadIds"
+        private const val CHECK_CONTENT = "checkContent"
         private const val CLEANUP = "cleanupPending"
         private const val KEEP_RECORD = "keep"
         private const val REMOVE_RECORD = "remove"

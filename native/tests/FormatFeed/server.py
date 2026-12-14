@@ -160,6 +160,15 @@ def handler_for(feed, downloads, download_faults=False):
             if kind in ("page.html", "page.epub"):
                 self.send_resource(b"<html><body>Sample HTML page</body></html>", "text/html", head_only)
                 return True
+            if kind in ("masked.epub", "masked-text.epub", "masked.html"):
+                if token in recovered and kind.endswith(".epub"):
+                    sample = downloads["/books/harbor-notes.epub"]
+                    self.send_resource(sample.body, sample.media_type, head_only)
+                else:
+                    media_type = "text/plain" if kind == "masked-text.epub" else "application/octet-stream"
+                    page = '<!-- response -->\n<!doctype html><html><head><title>Harbor Gate</title></head><body>Sign in to read</body></html>'
+                    self.send_resource(page.encode("utf-8-sig"), media_type, head_only)
+                return True
             if kind == "swap.epub":
                 sample = downloads["/books/harbor-notes.epub"]
                 body = rich_footnote_epub() if token in recovered else sample.body

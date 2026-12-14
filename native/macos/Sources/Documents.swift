@@ -682,6 +682,26 @@ private enum DocumentError: LocalizedError {
 enum DocumentLoader {
     private static let documentLimit = 64 * 1024 * 1024
 
+    // Downloads use the same bounded probe as the reader, including XML declarations and comments.
+    static let prefixLimit = 16_384
+
+    static func markupFormat(in prefix: Data) -> ReaderFormat? {
+        guard prefix.contains(0x3c) else { return nil }
+        let markupProbe = (try? decodeText(prefix, readMarkupCharset: false)) ?? String(decoding: prefix, as: UTF8.self)
+        let root = markupProbe.replacingOccurrences(
+            of: #"\A\s*(?:(?:<\?xml\b[\s\S]*?\?>|<!--[\s\S]*?-->)\s*)*"#,
+            with: "", options: [.regularExpression, .caseInsensitive]
+        )
+        if root.range(of: #"\A<(?:[\w.-]+:)?FictionBook\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
+            return .fb2
+        }
+        if root.range(of: #"\A(?:<!doctype\s+html\b|<(?:[\w.-]+:)?html\b|<(?:head|body|article|main|section|div|table|h[1-6]|p|meta)\b)"#,
+                      options: [.regularExpression, .caseInsensitive]) != nil {
+            return .html
+        }
+        return nil
+    }
+
     static func epubSeriesMetadata(at url: URL) throws -> EPUBSeriesMetadata {
         try Task.checkCancellation()
         let archive = try BookArchive(url: url)
@@ -694,7 +714,7 @@ enum DocumentLoader {
                      preferLegacyKindle: Bool = false, fallbackTitle title: String? = nil) throws -> ReaderDocument {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
-        let prefix = try file.read(upToCount: 16_384) ?? Data()
+        let prefix = try file.read(upToCount: prefixLimit) ?? Data()
         guard !prefix.isEmpty else { throw DocumentError.empty }
         let fallbackTitle = title ?? url.deletingPathExtension().lastPathComponent
         if prefix.starts(with: [0x50, 0x4b, 0x03, 0x04]) || prefix.starts(with: [0x50, 0x4b, 0x05, 0x06]) {
@@ -809,17 +829,10 @@ enum DocumentLoader {
         guard byteCount <= documentLimit else { throw DocumentError.tooLarge }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard data.count <= documentLimit else { throw DocumentError.tooLarge }
-        let markupProbe = (try? decodeText(prefix, readMarkupCharset: false)) ?? String(decoding: prefix, as: UTF8.self)
-        let root = markupProbe.replacingOccurrences(
-            of: #"\A\s*(?:(?:<\?xml\b[\s\S]*?\?>|<!--[\s\S]*?-->)\s*)*"#,
-            with: "", options: [.regularExpression, .caseInsensitive]
-        )
-        if root.range(of: #"\A<(?:[\w.-]+:)?FictionBook\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
-            return try loadFB2(data, url: url, fallbackTitle: fallbackTitle)
-        }
-        if root.range(of: #"\A(?:<!doctype\s+html\b|<(?:[\w.-]+:)?html\b|<(?:head|body|article|main|section|div|table|h[1-6]|p|meta)\b)"#,
-                      options: [.regularExpression, .caseInsensitive]) != nil {
-            return try loadHTML(data, url: url, fallbackTitle: fallbackTitle)
+        switch markupFormat(in: prefix) {
+        case .fb2: return try loadFB2(data, url: url, fallbackTitle: fallbackTitle)
+        case .html: return try loadHTML(data, url: url, fallbackTitle: fallbackTitle)
+        default: break
         }
         let (text, encoding) = try decodePlainText(data, preferred: textEncoding)
         let probe = text.unicodeScalars.prefix(16_384)

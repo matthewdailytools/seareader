@@ -309,14 +309,18 @@ internal class StructuredDocument private constructor(
 
         private fun htmlText(markup: String) = Html.fromHtml(markup, Html.FROM_HTML_MODE_COMPACT).toString().trim()
 
-        fun isFictionBookPrefix(prefix: ByteArray): Boolean {
+        fun isFictionBookPrefix(prefix: ByteArray) = fictionRoot.containsMatchIn(markupPrefix(prefix))
+
+        fun isHtmlPrefix(prefix: ByteArray) = htmlRoot.containsMatchIn(markupPrefix(prefix))
+
+        private fun markupPrefix(prefix: ByteArray): String {
             // The parser detects the document's XML encoding; this probe only identifies the root.
             val charset = when {
                 prefix.getOrNull(0) == 0xFF.toByte() && prefix.getOrNull(1) == 0xFE.toByte() -> Charsets.UTF_16LE
                 prefix.getOrNull(0) == 0xFE.toByte() && prefix.getOrNull(1) == 0xFF.toByte() -> Charsets.UTF_16BE
                 else -> Charsets.UTF_8
             }
-            return fictionRoot.containsMatchIn(prefix.toString(charset).removePrefix("\uFEFF"))
+            return prefix.toString(charset).removePrefix("\uFEFF")
         }
 
         fun openFictionBook(bytes: ByteArray): NativeDocument? {

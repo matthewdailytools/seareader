@@ -8116,3 +8116,10 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 对本地站点分别以 Windows、macOS、iOS、Android 为设备名调用原生协议，逐次检查独立的客户端和 WorkOS S256 验证、待授权 202、取消回调 303 及再次兑换 410。结束预览后确认端口释放，临时站点及 D1 已清理。
 - 扩展 [四端登录与同步测试](website/test/workos.test.mjs)。在测试提供方和隔离数据库中，Android 退出重登后，再由同一账号的网页设备列出五个会话，按设备 ID 撤销 iOS。旧会话读取和上传进度均为 401。iOS 用新设备 ID 重登后，旧会话仍为 401，设备列表中的 ID 和四端的书目、进度、韩文书签、游标均与预期一致。
 - `scripts/with-scratch.sh node website/workflow.mjs check` 完成 4 条本地迁移、27／27 项自动测试、Wrangler HTTP 冒烟和部署预演。未修改线上数据或部署。此次真实认证到托管页与取消为止，完整线上登录及四端实装同步见[此前记录](#workos-public-all-four-native)。
+
+### SRC-02 识别伪装成 EPUB 的下载页面（2026-12-15）
+
+- 用 [FormatFeed 故障服务](native/tests/FormatFeed/server.py) 返回 HTTP 200、带 UTF-8 BOM 和前置注释的登录网页，分别标成 `application/octet-stream` 和 `text/plain`。修订前 Android 15 Pixel 6 的 DownloadManager 将 masked.epub 报为成功 8，预期失败 16。修复后，队列、预览和入库均拦截这两种页面，明确选择 HTML 的同一内容仍能预览与入库。服务恢复后从原任务重试，取得真正的 EPUB。
+- Android 在后台检查文件开头 4 KiB，打开文件时还在同一个描述符上做定位读取，覆盖系统刚完成、队列尚未刷新时的操作。以 `125fbc1f` 加下载修复与用例，在 Android 15 的 Pixel 6（1080×2400，420 dpi）和 Pixel Tablet（2560×1600，320 dpi）使用 [故障验收](native/tests/verify_android_multilingual.py) 的 `--download-faults-only` 流程，两端各通过一次。原生重试、重试原件字节比对、合法 HTML 预览模型和原生入库、断流、空文件、超限和换版均通过。无应用崩溃或数据库连接池警告。未签名 APK SHA-256 `43720bb009e533ae280432e1e46e033c1674e28b001ecf134774741af81471bf`，两台回读安装包 SHA-256 `60c34fdcd51a24eafbbbe070bfa88f398611eace08f6e93bb31d871d4efa4dbc`。16 KiB 对齐通过。
+- iOS 在发布下载前对完整文件的前 16 KiB 复用阅读器的标记识别，并拒绝未声明的 HTML 和 XHTML 响应。iPhone 16 Pro 模拟器 18.1，按 README 为 `native/ios/check.sh` 配置两个本地 HTTP 地址，Release [MobileSourceTests](native/ios/Tests/MobileSourceTests.swift) 26／26 通过，无跳过。包括真实 HTTP 的两类错误响应、重开与恢复、同书去重和明确 HTML 入库。另以 URLProtocol 模拟 206，把带 XML 声明的网页根标记保存在续传前段，验证失败且移除续传文件。共用解析器的 `native/macos/Tests/smoke.sh` 输出 190 条 PASS，退出码 0。
+- 以上为有界的文件开头检查，未覆盖任意网站或真机。临时下载源、测试书库、模拟器和编译中间文件均由各自测试入口回收。

@@ -351,6 +351,91 @@ final class MobileSourceTests: XCTestCase {
         XCTAssertTrue(library.books.isEmpty)
     }
 
+    func testMaskedLoginPagesCannotBePreviewedAsEPUBAndCanRetryAfterRestart() async throws {
+        guard let fixture = ProcessInfo.processInfo.environment["SEAREADER_QUEUE_FAULTS"],
+              let origin = URL(string: fixture),
+              let base = URL(string: "/faults/\(UUID().uuidString)/", relativeTo: origin)?.absoluteURL else {
+            throw XCTSkip("Set SEAREADER_QUEUE_FAULTS to run download failure fixtures.")
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let downloads = directory.appendingPathComponent("downloads")
+        let sources = MobileSources(directory: downloads)
+        let library = MobileLibrary(directory: directory.appendingPathComponent("library"))
+        for name in ["masked.epub", "masked-text.epub"] {
+            sources.enqueue(CatalogLink(url: base.appendingPathComponent(name), title: name,
+                                        action: .download, fileExtension: "epub"))
+            let job = try XCTUnwrap(sources.jobs.last)
+            try await waitForDownload(job.id, state: .failed, in: sources)
+            XCTAssertEqual(sources.jobs.last?.error, SourceError.unexpectedHTML.localizedDescription)
+            XCTAssertNil(sources.previewJob(job.id))
+            let file = sources.file(for: job)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.deletingLastPathComponent()
+                .appendingPathComponent(".resume").path))
+        }
+        let reopened = MobileSources(directory: downloads)
+        XCTAssertEqual(reopened.jobs.map(\.state), [.failed, .failed])
+        var repair = URLRequest(url: base.appendingPathComponent("recover"))
+        repair.httpMethod = "POST"
+        let (_, response) = try await URLSession.shared.data(for: repair)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+        for job in sources.jobs {
+            reopened.start(job.id)
+            try await waitForDownload(job.id, state: .downloaded, in: reopened)
+            let recovered = try XCTUnwrap(reopened.previewJob(job.id))
+            let file = reopened.file(for: recovered)
+            let preview = MobileReadingItem.preview(title: recovered.name, file: file)
+            let document = try await preview.load(in: library)
+            XCTAssertEqual(document.format, .epub)
+            try await library.importFile(file)
+        }
+        XCTAssertEqual(library.books.count, 1)
+
+        reopened.enqueue(CatalogLink(url: base.appendingPathComponent("masked.html"), title: "HTML",
+                                     action: .download, fileExtension: "html"))
+        let html = try XCTUnwrap(reopened.jobs.last)
+        try await waitForDownload(html.id, state: .downloaded, in: reopened)
+        let file = reopened.file(for: html)
+        let document = try await MobileReadingItem.preview(title: html.name, file: file).load(in: library)
+        XCTAssertEqual(document.format, .html)
+        try await library.importFile(file)
+        XCTAssertEqual(library.books.count, 2)
+    }
+
+    func testResumedDownloadChecksTheSavedPrefixForHTML() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureCatalogProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let sources = MobileSources(directory: directory, session: session)
+        let url = try XCTUnwrap(URL(string: "https://reader.invalid/policy/harbor-notes.epub?cellular=true"))
+        sources.enqueue(CatalogLink(url: url, title: "Range", action: .download, fileExtension: "epub"),
+                        allowCellular: false)
+        let job = try XCTUnwrap(sources.jobs.first)
+        try await waitForDownload(job.id, state: .failed, in: sources)
+        let file = sources.file(for: job)
+        let staging = file.deletingLastPathComponent().appendingPathComponent(".resume")
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures/harbor-notes.epub")
+        let length = try Data(contentsOf: fixture).count
+        let metadata = try JSONSerialization.data(withJSONObject: ["etag": "\"policy-qa\"", "length": length])
+        try metadata.write(to: staging.appendingPathComponent("validator.json"))
+        let page = "<?xml version=\"1.0\"?>\n<!-- login -->\n<x:html><body>Sign in</body></x:html>"
+        try Data(page.padding(toLength: 1024, withPad: " ", startingAt: 0).utf8)
+            .write(to: staging.appendingPathComponent("bytes"))
+
+        let reopened = MobileSources(directory: directory, session: session)
+        reopened.start(job.id, allowCellular: true)
+        try await waitForDownload(job.id, state: .failed, in: reopened)
+        XCTAssertEqual(reopened.jobs.first?.error, SourceError.unexpectedHTML.localizedDescription)
+        XCTAssertNil(reopened.previewJob(job.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staging.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
     func testPersistedPartialEPUBResumesFromHTTPRangeAfterReopen() async throws {
         guard let fixture = ProcessInfo.processInfo.environment["SEAREADER_QUEUE_FAULTS"],
               let origin = URL(string: fixture),

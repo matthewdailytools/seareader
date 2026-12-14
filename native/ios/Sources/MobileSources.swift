@@ -251,7 +251,8 @@ final class MobileSources: ObservableObject {
             throw SourceError.downloadFailed
         }
         guard http.expectedContentLength <= maximumBytes else { throw SourceError.tooLarge }
-        if http.mimeType == "text/html", !["html", "xhtml"].contains(fileExtension) {
+        let acceptsHTML = fileExtension == "html" || fileExtension == "xhtml"
+        if !acceptsHTML, http.mimeType == "text/html" || http.mimeType == "application/xhtml+xml" {
             throw SourceError.unexpectedHTML
         }
 
@@ -318,6 +319,14 @@ final class MobileSources: ObservableObject {
             throw SourceError.downloadFailed
         }
         guard total > 0 else { throw SourceError.downloadFailed }
+        if !acceptsHTML {
+            // A 206 response can omit the beginning of a disguised login page.
+            // Inspect the assembled file before publishing it or keeping the checkpoint.
+            let input = try FileHandle(forReadingFrom: temporary)
+            defer { try? input.close() }
+            let prefix = try input.read(upToCount: DocumentLoader.prefixLimit) ?? Data()
+            if DocumentLoader.markupFormat(in: prefix) == .html { throw SourceError.unexpectedHTML }
+        }
         retain = true
     }
 
