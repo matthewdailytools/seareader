@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 
 @MainActor
 enum MacCloudSyncTests {
@@ -6,6 +7,7 @@ enum MacCloudSyncTests {
         try await preserveFixedEPUBReading(in: directory.appendingPathComponent("fixed-epub-cloud"))
         try await retryBookmarkAfterBookRestore(in: directory)
         try await revalidateBookmarkReview(in: directory)
+        try await protectLongBookmarkNotes(in: directory.appendingPathComponent("bookmark-long-notes"))
         try await verifyLocalSignOut(in: directory.appendingPathComponent("sign-out-online"), offline: false)
         try await verifyLocalSignOut(in: directory.appendingPathComponent("sign-out-offline"), offline: true)
         try await verifyReauthenticationDuringSignOut(in: directory.appendingPathComponent("sign-out-reauth"))
@@ -273,6 +275,92 @@ enum MacCloudSyncTests {
                       && attempts.last?.baseRev == 0 && attempts.last?.restoredAtRev == legacy.remote.books.values.first?.restoredAtRev
                       && received?.anchor == fixture.anchor(mark) && received?.label == mark.note
                       && fixture.localLabel(mark) == mark.note && upgraded.bookmarkReviews.isEmpty && upgraded.message == .complete)
+    }
+
+    private static func protectLongBookmarkNotes(in directory: URL) async throws {
+        let fixture = try await MacBookmarkFixture(directory: directory)
+        let prefix = String(repeating: "潮🌊", count: 80)
+        var first = fixture.mark(14, prefix + " private tail A")
+        let second = fixture.mark(21, prefix + " private tail B")
+        let third = fixture.mark(32, prefix + " private tail C")
+        let a = fixture.bookmarkID(first), b = fixture.bookmarkID(second), c = fixture.bookmarkID(third)
+        for mark in [first, second, third] { fixture.store.saveMark(mark, for: fixture.book.id) }
+        let model = fixture.model()
+        await model.prepare()
+        await model.synchronize()
+        let uploaded = await fixture.server.bookmarks
+        try check("Mac sends only the 240 UTF-16 units of a long bookmark label",
+                  prefix.utf16.count == 240 && uploaded.count == 3 && uploaded.values.allSatisfy { $0.label == prefix })
+
+        try await fixture.server.changeBookmark(a, label: nil)
+        try await fixture.server.changeBookmark(b, label: "Changed on the phone")
+        try await fixture.server.changeBookmark(c, label: "New name")
+        await model.synchronize()
+        try check("Mac holds remote deletion and renames that would discard local bookmark text",
+                  Set(model.bookmarkReviews.map(\.id)) == [a, b, c] && fixture.localLabel(first) == first.note
+                    && fixture.localLabel(second) == second.note && fixture.localLabel(third) == third.note)
+        try checkLedgerPrivacy(in: fixture.store.directory)
+
+        var loadsBeforeEdit: Int?
+        let reopened = fixture.model(loadDocument: { book, encoding in
+            if let remaining = loadsBeforeEdit {
+                loadsBeforeEdit = remaining - 1
+                if remaining == 1 {
+                    var latest = first
+                    latest.note = prefix + " private tail changed while loading"
+                    fixture.store.saveMark(latest, for: book.id)
+                }
+            }
+            return try await fixture.store.document(for: book, textEncoding: encoding)
+        })
+        await reopened.prepare()
+        let deletion = try fixture.review(a, in: reopened)
+        try check("Mac recovers the full note from the book and identifies its exact bookmark",
+                  deletion.fullLocalNote == first.note && deletion.localLabel == prefix && deletion.cloudWasDeleted
+                    && deletion.anchor == fixture.anchor(first))
+        first.note = prefix + " private tail edited after review"
+        fixture.store.saveMark(first, for: fixture.book.id)
+        await reopened.resolveBookmark(deletion, keepCloud: true)
+        let current = try fixture.review(a, in: reopened)
+        try check("Changing only the suffix invalidates the saved Mac decision",
+                  reopened.message == .bookmarkChanged && current != deletion && current.fullLocalNote == first.note
+                    && fixture.localLabel(first) == first.note)
+        loadsBeforeEdit = 2
+        await reopened.resolveBookmark(current, keepCloud: true)
+        let last = try fixture.review(a, in: reopened)
+        try check("Mac rechecks the complete bookmark during the final document load",
+                  loadsBeforeEdit == 0 && reopened.message == .bookmarkChanged
+                    && last.fullLocalNote == prefix + " private tail changed while loading"
+                    && fixture.localLabel(first) == last.fullLocalNote)
+        loadsBeforeEdit = nil
+        await reopened.resolveBookmark(last, keepCloud: true)
+        let keep = try fixture.review(b, in: reopened)
+        await reopened.resolveBookmark(keep, keepCloud: false)
+        let rename = try fixture.review(c, in: reopened)
+        await reopened.resolveBookmark(rename, keepCloud: true)
+        await reopened.synchronize()
+        let synced = await fixture.server.bookmarks
+        let stored = LibraryStore(directory: fixture.store.directory).marks(for: fixture.book.id)
+        try check("Mac resolves each same-label bookmark independently and retains the chosen local tail on disk",
+                  reopened.bookmarkReviews.isEmpty && reopened.message == .complete && stored.count == 2
+                    && stored.first { $0.id == second.id }?.note == second.note
+                    && stored.first { $0.id == third.id }?.note == "New name"
+                    && synced[a] == nil && synced[b]?.label == prefix && synced[c]?.label == "New name")
+        try checkLedgerPrivacy(in: fixture.store.directory)
+    }
+
+    private static func checkLedgerPrivacy(in directory: URL) throws {
+        var db: OpaquePointer?
+        defer { sqlite3_close(db) }
+        let path = directory.appendingPathComponent("mac-library.sqlite").path
+        var statement: OpaquePointer?
+        defer { sqlite3_finalize(statement) }
+        let query = "SELECT payload FROM records WHERE namespace='settings' AND key LIKE 'cloud-v1-%'"
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
+              sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK,
+              sqlite3_step(statement) == SQLITE_ROW, let value = sqlite3_column_text(statement, 0)
+        else { throw MacBookmarkFixtureError.invalidRequest }
+        try check("The Mac cloud ledger omits local bookmark tails", !String(cString: value).contains("private tail"))
     }
 
     private static func revalidateBookmarkReview(in directory: URL) async throws {

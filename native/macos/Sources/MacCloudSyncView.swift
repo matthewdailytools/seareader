@@ -5,6 +5,13 @@ struct MacCloudSyncView: View {
     @Environment(\.locale) private var locale
     @Environment(\.openWindow) private var openWindow
     @State private var originalTransfer: OriginalTransfer?
+    @State private var bookmarkDecision: BookmarkDecision?
+
+    private struct BookmarkDecision: Identifiable {
+        let review: MacCloudSync.BookmarkReview
+        let keepCloud: Bool
+        var id: String { review.id }
+    }
 
     private struct OriginalTransfer: Identifiable {
         let book: SeaReaderCloudBook
@@ -162,27 +169,38 @@ struct MacCloudSyncView: View {
                 ForEach(model.bookmarkReviews) { review in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(review.title).fontWeight(.medium)
+                        Text(location(review.anchor)).foregroundStyle(.secondary)
                         HStack(alignment: .top, spacing: 20) {
-                            bookmarkVersion("本机书签", label: review.localLabel, missing: "已删除")
+                            bookmarkVersion(review.fullLocalNote == nil ? "本机书签" : "本机完整笔记",
+                                            label: review.fullLocalNote ?? review.localLabel, missing: "已删除")
                             bookmarkVersion("云端书签", label: review.cloudLabel,
                                             missing: review.cloudWasDeleted ? "已删除" : "云端没有此书签")
                         }
+                        if review.fullLocalNote != nil {
+                            Text(t("云端仅保存书签名称。接受云端修改或删除会丢失本机完整笔记。"))
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
                         HStack(spacing: 10) {
                             if review.canKeepCloud {
+                                let destructive = review.cloudWasDeleted || review.fullLocalNote != nil
                                 Button(t(review.cloudWasDeleted ? "接受云端删除" : "保留云端书签"),
-                                       role: review.cloudWasDeleted ? .destructive : nil) {
-                                    Task { await model.resolveBookmark(review, keepCloud: true) }
+                                       role: destructive ? .destructive : nil) {
+                                    if destructive { bookmarkDecision = .init(review: review, keepCloud: true) }
+                                    else { Task { await model.resolveBookmark(review, keepCloud: true) } }
                                 }
                                 .accessibilityIdentifier("cloud-keep-cloud-bookmark-\(review.id)")
+                                .accessibilityValue(Text(review.title + " · " + location(review.anchor)))
                             }
                             if review.canKeepLocal {
                                 let label = if review.localLabel == nil { "删除云端书签" }
                                     else if review.cloudLabel == nil { "上传本机书签" }
                                     else { "保留本机书签" }
                                 Button(t(label), role: review.localLabel == nil ? .destructive : nil) {
-                                    Task { await model.resolveBookmark(review, keepCloud: false) }
+                                    if review.localLabel == nil { bookmarkDecision = .init(review: review, keepCloud: false) }
+                                    else { Task { await model.resolveBookmark(review, keepCloud: false) } }
                                 }
                                 .accessibilityIdentifier("cloud-keep-local-bookmark-\(review.id)")
+                                .accessibilityValue(Text(review.title + " · " + location(review.anchor)))
                             }
                         }
                     }
@@ -193,12 +211,26 @@ struct MacCloudSyncView: View {
         } label: {
             Label(t("书签冲突"), systemImage: "bookmark")
         }
+        .alert(item: $bookmarkDecision) { decision in
+            let review = decision.review
+            let action = if !decision.keepCloud { "删除云端书签" }
+                else if review.cloudWasDeleted { "接受云端删除" }
+                else { "保留云端书签" }
+            let title = if !decision.keepCloud { "删除云端书签？" }
+                else if review.cloudWasDeleted { "删除本机书签及其笔记？" }
+                else { "用云端书签名称替换本机完整笔记？" }
+            return Alert(title: Text(t(title)), message: Text(review.title + "\n" + location(review.anchor)),
+                         primaryButton: .destructive(Text(t(action))) {
+                             Task { await model.resolveBookmark(review, keepCloud: decision.keepCloud) }
+                         }, secondaryButton: .cancel(Text(t("取消"))))
+        }
     }
 
     private func bookmarkVersion(_ title: String, label: String?, missing: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(t(title)).font(.caption).foregroundStyle(.secondary)
             Text(label.map { $0.isEmpty ? t("未命名书签") : $0 } ?? t(missing))
+                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
         .accessibilityElement(children: .combine)
     }
@@ -267,8 +299,8 @@ struct MacCloudSyncView: View {
         switch value {
         case .txt(let offset, _):
             location = InterfaceText.format("正文位置 %lld", locale: locale, Int64(offset))
-        case .epub(let chapter, _, _):
-            location = InterfaceText.format("章节 %lld", locale: locale, Int64(chapter) + 1)
+        case .epub(let chapter, let offset, _):
+            location = InterfaceText.format("第 %lld 章，章内位置 %lld", locale: locale, Int64(chapter) + 1, Int64(offset))
         case .pdf(let page):
             location = InterfaceText.format("第 %lld 页", locale: locale, Int64(page))
         }

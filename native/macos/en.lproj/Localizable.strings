@@ -446,6 +446,13 @@
 "删除云端书签" = "Delete Cloud Bookmark";
 "上传本机书签" = "Upload Bookmark from This Mac";
 "书签冲突" = "Bookmark Conflicts";
+"第 %lld 章，章内位置 %lld" = "Chapter %lld, text position %lld";
+"本机完整笔记" = "Full Note on This Mac";
+"云端仅保存书签名称。接受云端修改或删除会丢失本机完整笔记。" = "The cloud stores only the bookmark name. Accepting a cloud edit or deletion will discard the full note on this Mac.";
+"删除云端书签？" = "Delete the cloud bookmark?";
+"删除本机书签及其笔记？" = "Delete the bookmark and its note from this Mac?";
+"用云端书签名称替换本机完整笔记？" = "Replace the full note on this Mac with the cloud bookmark name?";
+"书签已变化，本次选择未生效。请重新核对。" = "The bookmark changed. Your choice was not applied. Review the bookmark again.";
 "私有原书已上传。" = "Private original uploaded.";
 "原书已下载到本机书库。" = "Original downloaded to this library.";
 "云端原书已移除。" = "Cloud original removed.";
