@@ -1046,10 +1046,13 @@ class Library(
                 it.bookmarkAvailableTo(account)
         }
 
-    internal fun applyCloudPosition(expected: Book, position: PageMark, account: String): Boolean = bookTransaction {
+    internal fun applyCloudPosition(expected: Book, position: PageMark, account: String,
+                                    document: NativeDocument? = null): Boolean = bookTransaction {
         update("books", ContentValues().apply {
             put("page", position.page)
             put("source_offset", position.sourceOffset)
+            // Reflowable document counts describe source blocks, even at a chapter start with no offset.
+            put("reading_page_count", document?.takeIf { it.hasFixedPages || it is Epub && it.fixedSheets.isNotEmpty() }?.pageCount)
             put("opened", System.currentTimeMillis())
             put("cloud_progress_owner", account)
             putNull("publication_viewport")

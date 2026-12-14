@@ -2269,7 +2269,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                         raise RuntimeError(f"{key} did not complete the shelf arrival {phase} check")
                 return
             if cloud_account_switch_only:
-                instrument(adb, "-e", "multilingual_reader_mode", "cloud-account-switch")
+                output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-account-switch")
+                if "PASS: cloud shelf hides unmeasured TXT and EPUB pages" not in output:
+                    raise RuntimeError(f"{key} did not verify shelf progress after cloud sync")
                 return
             if cloud_offline_sign_out_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "cloud-offline-sign-out")
@@ -3069,6 +3071,7 @@ def main():
         study_assets = None
         if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
                 or args.reader_bookmark_controls_only or args.home_resume_cards_only or args.reader_find_continuity_only
+                or args.cloud_account_switch_only
                 or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.epub_footnote_styles_only
                 or args.pdf_outline_position_only
                 or args.authored_epub_direction_only or args.epub_illustration_viewer_only

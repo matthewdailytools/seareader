@@ -429,7 +429,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 if (progress != null) {
                     val position = progress.resolve(document)
                     if (position == null) unavailable++
-                    else if (library.applyCloudPosition(item.book, position, account)) {
+                    else if (library.applyCloudPosition(item.book, position, account, document)) {
                         item.position = CloudReadingAnchor.from(document, position.page, position.sourceOffset) ?: progress
                         received++
                     }

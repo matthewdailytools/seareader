@@ -2066,6 +2066,11 @@ class MainActivity : Activity() {
                 "EPUB" -> values.size == 4 && values[0] == book.page && values[1] == (book.sourceOffset ?: 0)
                 else -> false
             } }
+        // Until local pagination catches up, a synced text block index is not a screen page.
+        if (folio == null && book.cloudProgressOwner != null && book.readingPageCount == null &&
+            (book.format == "TXT" || book.format == "EPUB")) {
+            return ShelfProgress(null, null, null)
+        }
         val position = (folio?.let { it[it.lastIndex - 1] } ?: (book.page + 1)).takeIf { book.opened > 0 && it > 0 }
         val total = (folio?.last() ?: book.readingPageCount)?.takeIf { position != null && it >= position }
         val progress = position?.let {

@@ -299,6 +299,7 @@ class LibraryTestRunner : Instrumentation() {
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
                         verifyScopedOriginalTransfers(targetContext, ::exerciseSingleOriginalTransfer),
                         verifyCloudProgressChoices(targetContext, ::exerciseProgressReviewPanel),
+                        verifyCloudShelfProgress(),
                         verifyCloudBookmarkConflicts(targetContext, ::exerciseBookmarkReviewPanel)
                     ).joinToString("\n")
                     "cloud-offline-sign-out" -> listOf(verifyCloudAccountRecovery(), verifyCloudOfflineSignOut(),
@@ -1677,6 +1678,77 @@ class LibraryTestRunner : Instrumentation() {
             runOnMainSync { activity.finish() }
             waitForIdleSync()
         }
+    }
+
+    private fun verifyCloudShelfProgress(): String {
+        val folios = targetContext.getSharedPreferences("measured_folios", Context.MODE_PRIVATE)
+        val account = sha256OfCloudString("cloud-shelf-reader")
+        fun exercise(filename: String, bytes: ByteArray, anchor: CloudReadingAnchor, fixed: Boolean = false) {
+            val name = "cloud-shelf-${UUID.randomUUID()}"
+            val directory = File(targetContext.cacheDir, name)
+            try {
+                Library(targetContext, name, directory).use { library ->
+                    val book = library.importBook(filename, bytes.inputStream())
+                    NativeDocument.open(library.file(book), book).use { doc ->
+                        val mark = checkNotNull(anchor.resolve(doc))
+                        if (anchor is CloudReadingAnchor.Txt) {
+                            check(doc.pageCount == 1 && doc.text(0)?.indexOf("T000050") == 400)
+                            check(mark.page == 0 && mark.sourceOffset == 400)
+                        } else check(mark.page == 1 && mark.sourceOffset == null)
+                        library.setPosition(book.id, 0, reopened = true, readingPageCount = doc.pageCount.takeUnless { fixed })
+                        check(library.applyCloudPosition(library.books().single(), mark, account, doc))
+                        val synced = library.books().single()
+                        check(synced.page == mark.page && synced.sourceOffset == mark.sourceOffset &&
+                            synced.readingPageCount == (if (fixed) 2 else null)) { "$filename: $synced" }
+                    }
+                    val previous = folios.getString(book.id, null)
+                    try {
+                        if (book.format == "TXT") check(folios.edit().putString(book.id, "0,1,8").commit())
+                        withTransferShelf(library) { activity ->
+                            fun checkCard(page: Pair<Int, Int>?) {
+                                val caption = page?.let { activity.getString(R.string.page_of_count, it.first.toString(), it.second) }
+                                val expected = listOfNotNull(book.title, book.format, caption, activity.getString(R.string.continue_reading))
+                                val card = expectResumeCard(activity, book.title, opened = true)
+                                val labels = mutableListOf<String>()
+                                val bars = mutableListOf<Pair<Int, Int>>()
+                                var description = ""
+                                runOnMainSync {
+                                    description = card.contentDescription.toString()
+                                    fun collect(view: View) {
+                                        when (view) {
+                                            is TextView -> labels.add(view.text.toString())
+                                            is android.widget.ProgressBar -> bars.add(view.progress to view.max)
+                                            is ViewGroup -> for (i in 0 until view.childCount) collect(view.getChildAt(i))
+                                        }
+                                    }
+                                    collect(card)
+                                }
+                                check(description == expected.joinToString("，") && labels == expected && bars == listOfNotNull(page)) {
+                                    "$filename expected $expected, found $description, $labels, $bars"
+                                }
+                            }
+                            checkCard(if (fixed) 2 to 2 else null)
+                            if (book.format == "TXT") {
+                                check(folios.edit().putString(book.id, "400,5,8").commit())
+                                runOnMainSync { activity.refreshTransferredBooks() }
+                                checkCard(5 to 8)
+                            }
+                        }
+                    } finally {
+                        if (book.format == "TXT") check(folios.edit().putString(book.id, previous).commit())
+                    }
+                }
+            } finally {
+                targetContext.deleteDatabase(name)
+                directory.deleteRecursively()
+            }
+        }
+        val text = (0 until 100).joinToString("\n") { "T${it.toString().padStart(6, '0')}" }
+        exercise("Cloud shelf.txt", text.toByteArray(), CloudReadingAnchor.Txt(400, "utf-8"))
+        val second = CloudReadingAnchor.Chapter(1, 0, null)
+        exercise("Chapters.epub", uniqueEpubFixture("harbor-notes.epub"), second)
+        exercise("Sheets.epub", uniqueEpubFixture("mobile-fixed-epub.epub"), second, fixed = true)
+        return "PASS: cloud shelf hides unmeasured TXT and EPUB pages, preserves matched folios and fixed sheets"
     }
 
     private fun verifyLegacyPagedLine(library: Library, book: Book, line: String) {
