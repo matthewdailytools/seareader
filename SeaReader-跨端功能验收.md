@@ -7361,3 +7361,7 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器运行 Release `MobileCloudSyncTests`�
 从 `caf0f302` 构建 Release。iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 iOS／iPadOS 18.1 独立模拟器安装同一测试签名可执行文件，SHA-256 为 `a6e71fb03873267d4c6f832cd8a70670d902b5f6de8d1f94b6de19578ebede8b`。两端由原生「账户与云同步」打开真实默认内测 AuthKit 页面，返回应用重新打开页面，再取消并核对注册登录入口恢复，**2／2**。这轮未提交账号凭据。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --cloud-browser-only` 复跑，退出码为 0。
 
 同一生产源码发布 0.1.0（1）未签名 [应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) 和 [IPA](release/ios/SeaReader-unsigned.ipa)，SHA-256 分别为 `1c69b6514409aed8656183f300cc8e656a20099a385254904d1bd1932d7aa33c` 和 `b7f89cc19ee9e73862444c07bc87fa035fcfd2a09df0490193c22643e083eb3a`。两份归档的 20 个应用文件逐字节一致。主程序及分享扩展的 App Group、最低 iOS 18.0、10 类文档及三个界面语言已核对。临时模拟器与构建已清理。正式签名和实际设备安装仍待验收。
+
+### 当前 Apple WorkOS 修订版的多语言阅读回归
+
+iPhone 16 Pro 的 iOS 18.1 隔离模拟器使用 Release 可执行文件 `9d8b392691fce1bb7e6f1da9736168f96b4ef13411859fc28bba2e196e534687`，与 `caf0f302` 候选使用同一生产源码。十二份 TXT／EPUB 的入库哈希、第二章跳转、末页末句和冷启动续读 **12／12**。繁体 Big5 TXT 恢复第 16／16 页，日文竖排 EPUB 恢复第 14／14 页及原书页标 23，阿拉伯文 RTL TXT／EPUB 分别恢复第 20／20、16／16 页。标准及最大辅助字号下三套书库外观通过，TXT 薄荷色和 EPUB 下划线均通过选区、保存、重开、删除与再次重开。
