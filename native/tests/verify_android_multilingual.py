@@ -1294,8 +1294,12 @@ def verify_large_txt_import(adb, work, *, single_line=False):
           f"cold reopen {reopened}", flush=True)
 
 
-def verify_system_split(adb, assets):
+def verify_system_split(adb, assets, *, large_text=False):
     ui = AndroidUI(adb)
+    if large_text:
+        ui.shell("settings", "put", "system", "font_scale", "2.0")
+        if float(ui.shell("settings", "get", "system", "font_scale")) != 2.0:
+            raise RuntimeError("The split-screen emulator did not retain 200% system text size")
     samples = {sample["name"]: sample for sample in json.loads((assets / "manifest.json").read_text())}
     settings = "com.android.settings"
     # This scenario drags a vertical divider between side-by-side app windows.
@@ -2054,7 +2058,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    system_theme_only=False, theme_accessibility_only=False, direction_only=False, horizontal_selection=False,
                    vertical_reflow_only=False, epub_illustration_viewer_only=False, large_txt_index_only=False,
                    measured_txt_only=False, authored_epub_direction_only=False,
-                   large_txt_import_only=False, import_integrity_only=False, system_split_assets=None, replacement=None,
+                   large_txt_import_only=False, import_integrity_only=False, system_split_assets=None,
+                   split_large_text=False, replacement=None,
                    split_archive=None, upgrade_to_splits=False, verify_upgrade_session=False,
                    verify_upgrade_bookmarks=False, verify_upgrade_annotations=False,
                    bundletool=None, native_only=False, reading_display_only=False,
@@ -2387,7 +2392,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 verify_epub_system_exchange(adb, work, epub_exchange_output)
                 return
             if system_split_assets is not None:
-                verify_system_split(adb, system_split_assets)
+                verify_system_split(adb, system_split_assets, large_text=split_large_text)
                 return
             if epub_link_accessibility_only:
                 output = instrument(adb, "-e", "epub_link_accessibility_only", "true")
@@ -2648,6 +2653,8 @@ def main():
                        help="Verify concurrent TXT import and missing-original recovery")
     modes.add_argument("--system-split-only", action="store_true",
                        help="Verify Japanese vertical EPUB, Arabic EPUB/TXT and Big5 TXT in tablet split screen")
+    parser.add_argument("--split-large-text", action="store_true",
+                        help="Run the tablet split-screen checks at 200%% system text size")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
     modes.add_argument("--authored-epub-direction-only", action="store_true",
                        help="Verify authored horizontal EPUB paragraph directions, source offsets, and clipboard text")
@@ -2791,6 +2798,8 @@ def main():
                      "Add it to PATH or pass an executable with --bundletool.")
     if args.system_split_only and args.device not in ("both", "tablet", "tablet35"):
         parser.error("--system-split-only requires a tablet profile")
+    if args.split_large_text and not args.system_split_only:
+        parser.error("--split-large-text requires --system-split-only")
     if args.vertical_dock_accessibility_diagnostic and args.device not in ("tablet", "tablet35"):
         parser.error("--vertical-dock-accessibility-diagnostic requires --device tablet or tablet35")
     if args.wifi_download_policy and (not args.native_only or args.download_fixture_port is None
@@ -2922,6 +2931,7 @@ def main():
                            import_integrity_only=args.import_integrity_only,
                            system_split_assets=(android / "app/src/androidTest/assets/multilingual"
                                                 if args.system_split_only else None),
+                           split_large_text=args.split_large_text,
                            replacement=replacement,
                            split_archive=archive, upgrade_to_splits=previous is not None and archive is not None,
                            verify_upgrade_session=args.verify_upgrade_session,

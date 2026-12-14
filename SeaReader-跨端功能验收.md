@@ -7277,3 +7277,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器使用 Release `6b22ee250
 iPad Pro 11 英寸 M4 隔离模拟器使用 Release `b13667a02a7c24b9fca86b91160c7e3d203fe1978155ed6b36269f22067b55d9`。启用最大辅助字号，经系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB，四份原件均通过 SHA-256 校验。四本均在实际系统分屏中经历阅读窗口宽度 834 → 504 → 834 pt，缩窄及恢复后均通过原文位置和停靠目录验证，**4／4**。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --system-split-only --maximum-text-size`，退出码为 0。临时构建、样书、结果包和隔离模拟器已清理。
+
+### SYS-01／RD-02 当前 Android 15 平板在 200% 字号下的系统分屏（2026-12-14）
+
+Android 15 Pixel Tablet 隔离模拟器运行 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`，确认系统字号为 200%。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 与 EPUB 分别在原生阅读器打开第二章，与系统「设置」并排，再拖动系统分屏手柄恢复全宽。四次窗口均为 2560 → 1270 → 2560 px，缩窄和恢复后均核对原文位置，**4／4**。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --split-large-text --apk <当前 APK>`，退出码为 0。新增开关只在本次隔离模拟器更改字号。临时样书、测试签名与模拟器已清理。
