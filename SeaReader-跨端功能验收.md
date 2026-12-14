@@ -7215,3 +7215,9 @@ Android 8.0 Pixel 2 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d
 Android 8.0 Pixel 2 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。四份日文 EPUB 通过。两份竖排样书核对注音、数字直排、原书翻页方向、物理键翻页、重开与原文返回。两份横竖混排样书分别从横排或竖排开篇，核对切入另一种章节后两侧页缘和相反方向的滑动均能前进并返回同页。
 
 同一 APK 另通过流式与混排样书的七种原书段落方向，核对阿拉伯文和英语的无障碍语种、UTF-16 选区偏移及剪贴板原文。复跑分别加 `--device api26 --direction-only --apk <当前 APK>` 和 `--device api26 --authored-epub-direction-only --apk <当前 APK>`。两轮均以 0 退出，临时构建、样书、签名及隔离模拟器已清理。
+
+### FMT-02／RD-01 当前 Android 8.0 的阿拉伯文 EPUB 选字和 RTL 手势（2026-12-14）
+
+Android 8.0 Pixel 2 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`，英文 TXT 与阿拉伯文 RTL EPUB **2／2**。两者均验证先收起原生选区再翻页，重开后确认原文，跳到末段后返回原位。阿拉伯文混排拉丁字母，正文行右端抵达 896 px 阅读区右缘，辅助功能公开语种 `ar`。左页缘及系统注入的右滑前进，右页缘返回，Page Down 与 Page Up 可往返，使用波斯数字「۲۰」可跳到第 20 页。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --horizontal-selection-only --apk <当前 APK>`，退出码为 0。临时构建、样书、签名及隔离模拟器已清理。
