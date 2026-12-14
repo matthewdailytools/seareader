@@ -7464,3 +7464,14 @@ Android 15 Pixel 6 模拟器使用隔离服务和原生账户页，Release APK S
 - `python3 -B native/android/check.py --package-release` 的 63 个任务成功。Release Lint、系统分享入口和 APK 对齐通过，APK 与 AAB 各 4 个原生库均满足 16 KB ELF 对齐。另用 `SHA256SUMS` 对两份发布文件复核。三语资源的 4 条新提示参数一致。
 - `bash native/ios/build-ios.sh` 核对主应用和分享扩展的 App Group、arm64、最低 iOS 18.0、10 种文档和三种语言。IPA 与应用 ZIP 的 20 个文件逐一匹配。解包读取两个归档中的英语及日语资源，13 个新增键均有译文，书名、设备名和位置参数与源文一致。
 - 两个发布入口均已回收临时目录。独立清理检查发现前一轮分屏、多语言冷启动与 16 KB 升级基线 `03b59409158c-e29df86b5368` 已移出正常回退范围，本文仍直接引用该 APK 与 AAB。重新校验后在本地以 `.keep` 保留，解除引用时由发布维护者移除标记。清理后复查无可回收的遗留运行目录和旧候选。
+
+<a id="apple-review-confirmation-dec14"></a>
+### Apple 设备原生阅读位置复核与取消（2026-12-14）
+
+从账户页进入时，云端位置和每个设备的进度现在各占一行。确认框给出书名、位置来源、具体偏移和其他候选将被清除的提示。取消返回原列表，旧选择失效时弹出提示，避免仅在列表顶部更新状态。[iPhone SE 辅助字号实测](native/ios/验收/2026-12-14/iphone-se-ios18-progress-confirmation.png)
+
+用 `python3 -B native/tests/verify_apple_workos.py --progress-review` 的本机隔离服务和 Debug 模拟器测试配置，执行 [XCUITest](native/ios/UITests/MobileCloudAccountTests.swift) 并核对[请求与落盘记录](native/tests/apple_cloud_review.py)。两台设备均为系统 18.1，实装程序 SHA-256 均为 `e6d82810ae722fbdc5dcfbd5e7cff4e23347bbadc7e0f6e2d62f0bced4d70175`。使用独立的测试钥匙串与本机模拟身份，没有发起 WorkOS 授权。
+
+- iPhone SE 第三代使用辅助字号，iPad Pro 11 英寸 M4 使用默认字号。从「设置」打开账户，两个同名设备的选项分别读出 340 和 230。点第二个位置再取消，冷启动后不点同步即可找回列表。候选按钮可点区域至少 44 pt 高。
+- 首次确认时由服务插入偏移 450 的第三个候选并拒绝旧确认。两端都有明确提示并显示新候选。iPhone 重新选 230，iPad 保留云端的 75。每端仅收到两次提交，候选数依次为 2 和 3，操作 ID 不同，保留云端时发送空候选值。本机 TXT 正文偏移与同步账本一致，无遗留冲突或待发操作。
+- 首轮 iPhone 界面步骤成功，核验脚本仍读取 XCTest 重装前的旧容器。改为测试后重新查询应用数据路径，复用同一构建在两个新模拟器复跑，均通过。临时设备和测试文件已清理。验证了读屏标签和控件值，未验证真人使用 VoiceOver 的听觉体验。

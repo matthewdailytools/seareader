@@ -217,6 +217,89 @@ final class MobileCloudAccountTests: XCTestCase {
         print("APPLE_LIVE_WORKOS_KEYCHAIN_SIGN_OUT \(stage)")
     }
 
+    func testReadingPositionReview() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let digest = environment["SEAREADER_REVIEW_FIXTURE_SHA256"] else {
+            throw XCTSkip("Run verify_apple_workos.py --progress-review with disposable devices")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let keep = environment["SEAREADER_REVIEW_KEEP_CURRENT"] == "1"
+        app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        for key in ["SEAREADER_REVIEW_FIXTURE_ACCOUNT", "SEAREADER_REVIEW_FIXTURE_PORT"] {
+            app.launchEnvironment[key] = try XCTUnwrap(environment[key])
+        }
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-resumeOnLaunch", "NO"]
+        if !keep { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
+        defer { app.terminate() }
+
+        func button(_ id: String) -> XCUIElement { app.buttons[id].firstMatch }
+        func reveal(_ action: XCUIElement, down: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
+            let form = app.collectionViews.firstMatch
+            for _ in 0..<12 {
+                if action.isHittable && action.isEnabled { return }
+                let region = form.exists ? form : app
+                if down { region.swipeDown(velocity: .slow) } else { region.swipeUp(velocity: .slow) }
+            }
+            XCTFail("Cannot reach \(action)", file: file, line: line)
+        }
+        func openAccount() {
+            app.launch()
+            let settings = button("Settings")
+            XCTAssertTrue(settings.waitForExistence(timeout: 25))
+            settings.tap()
+            let account = button("Account and Cloud Sync")
+            reveal(account)
+            account.tap()
+            XCTAssertTrue(app.navigationBars["Account and Cloud Sync"].firstMatch.waitForExistence(timeout: 15))
+            XCTAssertTrue(app.staticTexts["reader@example.test"].firstMatch.waitForExistence(timeout: 15))
+        }
+        let older = button("cloud-select-progress-older")
+        let newer = button("cloud-select-progress-newer")
+        let current = button("cloud-keep-progress-" + digest)
+        let confirm = app.alerts["workos-native-harbor"].firstMatch
+        func choose(_ action: XCUIElement, offset: Int, cancel: Bool = false, down: Bool = false) {
+            reveal(action, down: down)
+            XCTAssertGreaterThanOrEqual(action.frame.height, 44)
+            XCTAssertEqual(action.value as? String, "Text position \(offset)")
+            action.tap()
+            XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+            let summary = confirm.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                                   "Text position \(offset)", "clears the other options"))
+            XCTAssertTrue(summary.firstMatch.exists)
+            confirm.buttons[cancel ? "Cancel" : "Confirm Position"].firstMatch.tap()
+            XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
+        }
+
+        openAccount()
+        let sync = button("Sync Now")
+        reveal(sync)
+        sync.tap()
+        reveal(newer)
+        XCTAssertTrue(newer.label.contains("Other Reader, option 1"))
+        XCTAssertEqual(newer.value as? String, "Text position 340")
+        reveal(older)
+        XCTAssertTrue(older.label.contains("Other Reader, option 2"))
+        choose(older, offset: 230, cancel: true)
+        app.terminate()
+        openAccount()
+        // Without a new sync the unresolved choices must be available from the local ledger.
+        choose(older, offset: 230)
+        let stale = app.alerts["Reading Position Conflicts"].firstMatch
+        XCTAssertTrue(stale.waitForExistence(timeout: 12))
+        XCTAssertTrue(stale.staticTexts.matching(NSPredicate(format: "label CONTAINS 'was not applied'")).firstMatch.exists)
+        stale.buttons["OK"].firstMatch.tap()
+        let late = button("cloud-select-progress-late")
+        reveal(late, down: true)
+        XCTAssertEqual(late.value as? String, "Text position 450")
+        if keep { choose(current, offset: 75, down: true) }
+        else { choose(older, offset: 230) }
+        XCTAssertTrue(app.staticTexts["Sync complete."].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertFalse(late.exists)
+        XCTAssertFalse(older.exists)
+        print("APPLE_MULTILINGUAL_CLOUD_REVIEW_CONFIRMED keep=\(keep)")
+    }
+
     func testNativeSettingsShowsWorkOSAsSignInRoute() {
         continueAfterFailure = false
         let locales = [

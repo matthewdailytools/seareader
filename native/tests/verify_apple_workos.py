@@ -132,19 +132,30 @@ def main():
                         help="PEM or DER root for the local WorkOS preview at https://localhost:8787")
     target.add_argument("--default-staging", action="store_true",
                         help="Use the normal online staging endpoint with a dedicated WorkOS QA account")
+    target.add_argument("--progress-review", action="store_true",
+                        help="Exercise native conflict review on a compact iPhone and iPad with an isolated loopback service")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
     parser.add_argument("--preflight", action="store_true",
                         help="Open and cancel the hosted sign-in form without supplying an identity")
     parser.add_argument("--stage", choices=("both", "publish", "retrieve"), default="both",
                         help="Rerun only the selected stage against the same environment")
     args = parser.parse_args()
-    certificate = None if args.default_staging else args.root_certificate.resolve(strict=True)
+    if args.progress_review and (args.preflight or args.stage != "both"):
+        parser.error("--progress-review is independent of WorkOS preflight and handoff stages")
+    certificate = args.root_certificate.resolve(strict=True) if args.root_certificate else None
     work = Path(os.environ["SEAREADER_SCRATCH"]) / "native-workos"
     work.mkdir()
     print(f"Disposable Apple WorkOS run: {work}", flush=True)
     ios, fixtures = qa.prepare_project(work)
     sample = reading_fixture(fixtures)
     app, plan = build_candidate(ios, work)
+    if args.progress_review:
+        from apple_cloud_review import verify_review
+        for key in ("iphone-se", "ipad"):
+            label, device_type = qa.DEVICES[key]
+            with qa.booted_simulator(f"SeaReader Progress Review {label}", device_type, args.runtime) as device:
+                verify_review(device, key, app, plan, sample, work)
+        return
     results = []
     for stage, key in (("publish", "iphone"), ("retrieve", "ipad")):
         if args.stage not in ("both", stage):

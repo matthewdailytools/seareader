@@ -2,12 +2,20 @@ import SwiftUI
 
 struct MobileCloudAccountView: View {
     @EnvironmentObject private var cloud: MobileCloudSync
-    @State private var pendingUpload: PendingUpload?
+    @State private var prompt: Prompt?
 
-    private struct PendingUpload: Identifiable {
-        let book: SeaReaderCloudBook
-        let account: SeaReaderCloudIdentity
-        var id: String { book.id }
+    private enum Prompt: Identifiable {
+        case upload(SeaReaderCloudBook, SeaReaderCloudIdentity)
+        case position(MobileCloudSync.ProgressReview, SeaReaderCloudConflict?)
+        case stalePosition
+
+        var id: String {
+            switch self {
+            case .upload(let book, _): "upload-" + book.id
+            case .position(let review, let choice): "position-" + (choice?.id ?? review.id)
+            case .stalePosition: "stale-position"
+            }
+        }
     }
 
     static var title: String { String(localized: "账户与云同步", table: "MobileCloud") }
@@ -116,23 +124,42 @@ struct MobileCloudAccountView: View {
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)
         .task { await cloud.prepare() }
-        .alert(item: $pendingUpload) { upload in
-            Alert(title: Text("上传原书", tableName: "MobileCloud"),
-                  message: Text("将《\(upload.book.title)》的原书上传到 \(upload.account.email) 的私有云书架？", tableName: "MobileCloud"),
-                  primaryButton: .default(Text("上传原书", tableName: "MobileCloud")) {
-                      Task { await cloud.upload(upload.book, accountID: upload.account.accountId) }
-                  },
-                  secondaryButton: .cancel(Text("取消")))
+        .alert(item: $prompt) { item in
+            switch item {
+            case .upload(let book, let account):
+                return Alert(title: Text("上传原书", tableName: "MobileCloud"),
+                    message: Text("将《\(book.title)》的原书上传到 \(account.email) 的私有云书架？", tableName: "MobileCloud"),
+                    primaryButton: .default(Text("上传原书", tableName: "MobileCloud")) {
+                        Task { await cloud.upload(book, accountID: account.accountId) }
+                    }, secondaryButton: .cancel(Text("取消")))
+            case .position(let review, let choice):
+                let device = choice.map { Text(verbatim: $0.deviceName) } ?? Text("云端阅读位置", tableName: "MobileCloud")
+                let target = locationText(choice?.anchor ?? review.current.anchor)
+                let warning = Text("选定一个位置后，这本书的其他候选位置将被清除。", tableName: "MobileCloud")
+                return Alert(title: Text(verbatim: review.book.title),
+                    message: device + Text("\n") + target + Text("\n\n") + warning,
+                    primaryButton: .default(Text("确认位置", tableName: "MobileCloud")) {
+                        Task { await cloud.synchronize(resolving: .init(review: review, candidateID: choice?.id)) }
+                    }, secondaryButton: .cancel(Text("取消")))
+            case .stalePosition:
+                return Alert(title: Text("阅读位置冲突", tableName: "MobileCloud"),
+                             message: Text(MobileCloudSync.Message.progressChanged.title),
+                             dismissButton: .default(Text("好")))
+            }
         }
-        .onChange(of: cloud.identity) { _, _ in pendingUpload = nil }
+        .onChange(of: cloud.identity) { _, _ in prompt = nil }
         .onChange(of: cloud.message) { _, message in
-            if let message { AccessibilityNotification.Announcement(message.title).post() }
+            if message == .progressChanged {
+                prompt = .stalePosition
+            } else if let message {
+                AccessibilityNotification.Announcement(message.title).post()
+            }
         }
     }
 
     private var conflicts: some View {
-        Section {
-            ForEach(cloud.conflicts) { review in
+        ForEach(cloud.conflicts) { review in
+            Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(verbatim: review.book.title).font(.headline)
                     if let local = review.local {
@@ -142,39 +169,37 @@ struct MobileCloudAccountView: View {
                         } else if let page = local.page, page >= 0, page < Int.max {
                             Text("第 \(page + 1) 页", tableName: "MobileCloud").foregroundStyle(.secondary)
                         }
-                        Divider()
                     }
+                }
+                VStack(alignment: .leading, spacing: 6) {
                     Text("云端阅读位置", tableName: "MobileCloud").font(.subheadline.bold())
                     location(review.current.anchor, percent: review.current.percent)
-                    Button {
-                        Task { await cloud.synchronize(resolving: .init(review: review, candidateID: nil)) }
-                    } label: {
-                        Text("保留云端位置", tableName: "MobileCloud").frame(minHeight: 44).contentShape(Rectangle())
+                    Button { prompt = .position(review, nil) } label: {
+                        Text("保留云端位置", tableName: "MobileCloud")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }
                     .accessibilityIdentifier("cloud-keep-progress-\(review.book.sha256)")
                     .accessibilityLabel(Text("保留《\(review.book.title)》的云端位置", tableName: "MobileCloud"))
                     .accessibilityValue(locationText(review.current.anchor))
-                    ForEach(Array(review.candidates.enumerated()), id: \.element.id) { index, candidate in
-                        Divider()
+                }
+                ForEach(Array(review.candidates.enumerated()), id: \.element.id) { index, candidate in
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(verbatim: candidate.deviceName).font(.subheadline.bold())
                         location(candidate.anchor, percent: candidate.percent)
-                        Button {
-                            Task { await cloud.synchronize(resolving: .init(review: review, candidateID: candidate.id)) }
-                        } label: {
-                            Text("使用这个阅读位置", tableName: "MobileCloud").frame(minHeight: 44).contentShape(Rectangle())
+                        Button { prompt = .position(review, candidate) } label: {
+                            Text("使用这个阅读位置", tableName: "MobileCloud")
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                         }
                         .accessibilityIdentifier("cloud-select-progress-\(candidate.id)")
                         .accessibilityLabel(Text("《\(review.book.title)》使用 \(candidate.deviceName) 的候选位置 \(index + 1)", tableName: "MobileCloud"))
                         .accessibilityValue(locationText(candidate.anchor))
                     }
                 }
-                .buttonStyle(.borderless)
-                .disabled(cloud.busy)
+            } header: {
+                Text("阅读位置冲突", tableName: "MobileCloud")
             }
-        } header: {
-            Text("阅读位置冲突", tableName: "MobileCloud")
-        } footer: {
-            Text("选定一个位置后，这本书的其他候选位置将被清除。", tableName: "MobileCloud")
+            .buttonStyle(.borderless)
+            .disabled(cloud.busy)
         }
     }
 
@@ -218,7 +243,7 @@ struct MobileCloudAccountView: View {
                             .foregroundStyle(.secondary)
                     } else if cloud.localBook(for: book) != nil {
                         if !book.hasOriginal, let account = cloud.identity {
-                            Button { pendingUpload = PendingUpload(book: book, account: account) } label: {
+                            Button { prompt = .upload(book, account) } label: {
                                 Text("上传原书", tableName: "MobileCloud")
                                     .frame(minHeight: 44)
                                     .contentShape(Rectangle())

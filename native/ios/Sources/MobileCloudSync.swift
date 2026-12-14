@@ -8,9 +8,22 @@ extension MobileCloudSync {
 
     static func liveQATestClient() -> SeaReaderCloudClient {
         guard liveQAEnabled else { return SeaReaderCloudClient() }
-        let credentials = SeaReaderCloudKeychain(service: "com.matthewdailytools.seareader.cloud.simulator-qa.v1")
-        if ProcessInfo.processInfo.environment["SEAREADER_WORKOS_DEFAULT_STAGING"] == "1" {
-            return SeaReaderCloudClient(credentials: credentials)
+        let credentials: SeaReaderCloudKeychain
+        let origin: URL
+        let environment = ProcessInfo.processInfo.environment
+        if let raw = environment["SEAREADER_REVIEW_FIXTURE_PORT"], let port = UInt16(raw), port > 0 {
+            // Isolate simulated reading conflicts from both hosted WorkOS and its Keychain service.
+            origin = URL(string: "http://127.0.0.1:\(port)")!
+            credentials = SeaReaderCloudKeychain(service: "com.matthewdailytools.seareader.cloud.review-qa.v1")
+            let identity = SeaReaderCloudIdentity(accountId: environment["SEAREADER_REVIEW_FIXTURE_ACCOUNT"]!,
+                                                   deviceId: "simulator", email: "reader@example.test")
+            try! credentials.save(.init(identity: identity, token: String(repeating: "a", count: 64), expiresAt: .now.addingTimeInterval(3600)))
+        } else {
+            credentials = SeaReaderCloudKeychain(service: "com.matthewdailytools.seareader.cloud.simulator-qa.v1")
+            if environment["SEAREADER_WORKOS_DEFAULT_STAGING"] == "1" {
+                return SeaReaderCloudClient(credentials: credentials)
+            }
+            origin = URL(string: "https://localhost:8787")!
         }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
@@ -19,7 +32,7 @@ extension MobileCloudSync {
         configuration.urlCache = nil
         configuration.connectionProxyDictionary = ["HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0]
         let session = URLSession(configuration: configuration, delegate: LiveQARedirectGuard(), delegateQueue: nil)
-        return try! SeaReaderCloudClient(testOrigin: URL(string: "https://localhost:8787")!, credentials: credentials) { request in
+        return try! SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
             let (data, response) = try await session.data(for: request)
             guard let response = response as? HTTPURLResponse else { throw SeaReaderCloudError.invalidResponse }
             return (data, response)
