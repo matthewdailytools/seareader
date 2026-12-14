@@ -2371,7 +2371,7 @@ class MainActivity : Activity() {
     }
 
     private fun showShelfSelectionActions() {
-        val selected = shelfSelection.orEmpty().toSet()
+        val selected = CollectionOrder.selected(shelfItems, shelfSelection.orEmpty())
         if (selected.isEmpty()) return
         val selectedBooks = books.filter { it.id in selected }
         val shelves = library.collections()
@@ -3271,7 +3271,8 @@ class MainActivity : Activity() {
                 isEnabled = false
                 setOnClickListener {
                     runCatching {
-                        library.updateCollectionMembers(shelf.id, selected - shelf.bookIDs, shelf.bookIDs - selected)
+                        val additions = CollectionOrder.selected(candidates, selected - shelf.bookIDs)
+                        library.updateCollectionMembers(shelf.id, additions, shelf.bookIDs - selected)
                     }.onSuccess {
                         dialog.dismiss()
                         showShelf()

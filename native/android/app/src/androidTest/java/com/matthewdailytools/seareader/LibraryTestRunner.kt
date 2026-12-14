@@ -1500,6 +1500,8 @@ class LibraryTestRunner : Instrumentation() {
         val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
         val resumeKey = ShelfDisplaySettings.RESUME_KEY
         val rowsKey = ShelfDisplaySettings.ROWS_KEY
+        val sortKey = ShelfDisplaySettings.SORT_KEY
+        val previousSort = settings.getString(sortKey, null)
         val previousResume = settings.all[resumeKey] as? Boolean
         val previousRows = settings.all[rowsKey] as? Boolean
         val readerShelfKey = "last_reader_shelf"
@@ -1514,11 +1516,13 @@ class LibraryTestRunner : Instrumentation() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         var activity: Activity? = null
         try {
-            check(settings.edit().putBoolean(resumeKey, false).putBoolean(rowsKey, false).commit())
-            for (suffix in listOf("Alpha", "Beta", "Gamma", "Delta")) {
+            check(settings.edit().putBoolean(resumeKey, false).putBoolean(rowsKey, false)
+                .putString(sortKey, LibrarySort.TITLE.name).commit())
+            // Import and tap Beta before Alpha. Both shelves must follow the visible title order.
+            for (suffix in listOf("Beta", "Alpha", "Gamma", "Delta")) {
                 fixtures += library.importBook("Batch QA $suffix.txt", "$marker\n\n$suffix ${UUID.randomUUID()}".byteInputStream())
             }
-            val (alpha, beta, gamma, delta) = fixtures
+            val (beta, alpha, gamma, delta) = fixtures
             val chosen = setOf(alpha.id, beta.id)
             val all = fixtures.map(Book::id).toSet()
             val existingId = library.saveCollection(existingName)
@@ -1554,10 +1558,27 @@ class LibraryTestRunner : Instrumentation() {
                 waitForIdleSync()
             }
             fun membership(store: Library, name: String) = store.collections().single { it.name == name }.bookIDs
+            fun requireOrder(name: String, vararg expected: Book) {
+                val shelf = library.collections().single { it.name == name }
+                val order = library.shelfOrder()[ShelfOrder.collection(shelf.id)].orEmpty()
+                check(shelf.bookIDs == expected.map(Book::id).toSet() && order == expected.map(Book::id)) {
+                    "Unexpected members or manual order for $name: ${shelf.bookIDs}, $order"
+                }
+            }
+            fun visibleOrder(vararg expected: Book) {
+                waitForIdleSync()
+                val tops = expected.map { book ->
+                    Rect().also(card(book, choosing = false)::getBoundsInScreen).top
+                }
+                check(tops.zipWithNext().all { (first, second) -> first < second }) {
+                    "Expected ${expected.map(Book::title)} from top to bottom, got $tops"
+                }
+            }
             fun favorites(store: Library) = store.books().filter { it.id in all && it.favorite }.map(Book::id).toSet()
-            fun chooseShelf(name: String) {
+            fun chooseShelf(name: String, current: String? = null) {
                 if (owner.resources.configuration.screenWidthDp < 720) {
-                    clickMultilingualControl(owner, R.string.shelf_picker)
+                    if (current == null) clickMultilingualControl(owner, R.string.shelf_picker)
+                    else clickAccessibilityNode(current)
                     chooseVisibleReaderOption(name)
                 } else clickAccessibilityNode(name)
             }
@@ -1565,13 +1586,13 @@ class LibraryTestRunner : Instrumentation() {
             card(alpha, choosing = false)
             selectBooks()
             count(0)
-            selectBook(alpha)
+            selectBook(beta)
             count(1)
             clickMultilingualControl(owner, R.string.display)
             chooseVisibleReaderOption(owner.getString(R.string.library_switch_to_list))
-            card(alpha, choosing = true, checked = true)
+            card(beta, choosing = true, checked = true)
             count(1)
-            selectBook(beta)
+            selectBook(alpha)
             count(2)
             organize(owner.getString(R.string.favorite_add))
             check(favorites(library) == chosen + delta.id)
@@ -1580,7 +1601,7 @@ class LibraryTestRunner : Instrumentation() {
             organize(label("shelf_add_selection"))
             chooseVisibleReaderOption(existingName)
             waitForIdleSync()
-            check(membership(library, existingName) == chosen + gamma.id)
+            requireOrder(existingName, gamma, alpha, beta)
 
             organize(label("shelf_create_with_selection"))
             val edit = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
@@ -1596,16 +1617,43 @@ class LibraryTestRunner : Instrumentation() {
             waitForAccessibilityNode(duplicate) { it.isVisibleToUser && it.text?.toString() == duplicate }
             check(library.collections().count { it.name in shelfNames } == 1)
             nameDraft(createdName)
-            check(membership(library, createdName) == chosen)
+            requireOrder(createdName, alpha, beta)
             count(2)
 
             chooseShelf(existingName)
-            card(alpha, choosing = false)
+            visibleOrder(alpha, beta, gamma)
+            clickMultilingualControl(owner, R.string.display)
+            chooseVisibleReaderOption(owner.getString(R.string.library_sort_summary, owner.getString(R.string.sort_title)))
+            chooseVisibleReaderOption(owner.getString(R.string.sort_manual))
+            visibleOrder(gamma, alpha, beta)
+            selectBooks()
+            selectBook(gamma)
+            organize(label("shelf_remove_selection"))
+            count(0)
+            requireOrder(existingName, alpha, beta)
+            chooseShelf(owner.getString(R.string.shelf_all), current = existingName)
+            selectBooks()
+            selectBook(gamma)
+            organize(label("shelf_add_selection"))
+            chooseVisibleReaderOption(existingName)
+            waitForIdleSync()
+            requireOrder(existingName, alpha, beta, gamma)
+            chooseShelf(existingName)
+            visibleOrder(alpha, beta, gamma)
+
+            runOnMainSync { owner.finish() }
+            waitForIdleSync()
+            owner = launch()
+            activity = owner
+            clickMultilingualControl(owner, R.string.library)
+            chooseShelf(existingName)
+            check(settings.getString(sortKey, null) == LibrarySort.MANUAL.name)
+            visibleOrder(alpha, beta, gamma)
             selectBooks()
             selectBook(beta)
             organize(label("shelf_remove_selection"))
             count(0)
-            check(membership(library, existingName) == setOf(alpha.id, gamma.id))
+            requireOrder(existingName, alpha, gamma)
             sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             clickAccessibilityNode(owner.getString(R.string.shelf_book_actions, alpha.title))
             val details = owner.getString(R.string.edit_book_details)
@@ -1622,8 +1670,7 @@ class LibraryTestRunner : Instrumentation() {
             activity = owner
             clickMultilingualControl(owner, R.string.library)
             chooseShelf(createdName)
-            card(alpha, choosing = false)
-            card(beta, choosing = false)
+            visibleOrder(alpha, beta)
             Library(targetContext).use { reopened ->
                 check(membership(reopened, existingName) == setOf(alpha.id, gamma.id))
                 check(membership(reopened, createdName) == chosen)
@@ -1631,12 +1678,14 @@ class LibraryTestRunner : Instrumentation() {
                 check(reopened.books().map(Book::id).toSet().containsAll(all))
             }
             return "PASS: checked grid/list cards and exact reopened IDs " +
-                "existing=${alpha.id},${gamma.id} new=${alpha.id},${beta.id} favorite=${delta.id}"
+                "existing=${alpha.id},${gamma.id} new=${alpha.id},${beta.id} favorite=${delta.id}\n" +
+                "COLLECTION ORDER PASS tapped=BA displayed=AB append=GAB removed=AB readded=ABG reopened=ABG new=AB"
         } finally {
             activity?.let { runOnMainSync { it.finish() } }
             waitForIdleSync()
             settings.edit().apply {
                 putString(readerShelfKey, previousReaderShelf)
+                putString(sortKey, previousSort)
                 if (previousResume == null) remove(resumeKey) else putBoolean(resumeKey, previousResume)
                 if (previousRows == null) remove(rowsKey) else putBoolean(rowsKey, previousRows)
             }.commit()

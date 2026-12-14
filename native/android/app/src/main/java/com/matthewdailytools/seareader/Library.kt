@@ -1436,7 +1436,7 @@ class Library(
         }
         val values = collectionValues(name, key)
         if (id == null) insertOrThrow("collection_shelves", null, values).also { created ->
-            for (bookID in bookIDs) addCollectionMember(this, created, bookID)
+            if (bookIDs.isNotEmpty()) appendCollectionMembers(this, created, bookIDs)
         } else update("collection_shelves", values, "id = ?", arrayOf(id.toString())).toLong()
     }
 
@@ -1447,15 +1447,47 @@ class Library(
 
     internal fun toggleCollection(id: Long, bookID: String) = bookTransaction {
         if (delete("collection_books", "collection_id = ? AND book_id = ?", arrayOf(id.toString(), bookID)) == 0) {
-            addCollectionMember(this, id, bookID)
+            appendCollectionMembers(this, id, setOf(bookID))
+        } else {
+            delete("shelf_order", "shelf = ? AND book_id = ?", arrayOf(ShelfOrder.collection(id), bookID))
         }
+        Unit
     }
 
     internal fun updateCollectionMembers(id: Long, adding: Set<String>, removing: Set<String>) = bookTransaction {
         for (bookID in removing) {
             delete("collection_books", "collection_id = ? AND book_id = ?", arrayOf(id.toString(), bookID))
         }
-        for (bookID in adding) addCollectionMember(this, id, bookID)
+        appendCollectionMembers(this, id, adding)
+    }
+
+    private fun pruneCollectionRanks(db: SQLiteDatabase, id: Long) {
+        // Older versions kept ranks for removed members. Drop them before a re-add can revive them.
+        db.delete("shelf_order", "shelf = ? AND book_id NOT IN (SELECT book_id FROM collection_books WHERE collection_id = ?)",
+            arrayOf(ShelfOrder.collection(id), id.toString()))
+    }
+
+    private fun appendCollectionMembers(db: SQLiteDatabase, id: Long, adding: Set<String>) {
+        pruneCollectionRanks(db, id)
+        if (adding.isEmpty()) return
+        val shelf = ShelfOrder.collection(id)
+        val members = db.rawQuery(
+            """SELECT m.book_id, r.rank FROM collection_books m
+               JOIN books b ON b.id = m.book_id
+               LEFT JOIN shelf_order r ON r.shelf = ? AND r.book_id = m.book_id
+               WHERE m.collection_id = ? ORDER BY b.imported, b.id""", arrayOf(shelf, id.toString())
+        ).use { cursor ->
+            buildMap {
+                while (cursor.moveToNext()) put(cursor.getString(0), if (cursor.isNull(1)) null else cursor.getLong(1))
+            }
+        }
+        val append = CollectionOrder.append(members, adding)
+        for ((bookID, rank) in append) {
+            if (bookID !in members) addCollectionMember(db, id, bookID)
+            db.execSQL("""INSERT INTO shelf_order(shelf, book_id, rank)
+                SELECT ?, book_id, ? FROM collection_books WHERE collection_id = ? AND book_id = ?""",
+                arrayOf<Any>(shelf, rank, id, bookID))
+        }
     }
 
     private fun collectionID(db: SQLiteDatabase, key: String): Long? = db.rawQuery(
@@ -1603,9 +1635,12 @@ class Library(
                 for (mark in change.pdfHighlights) insertPdfHighlight(db, change.id, mark)
                 for ((page, text) in change.recognized) insertOcr(db, change.id, page, text, SQLiteDatabase.CONFLICT_IGNORE)
             }
-            val existing = if (ranks.isEmpty()) emptyMap() else shelfOrder()
             fun appendOrder(wireKey: String, localKey: String, eligible: Set<String>) {
-                val current = existing[localKey].orEmpty()
+                if (ranks[wireKey].isNullOrEmpty()) return
+                val current = db.rawQuery("SELECT book_id FROM shelf_order WHERE shelf = ? ORDER BY rank",
+                    arrayOf(localKey)).use { cursor ->
+                    buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+                }
                 val ranked = current.toHashSet()
                 val additions = ranks[wireKey].orEmpty().filter { it in eligible && ranked.add(it) }
                 if (additions.isNotEmpty()) replaceShelfOrder(db, localKey, current + additions)
@@ -1615,6 +1650,7 @@ class Library(
                 val target = collectionID(db, key)
                     ?: db.insertOrThrow("collection_shelves", null, collectionValues(shelf.name, key))
                 val members = shelf.bookIDs.intersect(availableIDs)
+                pruneCollectionRanks(db, target)
                 for (bookID in members) addCollectionMember(db, target, bookID)
                 appendOrder(ShelfOrder.collection(shelf.id), ShelfOrder.collection(target), members)
             }

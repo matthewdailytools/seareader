@@ -8087,3 +8087,10 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 两份 JSON 均只有 1 个书签、3 条标注。1288 为独立页笔记，1312 为带书签的页笔记，1296 至 1306（不含末位）为横跨两个页面的 10 字高亮。原文、两处中文与表情笔记、书签坐标、编码和高亮分段全部一致。此处测试 Windows v1 格式，未启动 Windows 客户端。
 - 同批 iOS 55 项全部执行通过，含上轮跳过的跨页 TXT。书签预览 3、同步 23、交换 26、书库 3。已修正新下载的云书签名称被当作页笔记导出的问题，原生下载回归另验带名称的纯书签导出后只有书签、没有虚构注释。旧书库保持可读。
 - `scripts/with-scratch.sh node website/workflow.mjs check` 本轮 27／27、Wrangler HTTP 冒烟和部署预演通过。未新建线上账号、未部署，未改 WorkOS 环境。对照[原生四端在线同步记录](#workos-public-all-four-native)时请区分本地文件交换和在线同步。
+
+### Android 自定义书架按显示顺序追加和重新加入（2026-12-15）
+
+- 修复已移出成员残留手工排名的问题。单本、批量加入和编辑书架成员时保留原有成员顺序，新成员按来源列表显示顺序追加。重新导入前也会排除该书架的失效排名。内置书架和原书不变。
+- 使用上述 README 书架专项，隔离书架功能构建，同一临时签名 Release 安装到 Pixel 6（1080×2400，420 dpi）和 Pixel Tablet（2560×1600，320 dpi），Android 15 API 35 arm64。实际回读应用 SHA-256 均为 `357b1a079ff5cb48265e66a8d910a44116632d5c8198de00eff0696ac5eaccbb`。手机 90.17 秒、平板 162.41 秒，两台均通过。首轮手机测试用固定标题查找已改为当前书架名的入口，修正用例后用相同应用重跑。
+- 两台均按 B、A 点击，列表顺序 A、B，新建得到 A、B，追加到 G 后得到 G、A、B。移出 G 后为 A、B，重新加入后为 A、B、G。重开 SQLite 并重建 Activity 后核对屏幕书卡顺序，应用相关崩溃及连接池告警均为 0。此项未杀进程。
+- 编译器参数类型提示修正后用 `python3 -B native/android/check.py --console=plain --max-workers=2 :app:testDebugUnitTest --tests com.matthewdailytools.seareader.CollectionOrderTest` 在合入其他节点的源码上复跑，4／4 通过，无跳过。另用 SQLite 隔离检查失效排名、未排名成员和事务回滚。临时目录、安装包和设备均已清理。

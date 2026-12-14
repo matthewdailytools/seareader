@@ -40,6 +40,8 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --shelf-arrival-expiry-only` 或 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-arrival-expiry-only` 复验「今日上架」。测试只调整临时书库的首次入库时间。手机和平板分别检查冷启动、首页保持在前台跨过入库后第 24 小时的到期点时标签与置前同时取消，以及再次启动后的顺序。
 
+用 `python3 -B native/tests/verify_android_multilingual.py --device phone --shelf-batch-actions-only` 验证 Android 自定义书架，平板改用 `--device tablet35`。按书名排序后逆序选择，检查新建和追加顺序。移出第一本再加入，打开手工排序，重建界面后核对卡片位置和书库排序。
+
 两个多语言验收脚本均可加 `--device both --continuous-source-sync-only` 复验 TXT 与横排 EPUB 的段内续读。测试从一行中间的原文位置开始，滚动后清除本机视口，再按原文位置重开。使用隔离书库，无需 WorkOS 账号。
 
 使用 `--device both --chapter-reading-order-only` 可复验三章 EPUB。单页、双页分别按屏核对 208 个正文标记，翻回时逐屏比对。连续滚动检查只有一行的中间章和前后两章能否双向衔接。
