@@ -793,13 +793,15 @@ final class MultilingualReadingTests: XCTestCase {
     private func checkShelfGrid(accessibilitySize: Bool) {
         continueAfterFailure = false
         let app = XCUIApplication()
+        // Keep repeated accessibility snapshots from triggering the iOS 18.1 XCTest logging crash.
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
         let themes = ["暖纸书房", "清透浅色", "墨色夜读"]
         let requested = ProcessInfo.processInfo.environment["SEAREADER_TEST_SHELF_THEME"]
         let check = ProcessInfo.processInfo.environment["SEAREADER_TEST_SHELF_CHECK"]
         XCTAssertTrue(requested.map(themes.contains) ?? true)
         for theme in themes where requested == nil || requested == theme {
             app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO", "-libraryTheme", theme]
-            if theme != "暖纸书房" { app.launchArguments += ["-mobileLibraryRows", "NO"] }
+            if check == "grid" { app.launchArguments += ["-mobileLibraryRows", "NO"] }
             app.launch()
             let shelf = app.buttons["书库"].firstMatch
             XCTAssertTrue(shelf.waitForExistence(timeout: 15), app.debugDescription)
@@ -814,6 +816,17 @@ final class MultilingualReadingTests: XCTestCase {
                 format: "label ENDSWITH %@ OR label ENDSWITH %@ OR label CONTAINS %@ OR label CONTAINS %@",
                 "TXT", "EPUB", "TXT、", "EPUB、"))
             XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+            if check == "list" && cards.firstMatch.frame.width > app.frame.width * 0.75 {
+                let display = app.buttons["书库显示"].firstMatch
+                display.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                let covers = app.buttons["封面"].firstMatch
+                XCTAssertTrue(covers.waitForExistence(timeout: 10))
+                covers.tap()
+                let grid = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    cards.firstMatch.frame.width < app.frame.width * 0.75
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [grid], timeout: 10), .completed)
+            }
             let visible = cards.allElementsBoundByIndex.map(\.frame).filter { $0.width > 0 && app.frame.intersects($0) }
             guard let top = visible.map(\.minY).min() else {
                 XCTFail("No visible book cards for \(theme)")

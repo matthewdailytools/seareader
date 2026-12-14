@@ -7241,3 +7241,9 @@ Android 8.0 Pixel 2 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d
 首轮脚本停在旧版「Share via」面板。适配实际标题并直接选择可见的 SeaReader，新版面板继续按原操作展开。以 `python3 -B native/tests/verify_android_multilingual.py --device api26 --mixed-files-share-only --apk <当前 APK>` 复跑，退出码为 0。临时构建、样书、测试签名和隔离模拟器已清理。
 
 **新版分享面板复验。** Android 15 Pixel 6 与 Android 14 Pixel Tablet 运行同一 APK。用兼容 Android 8.0 分享面板的脚本从两端系统面板各发出两次相同的五附件分享。两端均收到两次损坏 EPUB 文件名提示，库内恰有三份唯一原件且逐本 SHA-256 匹配。冷启动后 Big5 样书在手机恢复第 15／15 页，在平板恢复双页第 13–14／14 页。复跑同一命令改为 `--device both`，退出码为 0。临时构建、样书、签名和隔离模拟器已清理。
+
+### VIS-01／LIB-02 当前 iPhone SE iOS 18.1 的三套书库外观（2026-12-14）
+
+第三代 iPhone SE 的 375 pt 隔离模拟器运行 Release `cb09e21baf6842a493cb10908fea3a47a33eb7a7f797de0ef6ce40d21f86791f`，经系统文件入口导入十二份样书并逐本核对 SHA-256。暖纸、清透、墨色书库在标准字号下分别为 3／2／3 列，最大辅助字号下均为两列，列宽均为 160.5 pt。两档字号均通过取消导入、收藏和格式筛选、打开书卡操作、封面与列表往返、增删收藏与保持首本位置。
+
+首轮最大字号用例触发 iOS 18.1 的 XCTest 日志回调崩溃。复验减少该用例的活动日志，纯网格阶段显式起于封面布局，列表交互则通过真实菜单切回封面后再运行往返，避免继承其他阶段的布局状态或覆盖实际用户切换。完整复跑 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --shelf-layout-only`，退出码为 0。临时构建、样书、结果包和隔离模拟器已清理。
