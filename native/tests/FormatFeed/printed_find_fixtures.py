@@ -1,4 +1,4 @@
-"""Small shared EPUBs for testing printed page suggestions in native Find."""
+"""Small native reader fixtures with stable chapter and text destinations."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -55,6 +55,19 @@ def _book(folder, name, title, chapters, pages, ncx=(), *, vertical=False, fixed
     path = folder / f"{name}.epub"
     path.write_bytes(archive(list(entries.items()), first_stored=True))
     return path
+
+
+def write_continuous_source_fixtures(folder: Path) -> list[Path]:
+    """Uniform numbered lines let UI tests locate the offset inside a long text view."""
+    folder.mkdir(parents=True, exist_ok=True)
+    txt = folder / "Scroll Ledger.txt"
+    txt.write_bytes("\n".join(f"T{i:06d}" for i in range(340)).encode())
+    epub = _book(folder, "scroll-harbor", "Scroll Harbor", [
+        ("First pier", "".join(f"<p>P{i:06d}</p>" for i in range(52))),
+        ("Footbridge", "<p>Bridge000</p>"),
+        ("Last pier", "".join(f"<p>E{i:06d}</p>" for i in range(155))),
+    ], [])
+    return [txt, epub]
 
 
 def _sheet(upper, lower):

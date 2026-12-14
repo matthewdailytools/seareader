@@ -7774,3 +7774,14 @@ iPhone SE 第三代的复现程序 SHA-256 为 `fd99946479fed7e03828b8f9acb0dec5
 - 修正普通 TXT 和横排 EPUB 在同一正文块内滚动后，书库只更新本机画面而原文位置停在块首的问题。手势结束时按屏幕顶端可见行更新 UTF-16 位置。无手势的定位保留行内目标，旧版块首记录仍可使用合法的本机视口，其他章节或页的视口不参与恢复。
 - iPad Pro 11 英寸 M4、iPadOS 18.1 隔离模拟器通过 `native/ios/check.sh` 跑 Release。MobileCloudSyncTests 19／19、MobileLayoutTests 78／78、MobileLibraryTests 57／58，共 154 项通过、1 项跳过、0 项失败。跳过项是未提供的可选 KindleGen 混合版样书。
 - 新用例验证包含代理对字符的 TXT、横排和竖横混排 EPUB 的原文位置与云端模型互转。另从 TXT 预览入库，重开后导出 Windows v1 阅读记录，由第二个空库导入，核对 UTF-16 偏移 800。此节点验证模型及本地文件交换，未调用线上 WorkOS 或运行 Windows 客户端。
+
+### Android 三章 EPUB 正反向阅读（2026-12-15，FMT-02a）
+
+用 `python3 -B native/tests/verify_android_multilingual.py --device both --chapter-reading-order-only` 的 Release 验收入口，在临时书库打开《Scroll Harbor》。依次检查 P000000 至 P000051、中间一行 Bridge000、E000000 至 E000154 共 208 个标记。分页从实际可见文本行和左右栏取值，逐屏前进后反向回到首页。连续滚动通过系统触摸往返，按行中点是否可见识别标记，只允许相邻屏幕共同可见的重叠部分重复出现。
+
+| 模拟设备 | 单页 | 双页 | 连续滚动 |
+| --- | --- | --- | --- |
+| Pixel 6，Android 15 | 12 页，短章第 4 页 | 未启用 | 正向 16 屏、反向 14 屏 |
+| Pixel Tablet，Android 14 | 15 页，短章第 5 页 | 8 个画面，15 页，短章第 5 页 | 正反各 18 屏 |
+
+五项均通过，未出现顺序变化、漏行或多读。手机滚动中曾出现临时文字选区，随后继续到末尾并返回首行。运行使用包含连续阅读位置修复的临时签名 Release，签名前 APK SHA-256 `915682943122a4fadca6e826793f1173439fbc665f425d2bebea7c4e59aed9cb`。本次覆盖普通横排 EPUB，不包含书内强制竖排或实体设备。

@@ -287,6 +287,11 @@ class LibraryTestRunner : Instrumentation() {
                     "talkback-shelf-actions" -> verifyShelfActionsAccessibility()
                     "localized-preview" -> verifyLocalizedPreviewRecovery()
                     "pending-reader-back" -> verifyPendingReaderBack()
+                    "chapter-reading-order" -> verifyChapterReadingOrder { layout, verify ->
+                        withResumedTestBook("Scroll Harbor.epub", uniqueEpubFixture("multilingual/scroll-harbor.epub"),
+                            "OFF", layout, prepare = { library, book -> library.setReadingLayout(book.id, layout) },
+                            verify = verify)
+                    }
                     "cloud-account-switch" -> listOf(
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
                         verifyScopedOriginalTransfers(targetContext, ::exerciseSingleOriginalTransfer),
