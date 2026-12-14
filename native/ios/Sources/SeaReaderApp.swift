@@ -204,6 +204,8 @@ private struct MobileShelf: View {
     @State private var reader: ReaderPresentation?
     @State private var cloudWindow = UUID()
     @State private var incomingBook: MobileBook?
+    @State private var showingDetails: MobileBook?
+    @State private var detailsSelectionID: String?
     @State private var editingDetails: MobileBook?
     @State private var editingTitle = ""
     @State private var editingAuthor = ""
@@ -347,6 +349,20 @@ private struct MobileShelf: View {
                 }
             }
             .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $showingDetails, onDismiss: {
+            guard let id = detailsSelectionID else { return }
+            detailsSelectionID = nil
+            guard let book = library.bookForRestoration(id) else {
+                library.error = String(localized: "找不到原书，请重新导入。")
+                return
+            }
+            openBook(book)
+        }) { book in
+            MobileBookDetails(book: book, palette: palette, cover: { cover($0) }) { selected in
+                detailsSelectionID = selected.id
+                showingDetails = nil
+            }
         }
     }
 
@@ -1370,6 +1386,8 @@ private struct MobileShelf: View {
     @ViewBuilder
     private func bookActions(for book: MobileBook) -> some View {
         if book.eligibleForResume { continueVisibilityAction(book) }
+        Button("书籍详情", systemImage: "info.circle") { showingDetails = book }
+            .accessibilityIdentifier("book-details-action")
         Button("编辑书籍信息", systemImage: "pencil") {
             editingTitle = book.title
             editingAuthor = book.author

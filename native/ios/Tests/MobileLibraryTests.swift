@@ -1681,6 +1681,55 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertEqual(restoredPDF.books.first { $0.id == pdf.id }?.pdfReadingViewport, zoomed)
     }
 
+    func testSeriesNextVolumeUsesTheSelectedMembershipAndOnlyUnambiguousPositions() throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        var books = try ["series-10", "series-2", "series-1", "series-other"].map { name in
+            let url = fixtures.appendingPathComponent(name + ".epub")
+            let metadata = try DocumentLoader.epubSeriesMetadata(at: url)
+            return MobileBook(id: name, filename: url.lastPathComponent, title: metadata.title, author: metadata.author,
+                              format: .epub, imported: .now, series: metadata.memberships)
+        }
+        func membership(_ label: String, _ key: String) -> EPUBSeriesMembership {
+            .init(key: "id:side", name: "Side stories", position: .init(label: label, sortKey: key))
+        }
+        func volume(_ id: String, _ membership: EPUBSeriesMembership) -> MobileBook {
+            MobileBook(id: id, filename: id + ".epub", title: id, author: "Harbor Author",
+                       format: .epub, imported: .now, series: [membership])
+        }
+        let shared = try XCTUnwrap(books.firstIndex { $0.id == "series-2" })
+        books[shared].series?.append(membership("1.2", "0000000001.H0000000002"))
+        let sideTen = volume("side-ten", membership("1.10", "0000000001.H0000000010"))
+        let groups = MobileSeries.groups([sideTen] + books)
+        let harbor = try XCTUnwrap(groups.first { $0.name == "Harbor Stories" && $0.authors == "Harbor Author" })
+        let other = try XCTUnwrap(groups.first { $0.name == "Harbor Stories" && $0.authors == "Other Author" })
+        let side = try XCTUnwrap(groups.first { $0.id == "id:side" })
+        XCTAssertEqual(harbor.nextVolume(after: "series-1")?.id, "series-2")
+        XCTAssertEqual(harbor.nextVolume(after: "series-2")?.id, "series-10")
+        XCTAssertNil(harbor.nextVolume(after: "series-10"))
+        XCTAssertNil(harbor.nextVolume(after: "series-other"))
+        XCTAssertNil(other.nextVolume(after: "series-other"))
+        XCTAssertEqual(side.position(of: books[shared])?.label, "1.2")
+        XCTAssertEqual(side.nextVolume(after: "series-2")?.id, sideTen.id)
+        XCTAssertNil(side.nextVolume(after: sideTen.id))
+
+        let early = volume("early", membership("1.02", "0000000001.D02"))
+        let later = volume("later", membership("1.1", "0000000001.D1"))
+        let last = volume("last", membership("2", "0000000002"))
+        let decimal = try XCTUnwrap(MobileSeries.groups([last, later, early]).first)
+        XCTAssertEqual(decimal.nextVolume(after: early.id)?.id, later.id)
+        XCTAssertEqual(decimal.nextVolume(after: later.id)?.id, last.id)
+        let duplicate = volume("twin", membership("1.1", "0000000001.D1"))
+        let ambiguous = try XCTUnwrap(MobileSeries.groups([early, later, duplicate, last]).first)
+        for book in [early, later, duplicate] { XCTAssertNil(ambiguous.nextVolume(after: book.id)) }
+        let unknown = volume("unknown", .init(key: "id:side", name: "Side stories", position: nil))
+        let incomplete = try XCTUnwrap(MobileSeries.groups([early, later, unknown]).first)
+        XCTAssertNil(incomplete.nextVolume(after: early.id))
+        let mixed = try XCTUnwrap(MobileSeries.groups([early, later, sideTen, last]).first)
+        XCTAssertNil(mixed.nextVolume(after: early.id))
+        XCTAssertNil(mixed.nextVolume(after: sideTen.id))
+        XCTAssertEqual(mixed.books.count, 4)
+    }
+
     func testSeriesGroupsOrderAndBackfillsExistingEPUBs() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

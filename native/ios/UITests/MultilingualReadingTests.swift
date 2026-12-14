@@ -1632,7 +1632,12 @@ final class MultilingualReadingTests: XCTestCase {
         search.typeText("h")
         XCTAssertEqual(search.value as? String, "h")
         let submit = app.keyboards.buttons.matching(NSPredicate(format: "label IN %@", ["Search", "搜索"])).firstMatch
-        if submit.exists { submit.tap() } else { search.typeText("\n") }
+        // A hardware keyboard can leave a software Search key below the simulator screen.
+        if submit.exists && submit.isHittable && app.frame.contains(submit.frame) {
+            submit.tap()
+        } else {
+            search.typeText("\n")
+        }
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 8), app.debugDescription)
 
         var visible = visibleRows()
@@ -1654,10 +1659,39 @@ final class MultilingualReadingTests: XCTestCase {
         restoreOverview(originalRows, selected: selected, path: "volume Back")
         tap(selected)
         XCTAssertTrue(volume.waitForExistence(timeout: 12), app.debugDescription)
-        tap(volume)
-
         let source = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "English opening marker.", "English opening marker.")
         let body = app.textViews.matching(source).firstMatch
+        func openDetails() {
+            let actions = app.buttons["《\(volumeName)》的操作"].firstMatch
+            XCTAssertTrue(actions.waitForExistence(timeout: 10), app.debugDescription)
+            actions.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            tap(app.buttons["书籍详情"].firstMatch)
+            XCTAssertTrue(app.buttons["book-details-close"].firstMatch.waitForExistence(timeout: 8))
+        }
+        func openFromDetails(_ kind: String, title: String) {
+            let button = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                "book-details-\(kind)-", title)).firstMatch
+            for _ in 0..<4 where !button.isHittable { app.swipeUp() }
+            tap(button)
+            XCTAssertTrue(body.waitForExistence(timeout: 18), app.debugDescription)
+            XCTAssertTrue(app.staticTexts[title].firstMatch.exists)
+        }
+        tap(volume)
+        XCTAssertTrue(body.waitForExistence(timeout: 18))
+        XCTAssertTrue(app.staticTexts[volumeName].firstMatch.exists)
+        tap(app.buttons["返回"].firstMatch)
+        XCTAssertTrue(volume.waitForExistence(timeout: 10))
+        openDetails()
+        tap(app.buttons["book-details-close"].firstMatch)
+        XCTAssertTrue(volume.waitForExistence(timeout: 10))
+        openDetails()
+        openFromDetails("volume", title: "Finale \(label)")
+        tap(app.buttons["返回"].firstMatch)
+        XCTAssertTrue(volume.waitForExistence(timeout: 10))
+        openDetails()
+        let interlude = "Interlude \(label)"
+        openFromDetails("next", title: interlude)
+        print("APPLE_SERIES_DETAILS_PASS \(volumeName) → Finale → \(interlude)")
         XCTAssertTrue(body.waitForExistence(timeout: 18))
         XCUIDevice.shared.press(.home)
         let background = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -1667,7 +1701,7 @@ final class MultilingualReadingTests: XCTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(body.waitForExistence(timeout: 18))
-        XCTAssertTrue(app.staticTexts[volumeName].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts[interlude].firstMatch.exists)
         tap(app.buttons["返回"].firstMatch)
         XCTAssertTrue(volume.waitForExistence(timeout: 12))
         restoreOverview(originalRows, selected: selected, path: "cold reader Back")

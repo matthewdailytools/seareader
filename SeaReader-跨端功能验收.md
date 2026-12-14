@@ -7592,3 +7592,12 @@ Android 15 Pixel 6、Android 14 Pixel Tablet 隔离模拟器各完成 4 组 Rele
 
 - SRC-02b 新增两例，用 URLProtocol 让同一地址返回长度相同的 Edition A 和 Edition B。删除的是下载副本。运行中发现副本缺失或空文件，任务进入可重试状态，可从原链接再次发起；重启后发现同样的问题也可重试。文件相同则沿用原入库关联，换版时计算完整临时文件的 SHA-256，先解除旧关联，再发布新副本。重启持久化后预览和入库均为 B，A 的原文和选区笔记保持不变。
 - 同轮执行真实回环 HTTP 的订阅入库、断流、非零 Range 续传、服务异常、取消和过大响应回归。测试未操作用户书库、未切换实体蜂窝网络。
+
+### iOS 书籍详情、手动选卷与下一卷（2026-12-14）
+
+LIB-02 新增 SwiftUI 书籍详情页。从书库书卡操作菜单进入，保留独立的书名与作者编辑入口。详情页展示封面、书名、作者、格式、导入日期、已有进度和改名前书名。没有记录原文件名的书不显示沙盒中的散列文件名。按每个系列分别显示本卷和可选卷，打开后沿用原有的书架返回和恢复流程。可用简中、英文和日文。
+
+- iPadOS 18.1 的 [MobileLibraryTests](native/ios/Tests/MobileLibraryTests.swift) 中 `testSeriesGroupsOrderAndBackfillsExistingEPUBs` 与 `testSeriesNextVolumeUsesTheSelectedMembershipAndOnlyUnambiguousPositions` 使用 arm64 Release，**2／2** 通过。与前文 24 项书源测试同一轮，共 26 项。按系列归属区分同名异作者、一本多系列、1.2 与 1.10 的层级次序和小数次序。缺卷号、相邻卷号有重复、相关整数卷下混用小数和层级编号、已到末卷均不建议下一卷，仍保留全部可选书目。
+- [原生界面测试](native/tests/verify_apple_multilingual.py) 用 `--series-overview-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 的流程，共用 Release 可执行文件 SHA-256 `864501c16efa86544d0f8f4dff71a20d98040a7524d61171c1931a00fcaae3fd`。准备 48 个系列各三卷，另加一个筛选外对照。模拟器书库使用英文 EPUB，卷序 2、1、1.5，界面为简中。原生 UI 实际操作 **2／2** 通过。
+- iPhone 16 Pro 打开系列 17，iPad Pro 11 英寸 M4 打开系列 21。分别从首卷书卡直接阅读、关闭详情、手选末卷、返回再点下一卷进入 1.5。退到后台、结束进程并重启后书名与正文吻合。回到系列总览时筛选仍为 h，首行相差至多一行，持久化锚点分别为 qa-series-15 和 qa-series-20。
+- 首轮 iPhone 在提交搜索时识别到屏幕外的软键盘按钮，测试改为只点可见键，否则以回车提交。应用可执行文件摘要未变。临时设备、测试书库和构建目录已删除，未做实体设备读屏确认。

@@ -337,9 +337,10 @@ def prepare_series_overview(device, label, app, sample):
     shelf.mkdir(parents=True, exist_ok=True)
     books = []
     original = sample.read_bytes()
-    for number in range(49):
+    def add_volume(number, position, volume):
         title = f"Harbor Series {number:02}" if number else "Inland Series"
-        volume = f"Dock Volume {number:02}"
+        whole, _, fraction = position.partition(".")
+        key = whole.zfill(10) + (".D" + fraction if fraction else "")
         data = io.BytesIO(original)
         with ZipFile(data, "a") as book:
             book.comment = volume.encode("utf-8")
@@ -350,7 +351,14 @@ def prepare_series_overview(device, label, app, sample):
         books.append({"id": digest, "filename": filename, "title": volume, "author": "SeaReader QA",
                       "format": "EPUB", "imported": 0, "favorite": False,
                       "series": [{"key": f"qa-series-{number:02}", "name": title,
-                                  "position": {"label": "1", "sortKey": "1"}}]})
+                                  "position": {"label": position, "sortKey": key}}]})
+
+    add_volume(0, "1", "Dock Volume 00")
+    for number in range(1, 49):
+        # Deliberately import the extra volumes out of order.
+        add_volume(number, "2", f"Finale {number:02}")
+        add_volume(number, "1", f"Dock Volume {number:02}")
+        add_volume(number, "1.5", f"Interlude {number:02}")
     with (shelf / "library.json").open("x", encoding="utf-8") as index:
         json.dump({"books": books, "collections": []}, index, ensure_ascii=False)
     print(f"{label} prepared 48 matching EPUB series plus one out-of-filter control", flush=True)
@@ -1361,7 +1369,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         verify_shelf_drop_bytes(device, label, samples)
         return
     if mode == "series-overview":
-        if "APPLE_MULTILINGUAL_SERIES_OVERVIEW_PASS" not in output:
+        if ("APPLE_MULTILINGUAL_SERIES_OVERVIEW_PASS" not in output or
+                "APPLE_SERIES_DETAILS_PASS" not in output):
             raise RuntimeError(f"{label} did not complete the native series viewport checks")
         container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
         preferences = container / "Library/Preferences" / f"{BUNDLE_ID}.plist"
@@ -1692,7 +1701,7 @@ def main():
     modes.add_argument("--home-resume-only", dest="mode", action="store_const", const="home-resume",
                        help="Open the third home resume card and the fourth book from the full list")
     modes.add_argument("--series-overview-only", dest="mode", action="store_const", const="series-overview",
-                       help="Restore a filtered series viewport after normal and cold reading return")
+                       help="Open book details, choose a volume and restore the filtered series after cold launch")
     modes.add_argument("--selection-note-retry-only", dest="mode", action="store_const", const="selection-note-retry",
                        help="Retry a selection-note edit after an actual library index write failure")
     modes.add_argument("--direct-selection-note-only", dest="mode", action="store_const", const="direct-selection-note",
