@@ -7221,3 +7221,9 @@ Android 8.0 Pixel 2 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d
 Android 8.0 Pixel 2 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`，英文 TXT 与阿拉伯文 RTL EPUB **2／2**。两者均验证先收起原生选区再翻页，重开后确认原文，跳到末段后返回原位。阿拉伯文混排拉丁字母，正文行右端抵达 896 px 阅读区右缘，辅助功能公开语种 `ar`。左页缘及系统注入的右滑前进，右页缘返回，Page Down 与 Page Up 可往返，使用波斯数字「۲۰」可跳到第 20 页。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --horizontal-selection-only --apk <当前 APK>`，退出码为 0。临时构建、样书、签名及隔离模拟器已清理。
+
+### FMT-01／FMT-02 当前 Android 8.0 的旧编码和旋转后原文查找（2026-12-14）
+
+Android 8.0 Pixel 2 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。十二份六语种 TXT／EPUB 原生阅读器回归 **12／12**。短篇 Big5 和 GB18030 自动识别并精准显示原文。手动选择 Big5-HKSCS、EUC-KR 和 Windows-1256 后重开仍正确显示。繁体长篇从 GB18030 切回 Big5 时保留原文偏移 1712。
+
+日文竖排 EPUB 和阿拉伯文 TXT／EPUB 均在旋转后保留原文字形的查找高亮与两个返回位置。阿拉伯文两种格式分别在阅读进度和查找入口核对阿拉伯数字「٢٥」与波斯数字「۲۰」跳页。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --apk <当前 APK>`，退出码为 0。临时构建、样书、测试签名和隔离模拟器已清理。
