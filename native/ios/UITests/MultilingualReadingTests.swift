@@ -2582,8 +2582,8 @@ final class MultilingualReadingTests: XCTestCase {
         tap(field)
         field.typeText("Q")
         XCTAssertEqual(field.value as? String, "Q")
-        let submit = app.keyboards.buttons.matching(NSPredicate(format: "label IN %@", ["搜索", "Search"])).firstMatch
-        if submit.exists { submit.tap() } else { field.typeText("\n") }
+        // A hardware keyboard can leave an offscreen Search button in the accessibility tree.
+        field.typeText("\n")
         tap(app.buttons["更多结果"].firstMatch)
         XCTAssertTrue(previous.waitForExistence(timeout: 15))
         let selected = row(271)

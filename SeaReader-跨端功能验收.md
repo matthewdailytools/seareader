@@ -7639,3 +7639,11 @@ iPhone 16 Pro 模拟器 iOS 18.1，arm64 Release 实装可执行文件 SHA-256 `
 
 - 样书两页，首张 251 处、次张 1 处。验证第一处禁用向前、251 → 250 → 251 跨批切换、252 跨页末端、原路连续返回、重复点选及清空后返回。采样页面中部高亮像素的位置和宽度，复查重开面板时可见的选中行、批次和读屏值，关闭后原书散列不变，未写入批注。初版测试重开第 250 行后顶部搜索框在屏幕外，改为回到第二批再操作清空，回退覆盖两个批次。
 - iPad Pro 11 英寸 M4、iPadOS 18.1 隔离模拟器，`native/ios/check.sh` 下运行 Release [MobileLayoutTests](native/ios/Tests/MobileLayoutTests.swift) 查找、锚点、目录、标注和返回相关用例，**21／21** 通过。包含预览序列化后首次恢复保留矩形、清除后历史只恢复原视口、失效查询行不复活、仅在默认缩放且整处可见时合并重复点击。OCR 以整页定位，不生成虚构选区。预览重启和 OCR 此项为模型测试。
+
+### iPhone 与 iPad 的 TXT 返回和 PDF 界面对照（2026-12-14）
+
+沿用上一节 iOS Release 可执行文件，iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器上均核对 SHA-256 一致，系统版本均为 18.1。
+
+- iPad 的 `--pdf-find-step-only` **5／5** 通过。首轮点查找未打开面板，改用控件中心的实际触点后，首末处、跨批和跨页的选区、列表选中项、清空与连续返回均与 iPhone 一致，原书无改写。
+- 两台设备的 `--reader-find-continuity-only` **2／2** 通过。首轮 iPhone 的键盘搜索键在无障碍树中存在，坐标却超出可视窗口。将 [TXT 测试](native/ios/UITests/MultilingualReadingTests.swift) 改为在当前输入框发送回车。实际选中第二批第 271 处，重开面板确认选中行可见，再选第 291 处，连续返回第 271 处和开头，末次返回后不残留历史按钮。
+- 复跑使用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 加上对应单项参数。本轮仅调整 UI 测试操作。
