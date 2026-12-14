@@ -7661,3 +7661,11 @@ iPhone 16 Pro 模拟器 iOS 18.1，arm64 Release 实装可执行文件 SHA-256 `
 - 手机和平板的五组分别覆盖 PDF 查找、TXT 与流式 EPUB 查找、键盘和触摸书签、选中文字查找、普通复制和带出处复制。书签检查含 v29 迁移及 TXT、EPUB、PDF 页注。选词和复制覆盖 TXT、横排与竖排 EPUB、PDF，复查原文定位和无新增标注。
 - Android 14 在启动 Activity 前生成预期值，第一次未初始化 PDFBox。测试准备阶段补齐后通过。Android 8 在结果弹窗关闭后偶发无法获取当前无障碍窗口。测试改为读取可见原生按钮自身的无障碍信息并按实际屏幕坐标触摸，返回操作通过当前阅读器控件触发。复跑第 250 与 251 处、F3 与 Shift+F3、第 255 处与 OCR、重建、草稿、清空及改词均通过。手机和平板先前使用全局无障碍树定位，最后这项测试定位调整只在 Android 8 重跑。
 - Android 8 重试时模拟器将新建分区扩为 6 GB，磁盘一度不足。最终运行在临时目录复制 SDK 的初始用户镜像，使用模拟器随附的 `e2fsck` 和 `resize2fs` 预建 2 GB 数据分区后运行同一专项，退出码为 0。SDK 镜像和共享缓存保持原样。
+
+### iOS 固定与流式 EPUB 查找、系统文件导入（2026-12-14）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4，系统 18.1，模拟器 arm64 Release 实装 SHA-256 均为 `ae6c9652a59b76e21752caae2c7c070cb2accfb01b1739f57c7a41b8a78b5615`。[查找专项](native/tests/verify_apple_multilingual.py) 按生成样书内的 OPF 书名预置独立书库，先核对 SHA-256，运行结束后再检查两本书的文件和持久标注。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --epub-find-step-only`。
+
+- iPhone、iPad 各通过固定版 SVG 触摸步进、改查找词后取消旧定位和流式 EPUB 跨批步进，两个格式共 **4／4**，另有旧词取消 **2／2**。本轮 PDF、TXT、EPUB 三组界面用例使用同一应用，最终均通过，查找专项只验已入库样书。
+- **文件链接直开未通过。** 两台新建 iPhone 模拟器各尝试三次 `simctl openurl`，均未将固定版样书交给 SeaReader。第二次模拟器日志显示 CoreSimulatorBridge 向 Mobile Safari 发起打开请求，原生书库为空。保留这项独立限制。
+- **系统“文件”选择器通过 2／2。** 另用同源 Release 构建 `32ae538f94914e49e56bb4f1491d9a877bf4e9a02fde0d4db6925f8a15eeb31b`。在临时测试副本里将 [批量导入测试](native/ios/UITests/MultilingualReadingTests.swift) 的文件列表和首本书断言指定为上述 EPUB 样书，仓库常规入口仍保留原来的六语种 12 本。首次在文件夹加载完之前就固定选择了隐藏扩展名的查询，修订后滚动期间始终匹配全名和省略扩展名的名称。实际从书库进入“导入文件”，选择并打开两本书，核对入库数量和各自原件字节。固定版 SHA-256 `f31f5b0eeb6cb909e0dcfef3686c3acbc643d509ff527d879808a3b81c60ae68`，流式版 `4070253fbe7c15016b9b244d245ca083eb141b6619bd323608c75ab8062d0ff6`。本项不计作全量多语言重跑。

@@ -166,9 +166,8 @@ final class MultilingualReadingTests: XCTestCase {
         XCTAssertEqual(files.count, 12)
         for name in files {
             let stem = (name as NSString).deletingPathExtension
-            let cell = app.cells.containing(.staticText, identifier: stem).firstMatch
-            let fullName = app.cells.containing(.staticText, identifier: name).firstMatch
-            let choice = fullName.exists ? fullName : cell
+            // Files can still be loading here. Keep both names in the live query while scrolling.
+            let choice = app.cells.containing(NSPredicate(format: "label IN %@", [name, stem])).firstMatch
             for _ in 0..<3 where !choice.isHittable { app.swipeUp(velocity: .slow) }
             XCTAssertTrue(choice.isHittable, "\(name) is unavailable in Files. \(app.debugDescription)")
             let alreadySelected = choice.isSelected

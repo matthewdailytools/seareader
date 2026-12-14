@@ -19,6 +19,7 @@ import tempfile
 from threading import Thread
 import time
 import uuid
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -199,6 +200,14 @@ def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False
         if hashlib.sha256(destination.read_bytes()).hexdigest() != digest:
             raise RuntimeError(f"Prepared fixture bytes differ for {source.name}")
         details = metadata.get(source.stem, {})
+        if source.suffix == ".epub" and not details:
+            # The two generated Find books use their own titles, outside the six-language manifest.
+            with ZipFile(source) as archive:
+                package = ElementTree.fromstring(archive.read("EPUB/package.opf"))
+            dc = "{http://purl.org/dc/elements/1.1/}"
+            details = {"title": package.findtext(f".//{dc}title"), "author": package.findtext(f".//{dc}creator", "")}
+            if not details["title"]:
+                raise RuntimeError(f"No book title in generated EPUB fixture {source.name}")
         book = {"id": digest, "filename": destination.name,
                 "title": details["title"] if source.suffix == ".epub" else source.stem,
                 "author": details.get("author", ""), "format": source.suffix[1:].upper(), "imported": 0, "favorite": False}
@@ -1043,7 +1052,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
     elif geometry_mode or mode in ("home-resume", "progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
-                 "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note", "pdf-find-step",
+                 "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
+                 "pdf-find-step", "epub-find-step",
                  "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry",
                                home_resume=mode == "home-resume")
