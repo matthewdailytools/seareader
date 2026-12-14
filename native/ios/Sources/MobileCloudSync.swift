@@ -209,7 +209,7 @@ final class MobileCloudSync: ObservableObject {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
         case browserUnavailable, signInRetrying, originalTooLarge, originalMismatch, originalOtherAccount, storage, deviceRevoked
         case originalUploaded, originalDownloaded, originalChanged, progressChanged, bookmarkChanged
-        case signOutUnconfirmed, signOutStorageFailed
+        case keychainUnavailable, signOutUnconfirmed, signOutStorageFailed
 
         var title: String {
             switch self {
@@ -234,6 +234,7 @@ final class MobileCloudSync: ObservableObject {
             case .progressChanged: String(localized: "阅读位置已变化，本次选择未生效。请重新核对。", table: "MobileCloud")
             case .bookmarkChanged: String(localized: "书签已变化，本次选择未生效。请重新核对。", table: "MobileCloud")
             case .storage: String(localized: "无法保存同步状态，请检查书库和磁盘空间。", table: "MobileCloud")
+            case .keychainUnavailable: String(localized: "无法访问系统钥匙串中的登录凭据，请稍后重试。", table: "MobileCloud")
             case .deviceRevoked: String(localized: "已撤销设备登录。", table: "MobileCloud")
             }
         }
@@ -638,7 +639,7 @@ final class MobileCloudSync: ObservableObject {
             case .signInExpired: message = .signInExpired
             case .originalTooLarge: message = .originalTooLarge
             case .originalMismatch: message = .originalMismatch
-            case .keychain: message = .storage
+            case .keychain: message = .keychainUnavailable
             case .server(status: 429, code: _): message = .rateLimited
             default: message = .retry
             }

@@ -970,6 +970,33 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertNil(reopened.identity)
     }
 
+    func testKeychainReadFailureStopsSignInBeforeStartingWorkOS() async throws {
+        struct UnavailableStore: SeaReaderCloudCredentialStore {
+            func load() throws -> SeaReaderCloudCredential? { throw SeaReaderCloudError.keychain(errSecInteractionNotAllowed) }
+            func save(_ credential: SeaReaderCloudCredential) throws { XCTFail("Unexpected credential write") }
+            func clear() throws { XCTFail("Unexpected credential removal") }
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: UnavailableStore()) { _ in
+            XCTFail("Sign-in must wait for local credentials")
+            throw URLError(.cancelled)
+        }
+        let mobile = MobileCloudSync(library: MobileLibrary(directory: directory), client: client, openBrowser: { _ in
+            XCTFail("Unexpected browser launch")
+            return false
+        })
+        await mobile.prepare()
+        XCTAssertEqual(mobile.message, .keychainUnavailable)
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        XCTAssertEqual(mobile.message, .keychainUnavailable)
+        XCTAssertNotEqual(mobile.message?.title, MobileCloudSync.Message.storage.title)
+        XCTAssertNil(mobile.identity)
+        XCTAssertFalse(mobile.busy)
+    }
+
     func testKeychainFailureKeepsAccountAvailableToRetrySignOut() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

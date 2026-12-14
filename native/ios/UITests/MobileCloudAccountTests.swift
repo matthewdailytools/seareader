@@ -33,6 +33,7 @@ final class MobileCloudAccountTests: XCTestCase {
         let signInField = safari.webViews.textFields.firstMatch
         if !safari.wait(for: .runningForeground, timeout: 45) {
             let statuses = ["Connection failed. Try again later.", "The system browser could not be opened.",
+                            "Could not access your sign-in credentials in Keychain. Try again later.",
                             "Could not save sync state. Check your library and available storage.",
                             "Waiting for WorkOS sign-in", "Too many attempts. Try again later."]
             let status = statuses.first { app.staticTexts[$0].firstMatch.exists }
