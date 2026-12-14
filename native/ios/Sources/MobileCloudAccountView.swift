@@ -158,7 +158,7 @@ struct MobileCloudAccountView: View {
                         Text(verbatim: book.author).foregroundStyle(.secondary)
                     }
                     if cloud.originalBelongsToAnotherAccount(book) {
-                        Text("此原书已与另一账号关联。", tableName: "MobileCloud")
+                        Text(MobileCloudSync.Message.originalOtherAccount.title)
                             .foregroundStyle(.secondary)
                     } else if cloud.localBook(for: book) != nil {
                         if !book.hasOriginal {

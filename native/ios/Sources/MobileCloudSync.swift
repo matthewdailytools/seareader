@@ -186,7 +186,7 @@ private struct MobileCloudFiles {
 final class MobileCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
-        case browserUnavailable, signInRetrying, originalTooLarge, originalMismatch, storage, deviceRevoked
+        case browserUnavailable, signInRetrying, originalTooLarge, originalMismatch, originalOtherAccount, storage, deviceRevoked
         case signOutUnconfirmed, signOutStorageFailed
 
         var title: String {
@@ -205,6 +205,7 @@ final class MobileCloudSync: ObservableObject {
             case .signInRetrying: String(localized: "登录服务暂时无法连接，正在重试。", table: "MobileCloud")
             case .originalTooLarge: String(localized: "原书超过 25 MB，无法上传。", table: "MobileCloud")
             case .originalMismatch: String(localized: "原书校验失败。", table: "MobileCloud")
+            case .originalOtherAccount: String(localized: "此原书已与另一账号关联。", table: "MobileCloud")
             case .storage: String(localized: "无法保存同步状态，请检查书库和磁盘空间。", table: "MobileCloud")
             case .deviceRevoked: String(localized: "已撤销设备登录。", table: "MobileCloud")
             }
@@ -457,9 +458,12 @@ final class MobileCloudSync: ObservableObject {
     func download(_ book: SeaReaderCloudBook) async {
         guard let account = identity?.accountId, localBook(for: book) == nil else { return }
         await perform {
-            guard book.id == "\(book.format.rawValue):\(book.sha256)",
-                  !originalBelongsToAnotherAccount(book) else {
+            guard book.id == "\(book.format.rawValue):\(book.sha256)" else {
                 throw SeaReaderCloudError.originalMismatch
+            }
+            guard !originalBelongsToAnotherAccount(book) else {
+                message = .originalOtherAccount
+                return
             }
             let bytes = try await client.downloadOriginal(for: book.id)
             try Task.checkCancellation()

@@ -41,6 +41,7 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertTrue(mobile.originalBelongsToAnotherAccount(sharedDigest))
         XCTAssertNil(mobile.localBook(for: sharedDigest))
         await mobile.download(sharedDigest)
+        XCTAssertEqual(mobile.message, .originalOtherAccount)
         let downloadRequests = await relay.originalDownloads
         XCTAssertEqual(downloadRequests, 1)
         XCTAssertEqual(try Data(contentsOf: library.url(for: downloaded)), bytes)
