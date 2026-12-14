@@ -188,6 +188,11 @@ def verify_bookmark_review(device, key, app, plan, sample, work):
     local = library["books"][0]
     # 14/21 were removed remotely, 32/39 were removed locally, and 46 is still in sync.
     marks = {n: dict(id=str(uuid.uuid4()).upper(), chapter=0, offset=n, note=label) for n in (14, 21, 46)}
+    # These two short labels collide even though the full local notes differ.
+    long_label = (label + " ") * 14 + label + "."
+    assert len(long_label) == 240
+    for n in (14, 21):
+        marks[n]["note"] = f"{long_label} Local tail {n}"
     local.update(opened=100, location=1, readingPageCount=19, sourcePosition=dict(chapter=0, offset=21),
                  marks=list(marks.values()))
     index.write_text(json.dumps(library))
@@ -196,9 +201,14 @@ def verify_bookmark_review(device, key, app, plan, sample, work):
     progress = dict(id=book_id, bookId=book_id, rev=1, anchor=anchors[21], percent=2 / 19 * 100)
     remote_marks = {ids[n]: dict(id=ids[n], bookId=book_id, rev=2, anchor=anchors[n], label=label)
                     for n in (32, 39, 46)}
-    observed = {ids[n]: dict(id=mark["id"], anchor=anchors[n], label=label) for n, mark in marks.items()}
+    observed = {ids[n]: dict(id=mark["id"], anchor=anchors[n], label=mark["note"][:240]) for n, mark in marks.items()}
     cursor = 12
-    remote = dict(cursor=cursor, books={book_id: book}, progress={book_id: progress}, conflicts={},
+    books = {book_id: book}
+    for fmt in ("txt", "epub"):
+        other = hashlib.sha256(f"Other edition {fmt}".encode()).hexdigest()
+        key_id = f"{fmt}:{other}"
+        books[key_id] = dict(book, id=key_id, bookId=key_id, sha256=other, format=fmt)
+    remote = dict(cursor=cursor, books=books, progress={book_id: progress}, conflicts={},
                   bookmarks=remote_marks, removedBooks=[], removedBookmarks=[ids[14], ids[21]])
     baseline = dict(title=book["title"], author=book["author"], bookmarks=observed,
                     progress=dict(position=local["sourcePosition"], anchor=anchors[21], percent=progress["percent"]))
@@ -253,6 +263,7 @@ def verify_bookmark_review(device, key, app, plan, sample, work):
         test_plan = qa.test_plan_with_environment(plan, run, {
             "SEAREADER_REVIEW_FIXTURE_ACCOUNT": identity["accountId"],
             "SEAREADER_REVIEW_FIXTURE_PORT": str(server.server_port),
+            "SEAREADER_BOOKMARK_EDITION": digest[:8],
             **{f"SEAREADER_BOOKMARK_ID_{n}": ids[n] for n in offsets[:4]},
         })
         thread = Thread(target=server.serve_forever, daemon=True)
@@ -290,7 +301,7 @@ def verify_bookmark_review(device, key, app, plan, sample, work):
     expected_local = {ids[n]: observed[ids[n]] for n in (21, 46)}
     expected_cloud = {ids[n]: remote_marks[ids[n]] for n in (39, 46)}
     state = saved["remote"]
-    if (saved["pending"] or saved.get("pendingChoice") or saved["deletedBooks"] or
+    if ("Local tail" in json.dumps(saved) or saved["pending"] or saved.get("pendingChoice") or saved["deletedBooks"] or
             set(saved["declinedBookmarks"]) != {ids[21], ids[39]} or
             saved["observed"][book_id]["bookmarks"] != expected_local or
             saved["observed"][book_id]["progress"]["anchor"] != anchors[21] or

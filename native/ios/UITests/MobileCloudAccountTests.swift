@@ -222,6 +222,7 @@ final class MobileCloudAccountTests: XCTestCase {
         guard environment["SEAREADER_BOOKMARK_ID_14"] != nil else {
             throw XCTSkip("Run verify_apple_workos.py --bookmark-review with disposable devices")
         }
+        let edition = "workos-native-harbor · TXT · " + (try XCTUnwrap(environment["SEAREADER_BOOKMARK_EDITION"]))
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
@@ -262,19 +263,19 @@ final class MobileCloudAccountTests: XCTestCase {
             reveal(action)
             XCTAssertGreaterThanOrEqual(action.frame.height, 44)
             XCTAssertTrue(action.label.contains(local ? "Accept Cloud Deletion" : "Delete Cloud Bookmark"))
-            XCTAssertTrue(action.label.contains("workos-native-harbor") && action.label.contains("TXT"))
+            XCTAssertTrue(action.label.contains(edition))
             XCTAssertEqual(action.value as? String, "Text position \(offset)")
             return action
         }
         func choose(_ offset: Int, cancel: Bool) throws {
             let action = try deletion(offset)
             action.tap()
-            let prompt = app.alerts["workos-native-harbor"].firstMatch
+            let prompt = app.alerts[edition].firstMatch
             XCTAssertTrue(prompt.waitForExistence(timeout: 10))
             let local = offset == 14
             let warning = local ? "from this device" : "Other devices"
             let summary = prompt.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                                   "TXT · Text position \(offset)", warning))
+                                                                   "Text position \(offset)", warning))
             XCTAssertTrue(summary.firstMatch.exists)
             let confirm = local ? "Delete from This Device" : "Delete Cloud Bookmark"
             prompt.buttons[cancel ? "Cancel" : confirm].firstMatch.tap()
@@ -284,6 +285,13 @@ final class MobileCloudAccountTests: XCTestCase {
         }
 
         openAccount()
+        let disclosure = button("cloud-full-note-" + (try XCTUnwrap(environment["SEAREADER_BOOKMARK_ID_14"])))
+        reveal(disclosure)
+        disclosure.tap()
+        let fullNote = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'Local tail 14'")).firstMatch
+        XCTAssertTrue(fullNote.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'Local tail 21'")).firstMatch.exists)
+        if disclosure.isHittable { disclosure.tap() }
         try choose(14, cancel: true)
         app.terminate()
         openAccount()

@@ -25,8 +25,24 @@ struct MobileCloudAccountView: View {
 
     static var title: String { String(localized: "账户与云同步", table: "MobileCloud") }
 
+    // Two editions can have the same title, format and even the same bookmark location.
+    // Use the same distinction throughout the shelf, accessible actions and confirmation.
+    private var editionTitles: [String: String] {
+        var result: [String: String] = [:]
+        for group in Dictionary(grouping: cloud.shelf, by: \.title).values where group.count > 1 {
+            for editions in Dictionary(grouping: group, by: \.format).values {
+                for book in editions {
+                    let suffix = editions.count > 1 ? " · " + String(book.sha256.prefix(8)) : ""
+                    result[book.id] = "\(book.title) · \(book.format.rawValue.uppercased())\(suffix)"
+                }
+            }
+        }
+        return result
+    }
+
     var body: some View {
-        Form {
+        let titles = editionTitles
+        return Form {
             Section {
                 if let account = cloud.identity {
                     LabeledContent {
@@ -107,10 +123,10 @@ struct MobileCloudAccountView: View {
                 }
 
                 if !cloud.conflicts.isEmpty {
-                    conflicts
+                    conflicts(titles)
                 }
                 if !cloud.bookmarkReviews.isEmpty {
-                    bookmarkConflicts
+                    bookmarkConflicts(titles)
                 }
                 if !cloud.unavailable.isEmpty {
                     Section {
@@ -122,7 +138,7 @@ struct MobileCloudAccountView: View {
                     }
                 }
                 if !cloud.shelf.isEmpty {
-                    shelf
+                    shelf(titles)
                 }
             }
         }
@@ -133,7 +149,7 @@ struct MobileCloudAccountView: View {
             switch item {
             case .upload(let book, let account):
                 return Alert(title: Text("上传原书", tableName: "MobileCloud"),
-                    message: Text("将《\(book.title)》的原书上传到 \(account.email) 的私有云书架？", tableName: "MobileCloud"),
+                    message: Text("将《\(titles[book.id] ?? book.title)》的原书上传到 \(account.email) 的私有云书架？", tableName: "MobileCloud"),
                     primaryButton: .default(Text("上传原书", tableName: "MobileCloud")) {
                         Task { await cloud.upload(book, accountID: account.accountId) }
                     }, secondaryButton: .cancel(Text("取消")))
@@ -141,13 +157,13 @@ struct MobileCloudAccountView: View {
                 let device = choice.map { Text(verbatim: $0.deviceName) } ?? Text("云端阅读位置", tableName: "MobileCloud")
                 let target = locationText(choice?.anchor ?? review.current.anchor)
                 let warning = Text("选定一个位置后，这本书的其他候选位置将被清除。", tableName: "MobileCloud")
-                return Alert(title: Text(verbatim: review.book.title),
+                return Alert(title: Text(verbatim: titles[review.book.id] ?? review.book.title),
                     message: device + Text("\n") + target + Text("\n\n") + warning,
                     primaryButton: .default(Text("确认位置", tableName: "MobileCloud")) {
                         Task { await cloud.synchronize(resolving: .init(review: review, candidateID: choice?.id)) }
                     }, secondaryButton: .cancel(Text("取消")))
             case .bookmark(let review, let keepCloud):
-                return bookmarkAlert(review, keepCloud: keepCloud)
+                return bookmarkAlert(review, title: titles[review.bookID] ?? review.title, keepCloud: keepCloud)
             case .staleBookmark:
                 return Alert(title: Text("书签冲突", tableName: "MobileCloud"),
                              message: Text(MobileCloudSync.Message.bookmarkChanged.title),
@@ -170,11 +186,12 @@ struct MobileCloudAccountView: View {
         }
     }
 
-    private var conflicts: some View {
+    private func conflicts(_ titles: [String: String]) -> some View {
         ForEach(cloud.conflicts) { review in
+            let title = titles[review.book.id] ?? review.book.title
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(verbatim: review.book.title).font(.headline)
+                    Text(verbatim: title).font(.headline)
                     if let local = review.local {
                         Text("本机阅读位置（选择后将替换）", tableName: "MobileCloud").font(.subheadline.bold())
                         if let source = local.source {
@@ -192,7 +209,7 @@ struct MobileCloudAccountView: View {
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }
                     .accessibilityIdentifier("cloud-keep-progress-\(review.book.sha256)")
-                    .accessibilityLabel(Text("保留《\(review.book.title)》的云端位置", tableName: "MobileCloud"))
+                    .accessibilityLabel(Text("保留《\(title)》的云端位置", tableName: "MobileCloud"))
                     .accessibilityValue(locationText(review.current.anchor))
                 }
                 ForEach(Array(review.candidates.enumerated()), id: \.element.id) { index, candidate in
@@ -204,7 +221,7 @@ struct MobileCloudAccountView: View {
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                         }
                         .accessibilityIdentifier("cloud-select-progress-\(candidate.id)")
-                        .accessibilityLabel(Text("《\(review.book.title)》使用 \(candidate.deviceName) 的候选位置 \(index + 1)", tableName: "MobileCloud"))
+                        .accessibilityLabel(Text("《\(title)》使用 \(candidate.deviceName) 的候选位置 \(index + 1)", tableName: "MobileCloud"))
                         .accessibilityValue(locationText(candidate.anchor))
                     }
                 }
@@ -243,13 +260,14 @@ struct MobileCloudAccountView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var shelf: some View {
+    private func shelf(_ titles: [String: String]) -> some View {
         // A system share can add a local file while this form stays open and the cloud shelf is unchanged.
         let localBooks = Dictionary(uniqueKeysWithValues: library.books.map { ($0.id, $0) })
         return Section {
             ForEach(cloud.shelf) { book in
+                let title = titles[book.id] ?? book.title
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: book.title).font(.headline)
+                    Text(verbatim: title).font(.headline)
                     if !book.author.isEmpty {
                         Text(verbatim: book.author).foregroundStyle(.secondary)
                     }
@@ -265,6 +283,7 @@ struct MobileCloudAccountView: View {
                             }
                             .disabled(cloud.busy)
                             .accessibilityIdentifier("cloud-upload-original-\(book.sha256)")
+                            .accessibilityLabel(Text("上传原书", tableName: "MobileCloud") + Text(verbatim: " · " + title))
                         }
                     } else if book.hasOriginal {
                         Button { Task { await cloud.download(book) } } label: {
@@ -274,6 +293,7 @@ struct MobileCloudAccountView: View {
                         }
                         .disabled(cloud.busy)
                         .accessibilityIdentifier("cloud-download-original-\(book.sha256)")
+                        .accessibilityLabel(Text("下载原书", tableName: "MobileCloud") + Text(verbatim: " · " + title))
                     } else {
                         Text("等待原书上传", tableName: "MobileCloud")
                             .foregroundStyle(.secondary)
@@ -286,20 +306,23 @@ struct MobileCloudAccountView: View {
         }
     }
 
-    private var bookmarkConflicts: some View {
+    private func bookmarkConflicts(_ titles: [String: String]) -> some View {
         Section {
             ForEach(cloud.bookmarkReviews) { review in
+                let edition = titles[review.bookID]
+                let label = edition ?? "\(review.title) · \(review.format.rawValue.uppercased())"
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(verbatim: review.title).font(.headline)
-                    (Text(verbatim: review.format.rawValue.uppercased() + " · ") + locationText(review.anchor))
-                        .foregroundStyle(.secondary)
+                    Text(verbatim: label).font(.headline)
+                    locationText(review.anchor).foregroundStyle(.secondary)
                     bookmarkVersion("本机书签", label: review.localLabel)
+                        .lineLimit(review.fullLocalNote == nil ? nil : 3)
                     if let note = review.fullLocalNote {
                         DisclosureGroup {
                             Text(verbatim: note).textSelection(.enabled)
                         } label: {
                             Text("查看完整本机笔记", tableName: "MobileCloud").frame(minHeight: 44)
                         }
+                        .accessibilityIdentifier("cloud-full-note-\(review.id)")
                         Text("仅同步书签名称。替换或删除本机书签会丢失完整笔记。", tableName: "MobileCloud")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
@@ -309,10 +332,10 @@ struct MobileCloudAccountView: View {
                     }
                     bookmarkVersion("云端书签", label: review.cloudLabel, missing: review.cloudWasDeleted ? "已删除" : "云端没有此书签")
                     if review.canKeepCloud {
-                        bookmarkAction(review, keepCloud: true)
+                        bookmarkAction(review, label: label, keepCloud: true)
                     }
                     if review.canKeepLocal {
-                        bookmarkAction(review, keepCloud: false)
+                        bookmarkAction(review, label: label, keepCloud: false)
                     }
                 }
                 .buttonStyle(.borderless)
@@ -323,7 +346,7 @@ struct MobileCloudAccountView: View {
         }
     }
 
-    private func bookmarkAction(_ review: MobileCloudSync.BookmarkReview, keepCloud: Bool) -> some View {
+    private func bookmarkAction(_ review: MobileCloudSync.BookmarkReview, label: String, keepCloud: Bool) -> some View {
         let key: LocalizedStringKey = if keepCloud {
             review.cloudWasDeleted ? "接受云端删除" : "保留云端书签"
         } else if review.localLabel == nil { "删除云端书签" }
@@ -340,14 +363,15 @@ struct MobileCloudAccountView: View {
                 Task { await cloud.resolveBookmark(review, keepCloud: keepCloud) }
             }
         } label: {
-            action.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            action.multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
         }
         .accessibilityIdentifier("cloud-keep-\(keepCloud ? "cloud" : "local")-bookmark-\(review.id)")
-        .accessibilityLabel(action + Text(verbatim: " · \(review.title) · \(review.format.rawValue.uppercased())"))
+        .accessibilityLabel(action + Text(verbatim: " · " + label))
         .accessibilityValue(locationText(target))
     }
 
-    private func bookmarkAlert(_ review: MobileCloudSync.BookmarkReview, keepCloud: Bool) -> Alert {
+    private func bookmarkAlert(_ review: MobileCloudSync.BookmarkReview, title: String, keepCloud: Bool) -> Alert {
         let warning: LocalizedStringKey
         let action: LocalizedStringKey
         if keepCloud && review.cloudWasDeleted {
@@ -364,8 +388,8 @@ struct MobileCloudAccountView: View {
             action = "替换云端书签"
         }
         let target = keepCloud ? review.anchor : review.cloudAnchor ?? review.anchor
-        let location = Text(verbatim: review.format.rawValue.uppercased() + " · ") + locationText(target)
-        return Alert(title: Text(verbatim: review.title),
+        let location = Text(verbatim: title == review.title ? review.format.rawValue.uppercased() + " · " : "") + locationText(target)
+        return Alert(title: Text(verbatim: title),
                      message: location + Text("\n\n") + Text(warning, tableName: "MobileCloud"),
                      primaryButton: .destructive(Text(action, tableName: "MobileCloud")) {
                          Task { await cloud.resolveBookmark(review, keepCloud: keepCloud) }
