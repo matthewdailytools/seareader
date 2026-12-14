@@ -7997,3 +7997,13 @@ iPhone 16 Pro，iOS 18.1 隔离模拟器，Debug 临时签名。通过 `native/i
 - iPhone 16 Pro 的 TXT 页数从 17 变为 25，EPUB 从 12 变为 17。iPad Pro 11 英寸（M4）的 TXT 从 11 变为 15，EPUB 从 8 变为 11。两台 iOS / iPadOS 18.1 隔离模拟器均通过，截图核对系统正文色和单条搜索结果。构建、书库和设备已清理。复用的同一安装包副本仅用于下项跨端专项。
 - 用 `native/ios/check.sh` 和临时签名在 iPhone 16 Pro 复跑。书签预览、布局和书库 8 项、云同步 20 项、交换 23 项通过，0 失败。另 1 项 `testCrossPageTXTExchangeFromAndroid` 需要 Android 生成的文件，按 README 单独跑。同步传输使用模拟服务，覆盖钥匙串、账户隔离、冲突、撤销和原文位置。
 - `scripts/with-scratch.sh node website/workflow.mjs check` 为 27／27，HTTP 冒烟和部署预演通过。用同一入口的 `preview` 核对证书、本机客户端和回调，注册开放，WorkOS 可用。网页和四个独立原生请求均使用 S256，四端依次通过待授权 202、取消回调 303、再次兑换 410。端口和临时 D1 已释放。本次没有新注册、登录真实身份或部署。既有线上记录见[四端同账号验收](#workos-public-all-four-native)。
+
+### Android → iPhone → Android 跨页 TXT 往返补验（2026-12-15）
+
+补齐本轮 iOS 交换套件中需要外部输入的一项。按 [README](README.md) 中的跨页 TXT 验收入口 在同一个 `scripts/with-scratch.sh` 临时目录串联以下步骤。
+
+1. Pixel 6（Android 15）用 `verify_android_multilingual.py` 的 `--cross-page-txt-exchange-dir` 对应流程，导出 3,200 字节的 Windows-1252 TXT 和 1,076 字节的 Windows v1 阅读数据。未签名 Release APK 与本轮 Android 书签验收一致，临时签名后实装 SHA-256 为 `27dd23110ad4e5d51b1fbb765bb00c7dbe2bc7790052c38d9ed55567f0d9ad43`。
+2. 在隔离 iPhone 16 Pro（iOS 18.1）预装上项 Release 并将这两个文件放入应用缓存。设置 `TEST_RUNNER_SEAREADER_ANDROID_CROSS_PAGE_TXT=1`，通过 `native/ios/check.sh` 以临时签名的 Debug 测试宿主运行 `MobileExchangeTests/testCrossPageTXTExchangeFromAndroid`。用例实际执行通过，重复合并两次、重开书库后只有一条标注，导出 1,169 字节。两份 JSON 的标注位置解析后完全相同，范围 [1296, 1306)，编码、原文、附注和琥珀色高亮一致。
+3. 在新的 Pixel 6 模拟器上使用同一 Android 安装包，通过 `--cross-page-txt-return` 对应流程导入 iOS 文件。原来的两页分段均恢复，再合并仍只有一条标注，仪器返回 -1。
+
+iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地文件交换，未走网络。往返测试退出码 0，临时应用、样书、交换数据、签名及模拟器已回收。独立清理预览没有可清理的遗留目录或过期候选，原有 8 份固定 Android 包保留。
