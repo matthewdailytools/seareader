@@ -7383,3 +7383,5 @@ iPad Pro 11 英寸（M4）的 iPadOS 18.1 隔离模拟器运行同一 Release，
 **Android 原书传输在 200% 系统字号下。** Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器复跑当前 Release 的 `--device both --cloud-account-switch-only`，退出码为 0。原书列表启动时核对 Activity 实际字体倍率为 2.0。两端的系统无障碍树均可读回受限书目的完整提示，受限行不会触发操作。实际点选另一条可上传书目，两端均进入显示完整书名的确认框。取消后测试服务收到零条额外原书请求。测试结束恢复原字号，临时模拟器、构建和签名已清理。
 
 **包含原书账号归属提示的两端 Release 候选。** 从 `18ee9198` 构建上方真机交接表中的新版 Apple IPA／应用 ZIP 和 Android APK／AAB，四份归档的 SHA-256 已独立核对。Apple 包的 20 个应用文件在双归档逐一匹配，主程序与分享扩展的 App Group、10 类文档和三种界面语言通过。Android Release lint、系统分享入口、APK ZIP 对齐及 APK／AAB 各四个原生库的 16 KB ELF 对齐通过。新版 APK 的测试签名副本在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 通过 `--device both --cloud-account-switch-only`，含 200% 字号的原书限制、允许项确认和取消、账号切换后的阅读数据隔离。临时构建、签名及模拟器已清理。
+
+**当前 Android 原书传输修订在最低支持版本上的回归。** Android 8.0（API 26）Pixel 2 隔离模拟器实装候选 APK `1c667ede075cd34ec271d64b214983b799179b18e239026129451864817b5b8c` 的测试签名副本。在 200% 系统字号下核对原书账号限制提示和不可点击的受限行。另一项可上传书目打开完整书名的确认框，取消后无额外原书请求。同轮通过 A → B → A 的阅读位置及书签隔离、固定版 EPUB 的同页视口保留，以及书签冲突处理。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-account-switch-only --apk <当前 APK>`，仪器结果码为 −1，脚本退出码为 0。
