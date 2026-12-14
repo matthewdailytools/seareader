@@ -2053,6 +2053,39 @@ def enable_talkback(adb):
     raise RuntimeError("TalkBack did not bind with touch exploration enabled")
 
 
+def wait_for_account_test_launcher(ui):
+    # A freshly booted API 35 image may show a System UI ANR over the launcher.
+    # Only handle that exact system dialog, before SeaReader has been launched.
+    def focused_window():
+        return next((s for s in ui.shell("dumpsys", "window").splitlines() if "mCurrentFocus=" in s), "")
+
+    system_dialog = "Application Not Responding: com.android.systemui}"
+    ready_since = None
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        focused = focused_window()
+        if re.search(r"com\.(?:google\.android\.apps\.nexuslauncher|android\.launcher3)/", focused):
+            if ready_since is None:
+                ready_since = time.monotonic()
+            if time.monotonic() - ready_since >= 3:
+                print("Android launcher ready for native UI checks", flush=True)
+                return
+        else:
+            ready_since = None
+            if system_dialog in focused:
+                # The dialog may already have gone away while the hierarchy was loading.
+                # Return False on the first usable dump so we check window focus again.
+                wait = ui.wait_for_match(lambda nodes: next((node for node in nodes
+                    if node.get("package") == "android" and
+                    (node.get("resource-id") == "android:id/aerr_wait" or
+                     node.get("text", "").casefold() in {"wait", "等待"})), False))
+                if wait is not False and system_dialog in focused_window():
+                    print("Waiting for the emulator's System UI to respond", flush=True)
+                    ui.tap(wait)
+        time.sleep(1)
+    raise RuntimeError(f"Android launcher did not settle before instrumentation: {focused_window()}")
+
+
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *,
                    pdf_outline_position_only=False, large_text=False, appearance_only=False,
                    system_theme_only=False, theme_accessibility_only=False, talkback_split_focus_only=False,
@@ -2109,7 +2142,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
         try:
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
+            account_or_goals = version == "android-35" and (reading_goals_only or cloud_account_switch_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
+                    account_or_goals or
                     ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only or vertical_inline_note_only
                       or vertical_authored_scroll_note_only or fixed_epub_geometry_note_only or fixed_epub_selection_note_only
                       or fixed_epub_fragments_only
@@ -2132,8 +2167,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 print(f"Runtime page size {page_size}", flush=True)
             if split_archive is not None and not upgrade_to_splits:
                 install_split_apks(work, sdk, key, adb, bundletool, split_archive)
+            # Complete both installs before the first accessibility query in these short UI checks.
+            install_options = ["--no-incremental"] if account_or_goals else []
             for apk in signed:
-                run(*adb, "install", str(apk))
+                run(*adb, "install", *install_options, str(apk))
+            if account_or_goals:
+                wait_for_account_test_launcher(ui)
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")

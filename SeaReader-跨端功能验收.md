@@ -7568,3 +7568,12 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 模拟器，在未签名 SHA-256 
 - Apple 通过 `bash native/ios/build-ios.sh`，核对主程序和系统分享扩展的 App Group、arm64、最低 iOS 18.0、十种文档类型和三种语言。IPA 与应用 ZIP 的 20 个文件逐一匹配。另检查两个归档内主程序的中、英、日阅读目标文案及归档完整性。两个设备主程序均未包含模拟器专用的账户测试开关。
 - Android 在同一临时项目中通过 `native/android/check.py` 运行 Release 仪器测试构建、APK 对齐、AAB 和 Release lint，共 89 个 Gradle 任务成功。Lint 报告有 142 条警告，未报错误。经[手机和平板测试](#android-default-library-lifetime-dec14)后用原发布入口核对分享声明、压缩包完整性和 APK／AAB 各四个原生库的 16 KB ELF 对齐。两份发布文件通过 `SHA256SUMS` 复核。此次实际安装使用 APK 的测试签名副本，未重新安装 AAB 分包。
 - 发布后先预览再执行 `python3 -B scripts/with-scratch.py --cleanup --apply`，仅删除不再作为回退版且无引用路径的旧候选 `1c667ede075c-863a9f4ee34c`，约 202 MiB。保留当前版、上个回退版和八份带 `.keep` 的验收基线。再次预览没有可回收的旧候选或运行目录。
+
+<a id="android-account-launcher-dec14"></a>
+### Android 15 模拟器账户与目标测试的系统窗口干扰（2026-12-14）
+
+[默认书库修复](#android-default-library-lifetime-dec14)首次复跑通过后，另建 Pixel 6 模拟器再次复现两个控件查找超时。系统显示 SeaReader 主界面已启动，实际获得焦点的是 `Application Not Responding: com.android.systemui`。[系统弹窗截图](native/android/验收/2026-12-14/android15-phone-system-ui-timeout.png)
+
+- 两个短界面用例在 API 35 上采用完整流式安装，沿用其他原生界面用例的模拟器蓝牙隔离。启动应用前检查桌面焦点。如有系统界面无响应弹窗，仅在窗口明确属于 `com.android.systemui` 时点「等待」。不会处理 SeaReader 自身无响应或其他应用的对话框。
+- 首次执行预检成功点了「等待」，随后读取界面树时弹窗已消失，脚本因为仍在等待此按钮而超时。修订后每次取得界面树便重新核对当前窗口。模拟正常桌面、系统超时、弹窗自行消失、SeaReader 超时、其他进程超时五种情况均符合预期。
+- 最后从[本地候选清单](#mobile-sync-packages-dec14)读取 APK `3c94594a8ef7…`，在新 Pixel 6 上实际运行完整流式安装和桌面就绪检查。这次没有弹窗。阅读目标与历史记录通过，账户与同步 **6／6**，两次原生仪器结果均为 `-1`，默认书库连接泄漏警告为 0，进程退出 0。只保留上方一张系统干扰截图，临时签名、测试包和模拟器已回收。
