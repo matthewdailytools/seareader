@@ -62,7 +62,7 @@ Android 可用 `--epub-footnote-styles-only` 复跑相同的 EPUB 脚注。脚�
 
 Android 可用 `--inline-selection-note-only` 复跑从 TXT 和横排 EPUB 原文打开已保存笔记。用例核对触摸与无障碍动作、冷启动、连续滚动、无高亮标记及 Windows v1 交换。
 
-Android 可用 `--vertical-inline-note-only` 复跑日文竖排 EPUB 的原文笔记，核对分页与连续滚动、冷启动、原文链接的跳转和返回，以及开启触摸探索后的系统无障碍动作。
+Android 可用 `--vertical-inline-note-only` 复跑日文竖排 EPUB 的原文笔记。对未声明阅读方式的书，手选连续滚动，横滑越过分块进入下一章，再冷启动核对原文位置。另检查竖横混排的分章显示、原文链接的跳转和返回，以及开启触摸探索后的系统无障碍动作。
 
 Android 可用 `--vertical-authored-scroll-note-only` 复跑作者指定 `scrolled-continuous` 的日文竖排 EPUB。验收检查原生阅读页的滚动布局，并核对笔记位置和书内链接的往返。
 

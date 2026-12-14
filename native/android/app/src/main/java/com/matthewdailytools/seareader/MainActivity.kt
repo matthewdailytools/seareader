@@ -198,8 +198,12 @@ class MainActivity : Activity() {
         if (doc?.format == "TXT") preferences.getString(ReaderDisplaySettings.TXT_LAYOUT_KEY, null) else null
 
     private fun effectiveEpubFlow(doc: NativeDocument, index: Int): EpubReadingFlow? {
-        if (doc !is Epub || !doc.hasAuthoredReadingFlow || !doc.isReflowable(index)) return null
-        return when (preferredReaderLayout()) {
+        if (doc !is Epub || index !in 0 until doc.pageCount || !doc.isReflowable(index)) return null
+        val preference = preferredReaderLayout()
+        // Manual scrolling also needs same-direction runs in an ordinary vertical EPUB.
+        // Bound the horizontal runs too, so a mixed book never stacks columns in a text list.
+        if (!doc.hasAuthoredReadingFlow && !(preference == ReaderLayout.CONTINUOUS && doc.hasVerticalScreenText)) return null
+        return when (preference) {
             ReaderLayout.AUTO -> doc.readingFlow(index)
             ReaderLayout.CONTINUOUS -> EpubReadingFlow.SCROLLED_CONTINUOUS
             else -> EpubReadingFlow.PAGINATED

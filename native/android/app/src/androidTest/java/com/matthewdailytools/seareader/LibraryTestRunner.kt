@@ -8251,6 +8251,72 @@ class LibraryTestRunner : Instrumentation() {
         return "PASS: $verification\nDIRECT SELECTION NOTE PID ${android.os.Process.myPid()}"
     }
 
+    private fun committedVerticalReader(activity: Activity, path: String): android.webkit.WebView =
+        waitForReaderView(activity, "committed $path vertical reader", attempts = 200) {
+            val web = it as? android.webkit.WebView ?: return@waitForReaderView null
+            if (!activity.hasWindowFocus() || !web.url.orEmpty().contains(path)) return@waitForReaderView null
+            val ready = web.javaClass.getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }
+            web.takeIf { ready.invoke(it) == true }
+        }
+
+    private fun manualColumnView(
+        activity: Activity, writing: EpubWriting, includesSecondChapter: Boolean, restored: Int? = null
+    ): android.webkit.WebView {
+        val script = """
+            (() => {
+                const columns = document.querySelector('.vertical-scroll');
+                const book = document.querySelector('.vertical-book');
+                if (!columns || columns.scrollWidth <= columns.clientWidth || !book ||
+                    getComputedStyle(book).writingMode !== '${writing.css}' ||
+                    !book.textContent.includes('日本語の読み始め。') ||
+                    book.textContent.includes('第二章の最初の行。') !== $includesSecondChapter) return null;
+                const target = $restored;
+                if (target !== null) {
+                    const anchor = document.getElementById('$VERTICAL_READING_ANCHOR');
+                    if (!anchor || Number(anchor.dataset.source) !== target) return null;
+                    const rect = anchor.getBoundingClientRect();
+                    if (rect.right <= 0 || rect.left >= innerWidth) return null;
+                }
+                return [columns.scrollLeft];
+            })()
+        """.trimIndent()
+        repeat(50) {
+            val web = committedVerticalReader(activity, "/vertical-scroll/")
+            if (evaluateNoteJavascript(web, script, timeoutSeconds = 8) != "null") return web
+            SystemClock.sleep(100)
+        }
+        error("Missing $writing columns or anchor $restored, joined chapters=$includesSecondChapter")
+    }
+
+    private fun verifyManualMixedColumns() {
+        val mixed = uniqueEpubFixture("multilingual/ja-vertical.epub") { name, bytes ->
+            when (name) {
+                "EPUB/layout.css" -> bytes.decodeToString().replace("vertical-rl", "vertical-lr").encodeToByteArray()
+                "EPUB/chapter-2.xhtml" -> bytes.decodeToString().replace("<body>",
+                    "<body style=\"writing-mode:horizontal-tb\">").encodeToByteArray()
+                else -> bytes
+            }
+        }
+        withResumedTestBook("Mixed columns.epub", mixed, "OFF", prepare = { library, book ->
+            library.setReadingLayout(book.id, ReaderLayout.CONTINUOUS)
+        }) { activity ->
+            val web = manualColumnView(activity, EpubWriting.LEFT, includesSecondChapter = false)
+            swipeMixedPage(activity, rightward = false, vertical = true)
+            val (scrolled, _) = waitForVerticalLeaf(activity,
+                "document.querySelector('.vertical-scroll').scrollLeft > 1 ? [true] : null")
+            check(scrolled === web)
+            clickMultilingualControl(activity, R.string.next_chapter)
+            waitForReaderView(activity, "only the horizontal chapter in the scrolling list") { view ->
+                val list = view as? ListView ?: return@waitForReaderView null
+                val first = list.getChildAt(0) as? ReaderTextBlock ?: return@waitForReaderView null
+                list.takeIf { list.firstVisiblePosition == 0 && (list.adapter.getItem(0) as Int) > 0 &&
+                    first.text.contains("第二章の最初の行。") }
+            }
+            clickMultilingualControl(activity, R.string.previous_chapter)
+            manualColumnView(activity, EpubWriting.LEFT, includesSecondChapter = false)
+        }
+    }
+
     private fun verifyVerticalInlineNote(
         cold: Boolean, verifyAccessibility: Boolean = false, authoredScroll: Boolean = false
     ): String {
@@ -8265,6 +8331,7 @@ class LibraryTestRunner : Instrumentation() {
         val layout = if (authoredScroll) ReaderLayout.AUTO else ReaderLayout.SINGLE
         check(settings.edit().putBoolean(ShelfDisplaySettings.RESUME_KEY, true)
             .putString(ReaderDisplaySettings.EPUB_LAYOUT_KEY, layout.name).commit())
+        if (!cold && !authoredScroll) verifyManualMixedColumns()
         Library(targetContext).use { library ->
             val book = if (cold) library.books().single { it.id == ids.getString(fixtureKey, null) } else {
                 val epub = uniqueEpubFixture("multilingual/ja-vertical.epub") { name, bytes ->
@@ -8300,6 +8367,20 @@ class LibraryTestRunner : Instrumentation() {
             val accessInfo = automation.serviceInfo
             val accessFlags = accessInfo.flags
             if (verifyAccessibility) {
+                // The preceding process scrolled across a canonical block and into chapter two.
+                check(book.readingLayoutOverride == ReaderLayout.CONTINUOUS.name)
+                val source = (NativeDocument.open(library.file(book), book) as Epub).use { doc ->
+                    check(book.page > doc.readingChapter(0).last && book.sourceOffset != null)
+                    checkNotNull(doc.screenText?.offset(book.page, book.sourceOffset))
+                }
+                val resumed = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                try {
+                    manualColumnView(resumed, EpubWriting.RIGHT, includesSecondChapter = true, restored = source)
+                } finally {
+                    runOnMainSync { resumed.finish() }
+                    waitForIdleSync()
+                }
                 library.setReadingLayout(book.id, ReaderLayout.SINGLE)
                 accessInfo.flags = accessFlags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE
                 automation.serviceInfo = accessInfo
@@ -8321,7 +8402,8 @@ class LibraryTestRunner : Instrumentation() {
                             if (!location.pathname.startsWith(${JSONObject.quote(presentationPath)}) || !document.body ||
                                     getComputedStyle(page).writingMode !== 'vertical-rl') return null;
                             const scrollHost = document.querySelector('.vertical-scroll');
-                            if ($authoredScroll && (!scrollHost || scrollHost.scrollWidth <= scrollHost.clientWidth)) return null;
+                            if (location.pathname.startsWith('/vertical-scroll/') &&
+                                    (!scrollHost || scrollHost.scrollWidth <= scrollHost.clientWidth)) return null;
                             const anchor = Array.from(document.links).find(a =>
                                 a.href.includes(${JSONObject.quote(path)}) && a.textContent.includes(${JSONObject.quote(marker)}));
                             if (!anchor) return null;
@@ -8346,14 +8428,7 @@ class LibraryTestRunner : Instrumentation() {
                         })()
                     """.trimIndent()
                     repeat(50) {
-                        val view = waitForReaderView(activity, "committed ${presentationPath} vertical reader") {
-                            val candidate = it as? android.webkit.WebView ?: return@waitForReaderView null
-                            if (!activity.hasWindowFocus() || !candidate.url.orEmpty().contains(presentationPath)) {
-                                return@waitForReaderView null
-                            }
-                            val ready = candidate.javaClass.getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }
-                            candidate.takeIf { ready.invoke(it) == true }
-                        }
+                        val view = committedVerticalReader(activity, presentationPath)
                         val result = evaluateNoteJavascript(view, script)
                         if (result != "null") {
                             val geometry = JSONArray(result)
@@ -8475,12 +8550,28 @@ class LibraryTestRunner : Instrumentation() {
                     clickMultilingualControl(activity, R.string.layout)
                     chooseVisibleReaderOption(activity.getString(R.string.reading_layout))
                     chooseVisibleReaderOption(activity.getString(R.string.continuous))
-                    presentationPath = "/vertical-page/"
+                    presentationPath = "/vertical-scroll/"
                     openOriginal(revised)
                     click(R.string.close)
                     check(library.books().single { it.id == book.id }.readingLayoutOverride == ReaderLayout.CONTINUOUS.name)
                     check(library.highlightEntries(book.id) == listOf(saved))
-                    sendStatus(1, Bundle().apply { putString("stream", "\nVERTICAL INLINE NOTE PASS continuous\n") })
+                    val firstChapter = (NativeDocument.open(library.file(book), book) as Epub).use { doc ->
+                        check(!doc.hasAuthoredReadingFlow)
+                        doc.readingChapter(0).also { check(it.last > 0) }
+                    }
+                    val web = manualColumnView(activity, EpubWriting.RIGHT, includesSecondChapter = true)
+                    var swipes = 0
+                    while (sourcePosition().first in firstChapter && swipes < 24) {
+                        swipeMixedPage(activity, rightward = true, vertical = true)
+                        SystemClock.sleep(650)
+                        swipes++
+                    }
+                    check(sourcePosition().first > firstChapter.last && swipes > 0) {
+                        "Horizontal swipes did not cross $firstChapter in a single continuous view: ${sourcePosition()}"
+                    }
+                    check(manualColumnView(activity, EpubWriting.RIGHT, includesSecondChapter = true) === web)
+                    sendStatus(1, Bundle().apply { putString("stream",
+                        "\nVERTICAL INLINE NOTE PASS continuous, mixed columns and $swipes swipes to ${sourcePosition()}\n") })
                 }
                 return "VERTICAL INLINE NOTE PASS $phase ${expected.page}:${expected.start}..${expected.end} $anchor path=$initialPath\n" +
                     "VERTICAL INLINE NOTE PID ${android.os.Process.myPid()}"
