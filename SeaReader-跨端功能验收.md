@@ -7295,3 +7295,11 @@ Android 15 Pixel Tablet 隔离模拟器运行 APK `53280e8089e9fdf798d9defcd754d
 第三代 iPhone SE iOS 18.1 隔离模拟器运行临时签名 Release `23bc2175ca1f2fe4fe9c8f55a0d291da737015fda4abf98f87aeea2f5c7f94f9`，确认系统使用最大辅助字号。设置页的「账户与云同步」位于首屏之外，滚动可触达。原生界面两次打开默认内测的真实 WorkOS 托管表单；返回并取消后，登录注册按钮恢复可用，同步入口仍关闭。本轮仅到托管表单，未提交账号凭据。
 
 验收脚本的 WorkOS 浏览器模式现支持最大字号，用例在点按前主动滚动至目标可操作。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --cloud-browser-only --maximum-text-size`，退出码为 0。临时构建、签名、Safari 数据及隔离模拟器已清理。
+
+### SYS-01a 当前 iPadOS 18.1 的阅读查找快捷键和 Escape 探针（2026-12-14）
+
+iPad Pro 11 英寸 M4 隔离模拟器使用 Release `ee8f4eae7a0011a0125413e1e3341f45907cc27b3797ac53fe9454e3d216b251`。经系统文件入口导入英文 EPUB，原件和入库副本的 SHA-256 一致。Command-F 在前后翻页前后均能打开原生查找。触控关闭查找以及向前、向后翻页后均核对原页进度，完整用例退出码为 0。
+
+另外在临时用例中加入 XCTest 注入 Escape 的断言，实测 iPadOS 18.1 普通键盘模式下排版按钮仍可见，未确认 Escape 已收起阅读工具。该断言未进入通过用例。此前的全键盘控制焦点证据来自 iPadOS 26.4 虚拟硬件键盘，当前候选的 18.1 外接键盘 Escape 与焦点恢复仍待单独实测。[既有焦点专项](#ipad-reading-tools-full-keyboard-escape)
+
+通过项复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --hardware-keyboard-only`。两轮临时构建、样书、结果包和隔离模拟器均已清理。
