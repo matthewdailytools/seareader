@@ -16,6 +16,7 @@ struct SeaReaderWorkOSFlow: Sendable {
     fileprivate let verifier: String
     fileprivate let attempt: UUID
     fileprivate let deadline: ContinuousClock.Instant
+    var isExpired: Bool { ContinuousClock.Instant.now >= deadline }
 }
 
 struct SeaReaderCloudDevice: Codable, Equatable, Identifiable, Sendable {
@@ -499,7 +500,7 @@ actor SeaReaderCloudClient {
             let reauthAt: Int64?
         }
         guard signInAttempt == flow.attempt else { throw SeaReaderCloudError.sessionChanged }
-        guard ContinuousClock.Instant.now < flow.deadline else {
+        guard !flow.isExpired else {
             signInAttempt = nil
             throw SeaReaderCloudError.signInExpired
         }

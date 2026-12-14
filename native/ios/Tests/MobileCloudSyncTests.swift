@@ -5,6 +5,42 @@ import XCTest
 
 @MainActor
 final class MobileCloudSyncTests: XCTestCase {
+    func testWorkOSCanReopenAfterTheInitialBrowserLaunchFails() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        var opened: [URL] = []
+        let model = MobileCloudSync(library: MobileLibrary(directory: directory), client: client, openBrowser: { url in
+            opened.append(url)
+            return opened.count > 1
+        })
+        defer { model.cancelSignIn() }
+        model.signIn(locale: "en")
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while model.browserURL == nil && model.signingIn && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let url = try XCTUnwrap(model.browserURL)
+        XCTAssertEqual(model.message, .browserUnavailable)
+        XCTAssertTrue(model.signingIn)
+        try await Task.sleep(for: .milliseconds(2200))
+        let polls = await relay.pollCount
+        XCTAssertEqual(polls, 0)
+        await model.reopenBrowser()
+        XCTAssertNil(model.message)
+        await waitForSignIn(model)
+        XCTAssertEqual(opened, [url, url])
+        XCTAssertEqual(model.message, .signedIn)
+        let account = try XCTUnwrap(model.identity)
+        XCTAssertEqual(try credentials.load()?.identity, account)
+    }
+
     func testWorkOSRedemptionRetriesTemporaryServiceFailureOnTheSameFlow() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -624,7 +660,7 @@ private actor MockMobileCloud {
     private var accountID = UUID().uuidString.lowercased()
     private let token = String(repeating: "b", count: 64)
     private var challenge: String?
-    private var pollCount = 0
+    private(set) var pollCount = 0
     private var firstRedemptionStatus: Int?
     private var books: [String: SeaReaderCloudBook] = [:]
     private var progress: [String: SeaReaderCloudProgress] = [:]

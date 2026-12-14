@@ -257,6 +257,7 @@ final class MobileCloudSync: ObservableObject {
     private let client: SeaReaderCloudClient
     private let files: MobileCloudFiles
     private let openBrowser: (URL) async -> Bool
+    private var signInBrowserOpened = false
     private let isReading: (String) -> Bool
     private let loadDocument: @MainActor (URL, ReaderTextEncoding) async throws -> ReaderDocument
     private var ownership = MobileCloudOwnership()
@@ -297,6 +298,7 @@ final class MobileCloudSync: ObservableObject {
         signInTask = Task {
             defer {
                 browserURL = nil
+                signInBrowserOpened = false
                 signingIn = false
                 signInTask = nil
             }
@@ -313,15 +315,15 @@ final class MobileCloudSync: ObservableObject {
                     #if DEBUG && targetEnvironment(simulator) && SEAREADER_LIVE_WORKOS_QA
                     try Self.recordLiveQABrowserURL(flow.browserURL)
                     #endif
-                    guard await openBrowser(flow.browserURL) else {
-                        await client.cancelWorkOS(flow)
-                        message = .browserUnavailable
-                        return
-                    }
+                    signInBrowserOpened = await openBrowser(flow.browserURL)
+                    try Task.checkCancellation()
                     browserURL = flow.browserURL
+                    if !signInBrowserOpened { message = .browserUnavailable }
                     var pollDelay = Duration.seconds(2)
                     while true {
                         try await Task.sleep(for: pollDelay)
+                        if flow.isExpired { throw SeaReaderCloudError.signInExpired }
+                        guard signInBrowserOpened else { continue }
                         do {
                             guard let account = try await client.redeemWorkOS(flow) else {
                                 pollDelay = .seconds(2)
@@ -359,8 +361,9 @@ final class MobileCloudSync: ObservableObject {
         guard self.browserURL == browserURL, signInTask?.isCancelled == false else { return }
         if !opened {
             message = .browserUnavailable
-        } else if message == .browserUnavailable {
-            message = nil
+        } else {
+            signInBrowserOpened = true
+            if message == .browserUnavailable { message = nil }
         }
     }
 
