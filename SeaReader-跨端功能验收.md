@@ -7316,6 +7316,6 @@ iPad Pro 11 英寸 M4 隔离模拟器使用 Release `ee8f4eae7a0011a0125413e1e33
 
 **关闭阅读器 OCR 后保留页码。** iPad Pro 11 英寸（M4）的 iPadOS 18.1 隔离模拟器从原生书库打开两页 PDF，使用阅读进度跳到第 2 页，再从阅读工具打开 OCR。关闭 OCR 面板后再次读到「第 2／2 页」对应的无障碍值。用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --pdf-selection-note-only` 复跑。
 
-**系统文件选择器取消。** 后续在 iPhone SE 和 iPad 添加取消步骤时，复跑在首次选择有效 PNG 后仍停留在文件选择器，未执行到取消断言。已保留此前通过的文件 OCR 验收入口，取消后复用识别文字仍待独立验收。
+**系统文件选择器取消。** 后续在 iPhone SE 和 iPad 添加取消步骤时，复跑在首次选择有效 PNG 后仍停留在文件选择器，未执行到取消断言。已保留此前通过的文件 OCR 验收入口。取消操作改用下列专项独立验证。
 
-**iPad 取消后保留已识别文字。** iPadOS 18.1 的 iPad Pro 11 英寸（M4）从原生「照片」选择大尺寸 JPEG，识别完成后打开「文件」选择器并取消。回到 OCR 页面后首次点按复制，独立读取系统剪贴板仍为 `SILVER LIGHTHOUSE`。应用数据容器中没有与原图字节完全相同的副本。用 `python3 -B native/tests/verify_apple_ocr_files.py --device ipad --photos-only` 复跑，退出码为 0。
+**iPhone 和 iPad 取消后保留已识别文字。** iOS 18.1 的 iPhone SE（第三代）和 iPadOS 18.1 的 iPad Pro 11 英寸（M4）均从原生「照片」选择大尺寸 JPEG，识别完成后打开「文件」选择器并取消。回到 OCR 页面后首次点按复制，独立读取系统剪贴板仍为 `SILVER LIGHTHOUSE`。应用数据容器中没有与原图字节完全相同的副本。用 `python3 -B native/tests/verify_apple_ocr_files.py --device ipad --photos-only` 或将机型替换为 `iphone-se` 复跑，两轮退出码均为 0。
