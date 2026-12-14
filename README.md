@@ -36,6 +36,10 @@ Apple 可用 `--book-details-only` 复验简体中文、英语和日语界面的
 
 运行 `python3 -B native/tests/verify_android_multilingual.py` 可复跑 Android Release 多语言验收。需要 Android 模拟器、Command-line Tools、Build Tools 35.0.0 及宿主架构对应的 Android 35 Google APIs 和 Android 34 AOSP 系统镜像。默认依次测试 Pixel 6 和 Pixel Tablet，也可用 `--device phone` 或 `--device tablet` 单独运行。指定 `--apk` 可复用同一源码构建的未签名 APK。使用 `--bundle <AAB>` 时，脚本通过 `bundletool` 安装设备拆分包。可用 `--bundletool <可执行文件>` 指定本地工具。脚本在构建前检查所选设备的系统镜像，模拟器数据及配置、测试证书和构建产物均写入单次临时目录并随退出清理。
 
+Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goals-only`，可在手机和平板上核对七个本地自然日、连续达标天数及更早的历史目标。Apple 另核对调整每日目标后的冷启动和闰日记录。Android 在进程内切换时区，核对日期边界和未保存的输入。
+
+复验阅读位置冲突时，Apple 运行 `python3 -B native/tests/verify_apple_workos.py --progress-review`，Android 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only`。两者使用隔离会话和模拟同步服务。真实 WorkOS 注册登录及回调配置见[官网联调说明](website/README.md#本地-workos-登录)。
+
 Apple 和 Android 脚本均支持 `--system-theme-only`，可用日文竖排 EPUB 和阿拉伯文 TXT 复验系统深浅色实时切换、独立护眼纸色和恢复跟随书库。两端核对实际截图中的纸色和开篇正文。
 
 Apple 可用 `--rich-footnote-only` 复跑 EPUB 脚注。样书覆盖横排、竖排和固定版式，核对脚注的原书文字样式、剪贴板纯文本和关闭后的阅读位置。可加 `--maximum-text-size` 复验最大辅助字号。

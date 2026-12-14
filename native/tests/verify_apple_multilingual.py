@@ -1004,8 +1004,16 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     shared_exchange = mode is not None and mode.startswith("shared-exchange")
     geometry_mode = mode in FIXED_GEOMETRY_MODES
     geometry_roundtrip = mode == "fixed-epub-geometry-roundtrip"
-    if shared_exchange or mode in ("cloud-account", "fixed-epub-preview-search"):
+    if shared_exchange or mode in ("cloud-account", "reading-goals", "fixed-epub-preview-search"):
         sim("install", device, str(app))
+        if mode == "reading-goals":
+            # Only seed the disposable app's reading history. Check that changing the goal
+            # doesn't replace the historical target or create records for blank days.
+            container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
+            preferences = container / "Library/Preferences" / f"{BUNDLE_ID}.plist"
+            preferences.parent.mkdir(parents=True, exist_ok=True)
+            earlier_days = {"2024-02-29": {"milliseconds": 180_000, "targetMinutes": 35}}
+            preferences.write_bytes(plistlib.dumps({"mobileReadingDays": json.dumps(earlier_days).encode()}))
     elif mode == "shelf-drop":
         prepare_shelf_drop_files(device, app, samples)
     elif mode == "series-overview":
@@ -1103,6 +1111,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         command.append(f"-skip-testing:{geometry_suite}")
     command.append(f"-{'only' if mode == 'cloud-account' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/MobileCloudAccountTests")
+    command.append(f"-{'only' if mode == 'reading-goals' else 'skip'}-testing:"
+                   "SeaReaderMultilingualUITests/MobileGoalsUITests")
     for specialty, test in {
         "directory": "testPrintedDirectoryJumpsToBody",
         "directory-scroll": "testReaderDirectoryRestoresScrolledChapterContext",
@@ -1157,6 +1167,16 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
+    if mode == "reading-goals":
+        if "APPLE_MULTILINGUAL_GOALS_PASS" not in output:
+            raise RuntimeError(f"{label} did not complete the native reading-goal round trip")
+        container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
+        preferences = container / "Library/Preferences" / f"{BUNDLE_ID}.plist"
+        saved = plistlib.loads(preferences.read_bytes())
+        if saved.get("mobileDailyGoal") != 20 or json.loads(saved["mobileReadingDays"]) != earlier_days:
+            raise RuntimeError(f"{label} changed historical targets or persisted blank days")
+        print(f"{label} retained only the leap-day history and restored the 20-minute goal", flush=True)
+        return
     if mode == "cloud-account":
         if "APPLE_MULTILINGUAL_NATIVE_WORKOS_ENTRY_PASS" not in output:
             raise RuntimeError(f"{label} did not open the native WorkOS account screen")
@@ -1659,6 +1679,8 @@ def main():
     modes.add_argument("--fixed-epub-geometry-roundtrip-only", dest="mode", action="store_const",
                        const="fixed-epub-geometry-roundtrip",
                        help="Export and restore fixed EPUB reading data through Files on a fresh shelf")
+    modes.add_argument("--reading-goals-only", dest="mode", action="store_const", const="reading-goals",
+                       help="Check the last seven days, streaks and daily goal persistence in the native goals page")
     modes.add_argument("--cloud-account-only", dest="mode", action="store_const", const="cloud-account",
                        help="Open the native WorkOS account entry without a real account")
     modes.add_argument("--cloud-browser-only", dest="mode", action="store_const", const="cloud-browser",

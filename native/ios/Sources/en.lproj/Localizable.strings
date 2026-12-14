@@ -269,9 +269,14 @@
 "年度 %lld 本" = "Annual goal: %lld books";
 "统计阅读时长" = "Track Reading Time";
 "计入 PDF 阅读" = "Include PDF Reading";
-"最近阅读时长" = "Recent Reading Time";
+"当前连续达标天数" = "Current streak (days)";
+"最长连续达标天数" = "Longest streak (days)";
+"最近七天" = "Last 7 Days";
+"更早的阅读记录" = "Earlier Reading History";
+"今天" = "Today";
+"已达标" = "Goal met";
+"%lld 秒／%lld 分钟" = "%1$lld sec / %2$lld min";
 "%lld／%lld 分钟" = "%1$lld / %2$lld min";
-"暂无记录" = "No reading records yet";
 "今年读完的书" = "Books Finished This Year";
 "今年已读完 %lld／%lld 本" = "Finished this year: %1$lld / %2$lld";
 "今年暂无已读完的书" = "No books finished this year";

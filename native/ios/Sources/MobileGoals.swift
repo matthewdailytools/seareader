@@ -5,10 +5,37 @@ final class MobileGoals: ObservableObject {
     struct Day: Codable, Equatable {
         var milliseconds: Int64
         var targetMinutes: Int
+
+        var reached: Bool { milliseconds >= Int64(targetMinutes) * 60_000 }
+        var progress: Double { min(1, Double(milliseconds) / Double(max(1, targetMinutes) * 60_000)) }
+    }
+
+    struct Weekday: Identifiable {
+        let id: String
+        let date: Date
+        let value: Day
+        let isToday: Bool
+    }
+
+    struct HistoryEntry: Identifiable {
+        let id: String
+        let value: Day
+
+        func dateLabel(locale: Locale) -> String {
+            // Stored keys represent calendar dates, not timestamps in the reader's current zone.
+            let parts = id.split(separator: "-").compactMap { Int($0) }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = .gmt
+            guard parts.count == 3,
+                  let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+            else { return id }
+            return date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale,
+                                                   calendar: calendar, timeZone: calendar.timeZone))
+        }
     }
 
     private let defaults: UserDefaults
-    private let calendar: Calendar
+    @Published private(set) var calendar: Calendar
     @Published private(set) var days: [String: Day]
     @Published private(set) var daily: Int
     @Published private(set) var annual: Int
@@ -27,13 +54,57 @@ final class MobileGoals: ObservableObject {
         countPDF = defaults.object(forKey: "mobileReadingCountPDF") as? Bool ?? true
     }
 
+    func refreshLocalCalendar(in zone: TimeZone = .current) {
+        // Publish even in the same zone: a new day can begin while the goals sheet is open.
+        calendar.timeZone = zone
+    }
+
     func dayKey(_ date: Date) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 1, parts.month ?? 1, parts.day ?? 1)
     }
 
     func today(at date: Date = .now) -> Day {
-        days[dayKey(date)] ?? Day(milliseconds: 0, targetMinutes: daily)
+        // An imported record can have a different target from the reader's current settings.
+        Day(milliseconds: days[dayKey(date)]?.milliseconds ?? 0, targetMinutes: daily)
+    }
+
+    func week(ending date: Date = .now) -> [Weekday] {
+        let start = calendar.startOfDay(for: date)
+        return (-6...0).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { return nil }
+            let key = dayKey(day)
+            let value = offset == 0 ? today(at: day) : days[key] ?? Day(milliseconds: 0, targetMinutes: daily)
+            return Weekday(id: key, date: day, value: value, isToday: offset == 0)
+        }
+    }
+
+    func earlierHistory(before first: Weekday) -> [HistoryEntry] {
+        days.compactMap { key, day -> HistoryEntry? in
+            guard key < first.id, day.milliseconds > 0 else { return nil }
+            return HistoryEntry(id: key, value: day)
+        }.sorted { $0.id > $1.id }
+    }
+
+    func streak(ending date: Date = .now) -> ReadingGoalStreak {
+        let key = dayKey(date)
+        let currentDay = today(at: date)
+        // Count consecutive civil dates, including across DST and year boundaries.
+        let reached = days.compactMap { day, value -> Int? in
+            guard day <= key, (day == key ? currentDay : value).reached else { return nil }
+            return WindowsReadingData.dayNumber(forKey: day)
+        }.sorted()
+        var current = 0, best = 0
+        var previous: Int?
+        for day in reached {
+            current = previous == day - 1 ? current + 1 : 1
+            best = max(best, current)
+            previous = day
+        }
+        if let previous, let end = WindowsReadingData.dayNumber(forKey: key), end - previous > 1 {
+            current = 0
+        }
+        return ReadingGoalStreak(current: current, best: best)
     }
 
     func completed(_ books: [MobileBook], at date: Date = .now) -> Int {
@@ -41,8 +112,10 @@ final class MobileGoals: ObservableObject {
     }
 
     func completedBooks(_ books: [MobileBook], at date: Date = .now) -> [MobileBook] {
-        books.filter { book in
-            book.finished.map { calendar.isDate($0, equalTo: date, toGranularity: .year) } ?? false
+        guard let start = calendar.dateInterval(of: .year, for: date)?.start,
+              let end = calendar.dateInterval(of: .day, for: date)?.end else { return [] }
+        return books.filter { book in
+            book.finished.map { start <= $0 && $0 < end } ?? false
         }
     }
 
@@ -131,11 +204,16 @@ struct MobileGoalsView: View {
     @EnvironmentObject private var goals: MobileGoals
     @EnvironmentObject private var library: MobileLibrary
     @Environment(\.locale) private var locale
+    @State private var showingEarlier = false
     @State private var showingAllFinished = false
     let editFinishedDate: (MobileBook) -> Void
 
     var body: some View {
-        let finished = goals.completedBooks(library.books).sorted {
+        let now = Date.now
+        let streak = goals.streak(ending: now)
+        let week = goals.week(ending: now)
+        let earlier = week.first.map { goals.earlierHistory(before: $0) } ?? []
+        let finished = goals.completedBooks(library.books, at: now).sorted {
             ($0.finished ?? .distantPast, $0.id) > ($1.finished ?? .distantPast, $1.id)
         }
         Form {
@@ -145,17 +223,28 @@ struct MobileGoalsView: View {
                 Toggle("统计阅读时长", isOn: Binding(get: { goals.enabled }, set: goals.setEnabled))
                 Toggle("计入 PDF 阅读", isOn: Binding(get: { goals.countPDF }, set: goals.setCountPDF))
             }
-            Section("最近阅读时长") {
-                ForEach(goals.days.keys.sorted(by: >).prefix(7), id: \.self) { key in
-                    if let day = goals.days[key] {
-                        LabeledContent {
-                            Text("\(day.milliseconds / 60_000)／\(day.targetMinutes) 分钟")
-                        } label: {
-                            Text(historyDate(key))
+            Section {
+                LabeledContent("当前连续达标天数", value: streak.current, format: .number)
+                    .accessibilityIdentifier("goals-current-streak")
+                LabeledContent("最长连续达标天数", value: streak.best, format: .number)
+                    .accessibilityIdentifier("goals-best-streak")
+            }
+            Section("最近七天") {
+                ForEach(week.reversed()) { entry in
+                    historyRow(entry.id, day: entry.value, label: entry.isToday ? Text("今天").bold()
+                        : Text(entry.date, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                }
+            }
+            if !earlier.isEmpty {
+                Section {
+                    DisclosureGroup("更早的阅读记录", isExpanded: $showingEarlier) {
+                        if showingEarlier {
+                            ForEach(earlier) { entry in
+                                historyRow(entry.id, day: entry.value, label: Text(verbatim: entry.dateLabel(locale: locale)))
+                            }
                         }
                     }
                 }
-                if goals.days.isEmpty { Text("暂无记录").foregroundStyle(.secondary) }
             }
             Section("今年读完的书") {
                 ProgressView(value: Double(min(finished.count, goals.annual)), total: Double(goals.annual)) {
@@ -183,15 +272,26 @@ struct MobileGoalsView: View {
         }.navigationTitle("阅读目标")
     }
 
-    private func historyDate(_ key: String) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "yyyy-MM-dd"
-        guard let date = formatter.date(from: key) else { return key }
-        formatter.locale = locale
-        formatter.dateStyle = .medium
-        return formatter.string(from: date)
+    private func historyRow(_ id: String, day: MobileGoals.Day, label: Text) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            LabeledContent {
+                if (1..<60_000).contains(day.milliseconds) {
+                    Text("\(day.milliseconds / 1_000) 秒／\(day.targetMinutes) 分钟")
+                } else {
+                    Text("\(day.milliseconds / 60_000)／\(day.targetMinutes) 分钟")
+                }
+            } label: {
+                HStack {
+                    label
+                    if day.reached {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)
+                            .accessibilityLabel("已达标")
+                    }
+                }
+            }
+            ProgressView(value: day.progress).accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("goals-day-\(id)")
     }
 }

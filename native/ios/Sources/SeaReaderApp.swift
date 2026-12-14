@@ -507,10 +507,12 @@ private struct MobileShelf: View {
         .onChange(of: library.books.map(\.imported)) { shelfDate = .now }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             shelfDate = .now
+            goals.refreshLocalCalendar()
         }
         .onChange(of: scenePhase) {
             if scenePhase == .active {
                 shelfDate = .now
+                goals.refreshLocalCalendar()
                 importSharedBooks()
             }
         }
@@ -889,11 +891,12 @@ private struct MobileShelf: View {
                 .environmentObject(goals)
                 .environmentObject(library)
         } label: {
-            let today = goals.today()
-            let finished = goals.completed(library.books)
+            let now = Date.now
+            let today = goals.today(at: now)
+            let finished = goals.completed(library.books, at: now)
             VStack(alignment: .leading, spacing: 8) {
                 Label("阅读目标", systemImage: "target").font(.headline)
-                ProgressView(value: min(1, Double(today.milliseconds) / Double(goals.daily * 60_000)))
+                ProgressView(value: today.progress)
                 if expanded {
                     Text("今日 \(today.milliseconds / 60_000)／\(goals.daily) 分钟")
                         .font(.subheadline)
@@ -1716,7 +1719,7 @@ struct MobileReader: View {
 
     @EnvironmentObject private var goals: MobileGoals
     @Environment(\.scenePhase) private var scene
-    @State private var readingTimer = ActiveReadingTimer()
+    @State private var readingTimer = ActiveReadingTimer(calendar: .autoupdatingCurrent)
     @State private var annotationFile: MobileAnnotationFile?
     @State private var exportingAnnotations = false
     @State private var annotationExportFailed = false
