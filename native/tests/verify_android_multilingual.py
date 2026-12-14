@@ -820,17 +820,18 @@ def verify_mixed_files_import(adb, work, *, share=False):
         if share:
             ui.button("Share", "分享")
             for _ in range(3):
-                node = ui.wait_for(lambda item: any(label in ("Sharing 5 files", "Share")
+                node = ui.wait_for(lambda item: any(label in ("Sharing 5 files", "Share via", "Share")
                                                      for label in ui.labels(item)))
-                if "Sharing 5 files" in ui.labels(node):
+                if "Share" not in ui.labels(node):
                     header = node
                     break
                 ui.tap(node)
             else:
                 header = ui.exact("Sharing 5 files")
-            x1, y1, x2, y2 = ui.bounds(header)
-            x = str((x1 + x2) // 2)
-            ui.shell("input", "swipe", x, str((y1 + y2) // 2), x, "180", "400")
+            if "Sharing 5 files" in ui.labels(header):
+                x1, y1, x2, y2 = ui.bounds(header)
+                x = str((x1 + x2) // 2)
+                ui.shell("input", "swipe", x, str((y1 + y2) // 2), x, "180", "400")
             ui.button("SeaReader")
         else:
             ui.button("Select", "Open", "选择", "打开")

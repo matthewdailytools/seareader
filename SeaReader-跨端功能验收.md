@@ -7233,3 +7233,9 @@ Android 8.0 Pixel 2 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d
 Android 8.0 Pixel 2 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。从系统文件选择器连续两次提交同一批五份附件，两次均出现带文件名的损坏 EPUB 提示。最终库内只有繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL EPUB 三份唯一原件，逐本 SHA-256 与样本相符。改名的 Big5 副本未产生重复书目。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --mixed-files-import-only --apk <当前 APK>`，退出码为 0。临时构建、样书、签名与隔离模拟器已清理。
+
+### LIB-01 当前 Android 8.0 的系统分享和 Big5 续读（2026-12-14）
+
+Android 8.0 Pixel 2 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。两次从系统分享面板发送同批五份附件到 SeaReader，均显示截断 EPUB 的文件名。首次分享后把 Big5 样书读到第 20 页，重复分享并结束进程后仍恢复第 20／20 页及末段。库中仅有三份有效原件，逐本 SHA-256 与样本一致。
+
+首轮脚本停在旧版「Share via」面板。适配实际标题并直接选择可见的 SeaReader，新版面板继续按原操作展开。以 `python3 -B native/tests/verify_android_multilingual.py --device api26 --mixed-files-share-only --apk <当前 APK>` 复跑，退出码为 0。临时构建、样书、测试签名和隔离模拟器已清理。
