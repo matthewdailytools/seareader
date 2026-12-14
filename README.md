@@ -44,6 +44,8 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 使用 `--device both --chapter-reading-order-only` 可复验三章 EPUB。单页、双页分别按屏核对 208 个正文标记，翻回时逐屏比对。连续滚动检查只有一行的中间章和前后两章能否双向衔接。
 
+用 `python3 -B native/tests/verify_android_multilingual.py --device both --direction-only` 复验日文左起、右起竖排和混排章节的翻页方向。两册竖排书还会查找末句、旋转屏幕、跳回首页并两次返回，逐步核对原文偏移和屏幕内的高亮。
+
 复验阅读位置冲突时，Apple 运行 `python3 -B native/tests/verify_apple_workos.py --progress-review`，Android 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only`。两者使用隔离会话和模拟同步服务。真实 WorkOS 注册登录及回调配置见[官网联调说明](website/README.md#本地-workos-登录)。
 
 Apple 在处理冲突后保持账户页打开，从系统分享面板导入云端书架正在等待的 EPUB，检查回到原页后是否出现「上传原书」，且未自动上传。Android 在下载单本原书或接收进度后检查首页书卡与续读操作，并模拟原书已入库而进度写入失败的情况。

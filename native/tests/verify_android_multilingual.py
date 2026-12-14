@@ -2737,8 +2737,15 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 selection = re.findall(r"^PASS: (\S+) .*selection dismissed before page turn$", output, re.MULTILINE)
                 if sorted(selection) != sorted({name for name in samples if not name.startswith("ja-mixed-")}):
                     raise RuntimeError(f"{key} did not pass selection dismissal on both samples")
-                if direction_only and output.count("chapter direction matched both page edges and opposing swipes") != (4 if tablet else 2):
-                    raise RuntimeError(f"{key} did not follow the implicit vertical chapter direction")
+                if direction_only:
+                    search = re.findall(
+                        r"^PASS: (ja-(vertical-(?:lr|rl))-ltr\.epub) .*\2 visible search at \d+:\d+, returned to \d+:\d+, "
+                        r"restored original-script search marking and both return points across rotation, "
+                        r"selection dismissed before page turn$", output, re.MULTILINE)
+                    if sorted(name for name, _ in search) != ["ja-vertical-lr-ltr.epub", "ja-vertical-rl-ltr.epub"]:
+                        raise RuntimeError(f"{key} did not preserve both vertical search positions across rotation")
+                    if output.count("chapter direction matched both page edges and opposing swipes") != (4 if tablet else 2):
+                        raise RuntimeError(f"{key} did not follow the implicit vertical chapter direction")
             if tablet and mode == "all":
                 output = instrument(adb, "-e", "fixed_authored_spreads_only", "true")
                 if "PASS: authored RTL cover" not in output:

@@ -4297,7 +4297,7 @@ class LibraryTestRunner : Instrumentation() {
                 val name = sample.getString("name")
                 if (horizontalSelection && extension != (if (name == "en") "txt" else "epub")) continue
                 val result = runCatching {
-                    val reading = verifyMultilingualReader(sample, extension, verifySearch = selector == "all")
+                    val reading = verifyMultilingualReader(sample, extension, verifySearch = selector == "all" || directionVariants)
                     if (directionVariants) {
                         verifyVerticalSelectionAtPageEdge(name, sample.getString("epub_writing"), forwardOnLeft = false)
                         "$reading, selection dismissed before page turn"
@@ -4513,7 +4513,7 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun multilingualVertical(
         activity: Activity, marker: String, verifyAnnotations: Boolean = true, writing: String = "vertical-rl",
-        right: Boolean? = null, verifySearchMark: Boolean = false, languageTag: String? = null,
+        right: Boolean? = null, verifySearchMark: Boolean? = null, languageTag: String? = null,
         quotedLanguage: Boolean = false
     ) {
         val quoted = JSONObject.quote(marker)
@@ -4528,12 +4528,20 @@ class LibraryTestRunner : Instrumentation() {
                    const glyphs = run.getBoundingClientRect();
                    return glyphs.width > 0 && glyphs.left >= cell.left - 0.6 && glyphs.right <= cell.right + 0.6;
                });
+               const matches = [...document.querySelectorAll('.search')];
+               const visible = matches.length > 0 && matches.every(node => {
+                   const range = document.createRange();
+                   range.selectNodeContents(node);
+                   const rects = [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0);
+                   return rects.length > 0 && rects.every(r =>
+                       r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight);
+               });
                return { marker: !!document.body && document.body.textContent.includes($quoted),
                    writing: getComputedStyle(document.documentElement).writingMode,
                    language: document.documentElement.lang,
                    quote: [...document.querySelectorAll('[data-source][lang="en"]')].map(node => node.textContent).join(''),
                    ruby: ruby && ruby.textContent, upright: upright,
-                   search: [...document.querySelectorAll('.search')].map(node => node.textContent).join('') };
+                   search: matches.map(node => node.textContent).join(''), searchVisible: visible };
             })()
         """.trimIndent()
         var lastState = "unavailable"
@@ -4549,7 +4557,11 @@ class LibraryTestRunner : Instrumentation() {
                     (languageTag == null || state.optString("language") == languageTag) &&
                     (!quotedLanguage || state.optString("quote").trim() == "Harbor Watch") &&
                     (!verifyAnnotations || state.optString("ruby") == "ちょうせき" && state.optBoolean("upright")) &&
-                    (!verifySearchMark || state.optString("search") == marker)) return
+                    when (verifySearchMark) {
+                        true -> state.optString("search") == marker && state.optBoolean("searchVisible")
+                        false -> state.getString("search").isEmpty()
+                        null -> true
+                    }) return
             }
             SystemClock.sleep(120)
         }
@@ -9268,9 +9280,10 @@ class LibraryTestRunner : Instrumentation() {
                         }
                         error("Reader did not store ${mode.name} for $name")
                     }
-                    fun show(activity: Activity, text: String, verifyArabic: Boolean = false): String {
+                    fun show(activity: Activity, text: String, verifyArabic: Boolean = false, clearSearch: Boolean = false): String {
                         if (!vertical) return multilingualText(activity, text, verifyArabic)
                         multilingualVertical(activity, text, writing = writing, languageTag = languageTag,
+                            verifySearchMark = if (clearSearch) false else null,
                             quotedLanguage = name == "ja-vertical" && text in setOf(first, second))
                         return ""
                     }
@@ -9432,11 +9445,18 @@ class LibraryTestRunner : Instrumentation() {
                             val returned = active()
                             check(returned.page == saved.page && returned.sourceOffset == saved.sourceOffset)
                             val search = if (verifySearch && (vertical || arabic)) {
+                                // The source block and its UTF-16 offset stay fixed when the device folio changes.
+                                val lastBlock = doc.pageCount - 1
+                                val lastOffset = if (vertical) checkNotNull(doc.text(lastBlock)).indexOf(last) else -1
                                 findMultilingualEnding(reopened, last)
                                 fun verifyEnding(owner: Activity, searchMark: Boolean = false) {
                                     if (vertical) {
                                         multilingualVertical(owner, last, verifyAnnotations = false, writing = writing,
                                             verifySearchMark = searchMark)
+                                        val stored = active()
+                                        check(lastOffset >= 0 && stored.page == lastBlock && stored.sourceOffset == lastOffset) {
+                                            "$writing expected search hit at $lastBlock:$lastOffset, got ${stored.page}:${stored.sourceOffset}"
+                                        }
                                     } else {
                                         multilingualText(owner, last)
                                         if (searchMark) waitForReaderView(owner, "underline on the Arabic search result") { view ->
@@ -9457,10 +9477,10 @@ class LibraryTestRunner : Instrumentation() {
                                     enterMultilingualSearch(reader, "1")
                                     clickAccessibilityNode(reader.getString(R.string.search_go_to_page, 1))
                                     multilingualFolio(reader, 1)
-                                    show(reader, first)
+                                    show(reader, first, clearSearch = true)
                                     reader = rotateReader(reader, landscape = initialLandscape)
                                     multilingualFolio(reader, 1)
-                                    show(reader, first)
+                                    show(reader, first, clearSearch = true)
 
                                     clickMultilingualControl(reader, R.string.return_to_origin)
                                     verifyEnding(reader, searchMark = true)
@@ -9470,7 +9490,7 @@ class LibraryTestRunner : Instrumentation() {
                                     multilingualFolio(reader, savedFolio, after = "returning through both search history entries")
                                     val restoredFromSearch = active()
                                     check(restoredFromSearch.page == saved.page && restoredFromSearch.sourceOffset == saved.sourceOffset)
-                                    show(reader, chapterMarker)
+                                    show(reader, chapterMarker, clearSearch = true)
                                     if (arabic) {
                                         enterMultilingualSearch(reader, last)
                                         clickAccessibilityNode(reader.getString(R.string.clear_search))
@@ -9490,7 +9510,8 @@ class LibraryTestRunner : Instrumentation() {
                                     runOnMainSync { reader.finish() }
                                     waitForIdleSync()
                                 }
-                                ", restored original-script search marking and both return points across rotation"
+                                (if (vertical) ", $writing visible search at $lastBlock:$lastOffset, returned to ${saved.page}:${saved.sourceOffset}" else "") +
+                                    ", restored original-script search marking and both return points across rotation"
                             } else ""
                             val direction = if (vertical) "vertical ruby/upright" else if (arabic) "RTL with embedded Latin" else "horizontal"
                             val keyboard = if (requireFolioKeyboard) ", opened and dismissed system keypad" else ""
