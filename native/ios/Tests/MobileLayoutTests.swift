@@ -1365,6 +1365,71 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertEqual(pages.index(chapter: target.chapter, offset: target.offset), 1)
     }
 
+    func testContinuousTextScrollCarriesTheVisibleUTF16AnchorAcrossDevices() throws {
+        let text = String(repeating: "港📖と灯台。\n", count: 260)
+        let horizontal = ReaderChapter(id: "body", title: "Journal", text: text)
+        let vertical = ReaderChapter(id: "opening", title: "縦書き", text: "灯台。", writingMode: .verticalRightToLeft)
+        for (format, chapters) in [(ReaderFormat.txt, [horizontal]), (.epub, [horizontal]), (.epub, [vertical, horizontal])] {
+            var document = ReaderDocument(url: URL(fileURLWithPath: "/journal"), format: format, title: "Journal",
+                                          author: "", chapters: chapters)
+            if format == .txt { document.textEncoding = .utf8 }
+            XCTAssertFalse(document.hasAuthoredReadingFlow)
+            let pages = MobilePages(document)
+            let chapter = chapters.count - 1
+            let target = ReadingPosition(chapter: chapter, offset: String(repeating: "港📖と灯台。\n", count: 200).utf16.count)
+            let index = try XCTUnwrap(pages.index(chapter: chapter, offset: target.offset))
+            let entry = pages.entries[index]
+            XCTAssertGreaterThan(entry.range.location, 0)
+            let start = ReadingPosition(chapter: chapter, offset: entry.range.location)
+            let viewport = MobileTextScrollProgress(anchor: start, page: index, fraction: 0.3,
+                                                    visibleText: target, typographyKey: "serif", width: 375)
+            let recorded = viewport.recordingUserScroll(in: entry)
+            XCTAssertEqual(recorded.anchor, target)
+            XCTAssertEqual(recorded.visibleText, target)
+            XCTAssertEqual(recorded.fraction, viewport.fraction)
+            XCTAssertEqual(recorded.width, viewport.width)
+            XCTAssertEqual(MobileTextScrollProgress.continuousResume(anchor: target, page: index, entry: entry,
+                                                                      saved: recorded), recorded)
+            let cloud = try XCTUnwrap(MobileCloudReading.anchor(recorded.anchor, document: document))
+            let received = try XCTUnwrap(MobileCloudReading.resolve(cloud, document: document))
+            let remote = try XCTUnwrap(MobileTextScrollProgress.continuousResume(anchor: received, page: index,
+                                                                                  entry: entry, saved: nil))
+            XCTAssertEqual(remote.visibleText, target)
+            XCTAssertNil(remote.width)
+            XCTAssertNil(remote.typographyKey)
+        }
+    }
+
+    func testContinuousTextResumeKeepsExplicitTargetsAndValidatesLegacyViewports() throws {
+        let entry = MobilePage(chapter: 2, range: NSRange(1400..<2800), title: "")
+        let start = ReadingPosition(chapter: 2, offset: 1400)
+        let line = ReadingPosition(chapter: 2, offset: 1960)
+        let target = ReadingPosition(chapter: 2, offset: 1963)
+        var old = MobileTextScrollProgress(anchor: start, page: 5, fraction: 0.4,
+                                           visibleText: line, typographyKey: "original", width: 393)
+        func resume(_ anchor: ReadingPosition, saved: MobileTextScrollProgress?) -> MobileTextScrollProgress? {
+            MobileTextScrollProgress.continuousResume(anchor: anchor, page: 5, entry: entry, saved: saved)
+        }
+        // The previous version kept a chunk-start source and the visible line separately.
+        XCTAssertEqual(resume(start, saved: old), old)
+        XCTAssertEqual(old.recordingUserScroll(in: entry).anchor, line)
+        let explicit = MobileTextScrollProgress(anchor: target, page: 5, fraction: 0, visibleText: target)
+        XCTAssertEqual(resume(target, saved: old), explicit)
+        let clamped = MobileTextScrollProgress(anchor: target, page: 5, fraction: 0.4, visibleText: line)
+        XCTAssertEqual(resume(target, saved: clamped), explicit)
+        old.visibleText = ReadingPosition(chapter: 1, offset: line.offset)
+        XCTAssertNil(resume(start, saved: old))
+        XCTAssertEqual(old.recordingUserScroll(in: entry).anchor, start)
+        old.visibleText = ReadingPosition(chapter: 2, offset: 2800)
+        XCTAssertNil(resume(start, saved: old))
+        XCTAssertEqual(old.recordingUserScroll(in: entry).anchor, start)
+        old.visibleText = line
+        old.paged = true
+        XCTAssertNil(resume(start, saved: old))
+        let otherPage = MobileTextScrollProgress(anchor: start, page: 6, fraction: 0.4, visibleText: line)
+        XCTAssertNil(resume(start, saved: otherPage))
+    }
+
     func testHorizontalSearchCarriesExactUTF16Anchor() throws {
         let prefix = String(repeating: "潮汐 🌊 Reading notes.\n", count: 180)
         let text = prefix + "Unique harbor entry"

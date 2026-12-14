@@ -7768,3 +7768,9 @@ iPhone SE 第三代的复现程序 SHA-256 为 `fd99946479fed7e03828b8f9acb0dec5
 | iPad Pro 11 英寸 M4 | 同样验证过期选择，最终保留当前位置 75 | 上传按钮出现且可用，等待文案消失，无额外请求 |
 
 两端均核对两次解决冲突请求、最终游标对应的进度、候选和待发队列已清空，TXT 与 EPUB 原件保持不变。EPUB SHA-256 为 `0365bbe91b0154f1b0bf8337405c1ef7f055311d792dacee1fbf8bdf3423a735`。另在 iPadOS 18.1 arm64 **Release** 上复跑 MobileCloudSyncTests **19／19**，包含原件缺失与补回、退出后禁止关联、同一摘要切换账号仍隔离。临时设备、书目、模拟服务和构建已清理。
+
+### iOS 连续阅读的原文位置与交换（2026-12-15）
+
+- 修正普通 TXT 和横排 EPUB 在同一正文块内滚动后，书库只更新本机画面而原文位置停在块首的问题。手势结束时按屏幕顶端可见行更新 UTF-16 位置。无手势的定位保留行内目标，旧版块首记录仍可使用合法的本机视口，其他章节或页的视口不参与恢复。
+- iPad Pro 11 英寸 M4、iPadOS 18.1 隔离模拟器通过 `native/ios/check.sh` 跑 Release。MobileCloudSyncTests 19／19、MobileLayoutTests 78／78、MobileLibraryTests 57／58，共 154 项通过、1 项跳过、0 项失败。跳过项是未提供的可选 KindleGen 混合版样书。
+- 新用例验证包含代理对字符的 TXT、横排和竖横混排 EPUB 的原文位置与云端模型互转。另从 TXT 预览入库，重开后导出 Windows v1 阅读记录，由第二个空库导入，核对 UTF-16 偏移 800。此节点验证模型及本地文件交换，未调用线上 WorkOS 或运行 Windows 客户端。

@@ -52,6 +52,43 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertEqual(reopened.textScrollProgress, progress)
     }
 
+    func testContinuousPreviewKeepsScrolledLineThroughImportExchangeAndReopen() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let source = root.appendingPathComponent("reading.txt")
+        let text = String(repeating: "Line📖.\n", count: 150)
+        try Data(text.utf8).write(to: source)
+        let document = try DocumentLoader.load(url: source)
+        let pages = MobilePages(document)
+        let target = ReadingPosition(offset: 800)
+        let previewProgress = MobileTextScrollProgress(anchor: ReadingPosition(), page: 0, fraction: 0.66,
+            visibleText: target, typographyKey: "classic", width: 375).recordingUserScroll(in: pages.entries[0])
+        let preview = MobilePreviewPosition(page: 0, anchor: previewProgress.anchor, tools: false,
+                                            continuousFraction: 0.66, textProgress: previewProgress)
+        let storage = root.appendingPathComponent("Library")
+        let imported = try await MobileLibrary(directory: storage).importFile(source, previewPosition: preview)
+        let reopened = MobileLibrary(directory: storage)
+        let saved = try XCTUnwrap(reopened.books.first)
+        XCTAssertEqual(saved.id, imported.id)
+        XCTAssertEqual(saved.sourcePosition, target)
+        XCTAssertEqual(saved.textScrollProgress, previewProgress)
+        let exported = try MobileExchange.makeExport(books: reopened.books, directory: storage)
+        let data = try WindowsReadingData.decode(exported.data)
+        let resume = try XCTUnwrap(data.readingPositions.first)
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(resume.position.utf8)) as? [String: Any])
+        XCTAssertEqual(fields["offset"] as? Int, target.offset)
+        let receiving = MobileLibrary(directory: root.appendingPathComponent("Receiving"))
+        try await receiving.importFile(source)
+        let plan = try MobileExchange.prepare(data, books: receiving.books, directory: receiving.directory)
+        try receiving.applyExchange(plan.changes)
+        let restored = try XCTUnwrap(receiving.books.first)
+        XCTAssertNil(restored.textScrollProgress)
+        let received = try XCTUnwrap(restored.sourcePosition)
+        let progress = MobileTextScrollProgress.continuousResume(anchor: received, page: 0, entry: pages.entries[0], saved: nil)
+        XCTAssertEqual(progress?.visibleText, target)
+    }
+
     func testCloudOriginalImportPersistsCatalogDetailsWithOriginalBytes() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

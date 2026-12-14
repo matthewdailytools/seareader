@@ -1817,7 +1817,7 @@ struct MobileReader: View {
     @State private var pagedResumeProgress: MobileTextScrollProgress?
     @State private var pagedRestorePending = false
     @State private var continuousPhase = ScrollPhase.idle
-    @State private var authoredScrollInteracted = false
+    @State private var textScrollInteracted = false
     @State private var continuousOffset: CGFloat = 0
     @State private var continuousRenderedWidth: CGFloat = 0
     @State private var continuousRow: ContinuousRow?
@@ -2289,8 +2289,10 @@ struct MobileReader: View {
                     readerTitle
                     Spacer()
                 }
-                if let onImportPreview, let previewPosition {
+                if let onImportPreview, previewPosition != nil {
                     readerControl(importingPreview ? "正在导入" : "加入书库", symbol: "books.vertical.badge.plus", compact: true) {
+                        saveReaderPosition()
+                        guard let previewPosition else { return }
                         importingPreview = true
                         Task {
                             defer { importingPreview = false }
@@ -2824,12 +2826,12 @@ struct MobileReader: View {
             let measuresText = supportsMeasuredText(loaded)
             if measuresText { legacyTextPages = complete }
             if previewFirst {
-                if loaded.format == .txt, preferredLayout == .continuous, measuredTextLayout != nil {
+                if loaded.format == .txt, layoutPreference(for: loaded) == .continuous, measuredTextLayout != nil {
                     applyTextPagination(complete, layout: nil, finished: true)
                 } else if loaded.format != .txt || measuredTextLayout == nil {
                     pages = complete
                 }
-                if loaded.format != .txt || preferredLayout == .continuous {
+                if loaded.format != .txt || layoutPreference(for: loaded) == .continuous {
                     paginating = false
                     if let book = item.book { library.update(book.id) { $0.readingPageCount = complete.entries.count } }
                 }
@@ -3035,7 +3037,7 @@ struct MobileReader: View {
 
     private func installReader(_ loaded: ReaderDocument, pages index: MobilePages, returningTo: MobileBook? = nil) {
         let book = returningTo ?? item.book
-        authoredScrollInteracted = false
+        textScrollInteracted = false
         if let preview = initialPreviewPosition, book == nil {
             position = preview.index(in: index)
             tools = preview.tools
@@ -3066,11 +3068,6 @@ struct MobileReader: View {
         if book == nil, scrolling, let fraction = initialPreviewPosition?.continuousFraction, fraction > 0, fraction <= 1 {
             continuousReturn = ContinuousOrigin(page: position, fraction: fraction)
         }
-        if loaded.hasAuthoredReadingFlow, scrolling, loaded.chapters[activeChapter].writingMode == .horizontal,
-           let anchor = sourceAnchor, index.entries.indices.contains(position), anchor.offset > index.entries[position].range.location {
-            continuousReturn = ContinuousOrigin(page: position, fraction: 0,
-                textProgress: MobileTextScrollProgress(anchor: anchor, page: position, fraction: 0, visibleText: anchor))
-        }
         if let saved = book?.publicationProgress, saved.anchor == sourceAnchor {
             restorePublicationViewport(saved.viewport, in: loaded)
             if scrolling, let fraction = saved.continuousFraction, fraction > 0, fraction <= 1 {
@@ -3079,9 +3076,15 @@ struct MobileReader: View {
         }
         pagedResumeProgress = nil
         pagedRestorePending = false
-        if !loaded.fixedLayout, !loaded.format.hasPDFPages, loaded.format != .cbz,
-           let saved = book?.textScrollProgress ?? initialPreviewPosition?.resolvedTextProgress,
-           saved.matches(anchor: sourceAnchor, page: position) {
+        let savedText = book?.textScrollProgress ?? initialPreviewPosition?.resolvedTextProgress
+        if scrolling, supportsMeasuredText(loaded), loaded.chapters[activeChapter].writingMode == .horizontal,
+           let anchor = sourceAnchor, index.entries.indices.contains(position) {
+            if let progress = MobileTextScrollProgress.continuousResume(anchor: anchor, page: position,
+                                                                       entry: index.entries[position], saved: savedText) {
+                continuousReturn = ContinuousOrigin(page: position, fraction: progress.fraction, textProgress: progress)
+            }
+        } else if !loaded.fixedLayout, !loaded.format.hasPDFPages, loaded.format != .cbz,
+                  let saved = savedText, saved.matches(anchor: sourceAnchor, page: position) {
             if scrolling && saved.paged != true {
                 continuousReturn = ContinuousOrigin(page: position, fraction: saved.fraction, textProgress: saved)
             } else if !scrolling && saved.paged == true {
@@ -3429,7 +3432,7 @@ struct MobileReader: View {
         let entry = pages.entries[position]
         if !isScrolling {
             guard !pagedRestorePending, document.chapters[entry.chapter].writingMode == .horizontal else { return nil }
-            let visible = document.hasAuthoredReadingFlow && !authoredScrollInteracted ? anchor
+            let visible = document.hasAuthoredReadingFlow && !textScrollInteracted ? anchor
                 : pagedTextAtTop
                 ? ReadingPosition(chapter: entry.chapter, offset: entry.range.location)
                 : textViewportNavigator.visiblePosition(in: entry, retaining: anchor)
@@ -3440,8 +3443,18 @@ struct MobileReader: View {
         }
         guard let scroll = continuousReturn ?? continuousOrigin, scroll.page == position,
               (0...1).contains(scroll.fraction) else { return nil }
-        let visible = document.hasAuthoredReadingFlow && !authoredScrollInteracted ? anchor
-            : textViewportNavigator.visiblePosition(in: entry, retaining: retainedTextPosition)
+        let visible: ReadingPosition?
+        if supportsMeasuredText(document), document.chapters[entry.chapter].writingMode == .horizontal {
+            if textScrollInteracted {
+                visible = textViewportNavigator.visiblePosition(in: entry, retaining: anchor)
+                    ?? (scroll.fraction == 0 ? ReadingPosition(chapter: entry.chapter, offset: entry.range.location) : nil)
+            } else {
+                visible = retainedTextPosition ?? anchor
+            }
+        } else {
+            visible = document.hasAuthoredReadingFlow ? anchor
+                : textViewportNavigator.visiblePosition(in: entry, retaining: retainedTextPosition)
+        }
         return scroll.textProgress ?? MobileTextScrollProgress(anchor: anchor, page: position, fraction: scroll.fraction,
             visibleText: visible, typographyKey: textTypographyKey, width: continuousRenderedWidth)
     }
@@ -4503,8 +4516,7 @@ struct MobileReader: View {
                     if phase == .interacting && !blocksPinchCompanions { resizedScrollAnchor = nil }
                     if phase == .interacting { renewReadingDisplay() }
                     continuousPhase = phase
-                    recordAuthoredScrollPhase(phase, document: document, scrollingPane: true)
-                    if phase == .idle { saveReaderPosition() }
+                    recordTextScrollPhase(phase, document: document, scrollingPane: true)
                 }
                 .onAppear {
                     guard !closingReader else { return }
@@ -4592,8 +4604,7 @@ struct MobileReader: View {
                 .onScrollPhaseChange { _, phase in
                     guard canObserveReaderViewport else { return }
                     if phase == .interacting { renewReadingDisplay() }
-                    recordAuthoredScrollPhase(phase, document: document, scrollingPane: false)
-                    if phase == .idle { saveReaderPosition() }
+                    recordTextScrollPhase(phase, document: document, scrollingPane: false)
                 }
                 .task(id: pagedResumeProgress?.visibleText ?? sourceAnchor) {
                     defer { if !Task.isCancelled { pagedRestorePending = false } }
@@ -4628,18 +4639,16 @@ struct MobileReader: View {
         }
     }
 
-    private func recordAuthoredScrollPhase(_ phase: ScrollPhase, document: ReaderDocument, scrollingPane: Bool) {
-        guard document.hasAuthoredReadingFlow, isScrolling == scrollingPane, !blocksPinchCompanions else { return }
-        if phase == .interacting && panel == nil {
-            authoredScrollInteracted = true
+    private func recordTextScrollPhase(_ phase: ScrollPhase, document: ReaderDocument, scrollingPane: Bool) {
+        guard isScrolling == scrollingPane else { return }
+        if phase == .interacting, panel == nil, !blocksPinchCompanions,
+           document.hasAuthoredReadingFlow || (scrollingPane && supportsMeasuredText(document)) {
+            textScrollInteracted = true
             retainedTextPosition = nil
             if scrollingPane { continuousReturn = nil }
-        } else if phase == .idle && authoredScrollInteracted {
-            if panel == nil, let visible = captureTextScrollProgress()?.visibleText, visible != sourceAnchor {
-                sourceAnchor = visible
-                if let book = item.book { library.update(book.id) { $0.sourcePosition = visible } }
-            }
-            authoredScrollInteracted = false
+        } else if phase == .idle {
+            saveReaderPosition()
+            textScrollInteracted = false
         }
     }
 
@@ -5489,7 +5498,7 @@ struct MobileReader: View {
         let scrolling = document.map { isScrolling($0, at: entry.chapter) } ?? false
         let oldScrollState = document.flatMap { document in sourceAnchor.flatMap { flow(for: document).scrollChapters(at: $0.chapter) } }
         let newScrollState = document.flatMap { flow(for: $0).scrollChapters(at: entry.chapter) }
-        if userScrolledPage != index { authoredScrollInteracted = false }
+        if userScrolledPage != index { textScrollInteracted = false }
         if oldScrollState != newScrollState || !scrolling {
             continuousOrigin = nil
             continuousRow = nil
@@ -5503,11 +5512,17 @@ struct MobileReader: View {
         pagedRestorePending = false
         retainedTextPosition = textProgress?.visibleText
         lastTextViewport = nil
-        if scrolling, let textProgress, textProgress.page == index {
+        if scrolling, let textProgress, textProgress.page == index, textProgress.anchor == anchor {
             continuousRow = nil
             continuousReturn = ContinuousOrigin(page: index, fraction: textProgress.fraction, textProgress: textProgress)
         } else if scrolling, let continuousFraction, continuousFraction > 0 {
             continuousReturn = ContinuousOrigin(page: index, fraction: continuousFraction)
+        } else if scrolling, userScrolledPage != index, let anchor, let document, supportsMeasuredText(document),
+                  document.chapters[entry.chapter].writingMode == .horizontal {
+            // Returning to the beginning of the current chunk does not trigger onChange(of: position).
+            let resume = MobileTextScrollProgress.continuousResume(anchor: anchor, page: index, entry: entry, saved: nil)
+            continuousRow = nil
+            continuousReturn = ContinuousOrigin(page: index, fraction: 0, textProgress: resume)
         } else {
             continuousReturn = nil
         }
@@ -5593,7 +5608,17 @@ struct MobileReader: View {
             if let previewPosition { onPreviewPosition?(previewPosition) }
             return
         }
-        let textProgress = captureTextScrollProgress()
+        let previousAnchor = sourceAnchor
+        var textProgress = captureTextScrollProgress()
+        if textScrollInteracted, panel == nil, !hasTransientBodyFontPreview, continuousReturn == nil,
+           let document, let pages, pages.entries.indices.contains(position), let progress = textProgress {
+            let entry = pages.entries[position]
+            if document.chapters[entry.chapter].writingMode == .horizontal {
+                let updated = progress.recordingUserScroll(in: entry)
+                sourceAnchor = updated.anchor
+                textProgress = updated
+            }
+        }
         if let textProgress, lastTextViewport != textProgress { lastTextViewport = textProgress }
         if let previewPosition {
             onPreviewPosition?(previewPosition)
@@ -5601,7 +5626,7 @@ struct MobileReader: View {
         }
         guard let book = item.book, let anchor = sourceAnchor,
               let stored = library.books.first(where: { $0.id == book.id }),
-              stored.location == position, stored.sourcePosition == anchor else { return }
+              stored.location == position, stored.sourcePosition == previousAnchor else { return }
         if pdf != nil {
             guard pdfDestination == nil || pdfNavigator.appliedDestination == pdfDestination?.id,
                   let captured = capturePDFViewport() else { return }
@@ -5615,8 +5640,11 @@ struct MobileReader: View {
         let fraction = scroll?.page == position ? scroll?.fraction : nil
         if let document, !document.fixedLayout, !document.format.hasPDFPages, document.format != .cbz {
             if continuousReturn?.textProgress == nil, let progress = textProgress {
-                if stored.textScrollProgress != progress {
-                    library.update(book.id) { $0.textScrollProgress = progress }
+                if stored.textScrollProgress != progress || stored.sourcePosition != anchor {
+                    library.update(book.id) {
+                        $0.sourcePosition = anchor
+                        $0.textScrollProgress = progress
+                    }
                 }
             }
             return

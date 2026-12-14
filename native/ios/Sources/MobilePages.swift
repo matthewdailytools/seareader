@@ -759,7 +759,7 @@ struct MobilePublicationViewport: Codable, Hashable {
 }
 
 struct MobileTextScrollProgress: Codable, Hashable {
-    let anchor: ReadingPosition
+    private(set) var anchor: ReadingPosition
     let page: Int
     let fraction: CGFloat
     var visibleText: ReadingPosition? = nil
@@ -770,6 +770,33 @@ struct MobileTextScrollProgress: Codable, Hashable {
 
     func matches(anchor: ReadingPosition?, page: Int) -> Bool {
         self.anchor == anchor && self.page == page && page >= 0 && (0...1).contains(fraction)
+    }
+
+    // A cloud or exchange position has no local pixel geometry. Older local records
+    // can instead pair a chunk-start anchor with the actual line in visibleText.
+    static func continuousResume(anchor: ReadingPosition, page: Int, entry: MobilePage,
+                                 saved: Self?) -> Self? {
+        guard anchor.chapter == entry.chapter, NSLocationInRange(anchor.offset, entry.range) else { return nil }
+        if let saved, saved.paged != true, saved.matches(anchor: anchor, page: page) {
+            if anchor.offset == entry.range.location {
+                if let visible = saved.visibleText,
+                   visible.chapter != entry.chapter || !NSLocationInRange(visible.offset, entry.range) { return nil }
+                return saved
+            }
+            if saved.visibleText == anchor, saved.fraction > 0 { return saved }
+        }
+        guard anchor.offset > entry.range.location else { return nil }
+        return Self(anchor: anchor, page: page, fraction: 0, visibleText: anchor)
+    }
+
+    // Promote a measured line only for a reader gesture. A programmatic scroll
+    // may clamp to another line near the end of a chapter.
+    func recordingUserScroll(in entry: MobilePage) -> Self {
+        guard let visibleText, visibleText.chapter == entry.chapter, anchor.chapter == entry.chapter,
+              NSLocationInRange(visibleText.offset, entry.range) else { return self }
+        var updated = self
+        updated.anchor = visibleText
+        return updated
     }
 }
 
