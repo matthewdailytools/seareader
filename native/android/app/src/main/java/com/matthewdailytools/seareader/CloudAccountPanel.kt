@@ -36,6 +36,7 @@ internal class CloudAccountPanel(
     private var body: LinearLayout? = null
     private var session: CloudSession? = null
     private var flow: CloudWorkOsFlow? = null
+    private var pendingReopen: CloudWorkOsFlow? = null
     private var task: Future<*>? = null
     private var lastSync: CloudSyncResult? = null
     private var reviews = CloudReviews()
@@ -79,6 +80,10 @@ internal class CloudAccountPanel(
     fun pause() {
         foreground = false
         handler.removeCallbacks(poll)
+        if (pendingReopen != null) {
+            pendingReopen = null
+            setStatus(R.string.cloud_complete_in_browser)
+        }
         if (flow != null && status != R.string.cloud_browser_unavailable) waitingForBrowser = true
     }
 
@@ -120,7 +125,16 @@ internal class CloudAccountPanel(
     }
 
     private fun openWorkOsBrowser(current: CloudWorkOsFlow) {
-        if (busy || current !== flow) return
+        if (current !== flow || dialog?.isShowing != true || activity.isFinishing) return
+        // The enabled Reopen button can be tapped while the foreground poll is
+        // redeeming the flow. Never interrupt a possibly successful redemption.
+        if (busy) {
+            if (foreground) {
+                pendingReopen = current
+                setStatus(R.string.cloud_opening_browser)
+            }
+            return
+        }
         handler.removeCallbacks(poll)
         waitingForBrowser = true
         status = R.string.cloud_complete_in_browser
@@ -153,6 +167,16 @@ internal class CloudAccountPanel(
     private fun pollWorkOs() {
         val current = flow ?: return
         if (busy || !foreground || waitingForBrowser) return
+        fun stillPending(message: Int, delay: Long) {
+            val reopen = pendingReopen === current
+            pendingReopen = null
+            if (reopen && foreground) {
+                openWorkOsBrowser(current)
+            } else {
+                setStatus(message)
+                schedulePoll(delay)
+            }
+        }
         runTask({ api.redeemWorkOs(current) }, updateControls = false, stale = { returned ->
             if (returned != null) runCatching { api.signOut(returned) }
         }, rejected = { error ->
@@ -160,16 +184,15 @@ internal class CloudAccountPanel(
                 error is CloudApiFailure && error.status == 410 -> stopWorkOs(R.string.cloud_flow_expired)
                 error is java.io.IOException && (error !is CloudApiFailure || error.status == 429 ||
                     (error.status ?: 0) >= 500) -> {
-                    setStatus(R.string.cloud_workos_retrying)
-                    schedulePoll(5000)
+                    stillPending(R.string.cloud_workos_retrying, 5000)
                 }
                 else -> stopWorkOs(R.string.cloud_operation_failed)
             }
         }) { returned ->
             if (returned == null) {
-                setStatus(R.string.cloud_complete_in_browser)
-                schedulePoll(2300)
+                stillPending(R.string.cloud_complete_in_browser, 2300)
             } else {
+                pendingReopen = null
                 flow = null
                 waitingForBrowser = false
                 runTask({
@@ -446,6 +469,7 @@ internal class CloudAccountPanel(
         task?.cancel(true)
         task = null
         flow = null
+        pendingReopen = null
         waitingForBrowser = false
         busy = false
     }
@@ -532,7 +556,7 @@ internal class CloudAccountPanel(
             result.sent, result.received, result.conflicts.size + result.bookmarkReviews.size, result.pending, result.rejected, result.unavailable)))
         val authorization = flow
         if (authorization != null) {
-            content.addView(button(R.string.cloud_reopen_browser, true) { openWorkOsBrowser(authorization) })
+            content.addView(button(R.string.cloud_reopen_browser, pendingReopen == null) { openWorkOsBrowser(authorization) })
             content.addView(button(R.string.cloud_cancel_sign_in, true) { stopWorkOs(0) })
         } else if (current == null) {
             content.addView(button(R.string.cloud_sign_in, !busy, ::startWorkOs))

@@ -68,6 +68,8 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 复验阅读位置冲突时，Apple 运行 `python3 -B native/tests/verify_apple_workos.py --progress-review`。另用 `python3 -B native/tests/verify_apple_workos.py --bookmark-review` 在 iPhone SE 和 iPad 上核对同名书签、取消、重启以及本机和云端两种删除。Android 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only` 覆盖位置与书签。上述用例使用隔离会话和模拟同步服务。真实 WorkOS 注册登录及回调配置见[官网联调说明](website/README.md#本地-workos-登录)。
 
+在隔离模拟器上复查 WorkOS 托管登录页，运行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --cloud-browser-only` 或 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only`。两者均从原生账号页打开真实表单，重开并取消，不提交账号。Apple 入口自动使用模拟器签名以访问钥匙串。Android 将最后一个参数改为 `--cloud-offline-sign-out-only` 可通过模拟响应复测授权查询期间的重开、取消、成功登录和离线退出。
+
 Apple 在处理冲突后保持账户页打开，从系统分享面板导入云端书架正在等待的 EPUB，检查回到原页后是否出现「上传原书」，且未自动上传。Android 在下载单本原书或接收进度后检查首页书卡与续读操作，并模拟原书已入库而进度写入失败的情况。
 
 Apple 和 Android 脚本均支持 `--system-theme-only`，可用日文竖排 EPUB 和阿拉伯文 TXT 复验系统深浅色实时切换、独立护眼纸色和恢复跟随书库。两端核对实际截图中的纸色和开篇正文。

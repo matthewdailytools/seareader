@@ -2504,7 +2504,14 @@ class LibraryTestRunner : Instrumentation() {
         val revoked = java.util.concurrent.atomic.AtomicBoolean()
         val sessionEnded = java.util.concurrent.atomic.AtomicBoolean()
         val authorizationStarts = java.util.concurrent.atomic.AtomicInteger()
+        class Poll(val success: Boolean) {
+            val started = CountDownLatch(1)
+            val release = CountDownLatch(1)
+        }
+        val poll = java.util.concurrent.atomic.AtomicReference<Poll>()
+        val opened = java.util.concurrent.CopyOnWriteArrayList<String>()
         val api = CloudApiClient(connect = { url -> object : javax.net.ssl.HttpsURLConnection(url) {
+            private val redeem = if (url.path == "/api/v1/auth/native/redeem") checkNotNull(poll.get()) else null
             private val reply by lazy {
                 when (requestMethod to url.path) {
                     "GET" to "/api/v1/devices" -> {
@@ -2523,10 +2530,25 @@ class LibraryTestRunner : Instrumentation() {
                         JSONObject().put("flowId", flow)
                             .put("browserUrl", "$SEA_READER_CLOUD_ORIGIN/auth/native?flow=$flow").put("expiresIn", 600)
                     }
+                    "POST" to "/api/v1/auth/native/redeem" -> {
+                        val gate = checkNotNull(redeem)
+                        gate.started.countDown()
+                        check(gate.release.await(30, TimeUnit.SECONDS))
+                        if (!gate.success) JSONObject().put("status", "pending")
+                        else JSONObject().put("reauthAt", JSONObject.NULL)
+                            .put("account", JSONObject().put("id", session.identity.accountId).put("email", session.identity.email))
+                            .put("device", JSONObject().put("id", session.identity.deviceId))
+                    }
                     else -> error("Unexpected device request: $requestMethod ${url.path}")
                 }
             }
-            override fun getResponseCode() = if (sessionEnded.get() && url.path == "/api/v1/devices") 401 else 200
+            override fun getResponseCode() = when {
+                sessionEnded.get() && url.path == "/api/v1/devices" -> 401
+                redeem?.success == false -> 202
+                else -> 200
+            }
+            override fun getHeaderFields() = mapOf("Set-Cookie" to listOf(
+                "__Host-seareader=${session.token}; Path=/; Secure; HttpOnly; Max-Age=600"))
             override fun getOutputStream() = java.io.ByteArrayOutputStream()
             override fun getContentType() = "application/json"
             override fun getInputStream() = reply.toString().byteInputStream()
@@ -2546,6 +2568,7 @@ class LibraryTestRunner : Instrumentation() {
                 val rejectBrowser = java.util.concurrent.atomic.AtomicBoolean(true)
                 val panel = CloudAccountPanel(activity, library, api, launchBrowser = { intent ->
                     if (rejectBrowser.getAndSet(false)) throw android.content.ActivityNotFoundException()
+                    opened.add(checkNotNull(intent.dataString))
                     activity.startActivity(intent)
                 }) {}
                 try {
@@ -2608,8 +2631,44 @@ class LibraryTestRunner : Instrumentation() {
                         waitForAccessibilityNode(reopen) { it.isVisibleToUser }
                         waitForIdleSync()
                         check(browser.hits == 3 && authorizationStarts.get() == 2)
-                        clickAccessibilityNode(cancel)
+                        fun reopenDuringPoll(success: Boolean = false, cancelBeforeReply: Boolean = false) {
+                            val gate = Poll(success)
+                            poll.set(gate)
+                            runOnMainSync { panel.pause(); panel.resume() }
+                            try {
+                                check(gate.started.await(10, TimeUnit.SECONDS))
+                                val before = opened.size
+                                clickAccessibilityNode(reopen)
+                                waitForAccessibilityNode(activity.getString(R.string.cloud_opening_browser)) { it.isVisibleToUser }
+                                waitForAccessibilityNode(reopen) { it.isVisibleToUser && !it.isEnabled }
+                                waitForAccessibilityNode(cancel) { it.isVisibleToUser && it.isEnabled }
+                                waitForIdleSync()
+                                check(opened.size == before) { "Reopened before knowing whether authorization succeeded" }
+                                if (cancelBeforeReply) {
+                                    clickAccessibilityNode(cancel)
+                                    waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled }
+                                }
+                            } finally {
+                                gate.release.countDown()
+                            }
+                        }
+                        reopenDuringPoll()
+                        val deadline = SystemClock.uptimeMillis() + 10_000
+                        while (opened.size < 4 && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50)
+                        waitForIdleSync()
+                        check(opened.size == 4 && opened[2] == opened[3] && browser.hits == 4 && authorizationStarts.get() == 2) {
+                            "One click during pending redemption must reopen the same flow exactly once"
+                        }
+                        reopenDuringPoll(cancelBeforeReply = true)
                         waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled }
+                        clickAccessibilityNode(signIn)
+                        waitForAccessibilityNode(reopen) { it.isVisibleToUser }
+                        waitForIdleSync()
+                        check(opened.size == 5 && opened[4] != opened[3] && authorizationStarts.get() == 3)
+                        reopenDuringPoll(success = true)
+                        waitForAccessibilityNode(devices) { it.isVisibleToUser && it.isEnabled }
+                        waitForIdleSync()
+                        check(store.load()?.token == session.token && opened.size == 5 && browser.hits == 5)
                     } finally {
                         removeMonitor(browser)
                     }
@@ -2623,7 +2682,8 @@ class LibraryTestRunner : Instrumentation() {
             runOnMainSync(activity::finish)
         }
         return "ANDROID CLOUD DEVICE REVOCATION PASS cancel preserved peer; confirmed DELETE removed peer; " +
-            "401 cleared local session; browser reopened the same flow and cancel allowed a new flow"
+            "401 cleared local session; browser reopened the same flow and cancel allowed a new flow\n" +
+            "PASS: Android WorkOS single reopen during pending redemption, no reopen after cancellation or success"
     }
 
     private fun verifyLocalizedPreviewRecovery(): String {
