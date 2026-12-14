@@ -7968,3 +7968,10 @@ iPhone 16 Pro，iOS 18.1 隔离模拟器，Debug 临时签名。通过 `native/i
 - 使用管道过滤日志后按 Ctrl+C，曾在删除过程中失去目录归属标记，留下约 298 MiB 临时数据。本次已针对该预览目录清理。修复后直接运行预览并停止，目录和 8787 端口均已释放。再从带管道的命令中断预览，清理预览识别出一份约 285 MiB 的已解锁目录，下一次启动包装器自动回收。独立预览最终无待删项，8 份固定验收包保留。
 - `scripts/with-scratch.sh python3 -B scripts/test_with_scratch.py -v` 两项通过。另在隔离目录实际验证正常退出、退出码 17、SIGTERM 及清理中强制终止。仅完整的清理状态能提前回收。过龄目录、活动锁、未标记目录、截断状态和符号链接目标符合保留规则。实测为 macOS，Windows 包装器保留原行为。
 - 对本工作副本另外核对了无锁、无引用的旧临时数据，删除 38 个 iOS 生成的编译中间文件（38,355,820 字节）及两处空目录树。保留含 SeaReader 崩溃报告的旧诊断目录和未到期的空租约。
+
+### iPhone 与 iPad 全部在读的格式、进度与同名书（2026-12-15）
+
+- LIB-03 对照移动原型的首页与全部在读。修前在 iPhone 16 Pro 复现第四本 PDF 行只读出「Resume Volume 4、第 2 页」。修后首页和列表共用封面、书名、格式、重读状态和页码，列表补作者。已知总数时同时显示进度条，只有原文锚点时不推算页数。
+- iOS / iPadOS 18.1 的 iPhone 16 Pro、iPad Pro 11 英寸（M4）隔离模拟器，运行 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --device both --home-resume-only` 对应的 Release XCUITest。实装可执行文件 SHA-256 均为 `42c9ff8e8727519a7f7a1bb330566decd0c09406c067f45d5fb969cf1cac6762`。
+- 各用 7 个临时原件。首页横滑到第三本 PDF，打开第 2／2 页并返回到原卡。完整列表显示第四本 PDF 的格式和第 2／2 页，打开后仍为第 2 页。韩文 TXT 只有原文位置，列表没有页码。同名同作者的英文 TXT 和 EPUB 显示各自格式、已知的第 2／9 页与第 4 页，分别点开后检查可见的 `[1-09]` 及第二章 The Lantern，读取书库确认两份原件均打开过、TXT 偏移和 EPUB 章节正确。逐本比对原始字节。
+- 初版测试给 TXT 只填了历史页码，重排后出现第 3／16 页。修订用例加上真实原文锚点，将重排前的列表页码和重排后的正文位置分别验收。旧版复现和初次失败未计入通过。另用 `native/ios/check.sh` 验证首页上限与重读恢复两项 XCTest。

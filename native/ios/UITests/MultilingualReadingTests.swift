@@ -1198,11 +1198,49 @@ final class MultilingualReadingTests: XCTestCase {
         let returned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in thirdCardIsVisible() }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: 15), .completed)
         all.tap()
-        let fourth = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Resume Volume 4")).firstMatch
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "continue-row-"))
+        let fourth = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Resume Volume 4")).firstMatch
         XCTAssertTrue(fourth.waitForExistence(timeout: 15))
+        XCTAssertTrue(fourth.label.contains("PDF") && fourth.label.contains("第 2 页，共 2 页"), fourth.label)
         fourth.tap()
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: onSecondPage, object: progress)],
                                       timeout: 15), .completed)
+        func showAll() {
+            app.buttons["返回"].firstMatch.tap()
+            XCTAssertTrue(all.waitForExistence(timeout: 15))
+            all.tap()
+            XCTAssertTrue(app.navigationBars["全部在读"].waitForExistence(timeout: 10))
+        }
+        func reveal(_ title: String, _ format: String) -> XCUIElement {
+            let row = rows.matching(NSPredicate(format:
+                "label BEGINSWITH %@ AND label CONTAINS %@", title, format)).firstMatch
+            for _ in 0..<3 where !row.isHittable { app.collectionViews.firstMatch.swipeUp() }
+            XCTAssertTrue(row.isHittable, app.debugDescription)
+            return row
+        }
+        showAll()
+        let unknown = reveal("ko", "TXT")
+        XCTAssertFalse(unknown.label.contains("页"), unknown.label)
+        let title = "Harbor Reading Log"
+        let epub = reveal(title, "EPUB")
+        XCTAssertTrue(epub.label.contains("SeaReader QA") && epub.label.contains("第 4 页"), epub.label)
+        XCTAssertFalse(epub.label.contains("共"), epub.label)
+        let txt = reveal(title, "TXT")
+        XCTAssertTrue(txt.label.contains("SeaReader QA") && txt.label.contains("第 2 页，共 9 页"), txt.label)
+        txt.tap()
+        // Saved pages belong to the previous layout. Match the visible source after local pagination.
+        let marker = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "[1-09]", "[1-09]")
+        let target = app.textViews.matching(marker).firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.frame.intersects(target.frame))
+        showAll()
+        reveal(title, "EPUB").tap()
+        XCTAssertTrue(progress.waitForExistence(timeout: 15))
+        let secondChapter = NSPredicate(format: "value CONTAINS %@", "Chapter 2: The Lantern")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: secondChapter, object: progress)],
+                                      timeout: 15), .completed, progress.debugDescription)
+        app.buttons["返回"].firstMatch.tap()
+        XCTAssertTrue(all.waitForExistence(timeout: 15))
         print("APPLE_MULTILINGUAL_HOME_RESUME_PASS")
     }
 

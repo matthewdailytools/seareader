@@ -572,17 +572,13 @@ private struct MobileShelf: View {
                         continueListSelection = book
                         showingContinueList = false
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(book.title)
-                            if !book.author.isEmpty { Text(book.author).font(.caption).foregroundStyle(.secondary) }
-                            if let page = book.location, book.format.hasPDFPages || book.format == .cbz {
-                                Text("第 \(page + 1) 页").font(.caption).foregroundStyle(.secondary)
-                            }
-                            if !book.rereadStatus.isEmpty {
-                                Text(book.rereadStatus).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                        continueSummary(book, inList: true)
+                            .padding(.vertical, 4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("continue-row-\(book.id)")
                 }
                 .navigationTitle("全部在读")
                 .toolbar { Button("关闭") { showingContinueList = false } }
@@ -852,37 +848,44 @@ private struct MobileShelf: View {
         .onScrollVisibilityChange(threshold: 0.25) { homeResumeSectionVisible = $0 }
     }
 
-    private func homeContinueCard(_ book: MobileBook) -> some View {
+    private func continueSummary(_ book: MobileBook, inList: Bool) -> some View {
         let details = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-        return ZStack(alignment: .topTrailing) {
-            Button { openBook(book, fromHomeResume: true) } label: {
-                details {
-                    cover(book).frame(width: 64)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(book.title).font(.headline)
-                        Text(book.rereadStatus.isEmpty ? book.format.rawValue : book.rereadStatus).font(.caption)
-                        if let page = book.location, page >= 0, book.opened != nil {
-                            if let total = book.readingPageCount, total > page {
-                                let fraction = Double(page + 1) / Double(total)
-                                ProgressView(value: fraction) {
-                                    Text("第 \(String(page + 1)) 页，共 \(total) 页")
-                                        .font(.caption)
-                                }
-                                .tint(palette.accent(for: contrast))
-                            } else {
-                                Text("第 \(page + 1) 页").font(.caption)
-                            }
-                        }
-                        Text(LocalizedStringKey(book.opened == nil ? "开始阅读" : "继续阅读"))
-                            .font(.subheadline.bold()).foregroundStyle(palette.accent(for: contrast))
+        return details {
+            cover(book).frame(width: inList ? 52 : 64)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(book.title).font(.headline)
+                Text(inList && !book.author.isEmpty ? "\(book.format.rawValue) · \(book.author)" : book.format.rawValue)
+                    .font(.caption).foregroundStyle(.secondary)
+                if !book.rereadStatus.isEmpty { Text(book.rereadStatus).font(.caption) }
+                if let page = book.location, page >= 0, page < Int.max, book.opened != nil {
+                    if let total = book.readingPageCount, total > page {
+                        Text("第 \(String(page + 1)) 页，共 \(total) 页").font(.caption)
+                        ProgressView(value: Double(page + 1), total: Double(total))
+                            .tint(palette.accent(for: contrast))
+                            .accessibilityHidden(true)
+                    } else {
+                        Text("第 \(page + 1) 页").font(.caption)
                     }
                 }
-                .padding(12)
-                .padding(.trailing, 32)
-                .frame(maxWidth: .infinity, minHeight: 116, alignment: .leading)
-                .contentShape(Rectangle())
+                if !inList {
+                    Text(LocalizedStringKey(book.opened == nil ? "开始阅读" : "继续阅读"))
+                        .font(.subheadline.bold()).foregroundStyle(palette.accent(for: contrast))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func homeContinueCard(_ book: MobileBook) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Button { openBook(book, fromHomeResume: true) } label: {
+                continueSummary(book, inList: false)
+                    .padding(12)
+                    .padding(.trailing, 32)
+                    .frame(maxWidth: .infinity, minHeight: 116, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("home-resume-\(book.id)")

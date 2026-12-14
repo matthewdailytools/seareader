@@ -212,7 +212,19 @@ def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False
                 "title": details["title"] if source.suffix == ".epub" else source.stem,
                 "author": details.get("author", ""), "format": source.suffix[1:].upper(), "imported": 0, "favorite": False}
         if home_resume:
-            book.update(opened=100 - len(books), location=1, readingPageCount=2)
+            book.update(opened=100 - len(books))
+            if book["format"] == "PDF":
+                book.update(location=1, readingPageCount=2)
+            elif source.stem == "en":
+                book.update(title="Harbor Reading Log", author="SeaReader QA")
+                if book["format"] == "TXT":
+                    book.update(location=1, readingPageCount=9,
+                                sourcePosition=dict(chapter=0, offset=source.read_text().index("[1-09]")))
+                else:
+                    book.update(location=3, sourcePosition=dict(chapter=1, offset=0))
+            else:
+                # A synced position that hasn't been paginated on this device.
+                book.update(sourcePosition=dict(chapter=0, offset=12))
         if selection_notes:
             book["highlights"] = [{"id": str(uuid.uuid4()), "chapter": 0, "offset": 0, "quote": "Chapter",
                                    "note": f"Original {book['format']} note"}]
@@ -220,6 +232,18 @@ def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False
     with (shelf / "library.json").open("x", encoding="utf-8") as index:
         json.dump({"books": books, "collections": []}, index, ensure_ascii=False)
     print(f"{label} prepared {len(samples)} shelf fixtures with matching SHA-256", flush=True)
+
+
+def home_resume_fixtures(fixtures):
+    from FormatFeed.fixtures import pdf_book
+
+    samples = []
+    for number in range(1, 5):
+        title = f"Resume Volume {number}"
+        sample = fixtures / f"{title}.pdf"
+        sample.write_bytes(pdf_book(title, [(f"{title} opening", ()), (f"{title} ending", ())]))
+        samples.append(sample)
+    return samples + [fixtures / name for name in ("en.txt", "en.epub", "ko.txt")]
 
 
 def vertical_finish_fixtures(fixtures):
@@ -1168,7 +1192,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
-    if geometry_mode or mode in ("directory-scroll", "shelf-drop", "shelf-arrival-expiry", "continuous-source-sync",
+    if geometry_mode or mode in ("directory-scroll", "shelf-drop", "shelf-arrival-expiry", "home-resume", "continuous-source-sync",
                  "chapter-reading-order", "series-overview", "selection-note-retry",
                  "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility",
@@ -1536,6 +1560,19 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "home-resume":
         if "APPLE_MULTILINGUAL_HOME_RESUME_PASS" not in output.splitlines():
             raise RuntimeError(f"{label} did not verify home resume and return")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        books = json.loads((shelf / "library.json").read_text())["books"]
+        for sample in samples:
+            source = sample.read_bytes()
+            book, = (row for row in books if row["id"] == hashlib.sha256(source).hexdigest())
+            if (shelf / book["filename"]).read_bytes() != source:
+                raise RuntimeError(f"{label} changed {sample.name} on resume")
+            if sample.stem == "en" and book["opened"] <= 100:
+                raise RuntimeError(f"{label} did not open {sample.name} from the full list")
+            if sample.name == "en.txt" and book["sourcePosition"] != dict(chapter=0, offset=source.index(b"[1-09]")):
+                raise RuntimeError(f"{label} lost the TXT anchor after local pagination")
+            if sample.name == "en.epub" and book["sourcePosition"]["chapter"] != 1:
+                raise RuntimeError(f"{label} lost the EPUB chapter on resume")
         return
     if mode == "shelf-drop":
         if re.findall(r"^APPLE_MULTILINGUAL_TYPED_DROP_PASS (\w+)$", output, re.MULTILINE) != ["PDF", "ODT"]:
@@ -1885,7 +1922,7 @@ def main():
     modes.add_argument("--shelf-drop-only", dest="mode", action="store_const", const="shelf-drop",
                        help="Drag typed book attachments into the native shelf from disposable sources")
     modes.add_argument("--home-resume-only", dest="mode", action="store_const", const="home-resume",
-                       help="Open the third home resume card and the fourth book from the full list")
+                       help="Verify the resume carousel, format and progress in the full list and same-title books")
     modes.add_argument("--shelf-arrival-expiry-only", dest="mode", action="store_const", const="shelf-arrival-expiry",
                        help="Verify new-book pinning and automatic 24-hour expiry through two cold launches")
     modes.add_argument("--series-overview-only", dest="mode", action="store_const", const="series-overview",
@@ -1977,14 +2014,7 @@ def main():
         if args.mode == "shelf-arrival-expiry":
             samples = [fixtures / "en.txt", fixtures / "ko.txt"]
         if args.mode == "home-resume":
-            from FormatFeed.fixtures import pdf_book
-
-            samples = []
-            for number in range(1, 5):
-                title = f"Resume Volume {number}"
-                sample = fixtures / f"{title}.pdf"
-                sample.write_bytes(pdf_book(title, [(f"{title} opening", ()), (f"{title} ending", ())]))
-                samples.append(sample)
+            samples = home_resume_fixtures(fixtures)
         if args.mode == "series-overview":
             samples = [fixtures / "en.epub"]
         if args.mode == "selection-note-retry":
