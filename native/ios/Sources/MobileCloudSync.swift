@@ -988,8 +988,15 @@ final class MobileCloudSync: ObservableObject {
                     if openBooks.values.contains(current.id) || isReading(current.id) ||
                         current.sourcePosition != original.sourcePosition || current.location != original.location {
                         deferred = true
-                    } else if let page = MobilePages(source).index(chapter: target.chapter, offset: target.offset) {
-                        updated.location = page
+                    } else {
+                        // Only physical pages have a stable index across devices.
+                        // Reflowable text gets a page number after local pagination.
+                        if source.format.hasPDFPages || source.fixedLayout {
+                            updated.location = target.chapter
+                        } else {
+                            updated.location = nil
+                            updated.readingPageCount = nil
+                        }
                         updated.sourcePosition = target
                         updated.opened = updated.opened ?? .now
                         updated.publicationProgress = nil
@@ -998,8 +1005,6 @@ final class MobileCloudSync: ObservableObject {
                         owners.progress[current.id] = account
                         let normalized = MobileCloudReading.anchor(target, document: source) ?? progress.anchor
                         observed.progress = .init(position: target, anchor: normalized, percent: progress.percent)
-                    } else {
-                        unavailable = true
                     }
                 }
             } else {
