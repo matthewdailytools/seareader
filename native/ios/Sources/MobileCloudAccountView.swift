@@ -157,7 +157,10 @@ struct MobileCloudAccountView: View {
                     if !book.author.isEmpty {
                         Text(verbatim: book.author).foregroundStyle(.secondary)
                     }
-                    if cloud.localBook(for: book) != nil {
+                    if cloud.originalBelongsToAnotherAccount(book) {
+                        Text("此原书已与另一账号关联。", tableName: "MobileCloud")
+                            .foregroundStyle(.secondary)
+                    } else if cloud.localBook(for: book) != nil {
                         if !book.hasOriginal {
                             Button { Task { await cloud.upload(book) } } label: {
                                 Text("上传原书", tableName: "MobileCloud")

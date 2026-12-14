@@ -5,6 +5,47 @@ import XCTest
 
 @MainActor
 final class MobileCloudSyncTests: XCTestCase {
+    func testSameOriginalRemainsAssociatedWithItsDownloadingAccount() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let bytes = Data("A private cloud reading sample.".utf8)
+        await relay.seedOriginal(bytes)
+        let library = MobileLibrary(directory: directory)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        let firstAccount = try XCTUnwrap(mobile.identity)
+        await mobile.synchronize()
+        let original = try XCTUnwrap(mobile.shelf.first)
+        XCTAssertFalse(mobile.originalBelongsToAnotherAccount(original))
+        await mobile.download(original)
+        let downloaded = try XCTUnwrap(mobile.localBook(for: original))
+        XCTAssertEqual(try Data(contentsOf: library.url(for: downloaded)), bytes)
+
+        await mobile.signOut()
+        await relay.switchAccount()
+        await relay.seedOriginal(bytes)
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        XCTAssertNotEqual(mobile.identity?.accountId, firstAccount.accountId)
+        await mobile.synchronize()
+        let sharedDigest = try XCTUnwrap(mobile.shelf.first)
+        XCTAssertEqual(sharedDigest.sha256, original.sha256)
+        XCTAssertTrue(mobile.originalBelongsToAnotherAccount(sharedDigest))
+        XCTAssertNil(mobile.localBook(for: sharedDigest))
+        await mobile.download(sharedDigest)
+        let downloadRequests = await relay.originalDownloads
+        XCTAssertEqual(downloadRequests, 1)
+        XCTAssertEqual(try Data(contentsOf: library.url(for: downloaded)), bytes)
+    }
+
     func testWorkOSCanReopenAfterTheInitialBrowserLaunchFails() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -663,6 +704,8 @@ private actor MockMobileCloud {
     private(set) var pollCount = 0
     private var firstRedemptionStatus: Int?
     private var books: [String: SeaReaderCloudBook] = [:]
+    private var originals: [String: Data] = [:]
+    private(set) var originalDownloads = 0
     private var progress: [String: SeaReaderCloudProgress] = [:]
     private var bookmarks: [String: SeaReaderCloudBookmark] = [:]
     private var deletedBookmarks: Set<String> = []
@@ -686,10 +729,21 @@ private actor MockMobileCloud {
         accountID = UUID().uuidString.lowercased()
         otherDeviceID = UUID().uuidString.lowercased()
         books = [:]
+        originals = [:]
         progress = [:]
         bookmarks = [:]
         deletedBookmarks = []
         events = []
+    }
+
+    func seedOriginal(_ bytes: Data) {
+        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let id = "txt:\(digest)"
+        let book = SeaReaderCloudBook(id: id, bookId: id, rev: 1, format: .txt, sha256: digest,
+                                      title: "Private cloud sample", author: "", hasOriginal: true, restoredAtRev: nil)
+        books[id] = book
+        originals["/api/v1/books/\(id)/original"] = bytes
+        events.append(.init(kind: .book, id: id, entity: .book(book)))
     }
 
     func addReadingFromAnotherDevice(bookID: String) {
@@ -788,6 +842,12 @@ private actor MockMobileCloud {
             return try reply([:], request)
         case "/api/v1/sync/snapshot":
             return try encoded(snapshot, request)
+        case let path where request.httpMethod == "GET" && originals[path] != nil:
+            let bytes = try XCTUnwrap(originals[path])
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                headerFields: ["X-Content-SHA256": SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined(), "Content-Length": String(bytes.count)]))
+            originalDownloads += 1
+            return (bytes, response)
         case "/api/v1/sync/pull":
             let cursor = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name == "cursor" })?.value.flatMap(Int.init) ?? 0

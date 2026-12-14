@@ -421,6 +421,11 @@ final class MobileCloudSync: ObservableObject {
         }
     }
 
+    func originalBelongsToAnotherAccount(_ book: SeaReaderCloudBook) -> Bool {
+        guard let account = identity?.accountId, let owner = ownership.originals[book.sha256] else { return false }
+        return owner != account
+    }
+
     func synchronize(resolving resolution: Resolution? = nil) async {
         guard let account = identity?.accountId else { return }
         await perform { try await synchronize(account: account, resolving: resolution) }
@@ -453,7 +458,7 @@ final class MobileCloudSync: ObservableObject {
         guard let account = identity?.accountId, localBook(for: book) == nil else { return }
         await perform {
             guard book.id == "\(book.format.rawValue):\(book.sha256)",
-                  ownership.originals[book.sha256].map({ $0 == account }) ?? true else {
+                  !originalBelongsToAnotherAccount(book) else {
                 throw SeaReaderCloudError.originalMismatch
             }
             let bytes = try await client.downloadOriginal(for: book.id)
