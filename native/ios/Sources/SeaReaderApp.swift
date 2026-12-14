@@ -217,10 +217,19 @@ private struct MobileShelf: View {
     @AppStorage(MobilePreviewResume.storageKey) private var lastDownloadPreview = ""
     @AppStorage(CatalogRoute.storageKey) private var lastCatalogPath = Data()
     @State private var importing = false
+    @State private var pickedBooks: [URL] = []
+    @State private var pickerDismissed = true
+    @State private var importReceipt: String?
     @State private var working = false
     @State private var settings = false
-    @State private var showingContinueList = false
-    @State private var continueListSelection: MobileBook?
+    private enum HomeList: String, Identifiable {
+        case reading, search
+        var id: Self { self }
+    }
+    @State private var homeList: HomeList?
+    @State private var homeListSelection: MobileBook?
+    @State private var homeQuery = ""
+    @FocusState private var homeSearchFocused: Bool
     @SceneStorage("mobileLibrarySearch") private var search = ""
     @State private var librarySearchPresented = false
     @SceneStorage("mobileShelfFilter") private var shelfFilter = MobileShelfFilter.all
@@ -500,7 +509,28 @@ private struct MobileShelf: View {
                 .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.25) { visibleHomeBookIDs = $0 }
                 .background(palette.background)
                 .navigationTitle("首页")
-                .toolbar { Button("设置", systemImage: "gearshape") { settings = true } }
+                .toolbar {
+                    ToolbarItemGroup(placement: .topBarLeading) {
+                        Button("导入文件", systemImage: "plus", action: chooseBooks)
+                            .disabled(working)
+                            .accessibilityIdentifier("home-import")
+                        Button("搜索书库", systemImage: "magnifyingglass") {
+                            homeQuery = ""
+                            homeList = .search
+                        }
+                        .accessibilityIdentifier("home-search")
+                    }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Menu { libraryAppearancePicker } label: {
+                            Image(systemName: "paintpalette")
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        }
+                        .accessibilityLabel("书库外观")
+                        .accessibilityValue(Text(LocalizedStringKey(theme.rawValue)))
+                        .accessibilityIdentifier("home-appearance")
+                        Button("设置", systemImage: "gearshape") { settings = true }
+                    }
+                }
             }
             .tabItem { Label("首页", systemImage: "house") }.tag(0)
 
@@ -560,34 +590,32 @@ private struct MobileShelf: View {
             }
         }
         .overlay { if working { ProgressView("正在导入").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14)) } }
-        .sheet(isPresented: $showingContinueList, onDismiss: {
-            if let book = continueListSelection {
-                continueListSelection = nil
-                openBook(book)
-            }
-        }) {
-            NavigationStack {
-                List(continuingBooks) { book in
-                    Button {
-                        continueListSelection = book
-                        showingContinueList = false
-                    } label: {
-                        continueSummary(book, inList: true)
-                            .padding(.vertical, 4)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
+        .overlay(alignment: .bottom) {
+            if let importReceipt {
+                Text(importReceipt)
+                    .font(.callout)
+                    .padding(.vertical, 10).padding(.horizontal, 16)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 64)
+                    .allowsHitTesting(false)
+                    .task {
+                        AccessibilityNotification.Announcement(importReceipt).post()
+                        do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                        self.importReceipt = nil
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("continue-row-\(book.id)")
-                }
-                .navigationTitle("全部在读")
-                .toolbar { Button("关闭") { showingContinueList = false } }
             }
         }
+        .sheet(item: $homeList, onDismiss: {
+            homeQuery = ""
+            if let book = homeListSelection {
+                homeListSelection = nil
+                openBook(book)
+            }
+        }, content: homeBookList)
         .sheet(isPresented: $settings) {
             NavigationStack {
                 Form {
-                    Picker("书库外观", selection: $theme) { ForEach(ShelfTheme.libraryChoices) { Text(LocalizedStringKey($0.rawValue)).tag($0) } }
+                    libraryAppearancePicker
                     Section("启动与导入") {
                         Toggle("启动时继续上次阅读", isOn: $resumeOnLaunch)
                         Toggle("单文件导入后立即打开", isOn: $openAfterSingleImport)
@@ -659,16 +687,68 @@ private struct MobileShelf: View {
                 .onAppear { cloud.setOpenBook(presentation.book.id, in: cloudWindow) }
                 .onDisappear { cloud.setOpenBook(nil, in: cloudWindow) }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .item], allowsMultipleSelection: true) { result in
-            switch result {
-            case .success(let urls): importBooks(urls)
-            case .failure(let error): library.error = error.localizedDescription
+        .sheet(isPresented: $importing, onDismiss: {
+            pickerDismissed = true
+            importPickedBooks()
+        }) {
+            MobileImportPicker(types: [.data], allowsMultipleSelection: true) { urls in
+                pickedBooks = urls
+                importing = false
+                importPickedBooks()
             }
         }
         .onOpenURL(perform: openIncomingFile)
         .alert("SeaReader", isPresented: Binding(get: { library.error != nil }, set: { if !$0 { library.error = nil } })) {
             Button("好") { library.error = nil }
         } message: { Text(library.error ?? "") }
+    }
+
+    private var libraryAppearancePicker: some View {
+        Picker("书库外观", selection: $theme) {
+            ForEach(ShelfTheme.libraryChoices) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+        }
+    }
+
+    // Search the whole library without disturbing the Library tab's collection, query or scroll position.
+    private func homeBookList(_ mode: HomeList) -> some View {
+        let searching = mode == .search
+        let term = homeQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let books = searching ? sorted.filter { $0.matchesShelfSearch(term) } : continuingBooks
+        let list = List(books) { book in
+            Button {
+                homeListSelection = book
+                homeList = nil
+            } label: {
+                continueSummary(book, inList: true)
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier((searching ? "home-result-" : "continue-row-") + book.id)
+        }
+        return NavigationStack {
+            Group {
+                if searching {
+                    list
+                        .overlay {
+                            if books.isEmpty {
+                                Text(library.books.isEmpty ? "暂无书籍" : "没有匹配的书籍")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .searchable(text: $homeQuery, placement: .navigationBarDrawer(displayMode: .always),
+                                    prompt: "书名或作者")
+                        .searchFocused($homeSearchFocused)
+                        .onAppear { homeSearchFocused = true }
+                } else {
+                    list
+                }
+            }
+            .navigationTitle(searching ? "搜索书库" : "全部在读")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("关闭") { homeList = nil } }
+        }
     }
 
     private func validateShelf() {
@@ -725,10 +805,24 @@ private struct MobileShelf: View {
         reader = ReaderPresentation(book: book, preparedText: preparedText.map(MobilePreparedText.init))
     }
 
-    private func importBooks(_ urls: [URL]) {
+    private func chooseBooks() {
+        importReceipt = nil
+        pickerDismissed = false
+        importing = true
+    }
+
+    private func importPickedBooks() {
+        // The delegate can deliver its URLs before or after the sheet is dismissed.
+        // Wait for both events before showing a single book or an import error.
+        guard pickerDismissed, !pickedBooks.isEmpty else { return }
+        let urls = pickedBooks
+        pickedBooks = []
         working = true
         Task {
-            defer { working = false }
+            defer {
+                urls.forEach(MobileImportPicker.discardCopy)
+                working = false
+            }
             if urls.count == 1, let source = urls.first {
                 do {
                     let imported = try await library.importFileForReading(source)
@@ -739,7 +833,10 @@ private struct MobileShelf: View {
                     library.error = MobileLibrary.importError(error, source: source)
                 }
             } else {
-                _ = await library.importFiles(urls)
+                let imported = await library.importFiles(urls)
+                if imported.count == urls.count {
+                    importReceipt = String(localized: "已处理 \(imported.count) 份文件")
+                }
             }
         }
     }
@@ -818,7 +915,7 @@ private struct MobileShelf: View {
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if hasMore {
-                    Button("全部在读") { showingContinueList = true }
+                    Button("全部在读") { homeList = .reading }
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("home-resume-all")
                 }
@@ -1063,7 +1160,7 @@ private struct MobileShelf: View {
     @ViewBuilder
     private var libraryActions: some View {
         layoutMenu
-        Button { importing = true } label: {
+        Button(action: chooseBooks) {
             Image(systemName: "plus")
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(minWidth: 44, minHeight: 44)
@@ -1314,7 +1411,7 @@ private struct MobileShelf: View {
                 ContentUnavailableView {
                     Label(LocalizedStringKey(isFiltered ? "没有匹配的书籍" : "暂无书籍"), systemImage: "books.vertical")
                 } actions: {
-                    if !isFiltered { Button("导入文件") { importing = true }.disabled(working) }
+                    if !isFiltered { Button("导入文件", action: chooseBooks).disabled(working) }
                 }
             } else {
                 let column = rows ? GridItem(.flexible(), spacing: 14)

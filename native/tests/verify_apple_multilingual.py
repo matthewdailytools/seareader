@@ -521,7 +521,7 @@ def verify_shelf_drop_bytes(device, label, samples):
     print(f"{label} verified original bytes for both native drops", flush=True)
 
 
-def import_samples_from_files(device, label, app, test_plan, samples, work):
+def import_samples_from_files(device, label, app, test_plan, samples, work, *, from_home=False):
     sim("install", device, str(app))
     sim("install", device, str(work / "ExchangeFixtures.app"))
     sim("launch", device, FIXTURE_BUNDLE_ID)
@@ -536,18 +536,27 @@ def import_samples_from_files(device, label, app, test_plan, samples, work):
 
     exchange = work / f"{device}-files-exchange"
     exchange.mkdir()
-    test_plan = test_plan_with_environment(test_plan, device, {"SEAREADER_TEST_SHELF_EXCHANGE": str(exchange)})
+    test_plan = test_plan_with_environment(test_plan, device, {
+        "SEAREADER_TEST_SHELF_EXCHANGE": str(exchange), "SEAREADER_TEST_HOME_IMPORT": "1" if from_home else "0",
+    })
     log = work / f"{device}-files.log"
     recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                   "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                  "-collect-test-diagnostics", "never",
                   "-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testSystemFilesBatchImport",
                   "-resultBundlePath", str(work / f"{device}-files.xcresult")], log, label=label,
                  shelf_exchange=(device, exchange))
     if f"APPLE_MULTILINGUAL_FILES_BATCH_SELECTED {len(samples)}" not in log.read_text().splitlines():
         raise RuntimeError(f"{label} did not complete the native Files selection")
-    shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+    if from_home and "APPLE_HOME_ACTIONS_PASS" not in log.read_text().splitlines():
+        raise RuntimeError(f"{label} did not finish Home search, appearance and return checks")
+    container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
+    shelf = container / "Library/Application Support/SeaReader"
     books = json.loads((shelf / "library.json").read_text())["books"]
     installed = [row["id"] for row in books]
+    if from_home and not any(row["format"] == "EPUB" and row["title"] == "Harbor Reading Log"
+                             and row.get("opened") for row in books):
+        raise RuntimeError(f"{label} did not open the English EPUB from Home search")
     if sorted(installed) != sorted(expected):
         missing = sorted(expected[digest] for digest in expected.keys() - set(installed))
         raise RuntimeError(f"{label} imported {len(installed)}/{len(expected)} Files samples: missing {missing}")
@@ -555,7 +564,14 @@ def import_samples_from_files(device, label, app, test_plan, samples, work):
         imported = (shelf / row["filename"]).read_bytes()
         if hashlib.sha256(imported).hexdigest() != row["id"]:
             raise RuntimeError(f"Imported bytes differ for {expected[row['id']]}")
-    print(f"{label} imported {len(samples)} files through the system Files picker with matching SHA-256", flush=True)
+    for source in samples:
+        if (folder / file_picker_filename(source)).read_bytes() != source.read_bytes():
+            raise RuntimeError(f"Files provider original changed for {source.name}")
+    sizes = {source.stat().st_size for source in samples}
+    for entry in (container / "tmp").rglob("*"):
+        if entry.is_file() and entry.stat().st_size in sizes and hashlib.sha256(entry.read_bytes()).hexdigest() in expected:
+            raise RuntimeError(f"{label} left a Files import copy in tmp: {entry.name}")
+    print(f"{label} imported {len(samples)} files through Files with matching SHA-256, intact originals and no temporary copies", flush=True)
 
 
 def verify_update(device, label, app, test_plan, previous, samples, work):
@@ -1076,8 +1092,12 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if previous is not None:
         verify_update(device, label, app, test_plan, previous, samples, work)
         return
-    if mode == "files-import":
-        import_samples_from_files(device, label, app, test_plan, samples, work)
+    if mode in ("files-import", "home-actions"):
+        if mode == "home-actions":
+            samples = [item for item in samples if item.name in {"en.epub", "ko.epub"}]
+            if len(samples) != 2:
+                raise RuntimeError("Home search needs both the English and Korean EPUBs")
+        import_samples_from_files(device, label, app, test_plan, samples, work, from_home=mode == "home-actions")
         return
     if mode == "large-text" or maximum_text_size:
         category = "accessibility-extra-extra-extra-large"
@@ -1910,6 +1930,8 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "txt-default", "reading-display", "hardware-keyboard", "system-split", "shelf-layout", "book-details"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
+    modes.add_argument("--home-actions-only", dest="mode", action="store_const", const="home-actions",
+                       help="Import from Home via Files, search, open, return and change library appearance")
     modes.add_argument("--files-import-only", dest="mode", action="store_const", const="files-import",
                        help="Import the 12 samples as a batch through the native Files picker")
     modes.add_argument("--progress-scrubber-only", dest="mode", action="store_const", const="progress-scrubber",
@@ -2184,8 +2206,8 @@ def main():
             previous = build_for_testing(previous_ios, work, "previous")
         shared_exchange = args.mode is not None and args.mode.startswith("shared-exchange")
         if (shared_exchange or args.mode in FIXED_GEOMETRY_MODES or
-                args.mode in ("files-import", "epub-exchange", "epub-export", "epub-roundtrip")):
-            build_exchange_fixture_provider(work, books=samples if args.mode == "files-import" else (),
+                args.mode in ("files-import", "home-actions", "epub-exchange", "epub-export", "epub-roundtrip")):
+            build_exchange_fixture_provider(work, books=samples if args.mode in ("files-import", "home-actions") else (),
                                             fixed_epub=samples[0] if args.mode in FIXED_GEOMETRY_MODES else None,
                                             epub_exchange_input=args.epub_exchange_input, mixed_share=mixed_share)
         app, test_plan = build_for_testing(ios, work, "current", simulator_signing=args.mode == "cloud-browser")

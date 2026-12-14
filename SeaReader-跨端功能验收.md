@@ -8150,3 +8150,11 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - API 35 arm64 模拟器 Pixel 6 与 Pixel Tablet 各使用同一对 Release 应用和仪器包，分别完成热返回和强制停止后冷开。普通返回位置差断言不超过 2 px，冷启动无需滚动即可找到原控件，实测两次返回与初始坐标一致，手机为 2043 px，平板为 2238 px。各设备本地服务 `ledger.txt` 和 RSS `direct.txt` 各一次，`recover.txt` 404 后普通重试 200，`same` 两次请求分别检查网页格式复用和 EPUB 拒收。复点已入库书目没有重复，取消和离开目录均无误导入。
 - 复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone --catalog-download-actions-only`，平板改为 `--device tablet35`。平板额外回归 `--catalog-refresh-position-only`，插入九条同名项前后第 25 至 38 行坐标不变。手机追加旧刷新测试时 ADB 已离线，未计入。平板启动时系统界面短暂未响应，等待恢复后通过。
 - 基于 `4b1b1279` 和目录补丁单独构建，未签名 APK SHA-256 `6e6578f2289d85832dccde80fbc82346ca6857bfd89515a697890f0991306f7b`，签名后 `cef3affa9584db02558a3ed29c6e08be24fd2e1810672a2c81fde04240ab663a`，仪器包 `53846f3d73a4c49a7d2720f96a01a8e85b2b9e70aacde092066a5539f6c8c73f`。临时 AVD、构建和测试数据已回收。
+
+### iOS 首页导入、全库搜索、外观及设置（2026-12-15）
+
+- SwiftUI 首页两侧提供导入、搜索、外观及设置。搜索结果与全部在读共用原生列表，搜索范围独立于书库页的分类。通过 `UIDocumentPickerViewController` 选择系统临时副本，等面板关闭再导入。多选成功显示并向旁白播报处理份数。应用只清理本次返回的自身临时目录中的普通文件，书库原件和系统提供方原件另验。
+- Release iOS 18.1 的 iPhone SE 第三代与 iPad Pro 11 英寸 M4，合并目录功能后的主程序 SHA-256 `c7d3cb9dda95f6c2267141917603bbf3c9d733f61bff4a2acc444e97abb15a46`。复跑 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --home-actions-only`，平板改用 `--device ipad`。先取消选择，再从十二份样书中选择英文和韩文 EPUB，检查数量提示与原件、入库字节及无临时残留。四种外观逐一选中，重启后设置保留墨色夜读。从收藏切回首页，先搜空结果，关闭后重搜 Harbor Reading Log，打开正文再返回，书库仍为收藏。首轮小屏搜索时导航栏只显示取消，修正测试先退出输入状态再关闭。
+- 首页和文件选择器初版主程序 `25b3a9236436f9b14c3098f9914d8497a704e40034e06f0a19be34bee6a7f7db`，尚未合入目录操作与数量提示。iOS 18.1 上两台设备的 `--home-resume-only` 均通过，含续读卡、全部在读列表、TXT／EPUB／PDF 阅读返回及七份原件核对。26.4 上 iPhone 16 Pro 从书库、iPad Pro 11 英寸 M4 从首页实际多选六种语言的 TXT 和 EPUB，均入库 12／12，逐本核对 SHA-256、提供方原件和临时副本。平板还通过搜索和主题检查。此项验证文件交接，未重新逐章验收全部排版。
+- iPhone 16 Pro 18.1 的 Release XCTest 选跑云同步、阅读数据交换、书库及来源共 137 项，135 项通过，0 失败。未提供 Android 跨页 TXT 交换文件与可选 KindleGen 混合样本，两项跳过。已验证临时文件清理只删除指定副本，未实测实体设备或旁白语音。
+- iOS 18.1 的 iPhone SE 多选十二份文件时，首轮 SwiftUI 打开原件与后续 UIKit 复制模式都曾只收到六份 EPUB，未出现应用导入失败提示。系统在点击打开时记录六次 `fileproviderd` 无法取得本地文件地址（-1005）。尝试辅助应用逐份原子写入也未消除遗漏，已撤回该尝试。此轮 18.1 混合批量导入未通过。首页双书用例与十二份混合导入独立，后者仍逐项要求全部选中、入库并核对哈希。

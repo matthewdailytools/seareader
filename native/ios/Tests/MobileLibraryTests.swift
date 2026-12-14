@@ -7,6 +7,31 @@ import XCTest
 
 @MainActor
 final class MobileLibraryTests: XCTestCase {
+    func testPickerCleanupOnlyRemovesTheReturnedTemporaryCopy() throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let documents = try files.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let original = documents.appendingPathComponent(UUID().uuidString).appendingPathExtension("txt")
+        defer {
+            try? files.removeItem(at: folder)
+            try? files.removeItem(at: original)
+        }
+        try files.createDirectory(at: folder, withIntermediateDirectories: false)
+        let copy = folder.appendingPathComponent(original.lastPathComponent)
+        let other = folder.appendingPathComponent("sibling.txt")
+        let bytes = Data("港湾 · Harbor".utf8)
+        try bytes.write(to: original)
+        try files.copyItem(at: original, to: copy)
+        try files.copyItem(at: original, to: other)
+        MobileImportPicker.discardCopy(original)
+        MobileImportPicker.discardCopy(folder)
+        XCTAssertEqual(try Data(contentsOf: copy), bytes)
+        MobileImportPicker.discardCopy(copy)
+        XCTAssertFalse(files.fileExists(atPath: copy.path))
+        XCTAssertEqual(try Data(contentsOf: original), bytes)
+        XCTAssertEqual(try Data(contentsOf: other), bytes)
+    }
+
     func testAutomaticEncodingDistinguishesShortBig5AndGB18030() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

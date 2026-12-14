@@ -4,6 +4,7 @@
 "书架" = "Bookshelves";
 "设置" = "Settings";
 "书库外观" = "Library Appearance";
+"搜索书库" = "Search Library";
 "启动与导入" = "Startup and Import";
 "启动时继续上次阅读" = "Resume reading on launch";
 "单文件导入后立即打开" = "Open after importing one file";
@@ -195,6 +196,7 @@
 "重复的完成日期" = "duplicate finish dates";
 "该下载已不可用。" = "This download is no longer available.";
 "已加入书库。" = "Added to the library.";
+"已处理 %lld 份文件" = "Processed %lld files";
 "无法打开目录" = "Could Not Open Catalog";
 "正在加载" = "Loading";
 "下载中断，请重试。" = "The download was interrupted. Try again.";

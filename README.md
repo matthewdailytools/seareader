@@ -30,7 +30,9 @@ Android Release 仪器测试使用下文的验收脚本，或在 `scripts/with-s
 
 在 Mac 上从仓库根目录运行 `python3 -B native/tests/verify_apple_multilingual.py`，可复跑 iPhone 和 iPad 的 Release 多语言界面验收。默认使用 iOS 18.1 模拟器，可用 `--device iphone` 或 `--device ipad` 单独运行，或用 `--runtime` 指定已安装的系统运行时。可重复传入 `--runtime`，用同一构建依次测试多个系统版本。脚本用系统文件入口导入十二份 TXT／EPUB，逐本核对字节、翻页和返回原位，再从末页结束进程，核对冷重开恢复同一末页及末段原文。另在 iPhone 英语和 iPad 日语界面核对 TXT／EPUB 的触屏选字、高亮及删除，可用 `--highlights-only` 单独复跑。用 `--search-only` 可复跑日文竖排 EPUB 与阿拉伯文 TXT／EPUB 的原文查找、旋转及返回原位。结束后清理临时模拟器和构建目录。
 
-Apple 可用 `--files-import-only` 通过系统「文件」选择器一次选中十二份多语言样书，等待导入结束后逐本核对库内副本的 SHA-256 和书目数量。
+Apple 可用 `--files-import-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 从书库通过系统「文件」选择器一次选中十二份多语言样书。导入后逐本核对库内副本的 SHA-256 和书目数量，确认提供方原文件未变，应用临时目录没有遗留样书副本。iOS 18.1 模拟器上遇到过本地文件提供方报错 -1005、部分已选文件未交给应用的情况，测试仍要求十二份全部入库。
+
+用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --home-actions-only` 复验 iOS 首页。平板改用 `--device ipad`。测试从首页取消一次导入，重新打开选择器导入英文和韩文 EPUB，核对处理数量、书库外观、重启、跨分类搜索和阅读返回。用 `--home-resume-only` 另测续读卡与全部在读列表。
 
 Apple 可用 `--book-details-only` 复验简体中文、英语和日语界面的书目保存失败及重试。脚本只在新建的模拟器里暂时阻断书库索引写入，核对原表单里的书名和作者仍可编辑，恢复写入后用同一表单保存。
 

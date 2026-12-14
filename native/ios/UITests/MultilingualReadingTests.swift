@@ -174,6 +174,7 @@ final class MultilingualReadingTests: XCTestCase {
 
     func testSystemFilesBatchImport() throws {
         continueAfterFailure = false
+        let fromHome = ProcessInfo.processInfo.environment["SEAREADER_TEST_HOME_IMPORT"] == "1"
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "manifest", withExtension: "json"))
         let samples = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: fixture))
         let app = XCUIApplication()
@@ -185,9 +186,15 @@ final class MultilingualReadingTests: XCTestCase {
             element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
 
-        tap(app.buttons["书库"].firstMatch)
-        let importButton = app.buttons["导入文件"].firstMatch
+        if !fromHome { tap(app.buttons["书库"].firstMatch) }
+        let importButton = app.buttons[fromHome ? "home-import" : "导入文件"].firstMatch
         tap(importButton)
+        if fromHome {
+            let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["取消", "Cancel"])).firstMatch
+            tap(cancel)
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 12), app.debugDescription)
+            tap(importButton)
+        }
         let folder = app.cells.containing(.staticText, identifier: "Exchange Fixtures").firstMatch
         if !folder.waitForExistence(timeout: 3) {
             let browse = app.tabBars.buttons.matching(NSPredicate(format: "label IN %@", ["Browse", "浏览"])).firstMatch
@@ -200,8 +207,9 @@ final class MultilingualReadingTests: XCTestCase {
         tap(app.cells.containing(.staticText, identifier: "Multilingual Books").firstMatch)
 
         // Files may hide extensions, so the fixture provider gives EPUBs distinct basenames.
-        let files = samples.map(\.name).sorted().flatMap { [$0 + ".txt", $0 + "-EPUB.epub"] }
-        XCTAssertEqual(files.count, 12)
+        let files = fromHome ? ["en-EPUB.epub", "ko-EPUB.epub"]
+            : samples.map(\.name).sorted().flatMap { [$0 + ".txt", $0 + "-EPUB.epub"] }
+        XCTAssertEqual(files.count, fromHome ? 2 : 12)
         for name in files {
             let stem = (name as NSString).deletingPathExtension
             // Files can still be loading here. Keep both names in the live query while scrolling.
@@ -209,14 +217,23 @@ final class MultilingualReadingTests: XCTestCase {
             for _ in 0..<3 where !choice.isHittable { app.swipeUp(velocity: .slow) }
             XCTAssertTrue(choice.isHittable, "\(name) is unavailable in Files. \(app.debugDescription)")
             let alreadySelected = choice.isSelected
-            if !alreadySelected { choice.tap() }
+            // The first tap while Files is decelerating can just stop the scroll.
+            for _ in 0..<2 where !choice.isSelected {
+                choice.tap()
+                if choice.wait(for: \.isSelected, toEqual: true, timeout: 2) { break }
+            }
+            XCTAssertTrue(choice.isSelected, "Files did not select \(name)")
             print("APPLE_MULTILINGUAL_FILES_CHOICE \(name) enabled=\(choice.isEnabled) before=\(alreadySelected) selected=\(choice.isSelected)")
         }
         let selected = app.cells.allElementsBoundByIndex.filter(\.isSelected).map(\.label)
         print("APPLE_MULTILINGUAL_FILES_VISIBLE_SELECTION \(selected)")
-        tap(app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开", "Copy", "拷贝"])).firstMatch)
         let firstBook = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", samples[0].title)).firstMatch
-        XCTAssertTrue(firstBook.waitForExistence(timeout: 30), app.debugDescription)
+        if fromHome {
+            XCTAssertTrue(app.staticTexts["已处理 2 份文件"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+        } else {
+            XCTAssertTrue(firstBook.waitForExistence(timeout: 30), app.debugDescription)
+        }
         let importComplete = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             importButton.exists && importButton.isEnabled
         }, object: nil)
@@ -232,6 +249,63 @@ final class MultilingualReadingTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [allFilesPersisted], timeout: 45), .completed,
                        "The running app did not persist all selected documents. \(app.debugDescription)")
         print("APPLE_MULTILINGUAL_FILES_BATCH_SELECTED \(files.count)")
+        if fromHome { verifyHomeActions(app) }
+    }
+
+    private func verifyHomeActions(_ app: XCUIApplication) {
+        func tap(_ item: XCUIElement, line: UInt = #line) {
+            XCTAssertTrue(item.waitForExistence(timeout: 12), app.debugDescription, line: line)
+            item.tap()
+        }
+        func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
+        func openSearch() -> XCUIElement {
+            tap(button("home-search"))
+            let field = app.searchFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+            return field
+        }
+        for name in ["清透浅色", "暖纸书房", "跟随系统", "墨色夜读"] {
+            tap(button("home-appearance"))
+            tap(button(name))
+            let selected = app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@",
+                                                            "home-appearance", name)).firstMatch
+            XCTAssertTrue(selected.waitForExistence(timeout: 8), app.debugDescription)
+        }
+        app.terminate()
+        app.launch()
+        tap(button("设置"))
+        let preference = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "书库外观")).firstMatch
+        XCTAssertTrue(preference.waitForExistence(timeout: 8) &&
+                      (preference.label.contains("墨色夜读") || preference.value as? String == "墨色夜读"),
+                      app.debugDescription)
+        tap(button("完成"))
+
+        // A home search must not replace the library tab's collection.
+        tap(button("书库"))
+        if button("library-shelf-filter").exists { tap(button("library-shelf-filter")) }
+        tap(button("收藏"))
+        XCTAssertTrue(app.navigationBars["收藏"].waitForExistence(timeout: 10), app.debugDescription)
+        tap(button("首页"))
+        let field = openSearch()
+        tap(field)
+        field.typeText("NoHit123")
+        XCTAssertTrue(app.staticTexts["没有匹配的书籍"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        // In compact layouts the focused search field takes over the navigation bar.
+        if !button("关闭").isHittable { tap(button("取消")) }
+        tap(button("关闭"))
+        let next = openSearch()
+        tap(next)
+        next.typeText("harbor reading")
+        let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                      "home-result-", "Harbor Reading Log")).firstMatch
+        tap(result)
+        XCTAssertTrue(button("阅读进度").waitForExistence(timeout: 15), app.debugDescription)
+        if !button("返回").isHittable { tap(button("阅读工具")) }
+        tap(button("返回"))
+        XCTAssertTrue(button("home-search").waitForExistence(timeout: 10), app.debugDescription)
+        tap(button("书库"))
+        XCTAssertTrue(app.navigationBars["收藏"].waitForExistence(timeout: 10), app.debugDescription)
+        print("APPLE_HOME_ACTIONS_PASS")
     }
 
     func requestShelfDirectory(_ key: String) throws -> URL {

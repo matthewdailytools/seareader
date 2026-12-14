@@ -52,8 +52,8 @@ struct MobileExchangeView: View {
             importPickerDismissed = true
             preparePickedImport()
         }) {
-            ExchangeImportPicker { url in
-                pickedImportURL = url
+            MobileImportPicker(types: [.json]) { urls in
+                pickedImportURL = urls.first
                 importing = false
                 preparePickedImport()
             }
@@ -142,7 +142,10 @@ struct MobileExchangeView: View {
         let directory = library.directory
         working = true
         Task {
-            defer { working = false }
+            defer {
+                if !shared { MobileImportPicker.discardCopy(url) }
+                working = false
+            }
             do {
                 let prepared = try await Task.detached(priority: .userInitiated) {
                     let scoped = url.startAccessingSecurityScopedResource()
@@ -179,14 +182,17 @@ struct MobileExchangeView: View {
     }
 }
 
-private struct ExchangeImportPicker: UIViewControllerRepresentable {
-    let completion: (URL?) -> Void
+struct MobileImportPicker: UIViewControllerRepresentable {
+    let types: [UTType]
+    var allowsMultipleSelection = false
+    let completion: ([URL]) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(completion: completion) }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        // The exchange parser only needs a temporary copy of the selected JSON.
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json], asCopy: true)
+        // Import from a temporary copy so the provider can release its original.
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        picker.allowsMultipleSelection = allowsMultipleSelection
         picker.delegate = context.coordinator
         return picker
     }
@@ -194,15 +200,23 @@ private struct ExchangeImportPicker: UIViewControllerRepresentable {
     func updateUIViewController(_ picker: UIDocumentPickerViewController, context: Context) {}
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let completion: (URL?) -> Void
+        let completion: ([URL]) -> Void
 
-        init(completion: @escaping (URL?) -> Void) { self.completion = completion }
+        init(completion: @escaping ([URL]) -> Void) { self.completion = completion }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            completion(urls.first)
+            completion(urls)
         }
 
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { completion(nil) }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { completion([]) }
+    }
+
+    static func discardCopy(_ url: URL) {
+        // Only remove a regular file returned in this app's own temporary directory.
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().pathComponents
+        guard url.isFileURL, url.resolvingSymlinksInPath().pathComponents.starts(with: root),
+              (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return }
+        try? FileManager.default.removeItem(at: url)
     }
 }
 
