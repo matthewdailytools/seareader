@@ -542,4 +542,10 @@
     <string name="cloud_transfer_complete">Original transfer complete.</string>
     <string name="cloud_original_changed">The cloud entry changed. Reopen the list of originals.</string>
     <string name="cloud_original_unmapped">Original downloaded. Some reading positions or bookmarks could not be located.</string>
+    <string name="book_details">Book Details</string>
+    <string name="book_original_title">Original title · %1$s</string>
+    <string name="book_imported_on">Imported · %1$s</string>
+    <string name="book_finished_on">Finished · %1$s</string>
+    <string name="series_current">Current volume</string>
+    <string name="series_next">Next volume · %1$s</string>
 </resources>

@@ -536,4 +536,10 @@
     <string name="cloud_transfer_complete">原本の転送が完了しました。</string>
     <string name="cloud_original_changed">クラウドの書誌情報が変わりました。原本の一覧を開き直してください。</string>
     <string name="cloud_original_unmapped">原本をダウンロードしました。一部の読書位置またはしおりを特定できませんでした。</string>
+    <string name="book_details">書籍の詳細</string>
+    <string name="book_original_title">元の書名 · %1$s</string>
+    <string name="book_imported_on">追加日 · %1$s</string>
+    <string name="book_finished_on">読了日 · %1$s</string>
+    <string name="series_current">この巻</string>
+    <string name="series_next">次の巻 · %1$s</string>
 </resources>

@@ -693,6 +693,27 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
+    private fun verifyNextVolumeRules(three: List<Book>) {
+        val (first, middle, end) = three
+        val base = "0000000001"
+        fun shelf(vararg keys: String?): SeriesShelf {
+            val memberships = three.zip(keys.asList()).associate { (book, key) ->
+                book.id to listOf(EpubSeries("test", "Test", book.author, key?.let { EpubSeries.Position(it, it) }))
+            }
+            return SeriesShelf.group(three.reversed(), memberships).single()
+        }
+        val final = "0000000002"
+        val fractional = shelf("$base.D02", "$base.D1", final)
+        check(fractional.nextVolume(first.id) == middle && fractional.nextVolume(middle.id) == end)
+        check(fractional.nextVolume(end.id) == null)
+        val division = "$base.H0000000002"
+        check(shelf(division, "$base.H0000000010", final).nextVolume(first.id) == middle)
+        for (unclear in listOf(shelf(base, base, final), shelf(base, final, final),
+            shelf(base, final, null), shelf("$base.D1", division, final))) {
+            check(unclear.books.size == 3 && unclear.books.all { unclear.nextVolume(it.id) == null })
+        }
+    }
+
     private fun verifySeriesOverviewViewport(): String {
         val library = Library(targetContext)
         val fixtures = mutableListOf<Book>()
@@ -708,14 +729,23 @@ class LibraryTestRunner : Instrumentation() {
         var activity: Activity? = null
         try {
             check(settings.edit().putBoolean(resumeKey, false).commit())
-            for (name in (1..groupCount).map { "$groupPrefix ${it.toString().padStart(2, '0')}" } + "Outside Viewport") {
+            fun addVolume(name: String, suffix: String, number: String) {
                 val epub = uniqueEpubFixture("multilingual/en.epub") { path, bytes ->
                     if (!path.endsWith(".opf")) bytes else bytes.toString(Charsets.UTF_8)
-                        .replace(Regex("<dc:title>.*?</dc:title>"), "<dc:title>$name Volume</dc:title>")
-                        .replace("</metadata>", "<meta name=\"calibre:series\" content=\"$name\"/></metadata>").toByteArray()
+                        .replace(Regex("<dc:title>.*?</dc:title>"), "<dc:title>$name $suffix</dc:title>")
+                        .replace("</metadata>", "<meta name=\"calibre:series\" content=\"$name\"/>" +
+                            "<meta name=\"calibre:series_index\" content=\"$number\"/></metadata>").toByteArray()
                 }
-                fixtures.add(library.importBook("$name Volume.epub", epub.inputStream()))
+                fixtures.add(library.importBook("$name $suffix.epub", epub.inputStream()))
             }
+            for (name in (1..groupCount).map { "$groupPrefix ${it.toString().padStart(2, '0')}" } + "Outside Viewport") {
+                // The scrolled viewport is anchored at 16. Only its target area needs extra volumes.
+                val inTargetArea = (name.substringAfterLast(' ').toIntOrNull() ?: -1) in 16..20
+                if (inTargetArea) addVolume(name, "Finale", "2")
+                addVolume(name, "Volume", "1")
+                if (inTargetArea) addVolume(name, "Interlude", "1.5")
+            }
+            verifyNextVolumeRules(fixtures.filter { it.title.startsWith("$groupPrefix 18 ") })
             var owner = launch()
             activity = owner
             clickMultilingualControl(owner, R.string.library)
@@ -783,12 +813,36 @@ class LibraryTestRunner : Instrumentation() {
             }
             openVisibleSeries(list, target)
             val volume = "$target Volume"
+            val interlude = "$target Interlude"
             check(waitForAccessibilityNode(volume) {
                 it.isClickable && it.contentDescription?.startsWith(volume) == true
             }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             multilingualText(owner, "English opening marker.")
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            waitForDetail(target)
+            fun details() {
+                val card = waitForAccessibilityNode(volume) {
+                    it.isLongClickable && it.contentDescription?.startsWith(volume) == true
+                }
+                check(card.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK))
+                chooseVisibleReaderOption(owner.getString(R.string.book_details))
+                waitForAccessibilityNode(owner.getString(R.string.close)) { it.isClickable }
+                waitForAccessibilityNode(volume) { it.text?.toString() == volume }
+            }
+            details()
+            clickAccessibilityNode(owner.getString(R.string.close))
+            details()
+            chooseVisibleReaderOption(owner.getString(R.string.series_volume, "2") + " · $target Finale")
+            multilingualText(owner, "English opening marker.")
+            check(JSONObject(checkNotNull(settings.getString(readerShelfKey, null))).getString("book") ==
+                fixtures.single { it.title == "$target Finale" }.id)
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            waitForDetail(target)
+            details()
+            chooseVisibleReaderOption(owner.getString(R.string.series_next, interlude))
+            multilingualText(owner, "English opening marker.")
             val checkpoint = JSONObject(checkNotNull(settings.getString(readerShelfKey, null)))
-            check(checkpoint.getString("book") == fixtures.single { it.title == volume }.id)
+            check(checkpoint.getString("book") == fixtures.single { it.title == interlude }.id)
             check(settings.edit().putBoolean(resumeKey, true).commit())
             runOnMainSync { owner.finish() }
             waitForIdleSync()
@@ -802,7 +856,8 @@ class LibraryTestRunner : Instrumentation() {
             waitForIdleSync()
             val restored = snapshot(list)
             check(before == restored) { "Reader startup restoration reset the series rows: $before → $restored" }
-            return "PASS: $target retained ${before.first().first.substringBefore(" · ")} at y=${before.first().second} " +
+            return "PASS: opened volume 2 and next volume 1.5 from book details. $target retained " +
+                "${before.first().first.substringBefore(" · ")} at y=${before.first().second} " +
                 "and all ${before.size} visible rows after toolbar Back, system Back and reader startup restoration"
         } finally {
             activity?.let { runOnMainSync { it.finish() } }
@@ -11557,6 +11612,8 @@ class LibraryTestRunner : Instrumentation() {
                 check(groups.map(SeriesShelf::name) == listOf("Harbor Stories", "Harbor Stories"))
                 check(groups.map(SeriesShelf::authors) == listOf("Harbor Author", "Other Author"))
                 check(groups.first().books.map { memberships[it.id]?.single()?.position?.label } == listOf("1", "2", "10"))
+                check(groups.first().nextVolume(groups.first().books[1].id) == groups.first().books.last())
+                check(groups.last().nextVolume(groups.last().books.single().id) == null)
                 check(groups.last().books.size == 1)
                 check(books.size == 5 && memberships.values.count { it.isEmpty() } == 1)
             }

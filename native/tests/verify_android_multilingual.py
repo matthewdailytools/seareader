@@ -2195,7 +2195,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             print(f"Testing {key} {version}", flush=True)
             short_ui_test = version == "android-35" and (
                 reading_goals_only or cloud_account_switch_only or catalog_offline_only or
-                catalog_refresh_position_only or catalog_return_focus_only or download_faults_only)
+                catalog_refresh_position_only or catalog_return_focus_only or download_faults_only or
+                series_overview_viewport_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
                     short_ui_test or
                     ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only or vertical_inline_note_only
@@ -2265,7 +2266,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     instrument(adb, "-e", "fixed_publication_accessibility_only", "true")
                 return
             if series_overview_viewport_only:
-                instrument(adb, "-e", "multilingual_reader_mode", "series-overview-viewport")
+                result = instrument(adb, "-e", "multilingual_reader_mode", "series-overview-viewport")
+                if "PASS: opened volume 2 and next volume 1.5 from book details" not in result:
+                    raise RuntimeError("Book details did not complete the cross-volume navigation checks")
                 return
             if home_resume_cards_only:
                 instrument(adb, "-e", "home_resume_cards_only", "true")
@@ -2836,7 +2839,7 @@ def main():
     modes.add_argument("--shelf-favorite-viewport-only", action="store_true",
                        help="Verify that adding and removing a favorite preserves a scrolled book list")
     modes.add_argument("--series-overview-viewport-only", action="store_true",
-                       help="Verify that both Back controls restore a scrolled, filtered series overview")
+                       help="Verify book details, next volume and return to a scrolled, filtered series overview")
     modes.add_argument("--shelf-batch-actions-only", action="store_true",
                        help="Verify native grid and list selection, batch favorites and custom bookshelf membership")
     modes.add_argument("--reader-interactions-only", action="store_true",

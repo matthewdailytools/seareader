@@ -146,6 +146,7 @@ class MainActivity : Activity() {
     private var seriesMode = false
     private var selectedSeriesKey: String? = null
     private var seriesLoading = false
+    private var updateDetailsSeries: (() -> Unit)? = null
     private val seriesMetadata = mutableMapOf<String, List<EpubSeries>>()
     private var favorites = false
     private var selectedCollectionID: Long? = null
@@ -2039,17 +2040,9 @@ class MainActivity : Activity() {
             showShelf(viewport)
         }
 
-    private fun homeResumeCard(
-        book: Book,
-        inStrip: Boolean,
-        resumeFocus: ResumeFocusTarget?,
-        onAccessibilityTarget: (View) -> Unit,
-        beforeOpen: () -> Unit
-    ): View {
-        val configuration = resources.configuration
-        val stacked = configuration.fontScale >= 1.3f && (inStrip || configuration.screenWidthDp < 600)
-        val openCaption = getString(if (book.opened == 0L) R.string.start_reading else R.string.continue_reading)
-        val detail = rereadStatus(book) ?: book.format
+    private data class ShelfProgress(val position: Int?, val total: Int?, val caption: String?)
+
+    private fun shelfProgress(book: Book): ShelfProgress {
         val folio = measuredFolios.getString(book.id, null)?.split(',')?.mapNotNull(String::toIntOrNull)
             ?.takeIf { values -> when (book.format) {
                 "TXT" -> values.size == 3 && values[0] == (book.sourceOffset ?: 0)
@@ -2062,6 +2055,21 @@ class MainActivity : Activity() {
             if (total == null) getString(R.string.physical_page, it)
             else getString(R.string.page_of_count, it.toString(), total)
         }
+        return ShelfProgress(position, total, progress)
+    }
+
+    private fun homeResumeCard(
+        book: Book,
+        inStrip: Boolean,
+        resumeFocus: ResumeFocusTarget?,
+        onAccessibilityTarget: (View) -> Unit,
+        beforeOpen: () -> Unit
+    ): View {
+        val configuration = resources.configuration
+        val stacked = configuration.fontScale >= 1.3f && (inStrip || configuration.screenWidthDp < 600)
+        val openCaption = getString(if (book.opened == 0L) R.string.start_reading else R.string.continue_reading)
+        val detail = rereadStatus(book) ?: book.format
+        val (position, total, progress) = shelfProgress(book)
         val openButton = styledButton(openCaption).apply {
             isClickable = false
             isFocusable = false
@@ -3073,6 +3081,7 @@ class MainActivity : Activity() {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 seriesMetadata.putAll(indexed)
                 seriesLoading = false
+                updateDetailsSeries?.invoke()
                 if (tab == 1 && seriesMode && document == null) showShelf()
             }
         }
@@ -3317,8 +3326,108 @@ class MainActivity : Activity() {
         showShelf(captureShelf()?.copy(focusBookId = bookId))
     }
 
+    private data class VolumeRow(val caption: String, val target: Book? = null, val heading: Boolean = false)
+
+    private fun showBookDetails(book: Book) {
+        val details = column().apply { setPadding(dp(20), dp(12), dp(20), dp(12)) }
+        val metadata = column().apply {
+            addView(label(book.title, 20, bold = true))
+            if (book.author.isNotBlank()) addView(label(book.author, 16))
+            addView(label(book.format, 14))
+        }
+        val stacked = resources.configuration.fontScale >= 1.3f
+        details.addView((if (stacked) column() else row()).apply {
+            setPadding(0, 0, 0, dp(12))
+            addView(cover(book), LinearLayout.LayoutParams(dp(68), dp(102)))
+            if (stacked) addView(metadata, LinearLayout.LayoutParams(-1, -2))
+            else addView(metadata, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(16) })
+        }, LinearLayout.LayoutParams(-1, -2))
+        fun fact(text: String) = details.addView(label(text, 15).apply { setPadding(0, dp(4), 0, dp(4)) })
+        book.originalTitle?.takeIf { it.isNotBlank() && it != book.title }?.let {
+            fact(getString(R.string.book_original_title, it))
+        }
+        val dates = android.text.format.DateFormat.getMediumDateFormat(this)
+        fact(getString(R.string.book_imported_on, dates.format(java.util.Date(book.imported))))
+        book.finished?.takeUnless { book.isRereading }?.let {
+            fact(getString(R.string.book_finished_on, dates.format(java.util.Date(it))))
+        }
+        rereadStatus(book)?.let(::fact)
+        val (position, total, progress) = shelfProgress(book)
+        progress?.let(::fact)
+        if (position != null && total != null) {
+            details.addView(goalProgressBar(position, total), LinearLayout.LayoutParams(-1, dp(12)))
+        }
+
+        val volumes = mutableListOf<VolumeRow>()
+        val rows = object : android.widget.BaseAdapter() {
+            override fun getCount() = volumes.size
+            override fun getItem(position: Int) = volumes[position]
+            override fun getItemId(position: Int) = position.toLong()
+            override fun areAllItemsEnabled() = false
+            override fun isEnabled(position: Int) = getItem(position).target != null
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val item = getItem(position)
+                return label(item.caption, if (item.heading) 18 else 16, item.target == null).apply {
+                    minimumHeight = dp(48)
+                    setPadding(dp(20), dp(10), dp(20), dp(10))
+                    if (item.target != null) setTextColor(palette.accent)
+                    if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = item.heading
+                }
+            }
+        }
+        val list = ListView(this).apply {
+            setBackgroundColor(palette.paper)
+            addHeaderView(details, null, false)
+            adapter = rows
+        }
+        val read = when {
+            book.isRereading -> R.string.continue_reread
+            book.finished != null -> R.string.open_downloaded_book
+            book.opened > 0 -> R.string.continue_reading
+            else -> R.string.start_reading
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.book_details).setView(list)
+            .setNegativeButton(R.string.close, null).setPositiveButton(read) { _, _ -> open(book) }.create()
+        list.setOnItemClickListener { _, _, index, _ ->
+            val volume = (list.getItemAtPosition(index) as? VolumeRow)?.target ?: return@setOnItemClickListener
+            dialog.dismiss()
+            open(volume)
+        }
+        if (book.format == "EPUB") {
+            indexSeries()
+            val refresh: () -> Unit = {
+                volumes.clear()
+                val keys = seriesMetadata[book.id].orEmpty().map { it.key }.toSet()
+                val groups = if (keys.isEmpty()) emptyList() else SeriesShelf.group(books, seriesMetadata)
+                for (group in groups.filter { it.key in keys }) {
+                    volumes.add(VolumeRow(group.name, heading = true))
+                    group.nextVolume(book.id)?.let { next ->
+                        volumes.add(VolumeRow(getString(R.string.series_next, next.title), next))
+                    }
+                    for (member in group.books) {
+                        val current = member.id == book.id
+                        val caption = listOfNotNull(
+                            group.positions[member.id]?.let { getString(R.string.series_volume, it.label) },
+                            member.title, getString(R.string.series_current).takeIf { current }
+                        ).joinToString(" · ")
+                        volumes.add(VolumeRow(caption, member.takeUnless { current }))
+                    }
+                }
+                rows.notifyDataSetChanged()
+            }
+            if (seriesLoading) {
+                volumes.add(VolumeRow(getString(R.string.series_loading)))
+                updateDetailsSeries = refresh
+                dialog.setOnDismissListener { if (updateDetailsSeries === refresh) updateDetailsSeries = null }
+            } else refresh()
+        }
+        dialog.show()
+    }
+
     private fun showBookActions(book: Book) {
         val actions = mutableListOf<Pair<String, () -> Unit>>()
+        val details = getString(R.string.book_details) to { showBookDetails(book) }
+        actions += details
         actions += getString(R.string.edit_book_details) to { editBookDetails(book) }
         actions += getString(if (book.favorite) R.string.favorite_remove else R.string.favorite_add) to {
             library.setFavorite(book.id, !book.favorite)
@@ -3351,6 +3460,7 @@ class MainActivity : Activity() {
             .setItems(actions.map { it.first }.toTypedArray()) { _, index ->
                 try {
                     actions[index].second()
+                    if (actions[index] === details) return@setItems
                     reload()
                     if (document == null) refreshBookOnShelf(book.id)
                 } catch (error: Exception) {

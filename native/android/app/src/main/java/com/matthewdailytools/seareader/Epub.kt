@@ -24,7 +24,25 @@ internal data class EpubSeries(val key: String, val name: String, val author: St
     data class Position(val label: String, val sortKey: String)
 }
 
-internal data class SeriesShelf(val key: String, val name: String, val authors: String, val books: List<Book>) {
+internal data class SeriesShelf(
+    val key: String, val name: String, val authors: String, val books: List<Book>,
+    val positions: Map<String, EpubSeries.Position?>
+) {
+    fun nextVolume(after: String): Book? {
+        val index = books.indexOfFirst { it.id == after }
+        if (index < 0 || index == books.lastIndex) return null
+        val keys = books.map { positions[it.id]?.sortKey ?: return null }
+        val current = keys[index]
+        val next = keys[index + 1]
+        // Calibre fractions and EPUB subdivisions of the same whole number are incomparable.
+        fun ambiguous(key: String): Boolean {
+            val whole = key.take(10)
+            return keys.any { it.startsWith("$whole.D") } && keys.any { it.startsWith("$whole.H") }
+        }
+        if (current == next || keys.getOrNull(index - 1) == current || keys.getOrNull(index + 2) == next ||
+            ambiguous(current) || ambiguous(next)) return null
+        return books[index + 1]
+    }
 
     companion object {
         fun group(books: List<Book>, memberships: Map<String, List<EpubSeries>>): List<SeriesShelf> =
@@ -33,7 +51,8 @@ internal data class SeriesShelf(val key: String, val name: String, val authors: 
                 .map { (key, members) ->
                     val ordered = members.sortedWith(compareBy({ it.second.position?.sortKey ?: "~" }, { it.first.title }, { it.first.id }))
                     val authors = members.map { it.second.author }.filter(String::isNotEmpty).distinct().sorted()
-                    SeriesShelf(key, ordered.first().second.name, authors.joinToString("、"), ordered.map { it.first })
+                    SeriesShelf(key, ordered.first().second.name, authors.joinToString("、"), ordered.map { it.first },
+                        ordered.associate { it.first.id to it.second.position })
                 }
                 .sortedWith(compareBy(SeriesShelf::name, SeriesShelf::authors, SeriesShelf::key))
     }

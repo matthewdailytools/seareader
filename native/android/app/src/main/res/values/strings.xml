@@ -542,4 +542,10 @@
     <string name="cloud_transfer_complete">原书传输完成。</string>
     <string name="cloud_original_changed">云端书目已变化，请重新打开原书列表。</string>
     <string name="cloud_original_unmapped">原书已下载，部分阅读位置或书签无法定位。</string>
+    <string name="book_details">书籍详情</string>
+    <string name="book_original_title">原书名 · %1$s</string>
+    <string name="book_imported_on">导入日期 · %1$s</string>
+    <string name="book_finished_on">完成日期 · %1$s</string>
+    <string name="series_current">本卷</string>
+    <string name="series_next">下一卷 · %1$s</string>
 </resources>
