@@ -7675,3 +7675,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4，系统 18.1，模拟器 arm64 Release 
 [临时样书生成器](native/tests/FormatFeed/printed_find_fixtures.py)为两端提供相同的三本 EPUB。横排书同名异章，正文唯一的数字 2 与原书重号 2、相近页标 12、大小写 i 和 I、含不换行空格的 Plate A 并存。竖排书仅在 NCX 声明两个 ix。固定版两个 ix 的文字偏移相同，目标色块分别在画面高度的 20% 和 80%。
 
 在两个独立临时目录生成，逐本比对内容，三份均逐字节一致。ZIP 校验、首项 mimetype 存储方式、XML 解析及 11 条 NAV／NCX 引用的目标 ID 核对通过。仅保留生成器。界面验收按系统分项记录。
+
+### WorkOS 控制台和本机身份配置核验（2026-12-14）
+
+在已登录的 Chrome 核对项目名称、环境和应用。最初提供的控制台链接落在其他项目。SeaReader 使用独立的 Staging 项目，本机配置生成的网页和原生授权请求中的客户端 ID 均与该项目一致。控制台自助注册为 Enabled，候补名单为 Disabled。回调仅有 `https://localhost:8787/auth/callback` 和 `https://seareader-staging.onlinefreetools.org/auth/callback`，后者是默认项。未修改任一项目的设置。
+
+运行 `scripts/with-scratch.sh node website/workflow.mjs preview`，使用临时 D1 和预览服务自带证书。账户页 200，匿名身份 401，注册及 WorkOS 可用，邮件验证码关闭。网页授权地址和 iOS、Android、macOS、Windows 四份原生请求均使用本机回调及 S256。四次原生兑换在用户操作前均为 202，模拟用户取消的回调均为 303，再兑换均为 410。退出后 8787 端口和临时目录已释放。本轮核对应用归属、回调和取消授权。真实账号的设备接力另见[四端同账号验收](#workos-public-all-four-native)。
