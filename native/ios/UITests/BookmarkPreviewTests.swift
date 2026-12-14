@@ -4,6 +4,8 @@ extension MultilingualReadingTests {
     func testBookmarkPreviews() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        // Avoid iOS 18.1 XCTest's high-volume log callback during accessibility queries.
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
         let progress = app.buttons["阅读进度"].firstMatch
         let back = app.buttons["返回"].firstMatch
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "bookmark-row-"))
@@ -54,6 +56,36 @@ extension MultilingualReadingTests {
             tap(app.navigationBars.buttons["完成"].firstMatch)
             waitFor("Dismiss the bookmark editor") { progress.isHittable }
         }
+        func showRows() {
+            // The iPad sheet covers only part of the screen. Start in the list itself.
+            let header = app.staticTexts["已保存"].firstMatch
+            XCTAssertTrue(header.waitForExistence(timeout: 8), app.debugDescription)
+            let start = header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.08, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -220)))
+        }
+        func filter(_ label: String) {
+            let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "标注类型")).firstMatch
+            tap(picker)
+            tap(app.buttons[label].firstMatch)
+        }
+        func rejectWrite(_ save: XCUIElement, note: String, prefix: String) throws {
+            let files = FileManager.default
+            let index = try requestShelfDirectory("page-note-\(prefix)").appendingPathComponent("library.json")
+            let backup = index.deletingLastPathComponent().appendingPathComponent("page-note-backup.json")
+            let original = try Data(contentsOf: index)
+            try files.moveItem(at: index, to: backup)
+            defer {
+                try? files.removeItem(at: index)
+                try? files.moveItem(at: backup, to: index)
+            }
+            try files.createDirectory(at: index, withIntermediateDirectories: false)
+            try Data([1]).write(to: index.appendingPathComponent("blocker"))
+            tap(save)
+            XCTAssertTrue(app.staticTexts["无法保存标注。"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+            verifyEditorNote(note)
+            XCTAssertEqual(try Data(contentsOf: backup), original)
+            XCTAssertEqual(rows.matching(NSPredicate(format: "label CONTAINS %@", note)).count, 0)
+        }
         let books = [("Scroll Ledger", "T", "81008"), ("Scroll Harbor", "E", "83008")]
         var editedIDs: [String: String] = [:]
         var counts: [String: Int] = [:]
@@ -96,8 +128,21 @@ extension MultilingualReadingTests {
                     let field = emptyNoteField()
                     tap(field)
                     field.typeText(note)
+                    try rejectWrite(save, note: note, prefix: prefix)
                     tap(save)
+                    let edited = app.buttons[try XCTUnwrap(editedIDs[title])].firstMatch
+                    waitFor("The retry should save the note") { edited.exists && edited.label.contains(note) }
+                    tap(app.buttons["移除书签"].firstMatch)
+                    waitFor("Removing a bookmark must keep the private note and its ID") {
+                        app.buttons["添加书签"].firstMatch.exists && edited.exists && edited.label.contains(note)
+                    }
+                    verifyEditorNote(note)
+                    tap(app.buttons["添加书签"].firstMatch)
+                    waitFor("Re-adding the bookmark must retain the note") {
+                        app.buttons["移除书签"].firstMatch.exists && edited.exists && edited.label.contains(note)
+                    }
                     dismissMarks()
+                    print("APPLE_BOOKMARK_RETRY_PASS \(prefix)")
                 }
                 close()
                 print("APPLE_BOOKMARK_PREVIEW_PASS \(prefix) \(size) \(count)")
@@ -126,6 +171,30 @@ extension MultilingualReadingTests {
             openMarks()
             XCTAssertTrue(app.buttons["添加书签"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
             XCTAssertTrue(emptyNoteField().waitForExistence(timeout: 8), app.debugDescription)
+            let standalone = note + "9"
+            let field = emptyNoteField()
+            tap(field)
+            field.typeText(standalone)
+            tap(app.buttons["保存笔记"].firstMatch)
+            let separate = rows.matching(NSPredicate(format: "label CONTAINS %@", standalone)).firstMatch
+            XCTAssertTrue(app.buttons["添加书签"].firstMatch.exists)
+            if !separate.isHittable { showRows() }
+            waitFor("The standalone note must have a row") { separate.exists && rows.count == 3 }
+            let savedID = separate.identifier
+            filter("书签")
+            waitFor("Only the original two bookmarks should appear") {
+                rows.count == 2 && second.exists && !separate.exists
+            }
+            filter("笔记")
+            waitFor("Both notes must appear independently of bookmark membership") {
+                rows.count == 2 && second.exists && separate.exists
+            }
+            filter("全部标注")
+            dismissMarks()
+            openMarks()
+            verifyEditorNote(standalone)
+            if !separate.isHittable { showRows() }
+            XCTAssertEqual(separate.identifier, savedID)
             tap(second)
             waitFor("Return to the edited bookmark") { progress.isHittable && progress.value as? String == initial }
             openMarks()

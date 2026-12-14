@@ -53,7 +53,7 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, 
                             raise RuntimeError(f"{label} did not switch the system appearance to {style}")
                     if shelf_exchange and (request := re.fullmatch(
                         r"APPLE_MULTILINGUAL_REQUEST_SHELF "
-                        r"(zh-Hans|en|ja|files|selection-txt|selection-epub|selection-direct-(?:txt|epub|vertical|authored-vertical)"
+                        r"(zh-Hans|en|ja|files|page-note-[TE]|selection-txt|selection-epub|selection-direct-(?:txt|epub|vertical|authored-vertical)"
                         r"|selection-copy-(?:txt|epub|vertical|pdf)|selection-note-(?:pdf|fixed-epub))\s*", line
                     )):
                         device, directory = shelf_exchange
@@ -592,7 +592,8 @@ def verify_update(device, label, app, test_plan, previous, samples, work):
     previous_positions = saved_books()
     expected_ids = {hashlib.sha256(source.read_bytes()).hexdigest() for source in samples}
     if set(previous_positions) != expected_ids or not all(
-        anchor and len(marks) == 1 and marks[0].get("id") for anchor, marks in previous_positions.values()
+        anchor and len(marks) == 1 and marks[0].get("id") and not marks[0].get("noteOnly")
+        for anchor, marks in previous_positions.values()
     ):
         raise RuntimeError(f"{label} did not save the source anchors and bookmarks in the old library")
 
@@ -1189,7 +1190,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                         sourcePosition=dict(chapter=0 if txt else 2, offset=1963 if txt else 563))
         index.write_text(json.dumps(library, ensure_ascii=False))
     shelf_exchange = None
-    if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note", "authored-vertical-note",
+    if mode in ("book-details", "batch-shelf", "bookmark-previews", "selection-note-retry", "direct-selection-note", "authored-vertical-note",
                 "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note", "fixed-svg-note",
                 "fixed-svg-accessibility", "fixed-epub-selection", "shelf-arrival-expiry", "continuous-source-sync",
                 "vertical-find-rotation", "vertical-finish"):
@@ -1546,6 +1547,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             raise RuntimeError(f"{label} did not check both same-page bookmarks after reflow: {stages}")
         if re.findall(r"^APPLE_BOOKMARK_EDIT_PASS ([TE]) \d+$", output, re.MULTILINE) != ["T", "E"]:
             raise RuntimeError(f"{label} did not check the saved page notes after reopening and changing pages")
+        if re.findall(r"^APPLE_BOOKMARK_RETRY_PASS ([TE])$", output, re.MULTILINE) != ["T", "E"]:
+            raise RuntimeError(f"{label} did not retry the failed writes and restore both bookmarks")
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         books = json.loads((shelf / "library.json").read_text())["books"]
         for sample in samples:
@@ -1553,13 +1556,19 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             book, = (row for row in books if row["id"] == hashlib.sha256(source).hexdigest())
             chapter = 0 if book["format"] == "TXT" else 2
             first, second = original_marks[book["id"]]
-            expected = [first, dict(second, note="81008" if book["format"] == "TXT" else "83008")]
+            note = "81008" if book["format"] == "TXT" else "83008"
+            standalone = book["marks"][-1]
+            if (standalone["id"] in (first["id"], second["id"]) or
+                    standalone["chapter"] != chapter or standalone["offset"] <= 8):
+                raise RuntimeError(f"{label} standalone note lost its anchor or identity: {standalone}")
+            expected = [first, dict(second, note=note, bookmarkLabel=""),
+                        dict(id=standalone["id"], chapter=chapter, offset=standalone["offset"], note=note + "9", noteOnly=True)]
             if (book["sourcePosition"] != dict(chapter=chapter, offset=8) or
                     book["marks"] != expected or
                     (shelf / book["filename"]).read_bytes() != source):
                 raise RuntimeError(f"{label} changed data in {sample.name} at {book.get('sourcePosition')}, "
                                    f"expected {expected}, found {book['marks']}")
-            print(f"{label} {sample.name} edited only the bookmark at offset 8 and kept both IDs", flush=True)
+            print(f"{label} {sample.name} kept both bookmark IDs, the note at 8 and an independent page note", flush=True)
         return
     if mode == "continuous-source-sync":
         saved = re.findall(r"^APPLE_MULTILINGUAL_CONTINUOUS_SYNC (TXT|EPUB) (\d+) (\d+)", output, re.MULTILINE)
@@ -1686,7 +1695,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         marks = book.get("marks") or []
         # The exported context maps to its UTF-16 offset in the Apple reader's chapter.
         expected_chapter = 0 if mode == "shared-exchange" else 1
-        if anchor.get("chapter") != expected_chapter or [(mark["chapter"], mark["offset"]) for mark in marks] != [(1, 4124)]:
+        if (anchor.get("chapter") != expected_chapter or any(mark.get("noteOnly") for mark in marks)
+                or [(mark["chapter"], mark["offset"]) for mark in marks] != [(1, 4124)]):
             raise RuntimeError(f"{label} did not retain the expected EPUB anchor and bookmark: {anchor}, {marks}")
         if mode == "shared-exchange" and "APPLE_READING_DATA_REPEAT_SHARE_RETAINED_LOCAL_POSITION" not in output:
             raise RuntimeError(f"{label} did not verify the local position after repeating the system share")

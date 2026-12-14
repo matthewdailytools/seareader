@@ -3052,7 +3052,7 @@ final class MultilingualReadingTests: XCTestCase {
                         waitForMarker(sample.first)
                         openSavedMarks()
                         tap(app.buttons["添加书签"].firstMatch)
-                        XCTAssertTrue(app.buttons["保存笔记"].firstMatch.waitForExistence(timeout: 8))
+                        XCTAssertTrue(app.buttons["移除书签"].firstMatch.waitForExistence(timeout: 8))
                         tap(app.buttons["完成"].firstMatch)
                         try jump(to: XCTUnwrap(totalPages(opening)))
                     }

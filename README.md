@@ -52,7 +52,7 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only` 检查键盘、触摸书签和页笔记。测试在临时书库拒绝一次写入，核对草稿、重试结果及相邻笔记。另测系统重建页面及保存前云端名称发生变化。
 
-用 `python3 -B native/tests/verify_apple_multilingual.py --device both --bookmark-previews-only` 在 iPhone 和 iPad 的 TXT 与 EPUB 中查找同页两条书签，跳到第二条后编辑笔记。换字号、冷启动、翻页并跳回，最后按书签 ID 核对原文位置和笔记。
+用 `python3 -B native/tests/verify_apple_multilingual.py --device both --bookmark-previews-only` 检查 iPhone 和 iPad，另可选 `--device iphone-se` 复验小屏。TXT 和 EPUB 各放同页两条书签，搜索第二条后编辑笔记，临时阻断书库写入后重试，移除再添加书签。换字号并冷启动后，翻页只写一条笔记，分别按书签和笔记筛选，再跳回原位置。测试会核对原书、书签 ID、笔记正文和独立页注的归属。
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --direction-only` 复验日文左起、右起竖排和混排章节的翻页方向。两册竖排书还会查找末句、旋转屏幕、跳回首页并两次返回，逐步核对原文偏移和屏幕内的高亮。
 
