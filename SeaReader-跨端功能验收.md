@@ -7338,4 +7338,6 @@ Android 15 Pixel Tablet 的隔离模拟器持续启用 TalkBack 和触摸探索�
 
 从 `942a06fc` 构建 [APK](release/android/03b59409158c-e29df86b5368/SeaReader-Android-unsigned.apk) 与 [AAB](release/android/03b59409158c-e29df86b5368/SeaReader-Android-unsigned.aab)。Release lint、系统分享入口、APK ZIP 对齐及 APK／AAB 各四个原生库的 16 KB ELF 对齐均通过。两个归档已独立按 `SHA256SUMS` 复核。
 
-同一公开候选 APK 的测试签名副本在 Android 15 Pixel Tablet 以 200% 系统字号与系统「设置」实际分屏。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB **4／4**，四次窗口宽度均为 2560 → 1270 → 2560 px。缩窄时从原生界面核对第二章和正文，恢复后再次核对原文。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --split-large-text --apk <当前 APK>`。
+同一本地候选 APK 的测试签名副本在 Android 15 Pixel Tablet 以 200% 系统字号与系统「设置」实际分屏。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB **4／4**，四次窗口宽度均为 2560 → 1270 → 2560 px。缩窄时从原生界面核对第二章和正文，恢复后再次核对原文。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --split-large-text --apk <当前 APK>`。
+
+同一候选 APK 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 分别完成十二份样书的冷启动续读，两端各 **12／12**。样书经系统文件入口逐本导入，测试删除系统导入副本、强制停止应用，再从书库打开并核对末页与末句。日文竖排 EPUB 分别恢复到第 14／14、10／10 页，繁体 Big5 TXT 恢复到第 15／15、13–14／14 页，阿拉伯文 TXT／EPUB 也均恢复正确原文及末页。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --cold-only --apk <当前 APK>`，退出码为 0。临时构建、样书、测试签名和隔离模拟器已清理。
