@@ -987,20 +987,72 @@ final class MobileExchangeTests: XCTestCase {
         let book = try await library.importFile(fixture)
         library.update(book.id) { $0.textEncodingOverride = .windows1252 }
         let input = try WindowsReadingData.read(exchange)
-        let expected = try XCTUnwrap(input.annotations.first)
+        let expected = try XCTUnwrap(input.annotations.first { !$0.quotation.isEmpty })
+        func anchor(_ raw: String) throws -> [String: Any] {
+            let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+            XCTAssertEqual(fields["encoding"] as? String, "windows-1252")
+            return fields
+        }
+        let start = try XCTUnwrap(anchor(expected.position)["offset"] as? Int)
+        // The original fixture contains only the highlight. In the dedicated exchange
+        // it starts four characters before the break, with page notes at break ± 12.
+        let legacy = input.annotations.count == 1 && input.bookmarks.isEmpty
+        let pageNotes = legacy ? [:] : [start - 8: "独立页笔记 🌊", start + 16: "书签与页笔记 ⚓"]
+        func verifyPackage(_ data: WindowsReadingData) throws {
+            XCTAssertEqual(data.books.map(\.id), [book.id])
+            XCTAssertEqual(data.annotations.count, 1 + pageNotes.count)
+            XCTAssertEqual(data.bookmarks.count, legacy ? 0 : 1)
+            let selection = try XCTUnwrap(data.annotations.first { !$0.quotation.isEmpty })
+            XCTAssertEqual(selection.bookId, book.id)
+            XCTAssertEqual(selection.quotation, expected.quotation)
+            XCTAssertEqual(selection.highlight, "amber")
+            XCTAssertEqual(selection.note, "One note across pages")
+            let range = try anchor(selection.position)
+            XCTAssertEqual(range["offset"] as? Int, start)
+            XCTAssertEqual(range["end"] as? Int, start + expected.quotation.utf16.count)
+            var notes: [Int: String] = [:]
+            for row in data.annotations where row.quotation.isEmpty {
+                XCTAssertEqual(row.bookId, book.id)
+                XCTAssertEqual(row.highlight, "none")
+                let offset = try XCTUnwrap(anchor(row.position)["offset"] as? Int)
+                notes[offset] = row.note
+            }
+            XCTAssertEqual(notes, pageNotes)
+            if !legacy {
+                let bookmark = try XCTUnwrap(data.bookmarks.first)
+                XCTAssertEqual(bookmark.bookId, book.id)
+                XCTAssertEqual(try anchor(bookmark.position)["offset"] as? Int, start + 16)
+            }
+        }
+        try verifyPackage(input)
         let plan = try MobileExchange.prepare(input, books: library.books, directory: directory)
         XCTAssertEqual(plan.matched, 1)
         XCTAssertEqual(plan.unmapped, 0)
         try library.applyExchange(plan.changes)
+        let first = library.books.first?.marks ?? []
         try library.applyExchange(plan.changes)
         let reopened = MobileLibrary(directory: directory)
         let marks = try XCTUnwrap(reopened.books.first?.highlights)
         XCTAssertEqual(marks.count, 1)
+        XCTAssertEqual(marks.first?.chapter, 0)
+        XCTAssertEqual(marks.first?.offset, start)
         XCTAssertEqual(marks.first?.quote, expected.quotation)
         XCTAssertEqual(marks.first?.note, expected.note)
+        let saved = reopened.books.first?.marks ?? []
+        XCTAssertEqual(saved, first)
+        XCTAssertEqual(saved.map(\.offset), pageNotes.keys.sorted())
+        for row in saved {
+            XCTAssertEqual(row.chapter, 0)
+            XCTAssertEqual(row.note, pageNotes[row.offset])
+            XCTAssertEqual(row.isBookmarked, row.offset == start + 16)
+            XCTAssertTrue(row.hasSeparateNote)
+            XCTAssertEqual(row.cloudLabel, "")
+        }
         let exported = try MobileExchange.makeExport(books: reopened.books, directory: directory)
         XCTAssertEqual(exported.omitted, 0)
+        try verifyPackage(WindowsReadingData.decode(exported.data))
         try exported.data.write(to: caches.appendingPathComponent("cross-page-txt-ios.json"), options: .atomic)
+        print("APPLE_CROSS_PAGE_TXT_PASS highlight=\(start) pageNotes=\(saved.map(\.offset)) bookmarks=\(saved.filter(\.isBookmarked).count)")
     }
 
     func testTXTExchangeKeepsOneHighlightAcrossMobilePages() async throws {

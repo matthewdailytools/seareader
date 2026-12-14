@@ -4227,10 +4227,43 @@ class LibraryTestRunner : Instrumentation() {
                     val entry = store.highlightEntries(book.id).single()
                     check(entry.segments.map(TextHighlight::page) == listOf(0, 1))
                     check(entry.quote == quote && entry.note == "One note across pages")
+                    // Keep the original single-highlight fixture for older callers. The
+                    // dedicated round trip also carries one page note on each side.
+                    val pageNotes = if (crossPageTxtExchange) listOf(
+                        PageMark(0, "独立页笔记 🌊", boundary - 12, bookmarked = false),
+                        PageMark(1, "书签与页笔记 ⚓", boundary + 12, bookmarked = true)
+                    ) else emptyList()
+                    for (mark in pageNotes) {
+                        store.saveMark(book.id, mark.page, mark.note, mark.sourceOffset, bookmarked = mark.bookmarked)
+                    }
+                    check(store.marks(book.id) == pageNotes)
+                    fun verifyPackage(bytes: ByteArray) {
+                        val data = JSONObject(bytes.toString(Charsets.UTF_8))
+                        val annotations = data.getJSONArray("annotations")
+                        val bookmarks = data.getJSONArray("bookmarks")
+                        check(annotations.length() == 1 + pageNotes.size)
+                        check(bookmarks.length() == pageNotes.count { it.bookmarked })
+                        fun anchor(row: JSONObject): JSONObject {
+                            check(row.getString("bookId") == book.id)
+                            return JSONObject(row.getString("position")).also {
+                                check(it.getString("encoding") == "windows-1252")
+                            }
+                        }
+                        val rows = (0 until annotations.length()).map { annotations.getJSONObject(it) }
+                        val highlight = rows.single { it.getString("quotation") == quote }
+                        check(highlight.getString("note") == entry.note && highlight.getString("highlight") == "amber")
+                        val selection = anchor(highlight)
+                        check(selection.getInt("offset") == range.first && selection.getInt("end") == range.last + 1)
+                        for (mark in pageNotes) {
+                            val row = rows.single { it.getString("note") == mark.note }
+                            check(row.getString("quotation").isEmpty() && row.getString("highlight") == "none")
+                            check(anchor(row).getInt("offset") == mark.sourceOffset)
+                            if (mark.bookmarked) check(anchor(bookmarks.getJSONObject(0)).getInt("offset") == mark.sourceOffset)
+                        }
+                    }
                     val reexported = ReadingExchange.export(store)
                     check(reexported.omitted == 0)
-                    val row = JSONObject(reexported.bytes.toString(Charsets.UTF_8)).getJSONArray("annotations").getJSONObject(0)
-                    check(row.getString("quotation") == quote && row.getString("note") == entry.note)
+                    verifyPackage(reexported.bytes)
                     if (keepExchangeFixture) {
                         File(targetContext.cacheDir, "cross-page-txt-android.json").writeBytes(reexported.bytes)
                         File(targetContext.cacheDir, "cross-page-txt-android.txt").writeBytes(store.file(book).readBytes())
@@ -4241,14 +4274,28 @@ class LibraryTestRunner : Instrumentation() {
                     }
                     if (verifyIOSCrossPageTxt || crossPageTxtReturn != null) {
                         val input = crossPageTxtReturn?.let {
-                            android.util.Base64.decode(it, android.util.Base64.NO_WRAP).inputStream()
-                        } ?: File(targetContext.cacheDir, "cross-page-txt-ios.json").inputStream()
-                        val fromIOS = input.use { ReadingExchange.prepare(it, store) }
+                            android.util.Base64.decode(it, android.util.Base64.NO_WRAP)
+                        } ?: File(targetContext.cacheDir, "cross-page-txt-ios.json").readBytes()
+                        verifyPackage(input)
+                        // Import into an empty annotation set. A merge with Android's
+                        // own export could otherwise pass even when iOS lost a mark.
+                        store.deleteHighlightEntry(book.id, entry)
+                        for (mark in pageNotes) store.deleteMark(book.id, mark.page, mark.slot)
+                        check(store.highlightEntries(book.id).isEmpty() && store.marks(book.id).isEmpty())
+                        val fromIOS = input.inputStream().use { ReadingExchange.prepare(it, store) }
                         check(fromIOS.matched == 1 && fromIOS.unmapped == 0)
                         check(fromIOS.changes.single().highlightGroups.single() == entry)
-                        store.applyExchange(fromIOS.changes)
-                        check(store.highlightEntries(book.id).single() == entry)
-                        if (crossPageTxtExchange) report = "PASS: iOS round trip restored both segments and one annotation"
+                        check(fromIOS.changes.single().marks.sortedBy { it.page } == pageNotes)
+                        repeat(2) {
+                            store.applyExchange(fromIOS.changes)
+                            check(store.highlightEntries(book.id).single() == entry)
+                            check(store.marks(book.id) == pageNotes)
+                        }
+                        val returned = ReadingExchange.export(store)
+                        check(returned.omitted == 0)
+                        verifyPackage(returned.bytes)
+                        if (crossPageTxtExchange) report = "PASS: iOS round trip restored both segments and one annotation" +
+                            "; page notes=2, bookmarks=1, repeated import into cleared library"
                     }
                     NativeDocument.open(store.file(book), encodingOverride = TextEncoding.GB18030).use { after ->
                         store.remapTextEncoding(book.id, TextEncoding.GB18030.name, before, after, 0, 0)

@@ -8079,3 +8079,11 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 现在编辑器随阅读界面恢复原书、原文范围、输入、光标选择和样式。写入时同时检查书籍导入版本、编码、分页依据、原标注和全部分段。遇到其他编辑时拒绝覆盖，并保留当前文字。PDF 改样式保持原选区。
 - `python3 -B native/tests/verify_android_multilingual.py --device phone --annotation-drafts-only` 及 `--device tablet35` 对应流程，使用同一临时签名 Release 在两个隔离 Android 15 API 35 arm64 模拟器上验证。每台 5 组仪器均为 -1，宿主均为 0。未签名 APK SHA-256 为 `6bd72c4e0bb22d95573728b63f8000b8d8e8bdc841e6de21e6afaa124f158a48`，签名后为 `b52ea9a76ffb6379114994d5ab48d6907be6a4b0bb61dc7bc1be2f8a105e9c4f`。
 - 两端 TXT 双段、EPUB 单段修改都通过拒写、重建、重试、样式恢复和并发修改保护。PDF 第 2 页新增与修改、放大、双页、连续阅读、进程重开和 Windows v1 文件往返通过。直接选中文字的范围分别为 TXT [19,37)、横排 EPUB [39,57)、竖排 EPUB [27,45)，均回读 18 字原文。平板 TXT 有一次通过原生菜单动作分发添加笔记，未计作全程触摸。未测试杀进程恢复未保存草稿或实体设备。
+
+### 独立页笔记与书签实际往返，补齐 iOS 跨页 TXT 输入（2026-12-15）
+
+- 同一临时目录内按 README 的跨页 TXT 流程实测，Android 未签名 Release SHA-256 为 `557e575f57bae38ed4c66cd5ec73e568442eeb745c2226800bb41fec625c387c`，临时签名同一 APK 分别安装到两个全新的 Pixel 6 API 35 arm64 模拟器。
+- 首台生成 3,200 字节 Windows-1252 TXT 和 1,955 字节 Windows v1 JSON。iPhone 16 Pro 模拟器 iOS 18.1 实际接收文件，临时签名 XCTest 连续两次导入，重开书库，导出 2,062 字节 JSON。第二台 Pixel 先删除临时书的所有原标注并确认空库，再两次导入 iPhone 的原文件并复导。两台仪器均为 -1，宿主正常退出，临时文件、签名及模拟器已回收。
+- 两份 JSON 均只有 1 个书签、3 条标注。1288 为独立页笔记，1312 为带书签的页笔记，1296 至 1306（不含末位）为横跨两个页面的 10 字高亮。原文、两处中文与表情笔记、书签坐标、编码和高亮分段全部一致。此处测试 Windows v1 格式，未启动 Windows 客户端。
+- 同批 iOS 55 项全部执行通过，含上轮跳过的跨页 TXT。书签预览 3、同步 23、交换 26、书库 3。已修正新下载的云书签名称被当作页笔记导出的问题，原生下载回归另验带名称的纯书签导出后只有书签、没有虚构注释。旧书库保持可读。
+- `scripts/with-scratch.sh node website/workflow.mjs check` 本轮 27／27、Wrangler HTTP 冒烟和部署预演通过。未新建线上账号、未部署，未改 WorkOS 环境。对照[原生四端在线同步记录](#workos-public-all-four-native)时请区分本地文件交换和在线同步。

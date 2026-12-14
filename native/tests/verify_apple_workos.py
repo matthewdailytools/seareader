@@ -106,9 +106,9 @@ def verify_stage(device, stage, app, plan, sample, work, certificate, *, preflig
         raise RuntimeError(f"{stage} library title did not match the original cloud title")
     anchor = book["sourcePosition"]
     mark, = book["marks"]
-    if anchor["offset"] <= 0 or mark["offset"] <= 0:
+    if anchor["offset"] <= 0 or mark["offset"] <= 0 or mark.get("noteOnly"):
         raise RuntimeError(f"{stage} did not retain the nonzero source location and bookmark")
-    bookmark = {key: mark[key] for key in ("chapter", "offset", "note")}
+    bookmark = dict(chapter=mark["chapter"], offset=mark["offset"], label=mark.get("bookmarkLabel", mark["note"]))
     print(f"{stage} original SHA-256 {identifier} source {anchor} bookmark {bookmark}", flush=True)
     return anchor, bookmark
 

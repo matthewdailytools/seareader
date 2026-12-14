@@ -2713,8 +2713,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                                     base64.b64encode(cross_page_return.read_bytes()).decode("ascii")])
                 output = instrument(adb, *options)
                 if cross_page_return is not None:
-                    if "PASS: iOS round trip restored both segments and one annotation" not in output:
-                        raise RuntimeError(f"{key} did not verify the iOS annotation")
+                    if ("PASS: iOS round trip restored both segments and one annotation"
+                            "; page notes=2, bookmarks=1, repeated import into cleared library" not in output):
+                        raise RuntimeError(f"{key} did not verify the iOS selection, page notes and bookmark")
                 else:
                     for marker, suffix in (("TXT", "txt"), ("JSON", "json")):
                         match = re.search(rf"^CROSS_PAGE_{marker} ([A-Za-z0-9+/=]+)$", output, re.MULTILINE)

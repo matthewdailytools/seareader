@@ -1122,7 +1122,7 @@ final class MobileCloudSync: ObservableObject {
                 renameBookmark(at: previous, to: label)
                 return marks[previous].id
             } else {
-                let mark = MobileMark(chapter: target.chapter, offset: target.offset, note: label)
+                let mark = MobileMark(chapter: target.chapter, offset: target.offset, bookmarkLabel: label)
                 marks.append(mark)
                 id = mark.id
             }
