@@ -245,6 +245,9 @@ final class MobileCloudAccountTests: XCTestCase {
         }
         func openAccount() {
             app.launch()
+            let card = button("home-resume-" + digest)
+            XCTAssertTrue(card.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertTrue(card.label.contains("Page 2 of 19"), card.debugDescription)
             let settings = button("Settings")
             XCTAssertTrue(settings.waitForExistence(timeout: 25))
             settings.tap()
@@ -314,6 +317,23 @@ final class MobileCloudAccountTests: XCTestCase {
         XCTAssertTrue(upload.isEnabled)
         XCTAssertFalse(waiting.exists)
         print("APPLE_MULTILINGUAL_CLOUD_SHARE_REFRESHED")
+
+        // The remote choice has a source offset but no pagination on this device yet.
+        let back = app.navigationBars.buttons["Settings"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 12), app.debugDescription)
+        back.tap()
+        let done = button("Done")
+        XCTAssertTrue(done.waitForExistence(timeout: 12), app.debugDescription)
+        done.tap()
+        // Receiving the shared EPUB brings Library to the front behind Settings.
+        let home = button("Home")
+        XCTAssertTrue(home.waitForExistence(timeout: 12), app.debugDescription)
+        home.tap()
+        let card = button("home-resume-" + digest)
+        XCTAssertTrue(card.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(card.label.contains("Continue Reading"), card.debugDescription)
+        XCTAssertFalse(card.label.contains("Page "), card.debugDescription)
+        print("APPLE_MULTILINGUAL_CLOUD_RESUME_WITHOUT_PAGE")
     }
 
     private func shareOriginalFromSender() throws {

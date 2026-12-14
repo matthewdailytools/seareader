@@ -29,7 +29,7 @@ def verify_review(device, key, app, plan, sample, work):
 
     index = current_shelf() / "library.json"
     library = json.loads(index.read_text())
-    library["books"][0].update(opened=100, sourcePosition={"chapter": 0, "offset": 21})
+    library["books"][0].update(opened=100, location=1, readingPageCount=19, sourcePosition={"chapter": 0, "offset": 21})
     index.write_text(json.dumps(library))
     digest = hashlib.sha256(sample.read_bytes()).hexdigest()
     book_id = f"txt:{digest}"
@@ -149,7 +149,8 @@ def verify_review(device, key, app, plan, sample, work):
         raise RuntimeError(f"{key} local originals changed after sharing")
     ledger = json.loads((shelf / "CloudReading" / (identity["accountId"] + "-v1.json")).read_text())
     position = 75 if keep else 230
-    if (stored["sourcePosition"] != {"chapter": 0, "offset": position} or ledger["pending"] or
+    if (stored["sourcePosition"] != {"chapter": 0, "offset": position} or
+            stored.get("location") is not None or stored.get("readingPageCount") is not None or ledger["pending"] or
             ledger["remote"]["conflicts"] or ledger["remote"]["progress"][book_id]["anchor"] != anchor(position) or
             ledger["remote"]["books"][shared_id]["hasOriginal"]):
         raise RuntimeError(f"{key} local and cloud positions did not converge at {position}")
