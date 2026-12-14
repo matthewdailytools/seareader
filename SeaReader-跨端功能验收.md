@@ -7209,3 +7209,9 @@ Android 8.0 Pixel 2 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d
 | 阿拉伯语 | 25 | 20（RTL） |
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cold-only --apk <当前 APK>`，退出码为 0。本轮以末页和正文核对冷启动，逐列排版和手势见四端多语言专项。临时样书、签名及隔离模拟器已清理。
+
+### FMT-02／RD-01 当前 Android 8.0 的日文竖排与阿拉伯文段落方向（2026-12-14）
+
+Android 8.0 Pixel 2 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。四份日文 EPUB 通过。两份竖排样书核对注音、数字直排、原书翻页方向、物理键翻页、重开与原文返回。两份横竖混排样书分别从横排或竖排开篇，核对切入另一种章节后两侧页缘和相反方向的滑动均能前进并返回同页。
+
+同一 APK 另通过流式与混排样书的七种原书段落方向，核对阿拉伯文和英语的无障碍语种、UTF-16 选区偏移及剪贴板原文。复跑分别加 `--device api26 --direction-only --apk <当前 APK>` 和 `--device api26 --authored-epub-direction-only --apk <当前 APK>`。两轮均以 0 退出，临时构建、样书、签名及隔离模拟器已清理。
