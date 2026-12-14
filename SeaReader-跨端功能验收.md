@@ -124,7 +124,7 @@ Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩
 
 **签名前交接复核（2026-12-14）。** 读取当前本地文件，上表四份归档及两份真机样书包的 SHA-256 和 ZIP 完整性均通过。两份样书包分别按包内清单核对了 12 项和 17 项内容哈希。Apple 双归档的 20 个应用文件逐一匹配，主应用与分享扩展均为 arm64 iOS 设备目标，最低系统为 18.0，均支持 iPhone 和 iPad。两者没有包签名和嵌入描述文件。Android APK 通过 16 KB ZIP 对齐。当前机器未枚举到移动实体设备，Apple 有效签名身份为零。归档复核仅在临时目录提取可执行文件，退出后已清理。
 
-可用模拟器证据包括 [iPadOS 18.1 覆盖安装](#ipad18-current-upgrade)、[iOS 26.4 覆盖安装](#iphone26-current-upgrade)及[此前 AAB 在 16 KB 环境覆盖安装](#android16kb-current-upgrade)。真机交接时仍需执行上方四项验收，记录候选签名、实体触控和读屏、设备网络能力、真实 WorkOS 与跨端同步。
+可用模拟器证据包括 [iPadOS 18.1 覆盖安装](#ipad18-current-upgrade)、[iOS 26.4 覆盖安装](#iphone26-current-upgrade)及[当前 AAB 在 16 KB 环境覆盖安装](#android-original-account-aab-16kb)。真机交接时仍需执行上方四项验收，记录候选签名、实体触控和读屏、设备网络能力、真实 WorkOS 与跨端同步。
 
 | 真机验收项 | 每台设备需记录的证据 |
 | --- | --- |
@@ -7385,3 +7385,9 @@ iPad Pro 11 英寸（M4）的 iPadOS 18.1 隔离模拟器运行同一 Release，
 **包含原书账号归属提示的两端 Release 候选。** 从 `18ee9198` 构建上方真机交接表中的新版 Apple IPA／应用 ZIP 和 Android APK／AAB，四份归档的 SHA-256 已独立核对。Apple 包的 20 个应用文件在双归档逐一匹配，主程序与分享扩展的 App Group、10 类文档和三种界面语言通过。Android Release lint、系统分享入口、APK ZIP 对齐及 APK／AAB 各四个原生库的 16 KB ELF 对齐通过。新版 APK 的测试签名副本在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 通过 `--device both --cloud-account-switch-only`，含 200% 字号的原书限制、允许项确认和取消、账号切换后的阅读数据隔离。临时构建、签名及模拟器已清理。
 
 **当前 Android 原书传输修订在最低支持版本上的回归。** Android 8.0（API 26）Pixel 2 隔离模拟器实装候选 APK `1c667ede075cd34ec271d64b214983b799179b18e239026129451864817b5b8c` 的测试签名副本。在 200% 系统字号下核对原书账号限制提示和不可点击的受限行。另一项可上传书目打开完整书名的确认框，取消后无额外原书请求。同轮通过 A → B → A 的阅读位置及书签隔离、固定版 EPUB 的同页视口保留，以及书签冲突处理。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cloud-account-switch-only --apk <当前 APK>`，仪器结果码为 −1，脚本退出码为 0。
+
+<a id="android-original-account-aab-16kb"></a>
+
+**原书账号归属候选的 16 KB 分包升级。** Android 15 Pixel 6 隔离模拟器确认运行时页大小为 16,384 字节。从前一候选 APK `03b59409158c761509cfd6d47c039601f42a61d87d22eec218e685ec0a031df8` 升级至当前 AAB `863a9f4ee34c59c97f49cad5e1462a4e84e6665977b5287cd4461a8f7c358fba`。使用同一临时证书，核对三个分包的签名、16 KB ZIP 对齐和实际安装哈希。繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 保持第 15／15、14／14、18／18 页及原末句，三条旧书签各跳到第 1 页，标注和测试设备会话也通过恢复断言。
+
+本轮用本机缓存的 Bundletool 1.17.2 和对应运行依赖复跑 `--device phone16k --cold-only --verify-upgrade-session --verify-upgrade-annotations --verify-upgrade-bookmarks --upgrade-from <上一 APK> --bundle <当前 AAB> --bundletool <可执行文件>`，退出码为 0。直接下载工具超时，首次本地启动缺少运行依赖，补齐后通过。临时镜像、工具包装、签名、分包、构建及模拟器均已清理。
