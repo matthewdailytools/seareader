@@ -181,6 +181,8 @@ class MainActivity : Activity() {
     private var guidePosition = 0.4f
 
     private var dockedContents = false
+    private var directoryViewport: ReaderDirectoryViewport? = null
+    private var contentsDialog: AlertDialog? = null
     private val dockedContentsWidth: Int
         get() = if (dockedContents && document?.navigationContents?.isNotEmpty() == true) {
             contentsSidebarWidth(resources.configuration.screenWidthDp)
@@ -682,6 +684,8 @@ class MainActivity : Activity() {
         }
         val restoredTools = state?.getBoolean("readerTools") ?: checkpoint?.optBoolean("tools") ?: false
         dockedContents = state?.getBoolean("readerContents") ?: checkpoint?.optBoolean("contents") ?: false
+        directoryViewport = state?.getIntArray("readerDirectoryViewport")?.takeIf { it.size == 2 }
+            ?.let { ReaderDirectoryViewport(it[0], it[1]) }
         fixedZoom = (state?.getFloat("fixedZoom", 1f) ?: checkpoint?.optDouble("zoom", 1.0)?.toFloat() ?: 1f)
             .coerceIn(FixedPageView.MIN_ZOOM, FixedPageView.MAX_ZOOM)
         val fixedViewport = FixedReaderViewport.restore(state?.getBundle("fixedViewport"))
@@ -837,6 +841,7 @@ class MainActivity : Activity() {
         }
         out.putBoolean("readerTools", tools)
         out.putBoolean("readerContents", dockedContents)
+        directoryViewport?.let { out.putIntArray("readerDirectoryViewport", intArrayOf(it.chapter, it.center)) }
         val viewport = if (document != null) readerReturn else captureShelf(openingBookId = pendingOpenId) ?: readerReturn
         viewport?.let { out.putBundle("shelfViewport", it.save()) }
         for ((shelfTab, saved) in tabViewports) out.putBundle("shelfTabViewport$shelfTab", saved.save())
@@ -997,6 +1002,7 @@ class MainActivity : Activity() {
         readerOpenRequest?.cancelled = true
         cancelReaderFindStep()
         stopReadingDisplay()
+        contentsDialog?.dismiss()
         pageThumbnailDialog?.dismiss()
         illustrationDialog?.dismiss()
         encodingProgress?.dismiss()
@@ -3744,6 +3750,7 @@ class MainActivity : Activity() {
         downloadReturn = null
         fixedZoom = 1f
         dockedContents = false
+        directoryViewport = null
         jumpHistory.clear()
     }
 
@@ -3759,6 +3766,7 @@ class MainActivity : Activity() {
                            source: () -> File) {
         if (opening || document != null) return
         val request = ReaderOpenRequest(book?.id)
+        tools = restoreTools
         readerOpenRequest = request
         previewResume = preview
         updateSystemBack()
@@ -3851,7 +3859,6 @@ class MainActivity : Activity() {
                     val savedOffset = readerBook?.sourceOffset ?: preview?.offset
                     page = (savedOffset?.let(opened::pageAtOffset) ?: readerBook?.page ?: preview?.page ?: 0)
                         .coerceIn(0, opened.pageCount - 1)
-                    tools = restoreTools
                     readerSourceOffset = savedOffset ?: opened.sourceOffset(page)
                     readerBook?.let {
                         library.setPosition(it.id, page, readerSourceOffset, reopened = true,
@@ -4147,6 +4154,7 @@ class MainActivity : Activity() {
         readerBody = null
         restoredSpreadCenters = emptyMap()
         dockedContents = false
+        directoryViewport = null
         readerSwipe = null
         jumpHistory.clear()
         current = null
@@ -4330,13 +4338,10 @@ class MainActivity : Activity() {
                 hybrid -> getString(R.string.reading_progress)
                 else -> "$range / ${if (pending) "…" else count}"
             }
-            val sectionOffset = if (doc.plainTextSource != null) localReaderTextAnchor(doc) else readerSourceOffset
-            val chapter = fixedOutlineIndex?.let(doc.navigationContents::getOrNull)?.takeIf { it.page == page }
-                ?: doc.sectionAt(page, sectionOffset)
-            if (chapterList != null) {
-                val selected = chapter?.let(doc.navigationContents::indexOf) ?: -1
-                if (selected >= 0) chapterList.setItemChecked(selected, true)
-                else chapterList.clearChoices()
+            val chapter = currentChapter(doc)
+            if (chapterList != null || directoryViewport != null && doc.navigationContents.isNotEmpty()) {
+                val viewport = directoryFor(doc, chapter)
+                if (chapterList != null) viewport.bind(chapterList)
             }
             val section = chapter?.title
             val publication = doc as? Epub
@@ -4769,8 +4774,6 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(dp(sidebarWidth), -1))
                 addView(View(this@MainActivity).apply { setBackgroundColor(palette.selected) },
                     LinearLayout.LayoutParams(dp(1), -1))
-                val checked = chapterList.checkedItemPosition
-                if (checked >= 0) chapterList.setSelection(checked)
             }
             addView(body, LinearLayout.LayoutParams(0, -1, 1f))
         }
@@ -7091,6 +7094,20 @@ class MainActivity : Activity() {
     private fun chapterLabels(chapters: List<NativeDocument.ContentsEntry>) =
         chapters.map { "　".repeat(it.depth) + it.title }
 
+    private fun currentChapter(doc: NativeDocument): NativeDocument.ContentsEntry? {
+        val offset = if (doc.plainTextSource != null) localReaderTextAnchor(doc) else readerSourceOffset
+        return fixedOutlineIndex?.let(doc.navigationContents::getOrNull)?.takeIf { it.page == page }
+            ?: doc.sectionAt(page, offset)
+    }
+
+    private fun directoryFor(doc: NativeDocument, chapter: NativeDocument.ContentsEntry?): ReaderDirectoryViewport {
+        val chapters = doc.navigationContents
+        val index = if (chapter == null) -1 else directoryViewport?.chapter
+            ?.takeIf { chapters.getOrNull(it) === chapter } ?: chapters.indexOfFirst { it === chapter }
+        return directoryViewport?.takeIf { it.chapter == index }
+            ?: ReaderDirectoryViewport(index).also { directoryViewport = it }
+    }
+
     private fun contents() {
         val doc = document ?: return
         val chapters = doc.navigationContents
@@ -7102,15 +7119,22 @@ class MainActivity : Activity() {
             toggleDockedContents()
             return
         }
+        val viewport = directoryFor(doc, currentChapter(doc))
         val builder = AlertDialog.Builder(this).setTitle(getString(R.string.contents))
-            .setItems(chapterLabels(chapters).toTypedArray()) { _, index -> jumpToContentsEntry(chapters[index], index) }
+            .setSingleChoiceItems(chapterLabels(chapters).toTypedArray(), viewport.chapter) { dialog, index ->
+                dialog.dismiss()
+                jumpToContentsEntry(chapters[index], index)
+            }
             .setNegativeButton(getString(R.string.close), null)
         if (doc is Epub && doc.glossary.isNotEmpty()) {
             builder.setNeutralButton(R.string.glossary_title) { _, _ -> showGlossary(doc) }
         }
         val dialog = builder.create()
         dialog.window?.setGravity(Gravity.BOTTOM)
+        contentsDialog = dialog
+        dialog.setOnDismissListener { if (contentsDialog === dialog) contentsDialog = null }
         dialog.show()
+        viewport.bind(dialog.listView)
     }
 
     private fun numericPageInput(value: String): String? {

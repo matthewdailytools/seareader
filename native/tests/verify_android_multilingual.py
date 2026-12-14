@@ -2171,7 +2171,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
                    reader_find_continuity_only=False, pdf_find_step_only=False, epub_printed_find_only=False,
                    shelf_arrival_expiry_only=False, continuous_source_sync_only=False, chapter_reading_order_only=False,
-                   reader_bookmark_controls_only=False,
+                   directory_scroll_only=False, reader_bookmark_controls_only=False,
                    reader_interactions=False,
                    selected_text_find_only=False, selection_copy_with_source_only=False,
                    ocr_find_invalidation_only=False,
@@ -2206,7 +2206,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             print(f"Testing {key} {version}", flush=True)
             short_ui_test = version == "android-35" and (
                 reading_goals_only or cloud_account_switch_only or catalog_offline_only or shelf_arrival_expiry_only or
-                continuous_source_sync_only or chapter_reading_order_only or
+                continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or
                 catalog_refresh_position_only or catalog_return_focus_only or download_faults_only or
                 series_overview_viewport_only or pdf_find_step_only or epub_printed_find_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
@@ -2326,6 +2326,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 if not reader_interactions:
                     return
                 run(*adb, "shell", "pm", "clear", APP)
+            if directory_scroll_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "directory-scroll")
+                layout = "docked-compact-docked" if key.startswith("tablet") else "compact"
+                if f"DIRECTORY SCROLL PASS {layout} selected=32 browsed=" not in output:
+                    raise RuntimeError(f"{key} did not verify the long directory in {layout}")
+                return
             if reader_bookmark_controls_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "reader-bookmark-controls")
                 completed = set(re.findall(r"^READER BOOKMARK PASS (\S+) ", output, re.MULTILINE))
@@ -2917,6 +2923,8 @@ def main():
                        help="Check EPUB printed labels, text, numeric page suggestions and return history")
     modes.add_argument("--pdf-find-step-only", action="store_true",
                        help="Check native PDF match rectangles, batch navigation, OCR pages and return history")
+    modes.add_argument("--directory-scroll-only", action="store_true",
+                       help="Verify current and browsed chapters in a long compact or docked native directory")
     modes.add_argument("--reader-bookmark-controls-only", action="store_true",
                        help="Verify keyboard and touch bookmarks keep reading positions and page notes")
     modes.add_argument("--selected-text-find-only", action="store_true",
@@ -3058,6 +3066,9 @@ def main():
         env = dict(os.environ, ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk),
                    ANDROID_AVD_HOME=str(avds), ANDROID_EMULATOR_HOME=str(emulator_home))
         android, samples = prepare_project(work, direction_variants=args.direction_only)
+        if args.directory_scroll_only:
+            from verify_apple_multilingual import directory_scroll_fixture
+            directory_scroll_fixture(android / "app/src/androidTest/assets/multilingual")
         if args.chapter_reading_order_only:
             from FormatFeed.printed_find_fixtures import write_continuous_source_fixtures
             write_continuous_source_fixtures(android / "app/src/androidTest/assets/multilingual")
@@ -3188,6 +3199,7 @@ def main():
                            reader_find_continuity_only=args.reader_find_continuity_only,
                            pdf_find_step_only=args.pdf_find_step_only,
                            epub_printed_find_only=args.epub_printed_find_only,
+                           directory_scroll_only=args.directory_scroll_only,
                            reader_bookmark_controls_only=args.reader_bookmark_controls_only,
                            selected_text_find_only=args.selected_text_find_only,
                            selection_copy_with_source_only=args.selection_copy_with_source_only,

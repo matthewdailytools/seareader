@@ -332,6 +332,9 @@ class LibraryTestRunner : Instrumentation() {
                         }
                         "PASS: mixed Files imports retained three unique originals with matching hashes"
                     }
+                    "directory-scroll" -> verifyDirectoryScroll(::clickMultilingualControl) { owner, marker ->
+                        multilingualText(owner, marker)
+                    }
                     "reader-bookmark-controls" -> verifyReaderBookmarkControls()
                     "selected-text-find" -> verifySelectedTextFind()
                     "selection-copy-with-source" -> verifySelectionCopyWithSource()
