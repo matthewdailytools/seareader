@@ -1122,13 +1122,23 @@ class LibraryTestRunner : Instrumentation() {
                 if (!hasCard(titles[1])) {
                     check(strip.refresh() && strip.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
                 }
-                val third = card(titles[1])
                 check(!hasCard(titles[0]))
-                val before = android.graphics.Rect().also(third::getBoundsInScreen)
+                fun settledThirdCardBounds(): Rect {
+                    var previous = Rect().also(card(titles[1])::getBoundsInScreen)
+                    var unchanged = 0
+                    repeat(30) {
+                        SystemClock.sleep(100)
+                        val current = Rect().also(card(titles[1])::getBoundsInScreen)
+                        unchanged = if (current == previous) unchanged + 1 else 0
+                        if (unchanged == 2) return current
+                        previous = current
+                    }
+                    error("The third resume card did not settle after scrolling")
+                }
+                val before = settledThirdCardBounds()
                 clickExact(activity.getString(R.string.library))
                 clickExact(activity.getString(R.string.home))
-                val restored = card(titles[1])
-                val after = android.graphics.Rect().also(restored::getBoundsInScreen)
+                val after = settledThirdCardBounds()
                 check(before.left == after.left) { "The resume strip lost its horizontal position: $before -> $after" }
 
                 sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)

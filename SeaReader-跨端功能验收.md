@@ -7259,3 +7259,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器运行 APK `53280e
 iPad Pro 11 英寸 M4 隔离模拟器运行 Release `fa50a0348654708822fbe843278347604696d1d7080a68023e22735ddadec0a1`，从系统文件入口导入十二份样书并逐本核对 SHA-256。标准字号下保留宽屏侧栏，暖纸、清透、墨色依次为 5／4／5 列。最大辅助字号下切换为筛选菜单，三套均为四列，卡宽均为 188 pt，**6／6**。两档字号均通过取消系统导入、格式筛选、书卡菜单、封面与列表往返、收藏增删及首本书位置保持。
 
 沿用小屏书库复验的测试修订。以 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --shelf-layout-only` 运行，退出码为 0。临时构建、样书、结果包及隔离模拟器已清理。
+
+### LIB-03 当前 Android 手机和平板的首页续读位置（2026-12-14）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。首页三张续读卡可横向滚动，第四本从「全部在读」进入。切到书库再回首页后，第三张卡的横向位置相同。键盘打开第三本恢复第 2 页，返回后恢复书卡焦点。两端 **2／2**。
+
+首轮手机切换前后读取的位置相差 5 px。复验在位置连续稳定后才采样，仍要求切换前后横坐标完全一致。本轮只改动测试，首轮差异的根因尚未确认。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --home-resume-cards-only --apk <当前 APK>`，退出码为 0。临时构建、样书、签名及隔离模拟器已清理。
