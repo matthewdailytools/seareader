@@ -1059,6 +1059,105 @@ final class MultilingualReadingTests: XCTestCase {
         }
     }
 
+    func testHomeArrivalExpiryAcrossColdLaunches() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["home-open-library"].firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+        let index = try requestShelfDirectory("files").appendingPathComponent("library.json")
+        app.terminate()
+        XCTAssertEqual(app.state, .notRunning)
+
+        typealias JSON = [String: Any]
+        func readShelf() throws -> JSON {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: index)) as? JSON)
+        }
+        var shelf = try readShelf()
+        var books = try XCTUnwrap(shelf["books"] as? [JSON])
+        XCTAssertEqual(books.compactMap { $0["title"] as? String }, ["en", "ko"])
+        XCTAssertEqual(books.count, 2)
+        let added = "Zulu Dock"
+        let recent = "Atlas Pier"
+        let deadlineBadge = "Added Today"
+        func card(_ title: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, "TXT")).firstMatch
+        }
+        let fresh = card(added)
+        let other = card(recent)
+        var observation = ""
+        func showsArrival(_ pinned: Bool) -> Bool {
+            guard app.state == .runningForeground, fresh.exists, other.exists,
+                  let first = try? fresh.snapshot(), let second = try? other.snapshot() else { return false }
+            let a = first.frame, b = second.frame
+            observation = "\(first.label) \(a), \(second.label) \(b)"
+            guard !a.isEmpty, !b.isEmpty, app.frame.intersects(a), app.frame.intersects(b),
+                  !second.label.contains(deadlineBadge), first.label.contains(deadlineBadge) == pinned else { return false }
+            // Compare rendered grid positions, independent of accessibility traversal order.
+            let sharesRow = a.maxY > b.minY && b.maxY > a.minY
+            return sharesRow ? (pinned ? a.maxX <= b.minX : b.maxX <= a.minX)
+                             : (pinned ? a.maxY <= b.minY : b.maxY <= a.minY)
+        }
+        func waitForArrival(_ pinned: Bool, timeout: TimeInterval = 15) -> Bool {
+            let check = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in showsArrival(pinned) }, object: nil)
+            return XCTWaiter.wait(for: [check], timeout: timeout) == .completed
+        }
+
+        // Start the short deadline only after XCTest has installed and warmed up the real app.
+        // Only slow startup can re-arm the fixture. Never retry a missed foreground expiry.
+        for window: TimeInterval in [36, 90] {
+            let deadline = Date.now.addingTimeInterval(window)
+            let imported = deadline.timeIntervalSinceReferenceDate - 86_400
+            books[0]["title"] = added
+            books[0]["imported"] = imported
+            books[0]["hiddenFromContinue"] = true
+            books[1]["title"] = recent
+            books[1]["imported"] = imported - 86_400
+            books[1]["opened"] = imported + 80_000
+            books[1]["hiddenFromContinue"] = true
+            shelf["books"] = books
+            try JSONSerialization.data(withJSONObject: shelf).write(to: index, options: .atomic)
+
+            var observations: [String] = []
+            for _ in 0..<2 {
+                app.launch()
+                let ready = waitForArrival(true, timeout: min(15, max(1, deadline.timeIntervalSinceNow)))
+                if deadline.timeIntervalSinceNow < 9 { break }
+                XCTAssertTrue(ready, "New book is not labeled and pinned. \(observation) \(app.debugDescription)")
+                observations.append("\(deadline.timeIntervalSinceNow)s remaining \(observation)")
+                if observations.count == 1 {
+                    app.terminate()
+                    XCTAssertEqual(app.state, .notRunning)
+                }
+            }
+            if observations.count != 2 {
+                app.terminate()
+                XCTAssertEqual(app.state, .notRunning)
+                print("APPLE_MULTILINGUAL_ARRIVAL_SETUP_TIMEOUT window=\(window)")
+                continue
+            }
+            print("APPLE_MULTILINGUAL_ARRIVAL_PASS pinned \(observations[0])")
+            print("APPLE_MULTILINGUAL_ARRIVAL_PASS cold-pinned \(observations[1])")
+
+            // No foreground/background transitions, gestures, refreshes or clock overrides here.
+            RunLoop.current.run(until: deadline.addingTimeInterval(-4))
+            XCTAssertTrue(showsArrival(true), "Shelf changed before the deadline. \(observation)")
+            RunLoop.current.run(until: deadline)
+            XCTAssertTrue(waitForArrival(false), "Badge or pin survived automatic expiry. \(observation)")
+            print("APPLE_MULTILINGUAL_ARRIVAL_PASS foreground-expired \(Date.now.timeIntervalSince(deadline))s \(observation)")
+            app.terminate()
+            XCTAssertEqual(app.state, .notRunning)
+            app.launch()
+            XCTAssertTrue(waitForArrival(false), "Expired badge or pin returned after a cold launch. \(observation)")
+            let saved = try XCTUnwrap(readShelf()["books"] as? [JSON])
+            let arrival = try XCTUnwrap(saved.first { $0["title"] as? String == added })
+            XCTAssertEqual(try XCTUnwrap(arrival["imported"] as? Double), imported, accuracy: 0.001)
+            print("APPLE_MULTILINGUAL_ARRIVAL_PASS cold-expired \(observation)")
+            return
+        }
+        XCTFail("Two cold launches did not fit in the extended arrival window")
+    }
+
     func testHomeResumeCardsAndReturn() {
         continueAfterFailure = false
         let app = XCUIApplication()

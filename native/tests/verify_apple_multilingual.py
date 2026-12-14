@@ -1051,7 +1051,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         prepare_shelf_drop_files(device, app, samples)
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
-    elif geometry_mode or mode in ("home-resume", "progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
+    elif geometry_mode or mode in ("home-resume", "shelf-arrival-expiry", "progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "pdf-find-step", "epub-find-step", "epub-printed-find",
                  "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility"):
@@ -1094,7 +1094,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     shelf_exchange = None
     if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note", "authored-vertical-note",
                 "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note", "fixed-svg-note",
-                "fixed-svg-accessibility", "fixed-epub-selection"):
+                "fixed-svg-accessibility", "fixed-epub-selection", "shelf-arrival-expiry"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -1105,7 +1105,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
-    if geometry_mode or mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
+    if geometry_mode or mode in ("directory-scroll", "shelf-drop", "shelf-arrival-expiry", "series-overview", "selection-note-retry",
                  "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility",
                  "fixed-epub-selection", "epub-find-step", "pdf-find-step", "epub-printed-find", "fixed-epub-preview-search"):
@@ -1157,6 +1157,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "shelf-drop": "testDropsTypedBookRepresentationsIntoShelf",
         "series-overview": "testSeriesOverviewRestoresViewportThroughVolumeAndColdReturn",
         "home-resume": "testHomeResumeCardsAndReturn",
+        "shelf-arrival-expiry": "testHomeArrivalExpiryAcrossColdLaunches",
         "big5": "testBig5ManualEncodingSurvivesColdReopen",
         "direction": "testReadingPageEdges",
         "study-cards": "testEPUBStudyCardsAcrossLayouts",
@@ -1414,6 +1415,21 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
             raise RuntimeError(f"{label} changed the source EPUB")
         print(f"{label} preserved the original authored vertical EPUB bytes", flush=True)
+        return
+    if mode == "shelf-arrival-expiry":
+        stages = re.findall(r"^APPLE_MULTILINGUAL_ARRIVAL_PASS (\S+)", output, re.MULTILINE)
+        if stages != ["pinned", "cold-pinned", "foreground-expired", "cold-expired"]:
+            raise RuntimeError(f"{label} did not cover each side of the arrival deadline: {stages}")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        books = json.loads((shelf / "library.json").read_text())["books"]
+        if len(books) != len(samples):
+            raise RuntimeError(f"{label} lost or duplicated a book while refreshing the home shelf")
+        for sample in samples:
+            source = sample.read_bytes()
+            book, = (book for book in books if book["id"] == hashlib.sha256(source).hexdigest())
+            if (shelf / book["filename"]).read_bytes() != source:
+                raise RuntimeError(f"{label} changed {sample.name} while refreshing the home shelf")
+        print(f"{label} verified Added Today and shelf order before and after expiry, including cold launches", flush=True)
         return
     if mode == "home-resume":
         if "APPLE_MULTILINGUAL_HOME_RESUME_PASS" not in output.splitlines():
@@ -1760,6 +1776,8 @@ def main():
                        help="Drag typed book attachments into the native shelf from disposable sources")
     modes.add_argument("--home-resume-only", dest="mode", action="store_const", const="home-resume",
                        help="Open the third home resume card and the fourth book from the full list")
+    modes.add_argument("--shelf-arrival-expiry-only", dest="mode", action="store_const", const="shelf-arrival-expiry",
+                       help="Verify new-book pinning and automatic 24-hour expiry through two cold launches")
     modes.add_argument("--series-overview-only", dest="mode", action="store_const", const="series-overview",
                        help="Open book details, choose a volume and restore the filtered series after cold launch")
     modes.add_argument("--selection-note-retry-only", dest="mode", action="store_const", const="selection-note-retry",
@@ -1845,6 +1863,8 @@ def main():
             samples = [pdf, pdf_note_fallback_fixture(pdf.parent)] if args.mode == "pdf-selection-note" else copy_fixtures
         if args.mode == "shelf-drop":
             samples = prepare_shelf_drop_sources(ios)
+        if args.mode == "shelf-arrival-expiry":
+            samples = [fixtures / "en.txt", fixtures / "ko.txt"]
         if args.mode == "home-resume":
             from FormatFeed.fixtures import pdf_book
 
