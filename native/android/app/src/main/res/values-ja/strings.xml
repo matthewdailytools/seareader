@@ -509,6 +509,7 @@
     <string name="cloud_chapter_offset">第 %1$d 章、テキスト位置 %2$d</string>
     <string name="cloud_page_position">%1$d ページ</string>
     <string name="cloud_originals">原本を転送</string>
+    <string name="cloud_original_other_account">%1$s：この原本は別のアカウントに関連付けられています。</string>
     <string name="cloud_no_original_transfer">転送できる原本はありません。</string>
     <string name="cloud_upload_title">%1$s をアップロード</string>
     <string name="cloud_download_title">%1$s をダウンロード</string>

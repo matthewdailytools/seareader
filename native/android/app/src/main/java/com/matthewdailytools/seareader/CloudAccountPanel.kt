@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -276,16 +277,21 @@ internal class CloudAccountPanel(
             val books = originals.filter { book ->
                 book.id !in local.foreign && if (book.original) book.id !in local.available else book.id in local.available
             }
-            if (books.isEmpty()) {
+            val blocked = originals.filter { it.id in local.foreign }
+            if (books.isEmpty() && blocked.isEmpty()) {
                 AlertDialog.Builder(activity).setTitle(R.string.cloud_originals).setMessage(R.string.cloud_no_original_transfer)
                     .setPositiveButton(R.string.close, null).show()
                 return@runTask
             }
             val labels = books.map { book ->
                 activity.getString(if (book.original) R.string.cloud_download_title else R.string.cloud_upload_title, book.title)
-            }.toTypedArray()
-            AlertDialog.Builder(activity).setTitle(R.string.cloud_originals).setItems(labels) { _, index ->
-                val book = books[index]
+            } + blocked.map { activity.getString(R.string.cloud_original_other_account, it.title) }
+            val rows = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, labels) {
+                override fun areAllItemsEnabled() = blocked.isEmpty()
+                override fun isEnabled(position: Int) = position in books.indices
+            }
+            AlertDialog.Builder(activity).setTitle(R.string.cloud_originals).setAdapter(rows) { _, index ->
+                val book = books.getOrNull(index) ?: return@setAdapter
                 if (book.original) transferOriginal(current, book)
                 else AlertDialog.Builder(activity).setTitle(R.string.cloud_upload_original)
                     .setMessage(activity.getString(R.string.cloud_upload_confirmation, book.title))

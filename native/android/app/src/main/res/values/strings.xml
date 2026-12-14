@@ -515,6 +515,7 @@
     <string name="cloud_chapter_offset">第 %1$d 章，文本偏移 %2$d</string>
     <string name="cloud_page_position">第 %1$d 页</string>
     <string name="cloud_originals">原书传输</string>
+    <string name="cloud_original_other_account">%1$s：此原书已与另一账号关联。</string>
     <string name="cloud_no_original_transfer">当前没有可传输的原书。</string>
     <string name="cloud_upload_title">上传 %1$s</string>
     <string name="cloud_download_title">下载 %1$s</string>

@@ -513,6 +513,7 @@
     <string name="cloud_chapter_offset">Chapter %1$d, text offset %2$d</string>
     <string name="cloud_page_position">Page %1$d</string>
     <string name="cloud_originals">Transfer originals</string>
+    <string name="cloud_original_other_account">%1$s: This original is associated with another account.</string>
     <string name="cloud_no_original_transfer">There are no originals available to transfer.</string>
     <string name="cloud_upload_title">Upload %1$s</string>
     <string name="cloud_download_title">Download %1$s</string>

@@ -287,7 +287,7 @@ class LibraryTestRunner : Instrumentation() {
                     "localized-preview" -> verifyLocalizedPreviewRecovery()
                     "pending-reader-back" -> verifyPendingReaderBack()
                     "cloud-account-switch" -> listOf(
-                        verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns),
+                        verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
                         verifyCloudBookmarkConflicts(targetContext, ::exerciseBookmarkReviewPanel)
                     ).joinToString("\n")
                     "cloud-offline-sign-out" -> listOf(verifyCloudAccountRecovery(), verifyCloudOfflineSignOut(),
@@ -1441,6 +1441,27 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun clickAccessibilityNode(label: String) {
         check(waitForAccessibilityNode(label) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    private fun exerciseOriginalsPanel(storage: Context, library: Library, api: CloudApiClient,
+                                       blockedTitle: String, allowedTitle: String) {
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val panel = CloudAccountPanel(activity, library, api, storage) {}
+        try {
+            runOnMainSync(panel::show)
+            clickAccessibilityNode(activity.getString(R.string.cloud_sync_now))
+            clickAccessibilityNode(activity.getString(R.string.cloud_originals))
+            val blocked = activity.getString(R.string.cloud_original_other_account, blockedTitle)
+            val allowed = activity.getString(R.string.cloud_upload_title, allowedTitle)
+            val blockedRow = waitForAccessibilityNode(blocked) { it.isVisibleToUser && it.text?.toString() == blocked }
+            check(!blockedRow.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitForAccessibilityNode(allowed) { it.isVisibleToUser && it.text?.toString() == allowed }
+            clickAccessibilityNode(activity.getString(R.string.close))
+        } finally {
+            runOnMainSync { panel.close(); activity.finish() }
+            waitForIdleSync()
+        }
     }
 
     private fun exerciseBookmarkReviewPanel(storage: Context, library: Library, api: CloudApiClient,

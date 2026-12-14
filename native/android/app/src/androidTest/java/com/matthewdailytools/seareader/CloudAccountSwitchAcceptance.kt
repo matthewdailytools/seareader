@@ -18,7 +18,8 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import javax.net.ssl.HttpsURLConnection
 
-internal fun verifyCloudAccountSwitch(context: Context, removeCloudColumns: (SQLiteDatabase) -> Unit): String {
+internal fun verifyCloudAccountSwitch(context: Context, removeCloudColumns: (SQLiteDatabase) -> Unit,
+                                     verifyOriginalsPanel: (Context, Library, CloudApiClient, String, String) -> Unit): String {
     val fixedProof = verifyFixedEpubCloudAnchors(context)
     val name = "cloud-switch-${UUID.randomUUID()}"
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
@@ -123,6 +124,8 @@ internal fun verifyCloudAccountSwitch(context: Context, removeCloudColumns: (SQL
                 val blocked = runCatching { sync.download(session, foreign.cloudOriginal) }.exceptionOrNull()
                 check(blocked is CloudApiFailure && blocked.code == "book_missing")
             }
+            check(server.accountB.originalRequests.isEmpty())
+            verifyOriginalsPanel(scratch, library, api, downloaded.title, shared.title)
             check(server.accountB.originalRequests.isEmpty())
             sync.upload(session, shared.id)
             check(server.accountB.originalRequests == listOf("PUT" to shared.id))
