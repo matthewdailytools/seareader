@@ -234,6 +234,7 @@ struct SeaReaderCloudOperation: Codable, Equatable, Sendable {
         var percent: Double?
         var label: String?
         var candidateId: String?
+        var candidateCount: Int?
     }
 
     let opId: String
@@ -265,13 +266,15 @@ struct SeaReaderCloudOperation: Codable, Equatable, Sendable {
         if type == .progressResolve {
             struct Resolution: Encodable {
                 let candidateId: String?
+                let candidateCount: Int?
                 func encode(to encoder: Encoder) throws {
                     var fields = encoder.container(keyedBy: CandidateKey.self)
                     try fields.encode(candidateId, forKey: .candidateId)
+                    try fields.encodeIfPresent(candidateCount, forKey: .candidateCount)
                 }
-                enum CandidateKey: String, CodingKey { case candidateId }
+                enum CandidateKey: String, CodingKey { case candidateId, candidateCount }
             }
-            try fields.encode(Resolution(candidateId: value?.candidateId), forKey: .value)
+            try fields.encode(Resolution(candidateId: value?.candidateId, candidateCount: value?.candidateCount), forKey: .value)
         } else {
             try fields.encodeIfPresent(value, forKey: .value)
         }

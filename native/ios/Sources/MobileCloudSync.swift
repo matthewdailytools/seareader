@@ -123,10 +123,18 @@ private struct MobileCloudObserved: Codable, Equatable {
     var bookmarks: [String: Bookmark] = [:]
 }
 
+struct MobileCloudLocalPosition: Codable, Equatable {
+    let source: ReadingPosition?
+    let page: Int?
+    let encoding: ReaderTextEncoding?
+}
+
 private struct MobileCloudLedger: Codable {
     var remote: MobileCloudRemote?
     var observed: [String: MobileCloudObserved] = [:]
     var pending: [SeaReaderCloudOperation] = []
+    // Only one progress choice can be submitted at a time. This snapshot stays on this device.
+    var pendingChoicePosition: MobileCloudLocalPosition?
     var declinedBookmarks: Set<String> = []
     var deletedBooks: Set<String> = []
 }
@@ -187,7 +195,7 @@ final class MobileCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
         case browserUnavailable, signInRetrying, originalTooLarge, originalMismatch, originalOtherAccount, storage, deviceRevoked
-        case originalUploaded, originalDownloaded, originalChanged
+        case originalUploaded, originalDownloaded, originalChanged, progressChanged
         case signOutUnconfirmed, signOutStorageFailed
 
         var title: String {
@@ -210,15 +218,26 @@ final class MobileCloudSync: ObservableObject {
             case .originalUploaded: String(localized: "原书已上传。", table: "MobileCloud")
             case .originalDownloaded: String(localized: "原书已下载。", table: "MobileCloud")
             case .originalChanged: String(localized: "云端书目已更新，请先轻点「立即同步」。", table: "MobileCloud")
+            case .progressChanged: String(localized: "阅读位置已变化，本次选择未生效。请重新核对。", table: "MobileCloud")
             case .storage: String(localized: "无法保存同步状态，请检查书库和磁盘空间。", table: "MobileCloud")
             case .deviceRevoked: String(localized: "已撤销设备登录。", table: "MobileCloud")
             }
         }
     }
 
+    struct ProgressReview: Identifiable, Equatable {
+        let accountID: String
+        let book: SeaReaderCloudBook
+        let local: MobileCloudLocalPosition?
+        let current: SeaReaderCloudProgress
+        let candidates: [SeaReaderCloudConflict]
+        var id: String { book.id }
+    }
+
     struct Resolution {
-        let bookID: String
+        let review: ProgressReview
         let candidateID: String?
+        var bookID: String { review.id }
     }
 
     struct BookmarkReview: Identifiable, Equatable {
@@ -253,7 +272,7 @@ final class MobileCloudSync: ObservableObject {
     @Published private(set) var browserURL: URL?
     @Published private(set) var message: Message?
     @Published private(set) var shelf: [SeaReaderCloudBook] = []
-    @Published private(set) var conflicts: [SeaReaderCloudConflict] = []
+    @Published private(set) var conflicts: [ProgressReview] = []
     @Published private(set) var bookmarkReviews: [BookmarkReview] = []
     @Published private(set) var unavailable: [String] = []
     @Published private(set) var devices: [SeaReaderCloudDevice]?
@@ -375,9 +394,9 @@ final class MobileCloudSync: ObservableObject {
     private func activate(_ account: SeaReaderCloudIdentity) throws {
         let ledger = try files.ledger(account: account.accountId)
         ownership = try files.ownership()
+        identity = account
         show(ledger.remote)
         bookmarkReviews = reviews(ledger.declinedBookmarks, remote: ledger.remote, local: ledger.observed)
-        identity = account
     }
 
     func signOut() async {
@@ -433,6 +452,11 @@ final class MobileCloudSync: ObservableObject {
 
     func synchronize(resolving resolution: Resolution? = nil) async {
         guard let account = identity?.accountId else { return }
+        if let resolution, resolution.review.accountID != account || !conflicts.contains(resolution.review) ||
+            (resolution.candidateID != nil && !resolution.review.candidates.contains { $0.id == resolution.candidateID }) {
+            message = .progressChanged
+            return
+        }
         await perform { try await synchronize(account: account, resolving: resolution) }
     }
 
@@ -584,9 +608,28 @@ final class MobileCloudSync: ObservableObject {
         shelf = remote?.books.values.sorted {
             $0.title == $1.title ? $0.id < $1.id : $0.title.localizedStandardCompare($1.title) == .orderedAscending
         } ?? []
-        conflicts = remote?.conflicts.values.sorted {
-            $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt > $1.createdAt
-        } ?? []
+        conflicts = progressReviews(remote)
+    }
+
+    private func localProgress(_ id: String, account: String) -> MobileCloudLocalPosition? {
+        guard let book = library.books.first(where: { $0.cloudID == id }),
+              ownership.contains(book, account: account),
+              ownership.progress[book.id].map({ $0 == account }) ?? true,
+              book.sourcePosition != nil || book.location != nil else { return nil }
+        return MobileCloudLocalPosition(source: book.sourcePosition, page: book.location, encoding: book.textEncodingOverride)
+    }
+
+    private func progressReviews(_ remote: MobileCloudRemote?) -> [ProgressReview] {
+        guard let remote, let account = identity?.accountId else { return [] }
+        let groups = Dictionary(grouping: remote.conflicts.values, by: \.bookId)
+        return groups.keys.sorted().compactMap { id in
+            guard let book = remote.books[id], let current = remote.progress[id], let rows = groups[id] else { return nil }
+            let candidates = rows.sorted {
+                $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt > $1.createdAt
+            }
+            return ProgressReview(accountID: account, book: book, local: localProgress(id, account: account),
+                                  current: current, candidates: candidates)
+        }
     }
 
     private func reviews(_ declined: Set<String>, remote: MobileCloudRemote?,
@@ -617,16 +660,36 @@ final class MobileCloudSync: ObservableObject {
         return remote
     }
 
-    private func sendPending(_ ledger: inout MobileCloudLedger, account: String) async throws -> Bool {
+    private struct PushReport {
         var attention = false
+        var changedChoices: Set<String> = []
+    }
+
+    private func sendPending(_ ledger: inout MobileCloudLedger, account: String, report: inout PushReport) async throws {
+        // A pre-upgrade choice has no candidate count. Replaying it could clear positions the user never saw.
+        let expectedPosition = ledger.pendingChoicePosition
+        let previousCount = ledger.pending.count
+        ledger.pending.removeAll { operation in
+            guard operation.type == .progressResolve,
+                  (operation.value?.candidateCount ?? 0) < 1 ||
+                  expectedPosition != localProgress(operation.id, account: account) else { return false }
+            report.changedChoices.insert(operation.id)
+            return true
+        }
+        if ledger.pending.count != previousCount {
+            ledger.pendingChoicePosition = nil
+            try files.save(ledger, account: account)
+        }
         while !ledger.pending.isEmpty {
             let batch = Array(ledger.pending.prefix(20))
             let receipts = try await client.push(batch)
             var completed = Set<String>()
             for (operation, receipt) in zip(batch, receipts) where receipt.code != "retry_later" {
                 completed.insert(operation.opId)
+                if operation.type == .progressResolve { ledger.pendingChoicePosition = nil }
                 guard receipt.status == .rejected || receipt.status == .conflict else { continue }
-                if receipt.code != "progress_conflict" { attention = true }
+                if operation.type == .progressResolve { report.changedChoices.insert(operation.id) }
+                if receipt.code != "progress_conflict" { report.attention = true }
                 if operation.type == .bookUpsert, receipt.code == "record_deleted" {
                     ledger.deletedBooks.insert(operation.id)
                 }
@@ -639,7 +702,6 @@ final class MobileCloudSync: ObservableObject {
             try files.save(ledger, account: account)
             guard completed.count == batch.count else { throw SeaReaderCloudError.server(status: 503, code: "retry_later") }
         }
-        return attention
     }
 
     private func document(for book: MobileBook) async throws -> ReaderDocument {
@@ -714,9 +776,20 @@ final class MobileCloudSync: ObservableObject {
                              reviewing bookmark: BookmarkResolution? = nil) async throws {
         var ledger = try files.ledger(account: account)
         ownership = try files.ownership()
-        var attention = try await sendPending(&ledger, account: account)
+        var report = PushReport()
+        try await sendPending(&ledger, account: account, report: &report)
+        var attention = false
         let previous = ledger.remote
         var remote = try await refresh(previous)
+        if let resolution {
+            let latest = progressReviews(remote)
+            // A choice clears all candidates for the book. Never apply it to a different set of positions.
+            guard !report.changedChoices.contains(resolution.bookID), latest.contains(resolution.review) else {
+                conflicts = latest
+                message = .progressChanged
+                return
+            }
+        }
         var captures: [String: Capture] = [:]
         var books: [String: MobileBook] = [:]
         var unavailableIDs = Set<String>()
@@ -730,12 +803,18 @@ final class MobileCloudSync: ObservableObject {
         }
 
         var operations: [SeaReaderCloudOperation] = []
-        if let resolution, let progress = remote.progress[resolution.bookID], let book = remote.books[resolution.bookID],
-           remote.conflicts.values.contains(where: {
-               $0.bookId == book.id && (resolution.candidateID == nil || $0.id == resolution.candidateID)
-           }) {
-            operations.append(.init(type: .progressResolve, id: book.id, baseRev: progress.rev,
-                                    value: .init(candidateId: resolution.candidateID), restoredAtRev: book.restoredAtRev))
+        if let resolution {
+            let review = resolution.review
+            // Loading a book can suspend while another iPad window moves to a different page.
+            guard review.local == localProgress(review.id, account: account) else {
+                conflicts = progressReviews(remote)
+                message = .progressChanged
+                return
+            }
+            ledger.pendingChoicePosition = review.local
+            operations.append(.init(type: .progressResolve, id: review.id, baseRev: review.current.rev,
+                                    value: .init(candidateId: resolution.candidateID, candidateCount: review.candidates.count),
+                                    restoredAtRev: review.book.restoredAtRev))
         }
         if let bookmark {
             let reviewed = bookmark.review
@@ -804,13 +883,13 @@ final class MobileCloudSync: ObservableObject {
         for (id, capture) in captures where !capture.unavailable { ledger.observed[id] = capture.local }
         ledger.pending = operations
         try files.save(ledger, account: account)
-        if try await sendPending(&ledger, account: account) { attention = true }
+        try await sendPending(&ledger, account: account, report: &report)
         if !operations.isEmpty { remote = try await refresh(ledger.remote) }
 
         for id in captures.keys.sorted() {
             guard let capture = captures[id], let book = books[id], remote.books[id] != nil else { continue }
             let applied = try await apply(remote, to: book, id: id, account: account, expected: capture.local,
-                                          declined: ledger.declinedBookmarks)
+                                          declined: ledger.declinedBookmarks, skipProgress: report.changedChoices.contains(id))
             if applied.unavailable { unavailableIDs.insert(id) }
             if applied.deferred { attention = true }
             if !capture.unavailable { ledger.observed[id] = applied.observed }
@@ -823,14 +902,18 @@ final class MobileCloudSync: ObservableObject {
         show(remote)
         bookmarkReviews = reviews(ledger.declinedBookmarks, remote: remote, local: ledger.observed)
         unavailable = unavailableIDs.compactMap { remote.books[$0]?.title ?? books[$0]?.title }.sorted()
-        message = attention || !unavailable.isEmpty || !conflicts.isEmpty || !ledger.declinedBookmarks.isEmpty
+        if !report.changedChoices.isEmpty {
+            message = .progressChanged
+            return
+        }
+        message = attention || report.attention || !unavailable.isEmpty || !conflicts.isEmpty || !ledger.declinedBookmarks.isEmpty
             ? .attention : .complete
     }
 
     private func apply(_ remote: MobileCloudRemote, to original: MobileBook, id: String, account: String,
-                       expected: MobileCloudObserved, declined: Set<String>)
+                       expected: MobileCloudObserved, declined: Set<String>, skipProgress: Bool = false)
         async throws -> (observed: MobileCloudObserved, deferred: Bool, unavailable: Bool) {
-        let canApplyProgress = (ownership.progress[original.id].map { $0 == account } ?? true) &&
+        let canApplyProgress = !skipProgress && (ownership.progress[original.id].map { $0 == account } ?? true) &&
             !remote.conflicts.values.contains { $0.bookId == id }
         let progress = canApplyProgress ? remote.progress[id] : nil
         let bookmarks = remote.bookmarks.values.filter { $0.bookId == id && !declined.contains($0.id) }

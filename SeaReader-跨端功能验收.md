@@ -7442,3 +7442,14 @@ Android 15 Pixel 6 模拟器使用隔离服务和原生账户页，Release APK S
 用 [单本传输验收](#mobile-single-original-dec14) 同一 APK 和命令在 Android 15 Pixel 6、Android 14 Pixel Tablet 两个独立模拟器顺序运行。两端均通过 6／6 组，均为 `INSTRUMENTATION_CODE: -1`，总退出码为 0。覆盖 TXT／EPUB 题名作者和原件恢复、固定版 EPUB 同页位置及跨页修改、SQLite v30 与账号 A → B → A 隔离、单本原书传输、阅读位置冲突、书签冲突界面。使用隔离的模拟同步服务。原书和书签走原生界面，进度冲突通过原生同步代码和落盘数据核验。
 
 进度复核先后改变云端当前版本和候选列表，旧选择均未提交。选中第二项后本机偏移为 12，保留云端时明确传空候选 ID。升级前缺少候选数量的旧选择退出待发队列，旁边的书签按原操作 ID 送达。本机后来读到偏移 24 时，旧选择被阻止。同步位置后，服务端在确认请求到达时又新增一个候选，客户端保留三项备选及当前本机位置，重新选择后落到偏移 27。提交后新增候选的并发保护需要同步服务部署候选数量校验。本轮仅对本地服务验证了该校验。
+
+<a id="apple-progress-review-dec14"></a>
+### iPhone 与 iPad 共用的阅读位置复核和单本传输回归（2026-12-14）
+
+在 iPad Pro 11 英寸 M4 模拟器、iPadOS 18.1、arm64 Release 上运行 [MobileCloudSyncTests](native/ios/Tests/MobileCloudSyncTests.swift)，**17／17** 通过，零失败，用时 81.754 秒。使用 `native/ios/check.sh`，指定 `-configuration Release ENABLE_TESTABILITY=YES -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileCloudSyncTests`。使用独立测试书库、钥匙串和模拟服务，结束后已移除临时设备与构建目录。真实授权和下载另见[两台设备 WorkOS 联调](#mobile-single-original-dec14)。
+
+- 每本书把本机位置、云端位置和各设备的候选放在一起。选中第二个候选及保留云端两次提交分别核对候选数 2 和 1。本书被删除再恢复、进度版本更新、出现新候选时，旧确认失效。
+- 在列表打开后翻页、加载文档时另一窗口翻页、服务端在提交时增加候选、断网后本机继续阅读并重启，均保留新位置供重新选择。升级时跳过不带候选数量的旧选择，同一队列的书签按之前的操作 ID 重试成功。
+- 单本原书传输不清空待发队列、不推进全库游标，换账号或书目恢复后无法沿用旧上传确认。固定版 EPUB 同页视口、PDF／TXT／EPUB 定位、书签冲突、WorkOS 重开与临时错误重试、离线退出和账号隔离同轮通过。此次按模型与实际存储验收，新的冲突按钮读屏文案仍需 VoiceOver 实机复核。
+
+同日 `scripts/with-scratch.sh node website/workflow.mjs check` 完整检查通过，包括临时 D1 四次迁移、网站与 Worker 测试、预览检查和部署预演。默认内测入口的 `/api/v1/auth/availability` 返回注册已开放、WorkOS 已启用、旧验证码入口已关闭。未发布新 Worker，未更改账号白名单。

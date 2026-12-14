@@ -56,3 +56,12 @@
 "上传本机书签" = "Upload Local Bookmark";
 "登录服务暂时无法连接，正在重试。" = "The sign-in service is temporarily unavailable. Retrying…";
 "此原书已与另一账号关联。" = "This original is associated with another account.";
+"阅读位置已变化，本次选择未生效。请重新核对。" = "Reading positions have changed. Your choice was not applied. Review the latest positions.";
+"本机阅读位置（选择后将替换）" = "Position on this device (replaced when you choose)";
+"保留《%@》的云端位置" = "Keep the cloud position for “%@”";
+"《%@》使用 %@ 的候选位置 %lld" = "For “%@”, use the position from %@, option %lld";
+"云端阅读位置" = "Current cloud position";
+"选定一个位置后，这本书的其他候选位置将被清除。" = "Choosing a position clears the other options for this book.";
+"正文位置 %lld" = "Text position %lld";
+"第 %lld 章，章内位置 %lld" = "Chapter %lld, position %lld";
+"第 %lld 页" = "Page %lld";

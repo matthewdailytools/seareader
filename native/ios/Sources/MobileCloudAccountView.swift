@@ -132,29 +132,40 @@ struct MobileCloudAccountView: View {
 
     private var conflicts: some View {
         Section {
-            ForEach(cloud.conflicts) { candidate in
+            ForEach(cloud.conflicts) { review in
                 VStack(alignment: .leading, spacing: 8) {
-                    if let title = cloud.shelf.first(where: { $0.id == candidate.bookId })?.title {
-                        Text(verbatim: title).font(.headline)
-                    }
-                    if let percent = candidate.percent {
-                        LabeledContent {
-                            Text(percent / 100, format: .percent.precision(.fractionLength(0)))
-                        } label: {
-                            Text(verbatim: candidate.deviceName)
+                    Text(verbatim: review.book.title).font(.headline)
+                    if let local = review.local {
+                        Text("本机阅读位置（选择后将替换）", tableName: "MobileCloud").font(.subheadline.bold())
+                        if let source = local.source {
+                            positionText(source, format: review.book.format).foregroundStyle(.secondary)
+                        } else if let page = local.page, page >= 0, page < Int.max {
+                            Text("第 \(page + 1) 页", tableName: "MobileCloud").foregroundStyle(.secondary)
                         }
-                    } else {
-                        Text(verbatim: candidate.deviceName)
+                        Divider()
                     }
+                    Text("云端阅读位置", tableName: "MobileCloud").font(.subheadline.bold())
+                    location(review.current.anchor, percent: review.current.percent)
                     Button {
-                        Task { await cloud.synchronize(resolving: .init(bookID: candidate.bookId, candidateID: candidate.id)) }
+                        Task { await cloud.synchronize(resolving: .init(review: review, candidateID: nil)) }
                     } label: {
-                        Text("使用这个阅读位置", tableName: "MobileCloud")
+                        Text("保留云端位置", tableName: "MobileCloud").frame(minHeight: 44).contentShape(Rectangle())
                     }
-                    Button {
-                        Task { await cloud.synchronize(resolving: .init(bookID: candidate.bookId, candidateID: nil)) }
-                    } label: {
-                        Text("保留云端位置", tableName: "MobileCloud")
+                    .accessibilityIdentifier("cloud-keep-progress-\(review.book.sha256)")
+                    .accessibilityLabel(Text("保留《\(review.book.title)》的云端位置", tableName: "MobileCloud"))
+                    .accessibilityValue(locationText(review.current.anchor))
+                    ForEach(Array(review.candidates.enumerated()), id: \.element.id) { index, candidate in
+                        Divider()
+                        Text(verbatim: candidate.deviceName).font(.subheadline.bold())
+                        location(candidate.anchor, percent: candidate.percent)
+                        Button {
+                            Task { await cloud.synchronize(resolving: .init(review: review, candidateID: candidate.id)) }
+                        } label: {
+                            Text("使用这个阅读位置", tableName: "MobileCloud").frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("cloud-select-progress-\(candidate.id)")
+                        .accessibilityLabel(Text("《\(review.book.title)》使用 \(candidate.deviceName) 的候选位置 \(index + 1)", tableName: "MobileCloud"))
+                        .accessibilityValue(locationText(candidate.anchor))
                     }
                 }
                 .buttonStyle(.borderless)
@@ -162,7 +173,36 @@ struct MobileCloudAccountView: View {
             }
         } header: {
             Text("阅读位置冲突", tableName: "MobileCloud")
+        } footer: {
+            Text("选定一个位置后，这本书的其他候选位置将被清除。", tableName: "MobileCloud")
         }
+    }
+
+    private func positionText(_ position: ReadingPosition, format: SeaReaderCloudFormat) -> Text {
+        switch format {
+        case .txt: Text("正文位置 \(position.offset)", tableName: "MobileCloud")
+        case .epub: Text("第 \(position.chapter + 1) 章，章内位置 \(position.offset)", tableName: "MobileCloud")
+        case .pdf: Text("第 \(position.chapter + 1) 页", tableName: "MobileCloud")
+        }
+    }
+
+    private func locationText(_ anchor: SeaReaderCloudAnchor) -> Text {
+        switch anchor {
+        case .txt(let offset, _): positionText(ReadingPosition(offset: offset), format: .txt)
+        case .epub(let chapter, let offset, _): positionText(ReadingPosition(chapter: chapter, offset: offset), format: .epub)
+        case .pdf(let page): Text("第 \(page) 页", tableName: "MobileCloud")
+        }
+    }
+
+    private func location(_ anchor: SeaReaderCloudAnchor, percent: Double?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            locationText(anchor)
+            if let percent {
+                Text(percent / 100, format: .percent.precision(.fractionLength(0...1)))
+            }
+        }
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
     }
 
     private var shelf: some View {
