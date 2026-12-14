@@ -53,7 +53,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 实测 APK 完整多语言 12／12、旧编码 5／5，日文竖排英文引文独立节点通过。此前候选冷启动 12／12、覆盖安装续读 3／3。 | [实测 APK](#android-api26-accessible-epub-links-dec14) · [此前最低系统复验](#android-epub-reading-language-api26) · [此前候选](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 实测 APK 通过 12／12、旧编码 5／5、六份 EPUB 语种和 RTL 固定版旋转。 | [实测 APK](#android-dec14-current-phone-and-tablet-multilingual) · [此前片段定位实测](#android-tablet-fragment-return) |
 
-表中结果按各次实测构建记录。下方[设备候选包](#mobile-sync-packages-dec14)此后更新了账号和同步功能，这一轮未重复执行四端十二份样书全量测试。
+表中结果按各次实测构建记录。下方[设备候选包](#mobile-sync-packages-dec14)此后更新了账号、同步和阅读目标，这一轮未重复执行四端十二份样书全量测试。
 
 Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两种退出均清除了便携包解压目录、样书与测试数据。另一套完整冒烟连续两次在阅读器「更多」菜单的滚轮消息探针超时。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48306307060/job/148313567892)
 
@@ -97,12 +97,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 | 系统交接 | iPhone、iPad 和 Android 手机／平板均从各自系统分享面板两次交付同一批五个附件。损坏附件有文件名提示，改名副本去重，最终三份有效原件与输入一致。[iPhone 和 iPad](#apple-dec14-mixed-share-sheet) · [Android 手机和平板](#android-dec14-mixed-share-sheet) |
 | 触屏和窗口变化 | iPadOS 18.1 最大辅助字号下双页翻页 7／7。Android 平板系统分屏 4／4，缩窄及恢复后保留正文锚点。[iPad 翻页](#ipad18-dec14-direction) · [Android 平板分屏](#android-tablet-split-accessible-epub-dec14) |
 | 网络条件 | Android 手机和平板模拟器使用本机 HTTP 服务，蜂窝网络下受限下载等待，切到 Wi-Fi 后完成。[仅 Wi-Fi 下载](#android-dec14-wifi-download) |
-| 注册登录与同步 | 同一真实 WorkOS 内测账号已在四个原生客户端完成授权、会话、原书和阅读数据核对。该次请求固定到测试 Worker 版本，默认内测入口的托管表单另有复验。[四端线上联调](#workos-public-all-four-native) · [默认内测入口](#workos-dec14-default-preview) · [iPhone 传给 iPad](#mobile-single-original-dec14) · [Android 位置冲突](#android-progress-review-dec14) · [Apple 位置冲突](#apple-progress-review-dec14) |
+| 注册登录与同步 | 同一真实 WorkOS 内测账号已在四个原生客户端完成授权、会话、原书和阅读数据核对。该次请求固定到测试 Worker 版本，默认内测入口的托管表单另有复验。[四端线上联调](#workos-public-all-four-native) · [默认内测入口](#workos-dec14-default-preview) · [本地授权复核](#workos-mobile-preview-recheck-dec14) · [iPhone 传给 iPad](#mobile-single-original-dec14) · [Android 位置冲突](#android-progress-review-dec14) · [Apple 位置冲突](#apple-progress-review-dec14) |
 
 <a id="mobile-sync-packages-dec14"></a>
 ### 真机验收所用的本地候选包
 
-2026-12-13 复核四份候选归档及两份真机样书包的 SHA-256，均与下列记录一致。Android APK 再次通过 16 KB ZIP 对齐。Apple 包包含[窄屏辅助字号工具图标修订](#apple-compact-shelf-tools)和[系列筛选位置修订](#apple-series-filtered-viewport-fix)，Android 包包含[重新打开 WorkOS 登录页的修订](#android-workos-reopen)。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
+2026-12-13 核对当时的四份候选归档及两份真机样书包。候选包和下表的 SHA-256 已于 2026-12-14 更新。Android APK 再次通过 16 KB ZIP 对齐。Apple 包包含[窄屏辅助字号工具图标修订](#apple-compact-shelf-tools)和[系列筛选位置修订](#apple-series-filtered-viewport-fix)，Android 包包含[重新打开 WorkOS 登录页的修订](#android-workos-reopen)。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
@@ -110,14 +110,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 当前 Android APK 和 AAB 包含 [EPUB 无障碍链接修订](#android-accessible-epub-links-dec14)、[竖排 EPUB 无障碍焦点修订](#android-vertical-epub-accessibility-focus)、[竖排 EPUB 段内语种修订](#android-vertical-epub-inline-language)、[横排 EPUB 段内语种修订](#android-epub-inline-language)、[EPUB 正文语种修订](#android-epub-reading-language)、[主题切换中的 TalkBack 正文焦点修订](#android-talkback-same-reader-window)、[WorkOS 浏览器启动失败后的授权重试](#android-workos-browser-failure-release)、旧版 MOBI 原书粗斜体和[自动目录标题样式修订](#android-kindle-generated-headings-release)。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。此前 WorkOS 浏览器修订候选 `0ff4c74ff4e3-6675a66393e4` 已在 Android 15 的 16 KB 环境通过覆盖安装。[上一 AAB 的 16 KB 分包实装及十二份样书冷启动](#android-focus-aab-16kb-dec13)已通过。
 
-2026-12-14 以 `05b01617` 重新生成以下四个未签名归档。两端均包含[单本原书传输](#mobile-single-original-dec14)、[Apple 进度复核](#apple-progress-review-dec14)和 [Android 进度复核](#android-progress-review-dec14)中的对应修订。APK 与手机、平板模拟器安装前的未签名包哈希一致。IPA、ZIP 和 AAB 已验证打包，本轮未做签名真机验收。
+2026-12-14 更新以下四个未签名归档，Apple 应用源码对应 `edffc3ab`，Android 对应 `46d8dd22`。两端均包含[单本原书传输](#mobile-single-original-dec14)、[阅读目标](#apple-local-reading-goals-dec14)和回执丢失时的进度恢复（[Apple](#apple-progress-receipt-dec14) · [Android](#android-progress-receipt-dec14)）。下表 APK 与手机、平板模拟器实测包在临时签名前哈希一致。IPA、ZIP 和 AAB 已验证打包，未做正式签名真机验收。[归档核对](#mobile-receipts-packages-dec14)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `e780564d85b2177e2967575143e75de03d370a72c6999af664ea80ed8ba4361f` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `8ffefa4dd607bf8a20d4a0b6bfda89b3a224341342691d16a885e74a5d13867a` |
-| Android 直接安装候选 | `release/android/db16d9eaf3a5-0d6f248cf806/SeaReader-Android-unsigned.apk` | `db16d9eaf3a52831c4c0bf70e5b3860cffe64700727023fc70de4c0f93b43b59` |
-| Android 分发候选 | `release/android/db16d9eaf3a5-0d6f248cf806/SeaReader-Android-unsigned.aab` | `0d6f248cf80673dca7cc0bb336981ca70a4f39478afa00687bd234358e261428` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `57a55f64870c53f9ce5822095627cf19b915f5533b6996e8fd5ea2f31bce49ac` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `c48d4c6e473911e6c3b73c78ce2d8ef5c7905b812611ab39c5887d26dff75ffc` |
+| Android 直接安装候选 | `release/android/3c94594a8ef7-99fab4c33572/SeaReader-Android-unsigned.apk` | `3c94594a8ef7b5af26bdb393d5ec415927947e953cd6970b6888a14bb8abd935` |
+| Android 分发候选 | `release/android/3c94594a8ef7-99fab4c33572/SeaReader-Android-unsigned.aab` | `99fab4c3357205f4e3e1d10836f9c56ee6ca53ce215c6323716aed2cbe05d33e` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
@@ -7459,7 +7459,7 @@ Android 15 Pixel 6 模拟器使用隔离服务和原生账户页，Release APK S
 
 ### 移动端同步修订的设备候选核验（2026-12-14）
 
-[候选包清单及完整哈希](#mobile-sync-packages-dec14)对应 `05b01617`。本地生成物保留在 `release/`，GitHub 保存源码和验收记录。
+本节记录上一轮 `05b01617` 的构建。Android 回退候选编号为 `db16d9eaf3a5-0d6f248cf806`。[候选包清单及完整哈希](#mobile-sync-packages-dec14)已更新到后续构建。
 
 - `python3 -B native/android/check.py --package-release` 的 63 个任务成功。Release Lint、系统分享入口和 APK 对齐通过，APK 与 AAB 各 4 个原生库均满足 16 KB ELF 对齐。另用 `SHA256SUMS` 对两份发布文件复核。三语资源的 4 条新提示参数一致。
 - `bash native/ios/build-ios.sh` 核对主应用和分享扩展的 App Group、arm64、最低 iOS 18.0、10 种文档和三种语言。IPA 与应用 ZIP 的 20 个文件逐一匹配。解包读取两个归档中的英语及日语资源，13 个新增键均有译文，书名、设备名和位置参数与源文一致。
@@ -7559,3 +7559,12 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 模拟器，在未签名 SHA-256 
 
 - Android 14 Pixel Tablet 通过阅读目标、历史记录及 6／6 组同步仪器测试。两个进程内测试结束时，系统日志中没有默认书库连接泄漏警告。
 - Android 15 Pixel 6 首轮增量安装后，未能在时限内获取首页今日时长和「传输原书」两个控件，首轮组合任务退出 1。新建相同型号模拟器，复用相同签名的 APK 和测试程序，采用完整流式安装，并沿用 API 35 测试镜像的蓝牙干扰隔离。阅读目标和 6／6 组同步均通过，默认书库连接泄漏警告为零。两项环境条件同时变化，未单独确定首轮超时原因。
+
+<a id="mobile-receipts-packages-dec14"></a>
+### 阅读目标和进度回执修订后的本地候选（2026-12-14）
+
+[四份文件的路径与 SHA-256](#mobile-sync-packages-dec14)已按文件重新计算。版本均为 0.1.0（1），本地未签名。GitHub 保存源代码、复跑命令和验收记录。
+
+- Apple 通过 `bash native/ios/build-ios.sh`，核对主程序和系统分享扩展的 App Group、arm64、最低 iOS 18.0、十种文档类型和三种语言。IPA 与应用 ZIP 的 20 个文件逐一匹配。另检查两个归档内主程序的中、英、日阅读目标文案及归档完整性。两个设备主程序均未包含模拟器专用的账户测试开关。
+- Android 在同一临时项目中通过 `native/android/check.py` 运行 Release 仪器测试构建、APK 对齐、AAB 和 Release lint，共 89 个 Gradle 任务成功。Lint 报告有 142 条警告，未报错误。经[手机和平板测试](#android-default-library-lifetime-dec14)后用原发布入口核对分享声明、压缩包完整性和 APK／AAB 各四个原生库的 16 KB ELF 对齐。两份发布文件通过 `SHA256SUMS` 复核。此次实际安装使用 APK 的测试签名副本，未重新安装 AAB 分包。
+- 发布后先预览再执行 `python3 -B scripts/with-scratch.py --cleanup --apply`，仅删除不再作为回退版且无引用路径的旧候选 `1c667ede075c-863a9f4ee34c`，约 202 MiB。保留当前版、上个回退版和八份带 `.keep` 的验收基线。再次预览没有可回收的旧候选或运行目录。
