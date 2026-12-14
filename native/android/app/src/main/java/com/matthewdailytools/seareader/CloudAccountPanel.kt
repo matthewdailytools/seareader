@@ -203,22 +203,32 @@ internal class CloudAccountPanel(
         runTask({ sync.synchronize(current, conflict, useCandidate, bookmark) }) { result ->
             automation = result
             bookmarkReviews = result.bookmarkReviews
-            status = if (result.bookmarkReviewChanged) R.string.cloud_bookmark_review_changed else 0
+            status = when {
+                result.progressReviewChanged -> R.string.cloud_progress_review_changed
+                result.bookmarkReviewChanged -> R.string.cloud_bookmark_review_changed
+                else -> 0
+            }
             render()
             if (result.received > 0) libraryChanged()
         }
     }
 
     private fun showConflicts(current: CloudSession, candidates: List<CloudProgressConflict>) {
+        val openedGeneration = generation
         val labels = candidates.map { activity.getString(R.string.cloud_conflict_for_device, it.title, it.device) }
         AlertDialog.Builder(activity).setTitle(R.string.cloud_conflicts)
             .setItems(labels.toTypedArray()) { _, index ->
                 val row = candidates[index]
-                val message = activity.getString(R.string.cloud_conflict_positions, describe(row.current), describe(row.candidate))
+                val message = activity.getString(R.string.cloud_conflict_positions, describe(row.current), describe(row.candidate)) +
+                    "\n\n" + activity.getString(R.string.cloud_conflict_scope, row.candidateIds.size)
+                fun choose(useCandidate: Boolean) {
+                    if (generation == openedGeneration && session == current && dialog?.isShowing == true &&
+                        !busy && automation?.conflicts?.contains(row) == true) syncNow(current, row, useCandidate)
+                }
                 AlertDialog.Builder(activity).setTitle(row.title).setMessage(message)
                     .setNegativeButton(R.string.cancel, null)
-                    .setNeutralButton(R.string.cloud_keep_position) { _, _ -> syncNow(current, row) }
-                    .setPositiveButton(R.string.cloud_use_candidate) { _, _ -> syncNow(current, row, true) }
+                    .setNeutralButton(R.string.cloud_keep_position) { _, _ -> choose(false) }
+                    .setPositiveButton(R.string.cloud_use_candidate) { _, _ -> choose(true) }
                     .show()
             }.setNegativeButton(R.string.close, null).show()
     }

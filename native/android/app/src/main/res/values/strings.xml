@@ -495,6 +495,8 @@
     <string name="cloud_revoke_device_confirmation">退出 %1$s 上的登录？</string>
     <string name="cloud_device_revoked">已退出该设备。</string>
     <string name="cloud_conflicts">阅读进度冲突</string>
+    <string name="cloud_progress_review_changed">需要重新核对阅读位置。请先点按「立即同步」，再查看最新位置。</string>
+    <string name="cloud_conflict_scope">这本书有 %1$d 个候选位置。选定后只保留所选位置。</string>
     <string name="cloud_conflict_for_device">%1$s · %2$s</string>
     <string name="cloud_conflict_positions">当前云端位置：%1$s\n另一设备的位置：%2$s</string>
     <string name="cloud_keep_position">保留云端</string>

@@ -7435,3 +7435,10 @@ Android 15 Pixel 6 隔离模拟器上，旧 APK `1c667ede075c…` 下载已由�
 两台设备的 Debug 模拟器可执行文件 SHA-256 均为 `c8725e172182b54583b866bd9fba68dafc646fd475c14ebf1ef62bcace6f3e3c`，样书 SHA-256 均为 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`。两端均为第 1 章，正文偏移 2262，唯一书签偏移 1946，备注为空。使用 [原生 WorkOS 测试](native/tests/verify_apple_workos.py) 的 publish 和 retrieve 两阶段。首次 iPadOS 26.4 测试卡在系统启动测试应用时，已中止并清理。改在 18.1 上复用同一构建执行 retrieve，并逐字段对照 iPhone 的结果。26.4 的 iPad 本轮未计通过。
 
 Android 15 Pixel 6 模拟器使用隔离服务和原生账户页，Release APK SHA-256 为 `db16d9eaf3a52831c4c0bf70e5b3860cffe64700727023fc70de4c0f93b43b59`，临时签名包通过 16 KB ZIP 对齐核验。单本上传、首次下载和本地原件缺失后的修复分别产生一次 PUT、两次 GET。下载后恢复偏移 23 和书签 35，修复后保留本机偏移 46 及书签 35、58。期间其他待发操作的 ID 和增量游标不变，另一设备的修改未提前应用。显式同步后以原操作 ID 重试书签，收到另一设备的进度。云端书目已删除再恢复时，旧确认无法触发传输。测试入口为 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only`。该 APK 同时包含下轮阅读位置冲突修订。
+
+<a id="android-progress-review-dec14"></a>
+### Android 手机和平板的阅读位置冲突与旧队列（2026-12-14）
+
+用 [单本传输验收](#mobile-single-original-dec14) 同一 APK 和命令在 Android 15 Pixel 6、Android 14 Pixel Tablet 两个独立模拟器顺序运行。两端均通过 6／6 组，均为 `INSTRUMENTATION_CODE: -1`，总退出码为 0。覆盖 TXT／EPUB 题名作者和原件恢复、固定版 EPUB 同页位置及跨页修改、SQLite v30 与账号 A → B → A 隔离、单本原书传输、阅读位置冲突、书签冲突界面。使用隔离的模拟同步服务。原书和书签走原生界面，进度冲突通过原生同步代码和落盘数据核验。
+
+进度复核先后改变云端当前版本和候选列表，旧选择均未提交。选中第二项后本机偏移为 12，保留云端时明确传空候选 ID。升级前缺少候选数量的旧选择退出待发队列，旁边的书签按原操作 ID 送达。本机后来读到偏移 24 时，旧选择被阻止。同步位置后，服务端在确认请求到达时又新增一个候选，客户端保留三项备选及当前本机位置，重新选择后落到偏移 27。提交后新增候选的并发保护需要同步服务部署候选数量校验。本轮仅对本地服务验证了该校验。

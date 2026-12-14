@@ -305,6 +305,91 @@ internal fun verifyScopedOriginalTransfers(context: Context,
     }
 }
 
+internal fun verifyCloudProgressChoices(context: Context): String {
+    val name = "cloud-positions-${UUID.randomUUID()}"
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val expires = System.currentTimeMillis() + 120_000
+    val session = CloudSession(CloudIdentity("reader", "device", "a@example.test", null), "a".repeat(64), expires)
+    val other = CloudSession(CloudIdentity("another", "peer", "b@example.test", null), "b".repeat(64), expires)
+    val server = SwitchServer(session, other)
+    val cloud = server.accountA
+    val book = SwitchBook("Reading choices", "A book read on three devices. ".repeat(40))
+    try {
+        cloud.seed(book, original = true, progress = 3)
+        cloud.addCandidate(book, "first", 6)
+        Library(scratch, name, File(directory, "books")).use { library ->
+            val sync = CloudLibrarySync(scratch, library, CloudApiClient(server::connect))
+            check(sync.transferOriginal(session, sync.originals(session).single()) == 0)
+            check(cloud.writes.isEmpty() && library.books().single().opened == 0L)
+            val displayed = sync.synchronize(session).conflicts.single()
+            cloud.peerProgress(book, CloudReadingAnchor.Txt(9, "utf-8"))
+            val changed = sync.synchronize(session, displayed, true)
+            check(changed.progressReviewChanged && changed.conflicts.single().revision == 2L)
+            cloud.addCandidate(book, "second", 12)
+            val more = sync.synchronize(session, changed.conflicts.single())
+            check(more.progressReviewChanged && more.conflicts.size == 2 && cloud.writes.isEmpty())
+            val selected = more.conflicts.single { it.candidateId == "second" }
+            check(sync.synchronize(session, selected, true).conflicts.isEmpty())
+            check(library.books().single().sourceOffset == 12)
+            val firstWrite = cloud.writes.single()
+            check(firstWrite.getLong("baseRev") == 2L && firstWrite.getJSONObject("value").getInt("candidateCount") == 2)
+            cloud.addCandidate(book, "third", 15)
+            val last = sync.synchronize(session).conflicts.single()
+            check(last.current == CloudReadingAnchor.Txt(12, "utf-8"))
+            check(sync.synchronize(session, last).conflicts.isEmpty())
+            check(library.books().single().sourceOffset == 12)
+            check(cloud.writes.last().getJSONObject("value").let {
+                it.getInt("candidateCount") == 1 && it.has("candidateId") && it.isNull("candidateId")
+            })
+
+            // The pre-upgrade outbox can also contain unrelated changes with valid operation IDs.
+            cloud.addCandidate(book, "legacy", 18)
+            library.saveMark(book.sha256, 0, "Keep this bookmark", 7)
+            cloud.retryBookmarks = true
+            val waiting = sync.synchronize(session)
+            check(waiting.pending == 1)
+            val pendingId = cloud.writes.last().getString("opId")
+            val file = File(directory, "cloud-sync-${sha256OfCloudString(session.identity.accountId)}.json")
+            val journal = JSONObject(file.readText())
+            journal.getJSONArray("pending").put(JSONObject().put("type", "progress.resolve").put("id", book.id)
+                .put("baseRev", waiting.conflicts.single().revision).put("opId", "old-choice")
+                .put("value", JSONObject().put("candidateId", "legacy")))
+            file.writeText(journal.toString())
+            cloud.retryBookmarks = false
+            cloud.addCandidate(book, "unseen", 21)
+            val count = cloud.writes.size
+            val upgraded = sync.synchronize(session)
+            check(upgraded.progressReviewChanged && upgraded.pending == 0 && upgraded.conflicts.size == 2)
+            check(cloud.writes.drop(count).single().getString("opId") == pendingId)
+            check(cloud.bookmarkLabel(book, 7) != null && JSONObject(file.readText()).getJSONArray("pending").length() == 0)
+
+            library.setPosition(book.sha256, 0, 24, reopened = true)
+            val unsent = sync.synchronize(session, upgraded.conflicts.first(), true)
+            check(unsent.progressReviewChanged && cloud.writes.size == count + 1)
+            check(library.books().single().sourceOffset == 24)
+            val synced = sync.synchronize(session)
+            check(!synced.progressReviewChanged && synced.conflicts.all { it.current == CloudReadingAnchor.Txt(24, "utf-8") })
+            check(cloud.writes.last().getString("type") == "progress.set")
+
+            // The third candidate reaches the server after the client has checked the first two.
+            cloud.beforeResolution = { cloud.addCandidate(book, "concurrent", 27) }
+            val concurrent = sync.synchronize(session, synced.conflicts.first(), true)
+            check(concurrent.progressReviewChanged && concurrent.rejected == 1 && concurrent.conflicts.size == 3)
+            check(library.books().single().sourceOffset == 24)
+            val confirmed = sync.synchronize(session, concurrent.conflicts.single { it.candidateId == "concurrent" }, true)
+            check(!confirmed.progressReviewChanged && confirmed.conflicts.isEmpty() && library.books().single().sourceOffset == 27)
+        }
+        return "PASS: Android stale, legacy, local and concurrent progress choices protected, reviewed and keep-cloud choices applied"
+    } finally {
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
 private fun verifyFixedEpubCloudAnchors(context: Context): String {
     val name = "cloud-fixed-epub-${UUID.randomUUID()}"
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
@@ -687,6 +772,7 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
     class Account(val session: CloudSession) {
         private val books = mutableMapOf<String, JSONObject>()
         private val positions = mutableMapOf<String, JSONObject>()
+        private val candidates = mutableMapOf<String, JSONObject>()
         private val marks = mutableMapOf<String, JSONObject>()
         private val removedMarks = mutableMapOf<String, Long>()
         private val receipts = mutableMapOf<String, JSONObject>()
@@ -697,6 +783,7 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
         var requestCount = 0
             private set
         var retryBookmarks = false
+        var beforeResolution: (() -> Unit)? = null
         private var resetPull = false
 
         fun seed(book: SwitchBook, original: Boolean = false, progress: Int? = null, bookmarks: List<Int> = emptyList(),
@@ -709,6 +796,12 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
                 val id = CloudReadingAnchor.Txt(offset, "utf-8").bookmarkId(book.id)
                 marks[id] = position(id, book.id, offset).put("label", labels[offset].orEmpty())
             }
+        }
+
+        fun addCandidate(book: SwitchBook, id: String, offset: Int) {
+            val row = position(id, book.id, offset).put("deviceName", "Other phone")
+            candidates[id] = row
+            changes.add(JSONObject().put("kind", "conflict").put("id", id).put("entity", row))
         }
 
         fun peerProgress(book: SwitchBook, anchor: CloudReadingAnchor) {
@@ -763,7 +856,7 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
             return when (route) {
                 "sync/snapshot" -> reply(JSONObject().put("books", JSONArray(books.values))
                     .put("progress", JSONArray(positions.values)).put("bookmarks", JSONArray(marks.values))
-                    .put("conflicts", JSONArray()).put("cursor", changes.size))
+                    .put("conflicts", JSONArray(candidates.values)).put("cursor", changes.size))
                 "sync/pull" -> {
                     val cursor = url.query.substringAfter('=').toInt()
                     if (resetPull) {
@@ -803,6 +896,35 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
                     continue
                 }
                 val result = JSONObject().put("opId", opId)
+                if (type == "progress.resolve") {
+                    beforeResolution?.invoke()
+                    beforeResolution = null
+                    val current = positions.getValue(id)
+                    val value = operation.getJSONObject("value")
+                    val rows = candidates.values.filter { it.getString("bookId") == id }
+                    check(operation.getLong("baseRev") == current.getLong("rev"))
+                    if (rows.size != value.getInt("candidateCount")) {
+                        result.put("status", "conflict").put("code", "candidates_changed")
+                            .put("rev", current.getLong("rev")).put("entity", current)
+                        receipts[opId] = result
+                        results.put(result)
+                        continue
+                    }
+                    val selected = if (value.isNull("candidateId")) current else candidates.getValue(value.getString("candidateId"))
+                    val rev = current.getLong("rev") + 1
+                    val updated = JSONObject(current.toString()).put("anchor", selected.getJSONObject("anchor")).put("rev", rev)
+                    positions[id] = updated
+                    changes.add(JSONObject().put("kind", "progress").put("id", id).put("entity", updated))
+                    for (row in rows) {
+                        val key = row.getString("id")
+                        candidates.remove(key)
+                        changes.add(JSONObject().put("kind", "conflict").put("id", key).put("entity", JSONObject.NULL))
+                    }
+                    result.put("status", "applied").put("rev", rev).put("entity", updated)
+                    receipts[opId] = result
+                    results.put(result)
+                    continue
+                }
                 if (type.startsWith("bookmark.")) {
                     val current = marks[id]
                     val tombstone = removedMarks[id]

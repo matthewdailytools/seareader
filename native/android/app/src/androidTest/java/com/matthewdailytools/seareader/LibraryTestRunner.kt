@@ -289,6 +289,7 @@ class LibraryTestRunner : Instrumentation() {
                     "cloud-account-switch" -> listOf(
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
                         verifyScopedOriginalTransfers(targetContext, ::exerciseSingleOriginalTransfer),
+                        verifyCloudProgressChoices(targetContext),
                         verifyCloudBookmarkConflicts(targetContext, ::exerciseBookmarkReviewPanel)
                     ).joinToString("\n")
                     "cloud-offline-sign-out" -> listOf(verifyCloudAccountRecovery(), verifyCloudOfflineSignOut(),
