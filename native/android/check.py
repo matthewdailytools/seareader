@@ -21,6 +21,9 @@ CANDIDATE_FILES = ("SeaReader-Android-unsigned.apk", "SeaReader-Android-unsigned
 def prune_candidates(release, current=None, *, apply=True, minimum_age=24 * 60 * 60):
     """Keep the current candidate and newest rollback from the local package command."""
     candidates = []
+    pinned_count = 0
+    pinned_bytes = 0
+    package_entries = {*CANDIDATE_FILES, "SHA256SUMS"}
     expected_size = sum(64 + 2 + len(name) + 1 for name in CANDIDATE_FILES)
     for directory in release.iterdir():
         if directory.is_symlink() or not directory.is_dir():
@@ -29,7 +32,7 @@ def prune_candidates(release, current=None, *, apply=True, minimum_age=24 * 60 *
             continue
         try:
             entries = {entry.name: entry for entry in directory.iterdir()}
-            if set(entries) != {*CANDIDATE_FILES, "SHA256SUMS"}:
+            if set(entries) not in (package_entries, package_entries | {".keep"}):
                 continue
             if any(entry.is_symlink() or not entry.is_file() for entry in entries.values()):
                 continue
@@ -45,12 +48,18 @@ def prune_candidates(release, current=None, *, apply=True, minimum_age=24 * 60 *
                 continue
             if directory.name != "-".join(match[1][:12] for match in hashes):
                 continue
+            if ".keep" in entries:
+                pinned_count += 1
+                pinned_bytes += sum(entries[name].stat().st_size for name in CANDIDATE_FILES)
+                continue
             candidates.append((directory.stat().st_mtime, directory, tuple(match[1] for match in hashes)))
         except (FileNotFoundError, UnicodeError):
             continue
 
     others = sorted((item for item in candidates if item[1] != current), reverse=True)
     retained = 1 if current is not None else 2
+    if current is None and pinned_count:
+        print(f"Pinned Android candidates retained: {pinned_count} ({pinned_bytes / (1024 ** 2):,.1f} MiB of packages).")
     cutoff = time.time() - minimum_age
     expired = [directory for modified, directory, _ in others[retained:] if modified < cutoff]
     if expired:
