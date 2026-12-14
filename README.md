@@ -50,6 +50,8 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --vertical-finish-only` 检查 Android 竖排 EPUB 的书尾操作。手选连续滚动、原书指定连续滚动和逐章滚动都要到最后一列才显示完成按钮。回滑时检查按钮消失，点按后核对原文位置和重读记录。
 
+用 `python3 -B native/tests/verify_apple_multilingual.py --device both --vertical-finish-only` 复验竖排 EPUB 的书尾操作。手选连续滚动的短末章和原书指定连续滚动的长末章分别覆盖首读和重读。横滑、回退、旋转和冷启动时检查完成按钮、原文位置和读完时间。
+
 复验阅读位置冲突时，Apple 运行 `python3 -B native/tests/verify_apple_workos.py --progress-review`，Android 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only`。两者使用隔离会话和模拟同步服务。真实 WorkOS 注册登录及回调配置见[官网联调说明](website/README.md#本地-workos-登录)。
 
 Apple 在处理冲突后保持账户页打开，从系统分享面板导入云端书架正在等待的 EPUB，检查回到原页后是否出现「上传原书」，且未自动上传。Android 在下载单本原书或接收进度后检查首页书卡与续读操作，并模拟原书已入库而进度写入失败的情况。

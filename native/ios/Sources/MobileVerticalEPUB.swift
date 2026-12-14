@@ -420,7 +420,22 @@ struct MobileVerticalEPUB {
         }
         const style = getComputedStyle(document.querySelector('.vertical-sheet') ?? document.body);
         const inset = parseFloat(style.paddingLeft) || 0;
-        window.scrollBy(style.writingMode === 'vertical-rl' ? rect.right - innerWidth + inset : rect.left - inset, 0);
+        const rtl = style.writingMode === 'vertical-rl';
+        window.scrollBy(rtl ? rect.right - innerWidth + inset : rect.left - inset, 0);
+        // Aligning a partial leading column to the margin can undo the last few
+        // pixels of a completed scroll. Keep the edge only for the same source.
+        if (joined) {
+            const extent = Math.max(0, document.scrollingElement.scrollWidth - innerWidth);
+            const aligned = window.scrollX;
+            const distance = extent - Math.abs(aligned);
+            if (distance > 0 && distance <= parseFloat(style.lineHeight) + 1) {
+                window.scrollTo(rtl ? -extent : extent, 0);
+                const leading = (() => {
+                    \(visibleSourceScript)
+                })();
+                if (leading !== offset) window.scrollTo(aligned, 0);
+            }
+        }
         return true;
         """
 
@@ -439,6 +454,10 @@ struct MobileVerticalPageEdges {
     init(offset: CGFloat, extent: CGFloat) {
         left = offset <= 1
         right = offset >= max(0, extent) - 1
+    }
+
+    func atLastColumn(rightToLeft: Bool) -> Bool {
+        rightToLeft ? left : right
     }
 
     func turn(with translation: CGPoint, rightToLeft: Bool, columnsRightToLeft: Bool? = nil) -> Int? {
@@ -468,6 +487,7 @@ struct MobileVerticalEPUBLeaf: View {
     var onOpenNote: ((UUID) -> Void)? = nil
     let onTurn: ((Int) -> Void)?
     let onSourceOffset: ((Int) -> Void)?
+    var onLastColumnChange: ((Bool) -> Void)? = nil
     let onHighlight: ((NSRange) -> Void)?
     let onAddNote: ((NSRange) -> Void)?
     var canAddNote: (NSRange) -> Bool = { _ in true }
@@ -484,7 +504,7 @@ struct MobileVerticalEPUBLeaf: View {
         MobileVerticalEPUBView(document: document, page: page, dataStore: dataStore, onLink: onLink,
                                onIllustration: onIllustration, onReserveNoteTap: onReserveNoteTap,
                                onOpenNote: onOpenNote, onTurn: onTurn,
-                               onSourceOffset: onSourceOffset,
+                               onSourceOffset: onSourceOffset, onLastColumnChange: onLastColumnChange,
                                onSelection: { selection = $0 }, onLoadFailed: { loadFailed = $0 },
                                clearSelectionRevision: clearSelectionRevision)
             .id(reload)
@@ -563,6 +583,7 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
     var onOpenNote: ((UUID) -> Void)? = nil
     var onTurn: ((Int) -> Void)? = nil
     var onSourceOffset: ((Int) -> Void)? = nil
+    var onLastColumnChange: ((Bool) -> Void)? = nil
     var onSelection: ((NSRange?) -> Void)? = nil
     var onLoadFailed: ((Bool) -> Void)? = nil
     var clearSelectionRevision = 0
@@ -617,6 +638,7 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         coordinator.rightToLeft = page.chapter.writingMode == .verticalRightToLeft
         coordinator.pageTurnRightToLeft = document.epubPageProgressionRightToLeft ?? coordinator.rightToLeft
         coordinator.onSourceOffset = onSourceOffset
+        coordinator.onLastColumnChange = onLastColumnChange
         coordinator.onSelection = onSelection
         coordinator.onLoadFailed = onLoadFailed
         if coordinator.clearSelectionRevision != clearSelectionRevision {
@@ -678,6 +700,7 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         var onOpenNote: ((UUID) -> Void)?
         var onTurn: ((Int) -> Void)?
         var onSourceOffset: ((Int) -> Void)?
+        var onLastColumnChange: ((Bool) -> Void)?
         var onSelection: ((NSRange?) -> Void)?
         var onLoadFailed: ((Bool) -> Void)?
         var clearSelectionRevision = 0
@@ -689,6 +712,8 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         var navigationWatchdog: Task<Void, Never>?
         var pendingSample: Task<Void, Never>?
         private var scrollObservation: NSKeyValueObservation?
+        private var sizeObservation: NSKeyValueObservation?
+        private var lastColumn: Bool?
         private var pendingRestore: Task<Void, Never>?
         private var initialEdges: MobileVerticalPageEdges?
         private var pendingNote: (id: UUID, token: Int, offset: CGPoint, open: (UUID) -> Void)?
@@ -702,6 +727,7 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
             pendingRestore = nil
             ready = false
             navigationFinished = false
+            updateLastColumn(in: view.scrollView)
             navigation = nil
             navigation = view.loadHTMLString(html, baseURL: nil)
             let request = navigation
@@ -714,6 +740,8 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
 
         private func recover(in view: WKWebView) {
             guard !retried else {
+                ready = false
+                updateLastColumn(in: view.scrollView)
                 onLoadFailed?(true)
                 return
             }
@@ -727,6 +755,8 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
             pendingSample?.cancel()
             pendingRestore?.cancel()
             scrollObservation?.invalidate()
+            sizeObservation?.invalidate()
+            onLastColumnChange = nil
             navigation = nil
             onLoadFailed = nil
             ready = false
@@ -782,12 +812,31 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
             }
         }
 
+        private func updateLastColumn(in scroll: UIScrollView) {
+            guard onLastColumnChange != nil else { return }
+            // The leading source anchor may still be in an earlier chapter. Only
+            // writing-mode determines which physical edge ends the current run.
+            let width = scroll.bounds.width
+            let edges = MobileVerticalPageEdges(offset: scroll.contentOffset.x, extent: scroll.contentSize.width - width)
+            let end = ready && width > 0 && scroll.contentSize.width > 0 && edges.atLastColumn(rightToLeft: rightToLeft)
+            guard lastColumn != end else { return }
+            lastColumn = end
+            Task { @MainActor [weak self] in
+                guard let self, lastColumn == end else { return }
+                onLastColumnChange?(end)
+            }
+        }
+
         func observe(_ view: WKWebView) {
+            sizeObservation = view.scrollView.observe(\.contentSize) { [weak self] scroll, _ in
+                MainActor.assumeIsolated { self?.updateLastColumn(in: scroll) }
+            }
             scrollObservation = view.scrollView.observe(\.contentOffset, options: [.old, .new]) { [weak self, weak view] scroll, change in
-                guard let old = change.oldValue, let new = change.newValue, abs(new.x - old.x) > 0.1 else { return }
                 MainActor.assumeIsolated {
+                    self?.updateLastColumn(in: scroll)
                     // Layout and programmatic jumps must not replace the selected source anchor.
-                    guard let self, let view, self.ready, self.onSourceOffset != nil,
+                    guard let old = change.oldValue, let new = change.newValue, abs(new.x - old.x) > 0.1,
+                          let self, let view, self.ready, self.onSourceOffset != nil,
                           scroll.isTracking || scroll.isDragging || scroll.isDecelerating else { return }
                     self.pendingSample?.cancel()
                     self.pendingSample = Task { [weak self, weak view] in
@@ -814,6 +863,7 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         func restore(in view: WKWebView, resizing: Bool = false) {
             let waitingForLayout = resizing || pendingRestore != nil && !ready
             ready = false
+            updateLastColumn(in: view.scrollView)
             pendingSample?.cancel()
             pendingRestore?.cancel()
             let request = navigation
@@ -828,7 +878,8 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
                 if offset > pageRange.location {
                     do {
                         _ = try await MobileVerticalWebRequest<Any>().run(timeout: .seconds(8)) { completion in
-                            view.callAsyncJavaScript(MobileVerticalEPUB.restoreSourceScript, arguments: ["offset": offset],
+                            view.callAsyncJavaScript(MobileVerticalEPUB.restoreSourceScript,
+                                                     arguments: ["offset": offset, "joined": self.content?.isJoinedScroll == true],
                                                      in: nil, in: .defaultClient, completionHandler: completion)
                         }
                     } catch {
@@ -846,6 +897,7 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
                 ready = true
                 onLoadFailed?(false)
                 if anchor != offset { restore(in: view) }
+                else { updateLastColumn(in: view.scrollView) }
             }
         }
 

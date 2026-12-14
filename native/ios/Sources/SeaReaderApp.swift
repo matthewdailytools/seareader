@@ -1829,6 +1829,7 @@ struct MobileReader: View {
     @State private var retainedTextPosition: ReadingPosition?
     @State private var typographyPanelProgress: MobileTextScrollProgress?
     @State private var verticalScrollContent: MobileVerticalScrollContent?
+    @State private var verticalAtLastColumn = false
     @State private var jumpAfterPanelDismissal: (page: Int, anchor: ReadingPosition?, match: MobileTextSearchMatch?,
                                                 pdf: MobilePDFDestination?, fixedEPUB: MobilePageAnnotation?)?
 
@@ -2571,14 +2572,14 @@ struct MobileReader: View {
                         .accessibilityLabel("页面缩放")
                         .accessibilityValue(Self.zoomLabel(fixedZoom))
                     }
-                    if hasSettledPageNumbers(document), visible.upperBound == pages.entries.count, let book = item.book {
+                    if atReadingEnd(document, layout: layout), let book = item.book {
                         let record = library.books.first { $0.id == book.id }
                         let rereading = record?.isRereading == true
                         let finished = record?.finished != nil && !rereading
                         readerControl(rereading ? "结束本轮重读" : finished ? "已读完" : "标为读完",
                                      symbol: finished ? "checkmark.circle.fill" : "checkmark.circle",
                                      compact: compactControls) {
-                            finishAtEnd()
+                            finishAtEnd(layout: layout)
                         }
                         .disabled(finished)
                     } else {
@@ -4717,9 +4718,11 @@ struct MobileReader: View {
         guard document.chapters[chapter].writingMode != .horizontal,
               let chapters = flow(for: document).scrollChapters(at: chapter) else {
             verticalScrollContent = nil
+            verticalAtLastColumn = false
             return
         }
         guard verticalScrollContent?.chapters != chapters else { return }
+        verticalAtLastColumn = false
         verticalScrollContent = MobileVerticalScrollContent(document: document, chapters: chapters)
     }
 
@@ -4771,6 +4774,9 @@ struct MobileReader: View {
                       let index = pages.index(chapter: anchor.chapter, offset: anchor.offset) else { return }
                 if index != position { jump(index, anchor: anchor, textMatch: activeTextMatch) }
                 else { saveVerticalOffset(anchor.offset, index: index, entry: pages.entries[index], document: document) }
+            }, onLastColumnChange: { atEnd in
+                guard verticalScrollContent?.chapters == content.chapters else { return }
+                verticalAtLastColumn = atEnd
             }, onHighlight: item.book == nil ? nil : { openSelection($0, editor: .annotationStyle) },
             onAddNote: item.book == nil ? nil : { openSelection($0, editor: .selectionNote) },
             canAddNote: { selectionBounds($0) != nil },
@@ -5333,8 +5339,16 @@ struct MobileReader: View {
         }
     }
 
-    private func finishAtEnd() {
-        guard let document, hasSettledPageNumbers(document), let book = item.book,
+    private func atReadingEnd(_ document: ReaderDocument, layout: MobileReaderLayout) -> Bool {
+        guard hasSettledPageNumbers(document), let pages, pages.entries.indices.contains(position) else { return false }
+        if layout == .continuous, let content = verticalScrollContent {
+            return content.chapters.upperBound == document.chapters.count && verticalAtLastColumn
+        }
+        return pages.visible(layout, from: position, landscape: fixedSpreadLandscape).upperBound == pages.entries.count
+    }
+
+    private func finishAtEnd(layout: MobileReaderLayout) {
+        guard let document, atReadingEnd(document, layout: layout), let book = item.book,
               let record = library.books.first(where: { $0.id == book.id }),
               record.finished == nil || record.isRereading else { return }
         library.markFinished(book.id)
@@ -5354,9 +5368,8 @@ struct MobileReader: View {
         guard !blocksPinchCompanions, let pages else { return }
         let target = pages.turn(layout, from: position, direction: direction, landscape: fixedSpreadLandscape)
         guard target != position else {
-            if finishAtBoundary, direction > 0, layout != .continuous, !pages.entries.isEmpty,
-               pages.visible(layout, from: position, landscape: fixedSpreadLandscape).upperBound == pages.entries.count {
-                finishAtEnd()
+            if finishAtBoundary, direction > 0, layout != .continuous {
+                finishAtEnd(layout: layout)
             }
             return
         }

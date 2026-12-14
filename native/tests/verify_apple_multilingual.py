@@ -222,6 +222,44 @@ def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False
     print(f"{label} prepared {len(samples)} shelf fixtures with matching SHA-256", flush=True)
 
 
+def vertical_finish_fixtures(fixtures):
+    from dataclasses import replace
+    from FormatFeed.fixtures import archive
+    from FormatFeed.multilingual_fixtures import SAMPLES, epub_entries, xhtml
+
+    japanese = next(item for item in SAMPLES if item.name == "ja-vertical")
+    samples = []
+    for columns in ("rl", "lr"):
+        # Deliberately oppose the spine direction. The last visible column
+        # follows writing-mode, independent of the page-turn preference.
+        sample = replace(japanese, name=f"vertical-finish-{columns}", title=f"Last Column {columns.upper()}",
+                         epub_writing=f"vertical-{columns}", page_progression="ltr" if columns == "rl" else "rtl")
+        entries = epub_entries(sample)
+        if columns == "lr":
+            entries["EPUB/package.opf"] = entries["EPUB/package.opf"].replace(
+                "</metadata>", '<meta property="rendition:flow">scrolled-continuous</meta></metadata>')
+        for index, heading in enumerate(sample.headings, 1):
+            # Each chapter fits one 1400-unit source block. Only one fits on a screen.
+            long = (index == 1) == (columns == "rl")
+            # Separate links give WebKit distinct accessibility frames for these
+            # columns. One static text node can otherwise span many screens.
+            opening = sample.first if index == 1 else sample.second
+            body = f'<p id="opening"><a href="chapter-{3 - index}.xhtml#opening">{opening}</a></p>'
+            if long:
+                body += "".join(f"<p>灯台の記録第{n:02d}行。</p>" for n in range(1, 65))
+            if index == 2:
+                body += f'<p><a href="chapter-1.xhtml#opening">{sample.last}</a></p>'
+            page = xhtml(heading, body, sample)
+            if index == 1 and columns == "lr":
+                # A short, nonfinal run must retain Next Chapter.
+                page = page.replace("<body>", '<body style="writing-mode:vertical-rl">')
+            entries[f"EPUB/chapter-{index}.xhtml"] = page
+        result = fixtures / (sample.name + ".epub")
+        result.write_bytes(archive(list(entries.items()), first_stored=True))
+        samples.append(result)
+    return samples
+
+
 def vertical_find_fixtures(fixtures):
     return [fixtures / f"ja-vertical-{direction}-ltr.epub" for direction in ("lr", "rl")]
 
@@ -1058,7 +1096,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     elif geometry_mode or mode in ("home-resume", "shelf-arrival-expiry", "continuous-source-sync", "chapter-reading-order",
                  "progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
-                 "pdf-find-step", "epub-find-step", "vertical-find-rotation", "epub-printed-find",
+                 "pdf-find-step", "epub-find-step", "vertical-find-rotation", "vertical-finish", "epub-printed-find",
                  "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry",
                                home_resume=mode == "home-resume")
@@ -1089,6 +1127,14 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if geometry_roundtrip:
             original = json.loads((documents / "QA-Fixed-EPUB-Windows.json").read_text())
             prepare_fixed_geometry_notes(device, original["annotations"][:2])
+    if mode == "vertical-finish":
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        index = shelf / "library.json"
+        library = json.loads(index.read_text())
+        manual, authored = library["books"]
+        manual.update(epubReadingLayout="连续滚动", wantToRead=True)
+        authored.update(epubReadingLayout="自动", finished=1, rereads=[dict(id=str(uuid.uuid4()), started=2)])
+        index.write_text(json.dumps(library))
     if mode == "stored-epub-flow":
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         index_file = shelf / "library.json"
@@ -1111,7 +1157,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note", "authored-vertical-note",
                 "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note", "fixed-svg-note",
                 "fixed-svg-accessibility", "fixed-epub-selection", "shelf-arrival-expiry", "continuous-source-sync",
-                "vertical-find-rotation"):
+                "vertical-find-rotation", "vertical-finish"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -1126,7 +1172,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                  "chapter-reading-order", "series-overview", "selection-note-retry",
                  "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility",
-                 "fixed-epub-selection", "epub-find-step", "vertical-find-rotation", "pdf-find-step", "epub-printed-find", "fixed-epub-preview-search"):
+                 "fixed-epub-selection", "epub-find-step", "vertical-find-rotation", "vertical-finish", "pdf-find-step", "epub-printed-find", "fixed-epub-preview-search"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -1186,6 +1232,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "search": "testOriginalScriptSearch",
         "epub-find-step": "testReflowEPUBAdjacentSearchBatches",
         "vertical-find-rotation": "testVerticalFindRotation",
+        "vertical-finish": "testVerticalScrollFinish",
         "reader-find-continuity": "testReaderFindRestoresSelectedRowAndBackAnchors",
         "progress-scrubber": "testProgressScrubber",
         "system-split": "testOriginalScriptSystemSplit",
@@ -1366,7 +1413,11 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         cancellations = re.findall(r"^APPLE_MULTILINGUAL_EPUB_FIND_STEP_CANCEL (\S+)$", output, re.MULTILINE)
         if sorted(completed) != sorted(expected) or cancellations != ["fixed-query"]:
             raise RuntimeError(f"{label} did not step through the required EPUB text occurrences")
-    if mode in ("epub-find-step", "vertical-find-rotation"):
+    if mode == "vertical-finish":
+        passed = re.findall(r"^APPLE_MULTILINGUAL_VERTICAL_FINISH_PASS (rl|lr) chapter=(\d+) offset=(\d+)$", output, re.MULTILINE)
+        if [(name, chapter) for name, chapter, _ in passed] != [("rl", "0"), ("lr", "1")]:
+            raise RuntimeError(f"{label} did not finish both vertical books from their real leading columns: {passed}")
+    if mode in ("epub-find-step", "vertical-find-rotation", "vertical-finish"):
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         books = json.loads((shelf / "library.json").read_text())["books"]
         for sample in samples:
@@ -1798,6 +1849,8 @@ def main():
                        help="Save and reopen a native fixed EPUB text selection and verify its original archive and link")
     modes.add_argument("--fixed-epub-selection-only", dest="mode", action="store_const", const="fixed-epub-selection",
                        help="Copy with source and verify individual XHTML and SVG search occurrences")
+    modes.add_argument("--vertical-finish-only", dest="mode", action="store_const", const="vertical-finish",
+                       help="Check final columns, explicit completion and reread history for both writing directions")
     modes.add_argument("--vertical-find-rotation-only", dest="mode", action="store_const", const="vertical-find-rotation",
                        help="Rotate both vertical EPUB directions and verify adjacent Find hits, clearing and return")
     modes.add_argument("--epub-find-step-only", dest="mode", action="store_const", const="epub-find-step",
@@ -1971,6 +2024,8 @@ def main():
                 sample = fixtures / f"{name}.txt"
                 sample.write_bytes(text.encode(encoding))
                 samples.append(sample)
+        if args.mode == "vertical-finish":
+            samples = vertical_finish_fixtures(fixtures)
         if args.mode == "vertical-find-rotation":
             samples = vertical_find_fixtures(fixtures)
         if args.mode == "direction":

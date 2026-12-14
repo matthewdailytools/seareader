@@ -162,7 +162,7 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(Double(rendered[2])), 0)
         XCTAssertEqual(Array(rendered.dropFirst(3)), ["", "ja", "ja-JP", "Harbor Watch", "ja-JP"])
         _ = try await web.callAsyncJavaScript(MobileVerticalEPUB.restoreSourceScript,
-                                             arguments: ["offset": offset], contentWorld: .defaultClient)
+                                             arguments: ["offset": offset, "joined": true], contentWorld: .defaultClient)
         let coordinator = try XCTUnwrap(web.navigationDelegate as? MobileVerticalEPUBView.Coordinator)
         var sampled: ReadingPosition?
         for _ in 0..<30 {
@@ -643,6 +643,20 @@ final class MobileLayoutTests: XCTestCase {
             XCTAssertEqual(maximum, theme == .cool ? 188 : 160)
             XCTAssertEqual(accessibleMinimum, 156)
             XCTAssertEqual(accessibleMaximum, 240)
+        }
+    }
+
+    func testVerticalScrollEndFollowsColumnsAndHandlesFittedContent() {
+        for rtl in [true, false] {
+            let start = MobileVerticalPageEdges(offset: rtl ? 120 : 0, extent: 120)
+            let near = MobileVerticalPageEdges(offset: rtl ? 2 : 118, extent: 120)
+            let end = MobileVerticalPageEdges(offset: rtl ? 0.5 : 119.5, extent: 120)
+            let bounce = MobileVerticalPageEdges(offset: rtl ? -12 : 132, extent: 120)
+            XCTAssertFalse(start.atLastColumn(rightToLeft: rtl))
+            XCTAssertFalse(near.atLastColumn(rightToLeft: rtl))
+            XCTAssertTrue(end.atLastColumn(rightToLeft: rtl))
+            XCTAssertTrue(bounce.atLastColumn(rightToLeft: rtl))
+            XCTAssertTrue(MobileVerticalPageEdges(offset: 0, extent: -12).atLastColumn(rightToLeft: rtl))
         }
     }
 
