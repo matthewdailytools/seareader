@@ -276,6 +276,7 @@ class LibraryTestRunner : Instrumentation() {
             val result = runCatching {
                 when (multilingual) {
                     "probe-big5" -> probeMultilingualBig5()
+                    "home-shortcuts" -> verifyHomeShortcuts()
                     "reading-goals" -> verifyReadingGoalsScreen()
                     "pdf-outline-position" -> verifyPdfOutlinePositions()
                     "vertical-dock-early", "vertical-dock-late", "vertical-dock-continuous" ->
@@ -1243,6 +1244,101 @@ class LibraryTestRunner : Instrumentation() {
             library.close()
         }
         return "PASS: Back cancelled pending Home and Library opens and the replacement opened from the same shelf"
+    }
+
+    private fun verifyHomeShortcuts(): String {
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val sample = context.assets.open("multilingual/en.txt").use { it.readBytes() }
+        Library(targetContext).use { library ->
+            val imported = library.books().single { it.title == "HomeHarbor" }
+            check(library.file(imported).readBytes().contentEquals(sample))
+            val extra = library.importBook("Beacon.txt", "A separate shelf search result".byteInputStream())
+            check(extra.id != imported.id && library.books().size == 2)
+            val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                fun control(id: Int): AccessibilityNodeInfo {
+                    val name = activity.getString(id)
+                    return waitForAccessibilityNode(name) {
+                        it.isVisibleToUser && it.isEnabled && it.isClickable &&
+                            (it.contentDescription?.toString() == name || it.text?.toString().equals(name, ignoreCase = true))
+                    }
+                }
+                fun tap(id: Int) {
+                    val bounds = Rect().also(control(id)::getBoundsInScreen)
+                    tapReaderScreenPoint(bounds.centerX(), bounds.centerY())
+                }
+                fun visible(id: Int) {
+                    val name = activity.getString(id)
+                    waitForAccessibilityNode(name) { it.isVisibleToUser && it.text?.toString() == name }
+                }
+                val resources = activity.resources
+                val config = resources.configuration
+                val minimum = (resources.displayMetrics.density * 48).roundToInt() - 1
+                val names = listOf(R.string.import_action, R.string.library_search, R.string.library_appearance, R.string.settings)
+                val actions = names.map(::control)
+                val rects = actions.map { Rect().also(it::getBoundsInScreen) }
+                val heading = waitForReaderView(activity, "full Home heading") { view ->
+                    val label = view as? TextView ?: return@waitForReaderView null
+                    if (label.isClickable || label.text.toString() != activity.getString(R.string.home)) return@waitForReaderView null
+                    Rect().takeIf { label.getGlobalVisibleRect(it) && label.layout?.getEllipsisCount(0) == 0 }
+                }
+                check(rects.all { it.width() >= minimum && it.height() >= minimum && !Rect.intersects(it, heading) } &&
+                    rects.zipWithNext().all { (first, second) -> first.right <= second.left }) {
+                    "Home shortcuts clipped or overlapping: $heading $rects"
+                }
+                val labelled = actions.all { !it.text.isNullOrBlank() }
+                if (config.screenWidthDp >= 900 && config.fontScale <= 1f) check(labelled)
+                tap(R.string.settings)
+                visible(R.string.startup_import)
+                tap(R.string.close)
+                tap(R.string.library_appearance)
+                val nextTheme = if (settings.getInt("theme", 0) == 2) 1 else 2
+                val themeName = activity.getString(if (nextTheme == 2) R.string.cool_light else R.string.warm_paper)
+                waitForAccessibilityNode(themeName) { it.isVisibleToUser && it.text?.toString() == themeName }
+                chooseVisibleReaderOption(themeName)
+                waitForReaderView(activity, "return from direct appearance") {
+                    it.takeIf { activity.hasWindowFocus() && settings.getInt("theme", 0) == nextTheme }
+                }
+                fun search(term: String?) {
+                    tap(R.string.library_search)
+                    val title = activity.getString(R.string.library_search)
+                    waitForAccessibilityNode(title) { !it.isClickable && it.isVisibleToUser && it.text?.toString() == title }
+                    val field = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                    if (term == null) {
+                        tap(R.string.cancel)
+                        return
+                    }
+                    check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, term)
+                    }))
+                    waitForAccessibilityNode(term) { it.isEditable && it.text?.toString() == term }
+                    tap(R.string.search)
+                }
+                if (config.fontScale <= 1f) {
+                    search("NoSuchBook")
+                    visible(R.string.library_no_matches)
+                    tap(R.string.home)
+                    search(null)
+                    control(R.string.settings)
+                    tap(R.string.library)
+                    visible(R.string.library_no_matches)
+                    tap(R.string.home)
+                }
+                search("Beacon")
+                control(R.string.display)
+                waitForAccessibilityNode(extra.title) {
+                    it.isVisibleToUser && it.contentDescription?.toString()?.startsWith(extra.title) == true
+                }
+                check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(imported.title).isEmpty())
+                check(library.file(imported).readBytes().contentEquals(sample))
+                return "HOME SHORTCUTS PASS ${config.locales[0].language} width=${config.screenWidthDp} " +
+                    "font=${config.fontScale} labelled=$labelled import search appearance settings"
+            } finally {
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+            }
+        }
     }
 
     private fun verifyHomeResumeCards() {

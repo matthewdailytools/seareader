@@ -1485,8 +1485,8 @@ class MainActivity : Activity() {
             }
         }
         header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
-        if (tab == 0) header.addView(button(getString(R.string.settings), ::settings))
         content.addView(header)
+        if (tab == 0) addHomeActions(content, header, heading, headerWidth)
         if (tab == 1) {
             val actions = if (stackedActions) row() else header
             val controls = listOf(
@@ -1513,7 +1513,7 @@ class MainActivity : Activity() {
         if (tab == 0) {
             list.addView(homeReadingOverview(resumeFocus) { resumeAccessibilityTarget = it })
             val heading = label(getString(R.string.bookshelves), 20, bold = true)
-            val browse = button(getString(R.string.browse_library), ::browseLibraryFromHome)
+            val browse = button(getString(R.string.browse_library)) { browseLibraryFromHome() }
             val configuration = resources.configuration
             if (configuration.fontScale >= 1.5f && configuration.screenWidthDp < 600) {
                 list.addView(column().apply {
@@ -2433,9 +2433,44 @@ class MainActivity : Activity() {
         showShelf(tabViewports[destination])
     }
 
-    private fun browseLibraryFromHome() {
+    private fun addHomeActions(content: LinearLayout, header: LinearLayout, heading: TextView, width: Int) {
+        val actions = listOf(
+            Triple(R.string.import_action, R.drawable.ic_home_import, ::pickFiles),
+            Triple(R.string.library_search, R.drawable.ic_reader_find, ::search),
+            Triple(R.string.library_appearance, R.drawable.ic_home_appearance, ::appearance),
+            Triple(R.string.settings, R.drawable.ic_home_settings, ::settings)
+        )
+        val unrestricted = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        heading.measure(unrestricted, unrestricted)
+        val room = dp(width) - header.paddingLeft - header.paddingRight - heading.measuredWidth
+        val target = dp(48)
+        val buttons = if (width < 600) emptyList() else actions.map { (label, icon, action) ->
+            button(getString(label), action).apply {
+                val glyph = checkNotNull(getDrawable(icon)).mutate().apply {
+                    setTint(palette.accent)
+                    setBounds(0, 0, dp(20), dp(20))
+                }
+                compoundDrawablePadding = dp(6)
+                setCompoundDrawablesRelative(glyph, null, null, null)
+                measure(unrestricted, unrestricted)
+            }
+        }
+        if (buttons.isNotEmpty() && buttons.sumOf { it.measuredWidth } <= room) {
+            buttons.forEach { header.addView(it) }
+            return
+        }
+        // Give the title its own line if large text would crowd the four touch targets.
+        val stacked = room < actions.size * target
+        val bar = if (stacked) row().also { content.addView(it) } else header
+        actions.forEach { (label, icon, action) ->
+            val size = if (stacked) LinearLayout.LayoutParams(0, target, 1f) else LinearLayout.LayoutParams(target, target)
+            bar.addView(readerIcon(getString(label), icon, action), size)
+        }
+    }
+
+    private fun browseLibraryFromHome(term: String = "") {
         if (favorites || seriesMode || readingFilter != null || libraryFormat != null ||
-            selectedCollectionID != null || query.isNotEmpty()) {
+            selectedCollectionID != null || query.isNotEmpty() || term.isNotEmpty()) {
             tabViewports.remove(1)
         }
         favorites = false
@@ -2444,7 +2479,7 @@ class MainActivity : Activity() {
         readingFilter = null
         libraryFormat = null
         selectedCollectionID = null
-        query = ""
+        query = term
         seriesOverviewQuery = ""
         seriesOverviewViewport = null
         switchMainTab(1)
@@ -3637,7 +3672,8 @@ class MainActivity : Activity() {
         if (requestCode != PICK_FILES) return
         val clip = data.clipData
         val urls = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data.data)
-        importUris(urls, openAfterImport = urls.size == 1 && preferences.getBoolean(ShelfDisplaySettings.OPEN_IMPORT_KEY, false))
+        importUris(urls, openAfterImport = urls.size == 1 && preferences.getBoolean(ShelfDisplaySettings.OPEN_IMPORT_KEY, false),
+            fromHomePicker = tab == 0)
     }
 
     private fun receive(intent: Intent) {
@@ -3657,7 +3693,7 @@ class MainActivity : Activity() {
     }
 
     private fun importUris(urls: List<Uri>, openAfterImport: Boolean = false,
-                           dropPermissions: DragAndDropPermissions? = null) {
+                           dropPermissions: DragAndDropPermissions? = null, fromHomePicker: Boolean = false) {
         if (urls.isEmpty() || isDestroyed || isFinishing) {
             dropPermissions?.release()
             return
@@ -3682,7 +3718,12 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 reload()
-                if (openAfterImport && imported != null) {
+                if (fromHomePicker && tab == 0 && document == null && !opening && imported != null) {
+                    // A previous Library filter must not hide a book imported from Home.
+                    tabViewports.remove(1)
+                    browseLibraryFromHome()
+                    if (openAfterImport) open(imported)
+                } else if (openAfterImport && imported != null) {
                     incomingBook = imported
                     openIncomingBook()
                 } else if (document == null && !opening) {
@@ -9349,13 +9390,21 @@ class MainActivity : Activity() {
     }
 
     private fun search() {
+        val fromHome = tab == 0
         val input = EditText(this).apply {
-            hint = getString(if (seriesMode && selectedSeriesKey == null) R.string.library_search_series_hint else R.string.library_search_hint)
-            setText(query)
+            hint = getString(if (!fromHome && seriesMode && selectedSeriesKey == null) R.string.library_search_series_hint
+                else R.string.library_search_hint)
+            if (!fromHome) setText(query)
+        }
+        fun applySearch(term: String) {
+            if (fromHome) browseLibraryFromHome(term) else {
+                query = term
+                showShelf()
+            }
         }
         AlertDialog.Builder(this).setTitle(R.string.library_search).setView(input)
-            .setNegativeButton(getString(R.string.cancel), null).setNeutralButton(R.string.clear_query) { _, _ -> query = ""; showShelf() }
-            .setPositiveButton(getString(R.string.search)) { _, _ -> query = input.text.toString().trim(); showShelf() }.show()
+            .setNegativeButton(getString(R.string.cancel), null).setNeutralButton(R.string.clear_query) { _, _ -> applySearch("") }
+            .setPositiveButton(getString(R.string.search)) { _, _ -> applySearch(input.text.toString().trim()) }.show()
     }
 
     private fun showGoals() {

@@ -1598,6 +1598,56 @@ def verify_shelf_favorite_viewport(adb, assets):
     print(f"SHELF FAVORITE VIEWPORT PASS {target} at y={expected[target_index][1]} after adding and removing", flush=True)
 
 
+def verify_home_shortcuts(adb, assets, *, tablet):
+    ui = AndroidUI(adb)
+    sample = "HomeHarbor.txt"
+    path = f"/sdcard/Download/{sample}"
+    ui.shell("mkdir", "-p", "/sdcard/Download")
+    run(*adb, "push", str(assets / "en.txt"), path, stdout=subprocess.DEVNULL)
+    try:
+        ui.shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+                 "-d", f"file:///storage/emulated/0/Download/{sample}")
+        ui.launch()
+        ui.exact("Settings", "设置")
+        ui.button("Import", "导入")
+        ui.wait_for(lambda node: "documentsui" in node.get("package", ""))
+        ui.shell("input", "keyevent", "KEYCODE_BACK")
+        ui.exact("Settings", "设置")
+        # A previous Library search must not hide a new import from Home.
+        ui.button("Search Library", "搜索书库")
+        ui.tap(ui.wait_for(lambda node: node.get("class") == "android.widget.EditText"))
+        ui.shell("input", "text", "NoSuchTitle")
+        ui.exact("NoSuchTitle")
+        ui.button("Search", "搜索")
+        ui.exact("View", "显示")
+        ui.button("Home", "首页")
+        ui.button("Import", "导入")
+        ui.choose_file(sample)
+        ui.wait_for(lambda node: node.get("package") == APP and
+                    any("HomeHarbor" in label and "TXT" in label for label in ui.labels(node)))
+        ui.exact("View", "显示")
+        for language, scale in (("en", "1.0"), ("zh-Hans", "2.0"), ("ja", "2.0"), ("en", "2.0")):
+            ui.shell("am", "force-stop", APP)
+            if not tablet and language == "zh-Hans":
+                density = int(re.findall(r"density:\s*(\d+)", ui.shell("wm", "density"))[-1])
+                height = int(re.findall(r"size:\s*\d+x(\d+)", ui.shell("wm", "size"))[-1])
+                ui.shell("wm", "size", f"{2 * density}x{height}")
+            ui.shell("settings", "put", "system", "font_scale", scale)
+            ui.shell("cmd", "locale", "set-app-locales", APP, "--user", "current", "--locales", language)
+            output = instrument(adb, "-e", "multilingual_reader_mode", "home-shortcuts")
+            result = re.search(r"^HOME SHORTCUTS PASS (\w+) width=(\d+) font=([0-9.]+) labelled=(true|false) "
+                               r"import search appearance settings$", output, re.MULTILINE)
+            if not result or result[1] != language.split("-")[0] or float(result[3]) != float(scale):
+                raise RuntimeError(f"Missing Home shortcut checks for {language}, font scale {scale}")
+            if not tablet and scale == "2.0" and int(result[2]) != 320:
+                raise RuntimeError(f"Expected a 320 dp phone, got {result[2]}")
+    finally:
+        ui.shell("rm", "-f", path)
+        ui.shell("settings", "put", "system", "font_scale", "1.0")
+        if not tablet:
+            ui.shell("wm", "size", "reset")
+
+
 def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
     ui = AndroidUI(adb)
     samples = {sample["name"]: sample for sample in json.loads((assets / "manifest.json").read_text())}
@@ -2163,6 +2213,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False, epub_footnote_styles_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False, home_resume_cards_only=False,
+                   home_shortcuts_assets=None,
                    cold_failure_evidence=None, pending_reader_back_only=False, cloud_account_switch_only=False,
                    reading_goals_only=False,
                    cloud_offline_sign_out_only=False, cloud_browser_only=False,
@@ -2205,7 +2256,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
             short_ui_test = version == "android-35" and (
-                reading_goals_only or cloud_account_switch_only or catalog_offline_only or shelf_arrival_expiry_only or
+                reading_goals_only or home_shortcuts_assets is not None or cloud_account_switch_only or catalog_offline_only or shelf_arrival_expiry_only or
                 continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or
                 catalog_refresh_position_only or catalog_return_focus_only or download_faults_only or
                 series_overview_viewport_only or pdf_find_step_only or epub_printed_find_only)
@@ -2308,6 +2359,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if home_resume_cards_only:
                 instrument(adb, "-e", "home_resume_cards_only", "true")
+                return
+            if home_shortcuts_assets is not None:
+                verify_home_shortcuts(adb, home_shortcuts_assets, tablet=tablet)
                 return
             if epub_printed_find_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "epub-printed-find")
@@ -2884,6 +2938,8 @@ def main():
     modes.add_argument("--reading-display-only", action="store_true", help="Verify the reader display hold and release")
     modes.add_argument("--home-resume-cards-only", action="store_true",
                        help="Verify the three home resume cards, overflow and keyboard focus on return")
+    modes.add_argument("--home-shortcuts-only", action="store_true",
+                       help="Verify native Home actions in three languages at standard and large text sizes")
     modes.add_argument("--flow-defaults-only", action="store_true", help="Verify imported EPUB and TXT reading mode defaults")
     modes.add_argument("--epub-system-exchange-only", action="store_true",
                        help="Use Files to verify EPUB data import, cancel, malformed input rejection and cold reopen")
@@ -3061,6 +3117,10 @@ def main():
     selection = ("phone", "tablet") if args.device == "both" else [args.device]
     if args.annotation_drafts_only and args.device == "both":
         selection = ("phone", "tablet35")
+    if args.home_shortcuts_only and args.device == "both":
+        selection = ("phone", "tablet35")
+    if args.home_shortcuts_only and args.device == "api26":
+        parser.error("--home-shortcuts-only requires per-app locales on Android 13 or newer")
     if args.fixed_svg_selection_note_only and args.device == "both":
         selection = ("tablet", "phone")
     if args.system_split_only and args.device == "both":
@@ -3194,6 +3254,8 @@ def main():
                            shelf_evidence=args.shelf_evidence_dir,
                            shelf_favorite_viewport=args.shelf_favorite_viewport_only,
                            home_resume_cards_only=args.home_resume_cards_only,
+                           home_shortcuts_assets=(android / "app/src/androidTest/assets/multilingual"
+                                                  if args.home_shortcuts_only else None),
                            epub_link_accessibility_only=args.epub_link_accessibility_only,
                            epub_footnote_styles_only=args.epub_footnote_styles_only,
                            localized_preview_only=args.localized_preview_only,
