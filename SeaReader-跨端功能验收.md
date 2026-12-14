@@ -7540,3 +7540,12 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 模拟器，在未签名 SHA-256 
 
 - 选偏移 18 后服务端已处理，回执丢失。本机仍在 3。重启后首次同步即恢复 18，未再提交。另一次选择「保留云端」丢失回执后，用户再次点同一确认，云端只收到一条保留操作，客户端正确显示已完成。最后让云端又写入一次相同偏移 36，因版本再次变化，本机保持 18 并提示重新核对。
 - iPad Pro 11 英寸 M4 模拟器（iPadOS 18.1），`native/ios/check.sh`、arm64 Release、`ENABLE_TESTABILITY=YES`、禁用并行。同步 **19／19**，连同[阅读目标、分日和交换](#apple-local-reading-goals-dec14)共 **26／26**，零失败，用时 90.200 秒。覆盖本机持久化和注入的网络故障，未在外网中断真实连接。
+
+<a id="workos-mobile-preview-recheck-dec14"></a>
+### 本地 HTTPS 预览复核 WorkOS 注册与登录（2026-12-14）
+
+用 `scripts/with-scratch.sh node website/workflow.mjs preview` 加载本机配置，依次在临时 D1 应用 0001 至 0004。用随开发服务提供的本地证书校验 `https://localhost:8787`。账户页和认证能力查询返回 200，注册和 WorkOS 均已启用，旧邮件验证码入口已关闭。匿名查询个人信息返回 401。
+
+- 分别用 iOS、Android、Windows、macOS 作为设备名发送原生协议请求。开始授权均为 200，打开同源授权入口均为 302，目标是 WorkOS AuthKit，使用 S256 和本地 `/auth/callback`。尚未授权时四次兑换都返回 202 等待状态，没有签发会话。首轮临时检查程序使用了错误长度的验证器，收到 400。按[协议](website/SYNC-API.md#账号与设备)改用 32 个随机字节后通过，无需修改客户端。
+- 普通 HTTP 脚本直连托管页收到 403。用隔离的桌面 Chrome 打开新的授权请求，托管页返回 200，邮箱输入框、登录及注册入口均可见。未提交账号密码，未改动 WorkOS 应用或白名单。结束后端口已释放，临时数据库及浏览器配置已删除。
+- 这是四组协议检查和一次浏览器表单验证。实际授权与下载另见[四端原生线上记录](#workos-public-all-four-native)和[iPhone 与 iPad 本地联调](#mobile-single-original-dec14)。
