@@ -3027,7 +3027,8 @@ final class MultilingualReadingTests: XCTestCase {
                     let ending = waitForStatus { totalPages($0) != nil }
                     if updatePhase == "AFTER" {
                         openSavedMarks()
-                        tap(app.buttons["第 1 页"].firstMatch)
+                        tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+                                                            "bookmark-row-", "第 1 页")).firstMatch)
                         waitForMarker(sample.first)
                         try jump(to: XCTUnwrap(totalPages(ending)))
                         waitForMarker(sample.last)

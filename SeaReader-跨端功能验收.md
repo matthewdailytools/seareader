@@ -7988,3 +7988,12 @@ iPhone 16 Pro，iOS 18.1 隔离模拟器，Debug 临时签名。通过 `native/i
 - RD-04a。无名称和笔记的 TXT、流式 EPUB 书签按原文偏移读取第一个非空行。每条最多扫描 256 个 UTF-16 单元、展示 72 个及必要的省略号，保留组合字符，清掉文字方向覆盖符。EPUB 可以续读同章下一块，不取下一章的文字。原有名称和笔记优先，摘录进入本地筛选，不写数据库或同步。
 - 通过 `scripts/with-scratch.sh` 封装 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only`，另外核对实装 SHA-256 和两种摘录的成功标记。Pixel 6（Android 15，1080×2400）及 Pixel Tablet（Android 14，2560×1600）隔离模拟器均为 arm64-v8a，Release APK 为 `be12efc7428d21d2fc56b4d07a4af1a8a5371e699eb3b04c3a13c77877ca81d1`，仪器包为 `9d4d1c425494ccddf6961a338de04454e28fd7609447a28c4defca0240e93752`。
 - 两端均一次通过 6 项。TXT 的 T000000 与 T000001、EPUB 的 E000000 与 E000001 同页可分辨，小写搜索只命中第二条，菜单跳转的原文偏移均为 8，原始书签和笔记未改。另核对缺省位置、跨块与章末、空白、方向控制符、表情肤色修饰符及截断。既有 TXT、EPUB、PDF 第 2 页书签操作和 v29 迁移通过。仪器均返回 -1。手机临时截图核对两种格式原文各自可读。两台 AVD、构建、临时签名和截图已回收。
+
+### iPhone 与 iPad 同页书签的原文摘录、搜索与重排（2026-12-15）
+
+- RD-04a。对照 Windows 书签的原文预览，修复两条无名书签挤到同一页时只显示相同页码且无法按原文筛选的问题。按章内 UTF-16 偏移取首个非空行，最多扫描 256 个单元、显示 72 个单元及必要的省略号。过滤方向覆盖符，保留原文的自然文字方向。大 TXT 使用已有文本索引。笔记优先，摘录仅在面板内存中用于显示和搜索，不写回书签、笔记或云端。固定页保留原来行为。
+- 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --bookmark-previews-only` 对应的原生 Release XCUITest。首轮核对截图发现摘录继承了较浅的按钮色，调整为系统正文色并扩展整行点击范围。复测的实装可执行文件 SHA-256 为 `1b7f15f89417bc392ba372c96a9e85c3e227120ac94f478f5a3dfa882174e36a`。
+- Scroll Ledger.txt 第一章和 Scroll Harbor.epub 第三章各放两条无笔记书签，原文偏移为 0 和 8。在 18 磅与冷启动后的 30 磅下分别确认同一页码显示两条不同的原文。输入 T000001 或 E000001 只剩第二条，点开 EPUB 能到 Last pier。重排后检查本机保存的章、偏移 8、原始书签数组和两个原文件字节均正确。
+- iPhone 16 Pro 的 TXT 页数从 17 变为 25，EPUB 从 12 变为 17。iPad Pro 11 英寸（M4）的 TXT 从 11 变为 15，EPUB 从 8 变为 11。两台 iOS / iPadOS 18.1 隔离模拟器均通过，截图核对系统正文色和单条搜索结果。构建、书库和设备已清理。复用的同一安装包副本仅用于下项跨端专项。
+- 用 `native/ios/check.sh` 和临时签名在 iPhone 16 Pro 复跑。书签预览、布局和书库 8 项、云同步 20 项、交换 23 项通过，0 失败。另 1 项 `testCrossPageTXTExchangeFromAndroid` 需要 Android 生成的文件，按 README 单独跑。同步传输使用模拟服务，覆盖钥匙串、账户隔离、冲突、撤销和原文位置。
+- `scripts/with-scratch.sh node website/workflow.mjs check` 为 27／27，HTTP 冒烟和部署预演通过。用同一入口的 `preview` 核对证书、本机客户端和回调，注册开放，WorkOS 可用。网页和四个独立原生请求均使用 S256，四端依次通过待授权 202、取消回调 303、再次兑换 410。端口和临时 D1 已释放。本次没有新注册、登录真实身份或部署。既有线上记录见[四端同账号验收](#workos-public-all-four-native)。

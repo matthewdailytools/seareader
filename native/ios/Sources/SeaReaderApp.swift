@@ -1740,6 +1740,7 @@ struct MobileReader: View {
     @State private var annotationExportFailed = false
     @State private var annotationQuery = ""
     @State private var annotationFilter = AnnotationFilter.all
+    @State private var bookmarkPreviews: [UUID: String] = [:]
 
     private enum AnnotationFilter: String, CaseIterable {
         case all = "全部标注", bookmarks = "书签", highlights = "高亮", notes = "笔记"
@@ -3474,6 +3475,7 @@ struct MobileReader: View {
     }
 
     private func readerPanelDismissed() {
+        bookmarkPreviews = [:]
         pendingTextSelection = nil
         pendingPDFSelection = []
         annotationStyleSaveFailed = false
@@ -3727,7 +3729,7 @@ struct MobileReader: View {
                 let term = annotationQuery.trimmingCharacters(in: .whitespacesAndNewlines)
                 let visibleMarks = marks.filter {
                     let type: AnnotationFilter = $0.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .bookmarks : .notes
-                    return matchesAnnotation(type, term: term, fields: [$0.note])
+                    return matchesAnnotation(type, term: term, fields: [$0.note, bookmarkPreviews[$0.id] ?? ""])
                 }
                 let visibleHighlights = highlights.filter {
                     let note = $0.note ?? ""
@@ -3781,11 +3783,18 @@ struct MobileReader: View {
                                     Button {
                                         dismissPanelAndJump(to: index, anchor: ReadingPosition(chapter: mark.chapter, offset: mark.offset))
                                     } label: {
-                                        VStack(alignment: .leading) {
+                                        VStack(alignment: .leading, spacing: 5) {
                                             Label("第 \(index + 1) 页", systemImage: "bookmark")
-                                            if !mark.note.isEmpty { Text(mark.note).font(.subheadline).foregroundStyle(.secondary) }
+                                            if !mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                                Text(mark.note).foregroundStyle(Color.primary)
+                                            } else if let preview = bookmarkPreviews[mark.id] {
+                                                Text(preview).foregroundStyle(Color.primary).lineLimit(2)
+                                            }
                                         }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
                                     }
+                                    .accessibilityIdentifier("bookmark-row-\(mark.id)")
                                     .contextMenu {
                                         if !mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                             shareAnnotation(annotationExcerpt(chapter: mark.chapter, offset: mark.offset, note: mark.note))
@@ -3896,6 +3905,22 @@ struct MobileReader: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) { Button("完成") { panel = nil } }
+                }
+                .task(id: marks) {
+                    guard let document, !marks.isEmpty else {
+                        bookmarkPreviews = [:]
+                        return
+                    }
+                    let saved = marks
+                    let task = Task.detached(priority: .userInitiated) {
+                        MobileBookmarkPreview.labels(for: saved, in: document)
+                    }
+                    let previews = await withTaskCancellationHandler {
+                        await task.value
+                    } onCancel: {
+                        task.cancel()
+                    }
+                    if !Task.isCancelled { bookmarkPreviews = previews }
                 }
                 .fileExporter(isPresented: $exportingAnnotations, document: annotationFile,
                               contentType: MobileAnnotationFile.markdownType,
