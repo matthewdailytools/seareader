@@ -578,8 +578,8 @@ class Library(
 
     fun importBook(name: String, input: InputStream): Book = importBook(name, input, null)
 
-    internal fun importCloudBook(name: String, input: InputStream, account: String): Book =
-        importBook(name, input, null, account)
+    internal fun importCloudBook(original: CloudOriginal, input: InputStream, account: String): Book =
+        importBook("${original.title}.${original.id.substringBefore(':')}", input, null, account, original)
 
     internal fun importPreview(
         name: String, input: InputStream, document: NativeDocument, page: Int,
@@ -591,7 +591,8 @@ class Library(
         (document as? Epub)?.keepVerticalRunsTogether == true, readingLayout))
 
     @Synchronized
-    private fun importBook(name: String, input: InputStream, preview: ImportDetails?, cloudAccount: String? = null): Book {
+    private fun importBook(name: String, input: InputStream, preview: ImportDetails?, cloudAccount: String? = null,
+                           cloudOriginal: CloudOriginal? = null): Book {
         val stage = File.createTempFile("import-", ".partial", files)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -636,7 +637,11 @@ class Library(
                 reuseImportedBook()?.let { return@bookTransaction it }
                 // Persist the pagination that produced the preview's saved position.
                 val keepVerticalRuns = preview?.keepVerticalRunsTogether ?: (details.format == "EPUB")
-                val title = details.title ?: name.substringBeforeLast('.', name).trim().ifEmpty { "未命名书籍" }
+                // Preserve the embedded title for search when another device renamed the book.
+                val sourceTitle = details.title ?: name.substringBeforeLast('.', name).trim().ifEmpty { "未命名书籍" }
+                val title = cloudOriginal?.title?.takeIf { it.isNotBlank() } ?: sourceTitle
+                val originalTitle = sourceTitle.takeIf { it != title }
+                val author = cloudOriginal?.author ?: details.author
                 val destination = File(files, id)
                 check(stage.renameTo(destination)) { "无法保存原书" }
                 val now = System.currentTimeMillis()
@@ -646,7 +651,9 @@ class Library(
                         put("title", title)
                         put("format", details.format)
                         put("imported", now)
-                        put("author", details.author)
+                        put("original_title", originalTitle)
+                        put("author", author)
+                        put("author_edited", author != details.author)
                         put("cloud_original_owner", cloudAccount)
                         put("keep_vertical_runs", if (keepVerticalRuns) 1 else 0)
                         if (preview != null) {
@@ -663,7 +670,8 @@ class Library(
                     throw error
                 }
                 Book(id, title, details.format, now, if (preview != null) now else 0, details.page,
-                    false, details.author, sourceOffset = details.sourceOffset, textEncodingOverride = details.encoding,
+                    false, author, sourceOffset = details.sourceOffset, textEncodingOverride = details.encoding,
+                    originalTitle = originalTitle, authorEdited = author != details.author,
                     keepVerticalRunsTogether = keepVerticalRuns, readingLayoutOverride = details.readingLayout?.name,
                     cloudOriginalOwner = cloudAccount)
             }

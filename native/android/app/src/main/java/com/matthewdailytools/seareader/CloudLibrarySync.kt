@@ -11,7 +11,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.UUID
 
-internal data class CloudOriginal(val id: String, val title: String, val original: Boolean)
+internal data class CloudOriginal(val id: String, val title: String, val original: Boolean, val author: String? = null)
 
 internal data class CloudLocalOriginals(val available: Set<String>, val foreign: Set<String>)
 
@@ -165,7 +165,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             NativeDocument.open(stage, initialTextPages = 1).use {
                 if (!it.format.equals(format, ignoreCase = true)) throw CloudApiFailure("original_integrity")
             }
-            val book = stage.inputStream().use { library.importCloudBook("${original.title}.$format", it, account) }
+            val book = stage.inputStream().use { library.importCloudBook(original, it, account) }
             if (book.cloudId != original.id) throw CloudApiFailure("original_integrity")
             book
         } finally {
@@ -699,7 +699,9 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                     conflict.getString("id"), row.cloudLong("rev"), book.restoration())
             }
             return CloudSyncResult(sent, received, pending, rejected, unavailable, candidates,
-                books.values.map { CloudOriginal(it.getString("id"), it.getString("title"), it.optBoolean("hasOriginal")) },
+                books.values.map {
+                    CloudOriginal(it.getString("id"), it.getString("title"), it.optBoolean("hasOriginal"), it.opt("author") as? String)
+                },
                 bookmarkReviews, bookmarkReviewChanged)
         }
 

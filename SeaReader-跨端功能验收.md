@@ -7407,3 +7407,9 @@ iPad Pro 11 英寸（M4）的 iPadOS 18.1 隔离模拟器运行同一 Release，
 **iOS 原书恢复修订的交接包。** 从 `121dc826` 运行 `bash native/ios/build-ios.sh`，更新真机交接表中的未签名 IPA 和应用 ZIP。两个归档的 20 个应用文件逐一匹配，主应用与分享扩展的 App Group、设备声明及三种界面语言通过。独立读包复核 SHA-256、ZIP 完整性及简中、英语、日语的账号归属提示。原书恢复专项使用同一生产源码的 iPad 模拟器 Release。当前未连接实体设备，Apple 签名身份为 0，交接包尚待签名及真机验收。
 
 **当前 Android 发布候选的真实 WorkOS 浏览器交接。** Android 15 Pixel 6 与 Pixel Tablet、Android 8.0 Pixel 2 三台隔离模拟器安装 APK `1c667ede075cd34ec271d64b214983b799179b18e239026129451864817b5b8c` 的测试签名副本。每台先暂时停用系统 URL 处理应用，核对原生账号页保留重试入口；恢复处理应用后，从原生界面两次打开真实默认内测 AuthKit 表单，返回应用并取消后登录注册入口再次可用。Android 15 使用 Chrome，Android 8.0 使用系统 WebView Shell，**3／3**。复跑以 `--cloud-browser-only --apk <当前 APK>` 分别指定 `--device phone`、`tablet35`、`api26`，退出码均为 0。本轮未提交账号凭据，临时签名、配置与模拟器已清理。
+
+### Android 下载原书保留云端书名和作者（2026-12-14）
+
+Android 15 Pixel 6 隔离模拟器上，旧 APK `1c667ede075c…` 下载已由其他设备更名的 EPUB 后，显示文件内的「Cloud reflow QA」和空作者。修订版首次下载保留云端题名「港の本 · 雲端修訂版」与作者「林海 · مها」，也能按 EPUB 自带的书名搜索。TXT 的韩文题名和作者同样通过。重开 SQLite 后两本均保持未读，原件字节一致，再次同步没有重复提交书目。移除本机 EPUB 文件再补回后，保留本机改名、作者、原文偏移、笔记、书签和账号归属。
+
+修订版 Release APK SHA-256 为 `f487a28d35fc6a53cd1d04d95c948b8be28ac1d9e2fb9c84fd23ac4636fdfe9e`。使用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-account-switch-only` 和隔离测试服务，固定版 EPUB、SQLite v30 迁移、账号 A → B → A 与书签冲突界面同轮通过，退出码为 0。临时签名、构建、书库和模拟器均已清理。

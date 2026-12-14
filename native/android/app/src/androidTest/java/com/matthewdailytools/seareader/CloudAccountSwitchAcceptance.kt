@@ -20,6 +20,7 @@ import javax.net.ssl.HttpsURLConnection
 
 internal fun verifyCloudAccountSwitch(context: Context, removeCloudColumns: (SQLiteDatabase) -> Unit,
                                      verifyOriginalsPanel: (Context, Library, CloudApiClient, String, String) -> Unit): String {
+    val metadataProof = verifyCloudOriginalMetadata(context)
     val fixedProof = verifyFixedEpubCloudAnchors(context)
     val name = "cloud-switch-${UUID.randomUUID()}"
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
@@ -151,7 +152,69 @@ internal fun verifyCloudAccountSwitch(context: Context, removeCloudColumns: (SQL
                 it.bookmarkLabel.isEmpty() && it.note == "Edited on this device"
             })
         }
-        return "$fixedProof\nPASS: Android SQLite v30 migration, bookmark labels round trip, and A → B → A reading data isolation"
+        return "$metadataProof\n$fixedProof\nPASS: Android SQLite v30 migration, bookmark labels round trip, and A → B → A reading data isolation"
+    } finally {
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
+private fun verifyCloudOriginalMetadata(context: Context): String {
+    val name = "cloud-originals-${UUID.randomUUID()}"
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val files = File(directory, "books")
+    val expires = System.currentTimeMillis() + 120_000
+    val session = CloudSession(CloudIdentity("original-account", "device", "a@example.test", null), "a".repeat(64), expires)
+    val other = CloudSession(CloudIdentity("other-account", "other-device", "b@example.test", null), "b".repeat(64), expires)
+    val server = SwitchServer(session, other)
+    val api = CloudApiClient(server::connect)
+    val epub = cloudEpub(fixed = false)
+    val txt = SwitchBook("Local filename", "Multilingual source. ".repeat(30))
+    val titles = mapOf(epub to "港の本 · 雲端修訂版", txt to "새 제목 · 2.0")
+    val author = "林海 · مها"
+    try {
+        for ((book, title) in titles) server.accountA.seed(book, original = true, title = title, author = author)
+        Library(scratch, name, files).use { library ->
+            val sync = CloudLibrarySync(scratch, library, api)
+            val rows = sync.synchronize(session).originals.associateBy { it.id }
+            for ((source, title) in titles) {
+                val book = sync.download(session, rows.getValue(source.id))
+                check(book.title == title && book.author == author) {
+                    "Downloaded ${source.format} lost cloud metadata: ${book.title} / ${book.author}"
+                }
+                check(book.id == source.sha256 && library.file(book).readBytes().contentEquals(source.bytes))
+                check(book.opened == 0L && book.cloudOriginalOwner == sha256OfCloudString(session.identity.accountId))
+            }
+            check(sync.synchronize(session).sent == 0)
+        }
+        Library(scratch, name, files).use { library ->
+            val sync = CloudLibrarySync(scratch, library, api)
+            val rows = sync.synchronize(session).originals.associateBy { it.id }
+            check(server.accountA.writes.isEmpty())
+            for ((source, title) in titles) {
+                val reopened = library.books().single { it.id == source.sha256 }
+                check(reopened.title == title && reopened.author == author && reopened.authorEdited && reopened.opened == 0L)
+                check(reopened.matchesShelfSearch(author) && reopened.matchesShelfSearch(title))
+                if (source === epub) check(reopened.originalTitle == epub.title && reopened.matchesShelfSearch(epub.title))
+            }
+            val book = library.books().single { it.id == epub.sha256 }
+            check(library.editBookDetails(book.id, "Edited locally", "Local author"))
+            library.setPosition(book.id, 0, 5, reopened = true)
+            library.saveMark(book.id, 0, "Local note", 5)
+            val edited = library.books().single { it.id == book.id }
+            val marks = library.marks(book.id)
+            check(edited.title == "Edited locally" && edited.author == "Local author" && edited.sourceOffset == 5)
+            check(marks.single().let { it.bookmarked && it.note == "Local note" && it.sourceOffset == 5 })
+            check(library.file(book).delete())
+            check(sync.download(session, rows.getValue(epub.id)) == edited)
+            check(library.file(edited).readBytes().contentEquals(epub.bytes))
+            check(library.books().size == 2 && library.books().contains(edited) && library.marks(book.id) == marks)
+        }
+        return "PASS: Android cloud TXT and EPUB titles and authors, cold reload, local edits and marks on original recovery"
     } finally {
         scratch.deleteDatabase(name)
         directory.deleteRecursively()
@@ -553,9 +616,9 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
         private var resetPull = false
 
         fun seed(book: SwitchBook, original: Boolean = false, progress: Int? = null, bookmarks: List<Int> = emptyList(),
-                 labels: Map<Int, String> = emptyMap()) {
+                 labels: Map<Int, String> = emptyMap(), title: String = book.title, author: String = "") {
             books[book.id] = JSONObject().put("id", book.id).put("format", book.format).put("sha256", book.sha256)
-                .put("title", book.title).put("author", "").put("hasOriginal", original).put("rev", 1)
+                .put("title", title).put("author", author).put("hasOriginal", original).put("rev", 1)
             if (original) originals[book.id] = book.bytes
             if (progress != null) positions[book.id] = position(book.id, book.id, progress)
             for (offset in bookmarks) {
