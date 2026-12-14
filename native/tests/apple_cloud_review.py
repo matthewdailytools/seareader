@@ -1,4 +1,4 @@
-"""Loopback fixture for native reading-position controls and a live system share."""
+"""Loopback fixtures for native reading and bookmark conflicts and a live system share."""
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import hashlib
@@ -156,3 +156,146 @@ def verify_review(device, key, app, plan, sample, work):
         raise RuntimeError(f"{key} local and cloud positions did not converge at {position}")
     print(f"APPLE_PROGRESS_REVIEW_PASS {key} offset={position} candidates=2,3 submissions=2", flush=True)
     print(f"APPLE_CLOUD_SHARE_REVIEW_PASS {key} sha256={shared_digest} extra_requests=0", flush=True)
+
+
+def verify_bookmark_review(device, key, app, plan, sample, work):
+    """Review two pairs with identical labels, leaving the other choice in each pair pending."""
+    qa.prepare_shelf_fixtures(device, key, app, [sample])
+    print(f"{key} installed executable SHA-256 {qa.installed_executable_hash(device, app)}", flush=True)
+
+    def current_shelf():
+        root = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data"))
+        return root / "Library/Application Support/SeaReader"
+
+    original = sample.read_bytes()
+    digest = hashlib.sha256(original).hexdigest()
+    book_id = f"txt:{digest}"
+    identity = dict(accountId=str(uuid.uuid4()), deviceId="simulator", email="reader@example.test")
+    label = "Shared bookmark"
+    offsets = (14, 21, 32, 39, 46)
+    anchors = {n: dict(type="txt", offset=n, encoding="utf-8") for n in offsets}
+
+    # SeaReaderCloudAnchor.bookmarkID hashes the compact JSON key as a string in a second array.
+    def bookmark_id(offset):
+        anchor_key = json.dumps(["txt", offset, "utf-8"], separators=(",", ":"))
+        envelope = json.dumps([book_id, anchor_key], separators=(",", ":")).encode()
+        return hashlib.sha256(envelope).hexdigest()[:32]
+
+    ids = {n: bookmark_id(n) for n in offsets}
+    shelf = current_shelf()
+    index = shelf / "library.json"
+    library = json.loads(index.read_text())
+    local = library["books"][0]
+    # 14/21 were removed remotely, 32/39 were removed locally, and 46 is still in sync.
+    marks = {n: dict(id=str(uuid.uuid4()).upper(), chapter=0, offset=n, note=label) for n in (14, 21, 46)}
+    local.update(opened=100, location=1, readingPageCount=19, sourcePosition=dict(chapter=0, offset=21),
+                 marks=list(marks.values()))
+    index.write_text(json.dumps(library))
+    book = dict(id=book_id, bookId=book_id, rev=1, title=local["title"], author=local["author"],
+                format="txt", sha256=digest, hasOriginal=False)
+    progress = dict(id=book_id, bookId=book_id, rev=1, anchor=anchors[21], percent=2 / 19 * 100)
+    remote_marks = {ids[n]: dict(id=ids[n], bookId=book_id, rev=2, anchor=anchors[n], label=label)
+                    for n in (32, 39, 46)}
+    observed = {ids[n]: dict(id=mark["id"], anchor=anchors[n], label=label) for n, mark in marks.items()}
+    cursor = 12
+    remote = dict(cursor=cursor, books={book_id: book}, progress={book_id: progress}, conflicts={},
+                  bookmarks=remote_marks, removedBooks=[], removedBookmarks=[ids[14], ids[21]])
+    baseline = dict(title=book["title"], author=book["author"], bookmarks=observed,
+                    progress=dict(position=local["sourcePosition"], anchor=anchors[21], percent=progress["percent"]))
+    ledger = dict(remote=remote, observed={book_id: baseline}, pending=[], deletedBooks=[],
+                  declinedBookmarks=[ids[n] for n in offsets[:4]])
+    ledger_path = Path("CloudReading") / (identity["accountId"] + "-v1.json")
+    (shelf / ledger_path).parent.mkdir(exist_ok=True)
+    (shelf / ledger_path).write_text(json.dumps(ledger))
+
+    requests, operations, changes = [], [], []
+    pull = f"/api/v1/sync/pull?cursor={cursor}"
+    push = "/api/v1/sync/push"
+
+    class Fixture(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def log_request(self, code="-", size="-"):
+            requests.append((self.command, self.path, code))
+
+        def reply(self, data):
+            payload = json.dumps(data).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def do_GET(self):
+            if self.path == "/api/v1/me":
+                self.reply(identity)
+            elif self.path == pull:
+                self.reply(dict(changes=changes, cursor=cursor + len(changes), hasMore=False))
+            else:
+                self.send_error(404)
+
+        def do_POST(self):
+            if self.path != push:
+                return self.send_error(404)
+            batch = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["operations"]
+            operations.extend(batch)
+            if len(batch) != 1 or len(operations) != 1:
+                return self.send_error(400)
+            op = batch[0]
+            if not op.get("opId") or op != dict(opId=op["opId"], type="bookmark.delete", id=ids[32], baseRev=2):
+                return self.send_error(400)
+            changes.append(dict(kind="bookmark", id=ids[32], entity=None))
+            self.reply(dict(results=[dict(opId=op["opId"], status="applied", rev=3, entity=None)]))
+
+    run = f"{key}-bookmarks"
+    with HTTPServer(("127.0.0.1", 0), Fixture) as server:
+        test_plan = qa.test_plan_with_environment(plan, run, {
+            "SEAREADER_REVIEW_FIXTURE_ACCOUNT": identity["accountId"],
+            "SEAREADER_REVIEW_FIXTURE_PORT": str(server.server_port),
+            **{f"SEAREADER_BOOKMARK_ID_{n}": ids[n] for n in offsets[:4]},
+        })
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            qa.recorded_run([
+                "xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
+                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                "-collect-test-diagnostics", "never", "-resultBundlePath", str(work / f"{run}.xcresult"),
+                "-only-testing:SeaReaderMultilingualUITests/MobileCloudAccountTests/testBookmarkReview",
+            ], work / f"{run}.log", label=run)
+        except RuntimeError:
+            print(f"{run} requests={requests} operations={operations}", flush=True)
+            raise
+        finally:
+            server.shutdown()
+            thread.join()
+
+    # Reopening the app may restore its session. Only the two confirmations may sync.
+    restore = ("GET", "/api/v1/me", 200)
+    sync = [entry for entry in requests if entry != restore]
+    if (requests[:1] != [restore] or sync != [("GET", pull, 200)] * 2 + [("POST", push, 200), ("GET", pull, 200)]
+            or len(operations) != 1 or len(changes) != 1):
+        raise RuntimeError(f"{key} unexpected bookmark requests: {requests}, operations: {operations}")
+    shelf = current_shelf()
+    books = json.loads((shelf / "library.json").read_text())["books"]
+    if (len(books) != 1 or books[0]["id"] != digest or (shelf / books[0]["filename"]).read_bytes() != original):
+        raise RuntimeError(f"{key} original changed during bookmark review")
+    stored = books[0]
+    if (stored.get("marks") != [marks[21], marks[46]] or
+            any(stored.get(k) != local[k] for k in ("sourcePosition", "location", "readingPageCount", "opened"))):
+        raise RuntimeError(f"{key} bookmark review changed another local record: {stored}")
+
+    saved = json.loads((shelf / ledger_path).read_text())
+    expected_local = {ids[n]: observed[ids[n]] for n in (21, 46)}
+    expected_cloud = {ids[n]: remote_marks[ids[n]] for n in (39, 46)}
+    state = saved["remote"]
+    if (saved["pending"] or saved.get("pendingChoice") or saved["deletedBooks"] or
+            set(saved["declinedBookmarks"]) != {ids[21], ids[39]} or
+            saved["observed"][book_id]["bookmarks"] != expected_local or
+            saved["observed"][book_id]["progress"]["anchor"] != anchors[21] or
+            state["cursor"] != cursor + 1 or state["books"] != remote["books"] or
+            state["removedBooks"] or state["conflicts"] or state["progress"] != remote["progress"] or
+            state["bookmarks"] != expected_cloud or set(state["removedBookmarks"]) != {ids[14], ids[21], ids[32]}):
+        raise RuntimeError(f"{key} unexpected persisted bookmark decisions: {saved}")
+    print(f"APPLE_BOOKMARK_REVIEW_PASS {key} local_deleted=14 cloud_deleted=32 pending=21,39 kept=46 pushes=1", flush=True)

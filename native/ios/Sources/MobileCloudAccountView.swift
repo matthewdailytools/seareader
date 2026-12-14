@@ -8,13 +8,17 @@ struct MobileCloudAccountView: View {
     private enum Prompt: Identifiable {
         case upload(SeaReaderCloudBook, SeaReaderCloudIdentity)
         case position(MobileCloudSync.ProgressReview, SeaReaderCloudConflict?)
+        case bookmark(MobileCloudSync.BookmarkReview, keepCloud: Bool)
         case stalePosition
+        case staleBookmark
 
         var id: String {
             switch self {
             case .upload(let book, _): "upload-" + book.id
             case .position(let review, let choice): "position-" + (choice?.id ?? review.id)
+            case .bookmark(let review, let keepCloud): "bookmark-\(keepCloud)-\(review.id)"
             case .stalePosition: "stale-position"
+            case .staleBookmark: "stale-bookmark"
             }
         }
     }
@@ -142,6 +146,12 @@ struct MobileCloudAccountView: View {
                     primaryButton: .default(Text("确认位置", tableName: "MobileCloud")) {
                         Task { await cloud.synchronize(resolving: .init(review: review, candidateID: choice?.id)) }
                     }, secondaryButton: .cancel(Text("取消")))
+            case .bookmark(let review, let keepCloud):
+                return bookmarkAlert(review, keepCloud: keepCloud)
+            case .staleBookmark:
+                return Alert(title: Text("书签冲突", tableName: "MobileCloud"),
+                             message: Text(MobileCloudSync.Message.bookmarkChanged.title),
+                             dismissButton: .default(Text("好")))
             case .stalePosition:
                 return Alert(title: Text("阅读位置冲突", tableName: "MobileCloud"),
                              message: Text(MobileCloudSync.Message.progressChanged.title),
@@ -152,6 +162,8 @@ struct MobileCloudAccountView: View {
         .onChange(of: cloud.message) { _, message in
             if message == .progressChanged {
                 prompt = .stalePosition
+            } else if message == .bookmarkChanged {
+                prompt = .staleBookmark
             } else if let message {
                 AccessibilityNotification.Announcement(message.title).post()
             }
@@ -279,31 +291,28 @@ struct MobileCloudAccountView: View {
             ForEach(cloud.bookmarkReviews) { review in
                 VStack(alignment: .leading, spacing: 8) {
                     Text(verbatim: review.title).font(.headline)
+                    (Text(verbatim: review.format.rawValue.uppercased() + " · ") + locationText(review.anchor))
+                        .foregroundStyle(.secondary)
                     bookmarkVersion("本机书签", label: review.localLabel)
+                    if let note = review.fullLocalNote {
+                        DisclosureGroup {
+                            Text(verbatim: note).textSelection(.enabled)
+                        } label: {
+                            Text("查看完整本机笔记", tableName: "MobileCloud").frame(minHeight: 44)
+                        }
+                        Text("仅同步书签名称。替换或删除本机书签会丢失完整笔记。", tableName: "MobileCloud")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if let other = review.cloudAnchor, other != review.anchor {
+                        (Text("云端书签", tableName: "MobileCloud") + Text(" · ") + locationText(other))
+                            .foregroundStyle(.secondary)
+                    }
                     bookmarkVersion("云端书签", label: review.cloudLabel, missing: review.cloudWasDeleted ? "已删除" : "云端没有此书签")
                     if review.canKeepCloud {
-                        Button {
-                            Task { await cloud.resolveBookmark(review, keepCloud: true) }
-                        } label: {
-                            Text(review.cloudWasDeleted ?
-                                 LocalizedStringKey("接受云端删除") : LocalizedStringKey("保留云端书签"), tableName: "MobileCloud")
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityIdentifier("cloud-keep-cloud-bookmark-\(review.id)")
+                        bookmarkAction(review, keepCloud: true)
                     }
                     if review.canKeepLocal {
-                        Button(role: review.localLabel == nil ? .destructive : nil) {
-                            Task { await cloud.resolveBookmark(review, keepCloud: false) }
-                        } label: {
-                            let action: LocalizedStringKey = if review.localLabel == nil { "删除云端书签" }
-                            else if review.cloudLabel == nil { "上传本机书签" }
-                            else { "保留本机书签" }
-                            Text(action, tableName: "MobileCloud")
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityIdentifier("cloud-keep-local-bookmark-\(review.id)")
+                        bookmarkAction(review, keepCloud: false)
                     }
                 }
                 .buttonStyle(.borderless)
@@ -312,6 +321,55 @@ struct MobileCloudAccountView: View {
         } header: {
             Text("书签冲突", tableName: "MobileCloud")
         }
+    }
+
+    private func bookmarkAction(_ review: MobileCloudSync.BookmarkReview, keepCloud: Bool) -> some View {
+        let key: LocalizedStringKey = if keepCloud {
+            review.cloudWasDeleted ? "接受云端删除" : "保留云端书签"
+        } else if review.localLabel == nil { "删除云端书签" }
+        else if review.cloudLabel == nil { "上传本机书签" }
+        else { "保留本机书签" }
+        let action = Text(key, tableName: "MobileCloud")
+        let deletes = keepCloud ? review.cloudWasDeleted : review.localLabel == nil
+        let replaces = keepCloud ? review.localLabel != nil : review.cloudLabel != nil
+        let target = keepCloud ? review.anchor : review.cloudAnchor ?? review.anchor
+        return Button(role: deletes ? .destructive : nil) {
+            if deletes || replaces {
+                prompt = .bookmark(review, keepCloud: keepCloud)
+            } else {
+                Task { await cloud.resolveBookmark(review, keepCloud: keepCloud) }
+            }
+        } label: {
+            action.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("cloud-keep-\(keepCloud ? "cloud" : "local")-bookmark-\(review.id)")
+        .accessibilityLabel(action + Text(verbatim: " · \(review.title) · \(review.format.rawValue.uppercased())"))
+        .accessibilityValue(locationText(target))
+    }
+
+    private func bookmarkAlert(_ review: MobileCloudSync.BookmarkReview, keepCloud: Bool) -> Alert {
+        let warning: LocalizedStringKey
+        let action: LocalizedStringKey
+        if keepCloud && review.cloudWasDeleted {
+            warning = "删除这台设备上的书签及其笔记？"
+            action = "从本机删除"
+        } else if !keepCloud && review.localLabel == nil {
+            warning = "删除云端书签？其他设备下次同步时也会收到删除请求。"
+            action = "删除云端书签"
+        } else if keepCloud {
+            warning = "用云端书签替换本机书签及其笔记？"
+            action = "替换本机书签"
+        } else {
+            warning = "用本机书签替换云端书签？其他设备下次同步时也会收到更改。"
+            action = "替换云端书签"
+        }
+        let target = keepCloud ? review.anchor : review.cloudAnchor ?? review.anchor
+        let location = Text(verbatim: review.format.rawValue.uppercased() + " · ") + locationText(target)
+        return Alert(title: Text(verbatim: review.title),
+                     message: location + Text("\n\n") + Text(warning, tableName: "MobileCloud"),
+                     primaryButton: .destructive(Text(action, tableName: "MobileCloud")) {
+                         Task { await cloud.resolveBookmark(review, keepCloud: keepCloud) }
+                     }, secondaryButton: .cancel(Text("取消")))
     }
 
     private func bookmarkVersion(_ title: LocalizedStringKey, label: String?, missing: LocalizedStringKey = "已删除") -> some View {

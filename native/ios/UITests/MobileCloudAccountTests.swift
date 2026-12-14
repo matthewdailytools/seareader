@@ -217,6 +217,87 @@ final class MobileCloudAccountTests: XCTestCase {
         print("APPLE_LIVE_WORKOS_KEYCHAIN_SIGN_OUT \(stage)")
     }
 
+    func testBookmarkReview() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["SEAREADER_BOOKMARK_ID_14"] != nil else {
+            throw XCTSkip("Run verify_apple_workos.py --bookmark-review with disposable devices")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        for key in ["SEAREADER_REVIEW_FIXTURE_ACCOUNT", "SEAREADER_REVIEW_FIXTURE_PORT"] {
+            app.launchEnvironment[key] = try XCTUnwrap(environment[key])
+        }
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-resumeOnLaunch", "NO"]
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        }
+        defer { app.terminate() }
+
+        func button(_ id: String) -> XCUIElement { app.buttons[id].firstMatch }
+        func reveal(_ action: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            let form = app.collectionViews.firstMatch
+            for _ in 0..<18 {
+                if action.exists && action.isHittable && action.isEnabled { return }
+                let region = form.exists ? form : app
+                region.swipeUp(velocity: .slow)
+            }
+            XCTFail("Cannot reach \(action)", file: file, line: line)
+        }
+        func openAccount() {
+            app.launch()
+            let settings = button("Settings")
+            XCTAssertTrue(settings.waitForExistence(timeout: 25))
+            settings.tap()
+            let account = button("Account and Cloud Sync")
+            reveal(account)
+            account.tap()
+            XCTAssertTrue(app.navigationBars["Account and Cloud Sync"].firstMatch.waitForExistence(timeout: 15))
+            XCTAssertTrue(app.staticTexts["reader@example.test"].firstMatch.waitForExistence(timeout: 15))
+        }
+        func deletion(_ offset: Int) throws -> XCUIElement {
+            let id = try XCTUnwrap(environment["SEAREADER_BOOKMARK_ID_\(offset)"])
+            let local = offset == 14 || offset == 21
+            let action = button("cloud-keep-\(local ? "cloud" : "local")-bookmark-" + id)
+            reveal(action)
+            XCTAssertGreaterThanOrEqual(action.frame.height, 44)
+            XCTAssertTrue(action.label.contains(local ? "Accept Cloud Deletion" : "Delete Cloud Bookmark"))
+            XCTAssertTrue(action.label.contains("workos-native-harbor") && action.label.contains("TXT"))
+            XCTAssertEqual(action.value as? String, "Text position \(offset)")
+            return action
+        }
+        func choose(_ offset: Int, cancel: Bool) throws {
+            let action = try deletion(offset)
+            action.tap()
+            let prompt = app.alerts["workos-native-harbor"].firstMatch
+            XCTAssertTrue(prompt.waitForExistence(timeout: 10))
+            let local = offset == 14
+            let warning = local ? "from this device" : "Other devices"
+            let summary = prompt.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                                   "TXT · Text position \(offset)", warning))
+            XCTAssertTrue(summary.firstMatch.exists)
+            let confirm = local ? "Delete from This Device" : "Delete Cloud Bookmark"
+            prompt.buttons[cancel ? "Cancel" : confirm].firstMatch.tap()
+            XCTAssertTrue(prompt.waitForNonExistence(timeout: 10))
+            if cancel { XCTAssertTrue(action.exists) }
+            else { XCTAssertTrue(action.waitForNonExistence(timeout: 15)) }
+        }
+
+        openAccount()
+        try choose(14, cancel: true)
+        app.terminate()
+        openAccount()
+        try choose(14, cancel: false)
+        _ = try deletion(39)
+        _ = try deletion(21)
+        try choose(32, cancel: true)
+        try choose(32, cancel: false)
+        app.terminate()
+        openAccount()
+        _ = try deletion(39)
+        _ = try deletion(21)
+    }
+
     func testReadingPositionReview() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let digest = environment["SEAREADER_REVIEW_FIXTURE_SHA256"] else {
