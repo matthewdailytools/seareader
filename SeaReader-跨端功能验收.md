@@ -7227,3 +7227,9 @@ Android 8.0 Pixel 2 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d
 Android 8.0 Pixel 2 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。十二份六语种 TXT／EPUB 原生阅读器回归 **12／12**。短篇 Big5 和 GB18030 自动识别并精准显示原文。手动选择 Big5-HKSCS、EUC-KR 和 Windows-1256 后重开仍正确显示。繁体长篇从 GB18030 切回 Big5 时保留原文偏移 1712。
 
 日文竖排 EPUB 和阿拉伯文 TXT／EPUB 均在旋转后保留原文字形的查找高亮与两个返回位置。阿拉伯文两种格式分别在阅读进度和查找入口核对阿拉伯数字「٢٥」与波斯数字「۲۰」跳页。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --apk <当前 APK>`，退出码为 0。临时构建、样书、测试签名和隔离模拟器已清理。
+
+### LIB-01 当前 Android 8.0 的混合文件批量导入（2026-12-14）
+
+Android 8.0 Pixel 2 隔离模拟器安装 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。从系统文件选择器连续两次提交同一批五份附件，两次均出现带文件名的损坏 EPUB 提示。最终库内只有繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL EPUB 三份唯一原件，逐本 SHA-256 与样本相符。改名的 Big5 副本未产生重复书目。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --mixed-files-import-only --apk <当前 APK>`，退出码为 0。临时构建、样书、签名与隔离模拟器已清理。
