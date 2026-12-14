@@ -7289,3 +7289,9 @@ Android 15 Pixel Tablet 隔离模拟器运行 APK `53280e8089e9fdf798d9defcd754d
 第三代 iPhone SE iOS 18.1 隔离模拟器使用 Release `6499ad66916fc36d215cdc48012435b0714fd6785205f655203731f8c7310436`。在最大辅助字号下，繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 共 **4／4**，均验证取消进度拖动、末页跳转、精确输入与返回原位。四本分别核对第 25、28、38、34 页末段，日文同时核对原书页码由 12 至 23。样书副本逐份通过 SHA-256 校验。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --progress-scrubber-only --maximum-text-size`，退出码为 0。临时构建、样书、报告和隔离模拟器已清理。
+
+### SYS-01 当前 iPhone SE 最大辅助字号的 WorkOS 浏览器交接（2026-12-14）
+
+第三代 iPhone SE iOS 18.1 隔离模拟器运行临时签名 Release `23bc2175ca1f2fe4fe9c8f55a0d291da737015fda4abf98f87aeea2f5c7f94f9`，确认系统使用最大辅助字号。设置页的「账户与云同步」位于首屏之外，滚动可触达。原生界面两次打开默认内测的真实 WorkOS 托管表单；返回并取消后，登录注册按钮恢复可用，同步入口仍关闭。本轮仅到托管表单，未提交账号凭据。
+
+验收脚本的 WorkOS 浏览器模式现支持最大字号，用例在点按前主动滚动至目标可操作。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --cloud-browser-only --maximum-text-size`，退出码为 0。临时构建、签名、Safari 数据及隔离模拟器已清理。

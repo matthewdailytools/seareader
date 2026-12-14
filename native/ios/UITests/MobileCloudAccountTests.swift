@@ -11,15 +11,20 @@ final class MobileCloudAccountTests: XCTestCase {
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         app.launch()
 
+        func reveal(_ button: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            for _ in 0..<4 where !button.isHittable { app.swipeUp() }
+            XCTAssertTrue(button.isHittable, "The account action is not reachable", file: file, line: line)
+        }
+
         let settings = app.buttons["Settings"].firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: 15))
         settings.tap()
         let account = app.buttons["Account and Cloud Sync"].firstMatch
-        XCTAssertTrue(account.waitForExistence(timeout: 15))
+        reveal(account)
         account.tap()
 
         let signIn = app.buttons["cloud-workos-sign-in"].firstMatch
-        XCTAssertTrue(signIn.waitForExistence(timeout: 15))
+        reveal(signIn)
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"),
                                               object: signIn)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed)
@@ -37,14 +42,14 @@ final class MobileCloudAccountTests: XCTestCase {
         app.activate()
 
         let reopen = app.buttons["Reopen Sign-In Page"].firstMatch
-        XCTAssertTrue(reopen.waitForExistence(timeout: 15))
+        reveal(reopen)
         reopen.tap()
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30))
         XCTAssertTrue(signInField.waitForExistence(timeout: 60), "WorkOS hosted sign-in form did not reopen")
         app.activate()
 
         let cancel = app.buttons["Cancel Sign-In"].firstMatch
-        XCTAssertTrue(cancel.waitForExistence(timeout: 15))
+        reveal(cancel)
         cancel.tap()
         XCTAssertTrue(signIn.waitForExistence(timeout: 15))
         XCTAssertTrue(signIn.isEnabled)

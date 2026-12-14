@@ -979,6 +979,12 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "files-import":
         import_samples_from_files(device, label, app, test_plan, samples, work)
         return
+    if mode == "large-text" or maximum_text_size:
+        category = "accessibility-extra-extra-extra-large"
+        sim("ui", device, "content_size", category)
+        if sim("ui", device, "content_size") != category:
+            raise RuntimeError(f"{label} did not retain the maximum accessibility text size")
+        print(f"{label} content size {category}", flush=True)
     if mode == "cloud-browser":
         sim("install", device, str(app))
         digest = installed_executable_hash(device, app)
@@ -993,12 +999,6 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if "APPLE_MULTILINGUAL_HOSTED_WORKOS_BROWSER_PASS" not in log.read_text():
             raise RuntimeError(f"{label} did not complete the Safari sign-in round trip")
         return
-    if mode == "large-text" or maximum_text_size:
-        category = "accessibility-extra-extra-extra-large"
-        sim("ui", device, "content_size", category)
-        if sim("ui", device, "content_size") != category:
-            raise RuntimeError(f"{label} did not retain the maximum accessibility text size")
-        print(f"{label} content size {category}", flush=True)
     if mode == "system-theme":
         sim("ui", device, "appearance", "light")
     shared_exchange = mode is not None and mode.startswith("shared-exchange")
@@ -1681,12 +1681,12 @@ def main():
     parser.add_argument("--epub-exchange-input", type=Path,
                         help="Import and re-export the Android system EPUB data from the same scratch run")
     parser.add_argument("--maximum-text-size", action="store_true",
-                        help="Use maximum system text size for split-screen, page slider, reading direction, or rich footnote checks")
+                        help="Use maximum system text size for split-screen, page slider, reading direction, rich footnote, or hosted sign-in checks")
     args = parser.parse_args()
     if args.epub_exchange_input is not None and args.mode != "epub-exchange":
         parser.error("--epub-exchange-input requires --epub-exchange-only")
-    if args.maximum_text_size and args.mode not in ("system-split", "progress-scrubber", "direction", "rich-footnote"):
-        parser.error("--maximum-text-size requires --system-split-only, --progress-scrubber-only, --direction-only, or --rich-footnote-only")
+    if args.maximum_text_size and args.mode not in ("system-split", "progress-scrubber", "direction", "rich-footnote", "cloud-browser"):
+        parser.error("--maximum-text-size requires --system-split-only, --progress-scrubber-only, --direction-only, --rich-footnote-only, or --cloud-browser-only")
     if args.shelf_evidence_dir is not None and args.mode != "shelf-layout":
         parser.error("--shelf-evidence-dir requires --shelf-layout-only")
     if args.shelf_evidence_dir is not None and args.shelf_evidence_dir.exists():
