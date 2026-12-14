@@ -221,8 +221,10 @@ private fun verifyCloudOriginalMetadata(context: Context): String {
     }
 }
 
+internal enum class CloudTransferCase { UPLOAD, DOWNLOAD, DOWNLOAD_PROGRESS_FAILURE }
+
 internal fun verifyScopedOriginalTransfers(context: Context,
-    transfer: (Context, Library, CloudApiClient, String, Boolean) -> Unit): String {
+    transfer: (Context, Library, CloudApiClient, String, CloudTransferCase) -> Unit): String {
     val name = "cloud-transfer-${UUID.randomUUID()}"
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
     val scratch = object : ContextWrapper(context) {
@@ -267,8 +269,8 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             cloud.peerProgress(download, CloudReadingAnchor.Txt(23, "utf-8"))
             cloud.peerBookmark(download, CloudReadingAnchor.Txt(35, "utf-8"), "海島")
 
-            transfer(scratch, library, api, upload.title, false)
-            transfer(scratch, library, api, download.title, true)
+            transfer(scratch, library, api, upload.title, CloudTransferCase.UPLOAD)
+            transfer(scratch, library, api, download.title, CloudTransferCase.DOWNLOAD)
             check(local(download).sourceOffset == 23)
             check(library.marks(download.sha256).single().let { it.sourceOffset == 35 && it.bookmarkLabel == "海島" })
             library.setPosition(download.sha256, 0, 46, reopened = true)
@@ -276,7 +278,7 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             val marks = library.marks(download.sha256)
             check(marks.map { it.sourceOffset } == listOf(35, 58))
             check(library.file(local(download)).delete())
-            transfer(scratch, library, api, download.title, true)
+            transfer(scratch, library, api, download.title, CloudTransferCase.DOWNLOAD)
             check(library.file(local(download)).readBytes().contentEquals(download.bytes))
             check(local(download).sourceOffset == 46 && library.marks(download.sha256) == marks)
             check(local(queued).opened == 0L && ledger().getJSONObject("remote").getLong("cursor") == cursor)
@@ -296,6 +298,17 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             cloud.restoreBook(queued, 3)
             val stale = runCatching { sync.transferOriginal(session, displayed) }.exceptionOrNull()
             check(stale is CloudApiFailure && stale.code == "original_changed" && cloud.originalRequests.size == 3)
+
+            // Simulate a progress write failure after the original has been committed.
+            val partial = SwitchBook("Jetty", "The boats beside the jetty. ".repeat(40))
+            cloud.seed(partial, original = true, progress = 23)
+            library.writableDatabase.execSQL("""
+                CREATE TRIGGER reject_progress BEFORE UPDATE OF opened ON books
+                WHEN NEW.id = '${partial.sha256}'
+                BEGIN SELECT RAISE(ABORT, 'simulated progress write failure'); END
+            """.trimIndent())
+            transfer(scratch, library, api, partial.title, CloudTransferCase.DOWNLOAD_PROGRESS_FAILURE)
+            check(local(partial).opened == 0L && library.file(local(partial)).readBytes().contentEquals(partial.bytes))
         }
         return "PASS: Android single-original upload, download, repair, pending queue and unrelated books isolated until explicit sync"
     } finally {

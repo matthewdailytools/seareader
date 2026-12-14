@@ -1644,20 +1644,65 @@ class LibraryTestRunner : Instrumentation() {
 
     private var transferHostLibrary: Library? = null
 
-    private fun exerciseSingleOriginalTransfer(storage: Context, library: Library, api: CloudApiClient,
-                                               title: String, download: Boolean) {
+    private fun withTransferShelf(library: Library, test: (MainActivity) -> Unit) {
         val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        var refreshed = false
-        val panel = CloudAccountPanel(activity, library, api, storage) { refreshed = true }
+            .setAction("test.transfer.SHELF").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         try {
-            val hostLibrary = MainActivity::class.java.getDeclaredField("library")
-                .apply { isAccessible = true }.get(activity) as Library
-            check(hostLibrary !== library)
-            check(transferHostLibrary == null || transferHostLibrary === hostLibrary) {
-                "Recreating a transfer host opened another default database helper"
+            runOnMainSync {
+                // Swap only this Activity's library. Never replace the application singleton.
+                val field = MainActivity::class.java.getDeclaredField("library").apply { isAccessible = true }
+                val hostLibrary = field.get(activity) as Library
+                check(hostLibrary !== library)
+                check(transferHostLibrary == null || transferHostLibrary === hostLibrary) {
+                    "Recreating a transfer host opened another default database helper"
+                }
+                transferHostLibrary = hostLibrary
+                field.set(activity, library)
+                activity.refreshTransferredBooks()
             }
-            transferHostLibrary = hostLibrary
+            waitForIdleSync()
+            test(activity)
+        } finally {
+            runOnMainSync { activity.finish() }
+            waitForIdleSync()
+        }
+    }
+
+    private fun expectResumeCard(activity: Activity, title: String, opened: Boolean) {
+        val action = activity.getString(if (opened) R.string.continue_reading else R.string.start_reading)
+        waitForReaderView(activity, "$title · $action") { view ->
+            val label = view.contentDescription?.toString().orEmpty()
+            view.takeIf { activity.hasWindowFocus() && it.isClickable &&
+                label.startsWith("$title，") && label.endsWith("，$action") }
+        }
+    }
+
+    private fun expectTransferredArrival(activity: Activity, book: Book) {
+        val badge = activity.getString(R.string.added_today)
+        val label = activity.getString(R.string.arrival_book_description, book.title, book.format, badge)
+        val list = waitForReaderView(activity, "populated shelf after transfer") { view ->
+            (view as? ListView)?.takeIf { activity.hasWindowFocus() && it.count > it.headerViewsCount }
+        }
+        // Scroll the existing shelf past the overview on small screens. Do not rebuild it.
+        runOnMainSync { list.setSelection(list.headerViewsCount) }
+        waitForReaderView(activity, label) { view ->
+            if (!view.isClickable || view.contentDescription?.toString() != label) return@waitForReaderView null
+            val matches = arrayListOf<View>()
+            view.findViewsWithText(matches, badge, View.FIND_VIEWS_WITH_TEXT)
+            matches.firstOrNull { it is TextView && it.text == badge && it.isShown && it.getGlobalVisibleRect(Rect()) }
+        }
+    }
+
+    private fun exerciseSingleOriginalTransfer(storage: Context, library: Library, api: CloudApiClient,
+                                               title: String, scenario: CloudTransferCase) = withTransferShelf(library) { activity ->
+        val download = scenario != CloudTransferCase.UPLOAD
+        val failed = scenario == CloudTransferCase.DOWNLOAD_PROGRESS_FAILURE
+        var refreshed = false
+        val panel = CloudAccountPanel(activity, library, api, storage) {
+            refreshed = true
+            activity.refreshTransferredBooks()
+        }
+        try {
             runOnMainSync(panel::show)
             clickAccessibilityNode(activity.getString(R.string.cloud_originals))
             val label = activity.getString(if (download) R.string.cloud_download_title else R.string.cloud_upload_title, title)
@@ -1669,20 +1714,26 @@ class LibraryTestRunner : Instrumentation() {
                 waitForAccessibilityNode(confirmation) { it.isVisibleToUser }
                 clickAccessibilityNode(activity.getString(R.string.cloud_upload_original))
             }
-            waitForAccessibilityNode(activity.getString(R.string.cloud_transfer_complete)) { it.isVisibleToUser }
+            val result = if (failed) R.string.cloud_operation_failed else R.string.cloud_transfer_complete
+            waitForAccessibilityNode(activity.getString(result)) { it.isVisibleToUser }
             runOnMainSync { check(refreshed == download) }
         } finally {
-            runOnMainSync { panel.close(); activity.finish() }
-            waitForIdleSync()
+            runOnMainSync(panel::close)
+        }
+        if (download) {
+            if (!failed) expectResumeCard(activity, title, opened = true)
+            expectTransferredArrival(activity, library.books().single { it.title == title })
         }
     }
 
     private fun exerciseProgressReviewPanel(storage: Context, library: Library, api: CloudApiClient,
-                                           useCandidate: Boolean, beforeChoice: () -> Unit) {
-        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                           useCandidate: Boolean, beforeChoice: () -> Unit) = withTransferShelf(library) { activity ->
+        expectResumeCard(activity, "Reading choices", opened = !useCandidate)
         var refreshed = false
-        val panel = CloudAccountPanel(activity, library, api, storage) { refreshed = true }
+        val panel = CloudAccountPanel(activity, library, api, storage) {
+            refreshed = true
+            activity.refreshTransferredBooks()
+        }
         try {
             runOnMainSync(panel::show)
             clickAccessibilityNode(activity.getString(R.string.cloud_conflicts))
@@ -1711,9 +1762,9 @@ class LibraryTestRunner : Instrumentation() {
             waitForAccessibilityNode(done) { it.isVisibleToUser && it.text?.toString() == done }
             runOnMainSync { check(refreshed == useCandidate) }
         } finally {
-            runOnMainSync { panel.close(); activity.finish() }
-            waitForIdleSync()
+            runOnMainSync(panel::close)
         }
+        expectResumeCard(activity, "Reading choices", opened = true)
     }
 
     private fun exerciseBookmarkReviewPanel(storage: Context, library: Library, api: CloudApiClient,
@@ -13508,6 +13559,8 @@ class LibraryTestRunner : Instrumentation() {
                 val restored = queue.copyPreview(retriedEmpty, cache)
                 check(restored.readBytes().contentEquals(expected))
                 NativeDocument.open(restored).use { check(it.format == "EPUB" && it.pageCount > 1) }
+                verifyDownloadShelfTransfer(queue.records().single { it.id == retry }, R.string.home)
+                verifyDownloadShelfTransfer(queue.records().single { it.id == retriedEmpty }, R.string.library)
             } finally {
                 cache.deleteRecursively()
             }
@@ -13529,6 +13582,54 @@ class LibraryTestRunner : Instrumentation() {
         } finally {
             ids.forEach(queue::remove)
             queue.wifiOnly = wifiOnly
+        }
+    }
+
+    private fun verifyDownloadShelfTransfer(job: SourceDownloads.Download, destination: Int) {
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val previous = settings.all["source_show_downloads"] as? Boolean
+        val name = "download-shelf-${UUID.randomUUID()}"
+        val directory = File(targetContext.cacheDir, name)
+        try {
+            Library(targetContext, name, directory).use { library ->
+                withTransferShelf(library) { activity ->
+                    clickMultilingualControl(activity, R.string.sources)
+                    clickMultilingualControl(activity, R.string.downloads)
+                    val status = "${job.name} · ${activity.getString(R.string.downloaded)}"
+                    val add = waitForReaderView(activity, status) { view ->
+                        if ((view as? TextView)?.text?.toString() != status) return@waitForReaderView null
+                        val list = view.parent as ViewGroup
+                        val actions = list.getChildAt(list.indexOfChild(view) + 1) as ViewGroup
+                        (0 until actions.childCount).map { actions.getChildAt(it) as Button }
+                            .single { it.text == activity.getString(R.string.add_to_library) }
+                    }
+                    val tab = activity.getString(destination)
+                    val navigate = waitForReaderView(activity, tab) { view ->
+                        (view as? Button)?.takeIf { it.text == tab && it.isEnabled }
+                    }
+                    // Both clicks run in one main-loop turn, ahead of the import completion callback.
+                    runOnMainSync {
+                        check(add.isAttachedToWindow && add.performClick())
+                        check(navigate.isAttachedToWindow && navigate.performClick())
+                    }
+                    val done = activity.getString(R.string.added_to_library)
+                    waitForAccessibilityNode(done) { it.isVisibleToUser && it.text?.toString() == done }
+                    clickAccessibilityNode(activity.getString(R.string.ok))
+                    waitForReaderView(activity, "selected $tab") { view ->
+                        (view as? Button)?.takeIf { activity.hasWindowFocus() && it.text == tab && it.isSelected }
+                    }
+                    val book = library.books().single()
+                    check(SourceDownloads(targetContext).records().single { it.id == job.id }.libraryBookId == book.id)
+                    if (destination == R.string.home) expectResumeCard(activity, book.title, opened = false)
+                    expectTransferredArrival(activity, book)
+                }
+            }
+        } finally {
+            targetContext.deleteDatabase(name)
+            directory.deleteRecursively()
+            val edit = settings.edit()
+            if (previous == null) edit.remove("source_show_downloads") else edit.putBoolean("source_show_downloads", previous)
+            edit.commit()
         }
     }
 

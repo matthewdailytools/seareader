@@ -111,11 +111,7 @@ class MainActivity : Activity() {
         val progressTrack: Int = selected,
     )
     private lateinit var library: Library
-    private val cloudAccountPanel = lazy {
-        CloudAccountPanel(this, library) {
-            if (document == null && !opening) showShelf(captureShelf(), sourceY = sourceScroll?.scrollY ?: 0)
-        }
-    }
+    private val cloudAccountPanel = lazy { CloudAccountPanel(this, library, libraryChanged = ::refreshTransferredBooks) }
     private val worker = Executors.newSingleThreadExecutor()
     private val measuredTextWorker = Executors.newSingleThreadExecutor()
     private val measuredFolios by lazy { getSharedPreferences("measured_folios", MODE_PRIVATE) }
@@ -1304,6 +1300,13 @@ class MainActivity : Activity() {
     }
 
     private fun reload() { books = library.books() }
+
+    internal fun refreshTransferredBooks() {
+        // The import may finish after the user has left the download queue or account panel.
+        reload()
+        if (document != null || opening || (tab == 2 && (sourceCatalog != null || !showingDownloads))) return
+        showShelf(captureShelf(), sourceY = sourceScroll?.scrollY)
+    }
 
     private fun refreshShelfArrivals() {
         if (document != null || tab == 2 || !foreground) return
@@ -2985,10 +2988,11 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 result.onSuccess { tracked ->
-                    val scroll = sourceScroll?.scrollY ?: 0
-                    reload()
-                    if (tab == 2 && sourceCatalog == null && document == null && !opening) showShelf(sourceY = scroll)
-                    alert(getString(R.string.library), getString(if (tracked) R.string.added_to_library else R.string.download_change_failed))
+                    refreshTransferredBooks()
+                    val message = if (tracked) R.string.added_to_library else R.string.download_change_failed
+                    if (document != null || opening) {
+                        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+                    } else alert(getString(R.string.library), getString(message))
                 }.onFailure {
                     scheduleDownloadCheck()
                     alert(getString(R.string.import_failed), documentError(it))

@@ -200,7 +200,8 @@ internal class CloudAccountPanel(
     private fun syncNow(current: CloudSession, conflict: CloudProgressConflict? = null, useCandidate: Boolean = false,
                         bookmark: CloudBookmarkResolution? = null) {
         status = R.string.cloud_sync_running
-        runTask({ sync.synchronize(current, conflict, useCandidate, bookmark) }) { result ->
+        runTask({ sync.synchronize(current, conflict, useCandidate, bookmark) },
+            refreshLibrary = { it.isFailure || it.getOrThrow().received > 0 }) { result ->
             lastSync = result
             reviews = CloudReviews(result.conflicts, result.bookmarkReviews)
             status = when {
@@ -209,7 +210,6 @@ internal class CloudAccountPanel(
                 else -> 0
             }
             render()
-            if (result.received > 0) libraryChanged()
         }
     }
 
@@ -337,10 +337,9 @@ internal class CloudAccountPanel(
 
     private fun transferOriginal(current: CloudSession, book: CloudOriginal) {
         status = R.string.cloud_transfer_running
-        runTask({ sync.transferOriginal(current, book) }) { unmapped ->
+        runTask({ sync.transferOriginal(current, book) }, refreshLibrary = { book.original }) { unmapped ->
             status = if (unmapped == 0) R.string.cloud_transfer_complete else R.string.cloud_original_unmapped
             render()
-            if (book.original) libraryChanged()
         }
     }
 
@@ -435,6 +434,7 @@ internal class CloudAccountPanel(
         updateControls: Boolean = true,
         stale: ((T) -> Unit)? = null,
         rejected: ((Exception) -> Unit)? = null,
+        refreshLibrary: (Result<T>) -> Boolean = { false },
         accepted: (T) -> Unit,
     ) {
         val request = generation
@@ -450,6 +450,8 @@ internal class CloudAccountPanel(
                 Result.failure(error)
             }
             handler.post {
+                // An import can commit before the panel closes or a later sync step fails.
+                if (!activity.isDestroyed && !activity.isFinishing && refreshLibrary(result)) libraryChanged()
                 if (request != generation || dialog?.isShowing != true || activity.isDestroyed) {
                     if (stale != null && result.isSuccess && !worker.isShutdown) {
                         worker.submit { stale(result.getOrThrow()) }
