@@ -7669,3 +7669,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4，系统 18.1，模拟器 arm64 Release 
 - iPhone、iPad 各通过固定版 SVG 触摸步进、改查找词后取消旧定位和流式 EPUB 跨批步进，两个格式共 **4／4**，另有旧词取消 **2／2**。本轮 PDF、TXT、EPUB 三组界面用例使用同一应用，最终均通过，查找专项只验已入库样书。
 - **文件链接直开未通过。** 两台新建 iPhone 模拟器各尝试三次 `simctl openurl`，均未将固定版样书交给 SeaReader。第二次模拟器日志显示 CoreSimulatorBridge 向 Mobile Safari 发起打开请求，原生书库为空。保留这项独立限制。
 - **系统“文件”选择器通过 2／2。** 另用同源 Release 构建 `32ae538f94914e49e56bb4f1491d9a877bf4e9a02fde0d4db6925f8a15eeb31b`。在临时测试副本里将 [批量导入测试](native/ios/UITests/MultilingualReadingTests.swift) 的文件列表和首本书断言指定为上述 EPUB 样书，仓库常规入口仍保留原来的六语种 12 本。首次在文件夹加载完之前就固定选择了隐藏扩展名的查询，修订后滚动期间始终匹配全名和省略扩展名的名称。实际从书库进入“导入文件”，选择并打开两本书，核对入库数量和各自原件字节。固定版 SHA-256 `f31f5b0eeb6cb909e0dcfef3686c3acbc643d509ff527d879808a3b81c60ae68`，流式版 `4070253fbe7c15016b9b244d245ca083eb141b6619bd323608c75ab8062d0ff6`。本项不计作全量多语言重跑。
+
+### 移动端原书页码共用样书（2026-12-14）
+
+[临时样书生成器](native/tests/FormatFeed/printed_find_fixtures.py)为两端提供相同的三本 EPUB。横排书同名异章，正文唯一的数字 2 与原书重号 2、相近页标 12、大小写 i 和 I、含不换行空格的 Plate A 并存。竖排书仅在 NCX 声明两个 ix。固定版两个 ix 的文字偏移相同，目标色块分别在画面高度的 20% 和 80%。
+
+在两个独立临时目录生成，逐本比对内容，三份均逐字节一致。ZIP 校验、首项 mimetype 存储方式、XML 解析及 11 条 NAV／NCX 引用的目标 ID 核对通过。仅保留生成器。界面验收按系统分项记录。

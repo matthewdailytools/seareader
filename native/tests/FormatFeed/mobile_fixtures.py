@@ -15,6 +15,7 @@ from fixtures import (
 )
 
 from multilingual_fixtures import write_device_archive
+from printed_find_fixtures import write_printed_find_fixtures
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--native-root", type=Path, required=True)
@@ -28,6 +29,7 @@ for target in (ios, android):
     if destination.is_relative_to(checkout) or not destination.is_relative_to(temp):
         parser.error("Generate mobile fixtures in a disposable project under the system temporary directory.")
 
+write_printed_find_fixtures(ios)
 styled_note_book = rich_footnote_epub()
 fixed_note_book = rich_footnote_epub(fixed_only=True)
 for target in (ios, android):
