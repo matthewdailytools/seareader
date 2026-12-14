@@ -395,7 +395,8 @@ class LibraryTestRunner : Instrumentation() {
             val result = runCatching { verifyHomeResumeCards() }
             finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
                 putString("stream", "\n" + (result.exceptionOrNull()?.stackTraceToString()
-                    ?: "PASS: three horizontal resume cards, fourth book in overflow, visible card and keyboard focus after reading"))
+                    ?: "PASS: three horizontal resume cards, fourth book in overflow, visible card and keyboard focus after reading, " +
+                        "same-title EPUB/TXT progress, reread, cloud anchor and local pagination"))
             })
             return
         }
@@ -1240,13 +1241,33 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun verifyHomeResumeCards() {
         val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val folios = targetContext.getSharedPreferences("measured_folios", Context.MODE_PRIVATE)
         val resumeKey = ShelfDisplaySettings.RESUME_KEY
         val previousResume = settings.all[resumeKey] as? Boolean
         val library = Library(targetContext)
         val books = mutableListOf<Book>()
         val titles = (1..4).map { "Home Resume Fixture $it" }
+        val author = "SeaReader Test Library"
         try {
             check(settings.edit().putBoolean(resumeKey, false).commit())
+            val marker = "TXT arrival at the south pier"
+            val text = "A page of the harbor log.\n".repeat(70) + marker + "\n" +
+                "Waiting for the tide.\n".repeat(65) + UUID.randomUUID()
+            val txt = library.importBook("Harbor.txt", text.byteInputStream())
+            books.add(txt)
+            check(library.editBookDetails(txt.id, titles[0], author))
+            library.setReadingLayout(txt.id, ReaderLayout.SINGLE)
+            val offset = text.indexOf(marker)
+            val txtPage = NativeDocument.open(library.file(txt), txt).use { doc ->
+                val block = checkNotNull(doc.pageAtOffset(offset))
+                check(block > 0 && doc.text(block)?.contains(marker) == true)
+                check(library.applyCloudPosition(library.books().single { it.id == txt.id },
+                    PageMark(block, "", offset), sha256OfCloudString("home-resume"), doc))
+                block
+            }
+            // Neither the previous device's folio nor the new source block is a local screen page.
+            check(folios.edit().putString(txt.id, "0,1,8").commit())
+            SystemClock.sleep(5)
             for (title in titles) {
                 val fixture = uniqueEpubFixture("harbor-notes.epub") { path, bytes ->
                     if (path.endsWith(".opf")) bytes.toString(Charsets.UTF_8).replace("Harbor Notes", title).toByteArray()
@@ -1254,6 +1275,11 @@ class LibraryTestRunner : Instrumentation() {
                 }
                 val book = library.importBook("$title.epub", fixture.inputStream())
                 books.add(book)
+                if (title == titles[0]) {
+                    check(book.author == author)
+                    library.markFinished(book.id)
+                    check(library.startReread(book.id))
+                }
                 // The resume card is tested at the same single-page location on phones and tablets.
                 library.setReadingLayout(book.id, ReaderLayout.SINGLE)
                 library.setPosition(book.id, 1, reopened = true, readingPageCount = 2)
@@ -1273,7 +1299,7 @@ class LibraryTestRunner : Instrumentation() {
                 fun clickExact(text: String) {
                     val control = waitForAccessibilityNode(text) {
                         it.isVisibleToUser && it.isClickable &&
-                            (it.text?.toString() == text || it.contentDescription?.toString() == text)
+                            (it.text?.toString().equals(text, ignoreCase = true) || it.contentDescription?.toString() == text)
                     }
                     check(control.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 }
@@ -1326,14 +1352,53 @@ class LibraryTestRunner : Instrumentation() {
                 sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
                 waitForAccessibilityNode(titles[1]) { isCard(it, titles[1]) && it.isFocused }
 
-                clickExact(activity.getString(R.string.all_in_progress))
-                val overflow = waitForAccessibilityNode(titles[0]) {
-                    it.isVisibleToUser && it.isClickable && it.text?.toString()?.lineSequence()?.firstOrNull() == titles[0]
+                fun openList() {
+                    val title = activity.getString(R.string.all_in_progress)
+                    clickExact(title)
+                    waitForAccessibilityNode(title) { it.isVisibleToUser && !it.isClickable && it.text?.toString() == title }
                 }
-                check(overflow.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                fun row(format: String, progress: String? = null, reread: String? = null) =
+                    titles[0] + "\n" + listOfNotNull(format, author, progress, reread).joinToString(" · ")
+                fun revealCard(detail: String) {
+                    // Returning from the list preserves the strip's viewport, even if the new first card is offscreen.
+                    val match = waitForAccessibilityNode(titles[0]) {
+                        it.isClickable && it.contentDescription?.toString()?.contains(detail) == true
+                    }
+                    if (!match.isVisibleToUser) {
+                        match.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+                    }
+                    waitForAccessibilityNode(titles[0]) {
+                        isCard(it, titles[0]) && it.contentDescription?.toString()?.contains(detail) == true
+                    }
+                }
+                val rereading = activity.getString(R.string.rereading_rounds, 0)
+                openList()
+                chooseVisibleReaderOption(row("EPUB", page, rereading))
                 waitForAccessibilityNode(page) { it.isClickable && it.contentDescription?.toString()?.contains(page) == true }
+                waitForReaderView(activity, "second EPUB chapter from the all-in-progress list") { view ->
+                    (view as? ReaderTextBlock)?.takeIf { it.sourceText.contains("Jon found the old tide ledger") }
+                }
                 sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-                card(titles[0])
+                revealCard(rereading)
+                openList()
+                chooseVisibleReaderOption(row("TXT"))
+                val txtProgress = waitForReaderView(activity, "synced TXT marker and newly measured page") { view ->
+                    val block = view as? ReaderTextBlock ?: return@waitForReaderView null
+                    if (!block.sourceText.contains(marker) || !block.getGlobalVisibleRect(Rect())) return@waitForReaderView null
+                    val measured = folios.getString(txt.id, null)?.split(',') ?: return@waitForReaderView null
+                    if (measured.size != 3 || measured[0] != offset.toString()) return@waitForReaderView null
+                    activity.getString(R.string.page_of_count, measured[1], measured[2].toInt())
+                }
+                check(library.books().single { it.id == txt.id }.let { it.page == txtPage && it.sourceOffset == offset })
+                sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                revealCard(txtProgress)
+                openList()
+                val measuredRow = row("TXT", txtProgress)
+                waitForAccessibilityNode(titles[0]) { it.isVisibleToUser && it.isClickable && it.text?.toString() == measuredRow }
+                clickExact(activity.getString(R.string.close))
+                revealCard(txtProgress)
+                sendStatus(1, Bundle().apply { putString("stream",
+                    "\nHOME RESUME PASS EPUB 2/2 rereading, TXT $txtPage:$offset unknown → $txtProgress\n") })
             } finally {
                 runOnMainSync { activity.finish() }
                 waitForIdleSync()
@@ -1342,10 +1407,13 @@ class LibraryTestRunner : Instrumentation() {
             val edit = settings.edit()
             if (previousResume == null) edit.remove(resumeKey) else edit.putBoolean(resumeKey, previousResume)
             edit.commit()
+            val removeFolios = folios.edit()
             for (book in books) {
+                removeFolios.remove(book.id)
                 library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
                 library.file(book).delete()
             }
+            removeFolios.commit()
             library.close()
         }
     }

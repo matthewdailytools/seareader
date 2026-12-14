@@ -7975,3 +7975,10 @@ iPhone 16 Pro，iOS 18.1 隔离模拟器，Debug 临时签名。通过 `native/i
 - iOS / iPadOS 18.1 的 iPhone 16 Pro、iPad Pro 11 英寸（M4）隔离模拟器，运行 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --device both --home-resume-only` 对应的 Release XCUITest。实装可执行文件 SHA-256 均为 `42c9ff8e8727519a7f7a1bb330566decd0c09406c067f45d5fb969cf1cac6762`。
 - 各用 7 个临时原件。首页横滑到第三本 PDF，打开第 2／2 页并返回到原卡。完整列表显示第四本 PDF 的格式和第 2／2 页，打开后仍为第 2 页。韩文 TXT 只有原文位置，列表没有页码。同名同作者的英文 TXT 和 EPUB 显示各自格式、已知的第 2／9 页与第 4 页，分别点开后检查可见的 `[1-09]` 及第二章 The Lantern，读取书库确认两份原件均打开过、TXT 偏移和 EPUB 章节正确。逐本比对原始字节。
 - 初版测试给 TXT 只填了历史页码，重排后出现第 3／16 页。修订用例加上真实原文锚点，将重排前的列表页码和重排后的正文位置分别验收。旧版复现和初次失败未计入通过。另用 `native/ios/check.sh` 验证首页上限与重读恢复两项 XCTest。
+
+### Android 全部在读的同名书、重读和本机页数（2026-12-15）
+
+- LIB-03 原生列表改为可换行的两层文字。书名下方显示格式、作者、可用进度和重读状态。与首页共用页码校验，避免把同步传入的 TXT 原文块号或旧设备的页号当成本地页码。
+- 用 `scripts/with-scratch.sh` 调用 Android 验收脚本的临时工程生成、Release 构建、临时签名和 `verify_profile(home_resume_cards_only=True)`，复跑入口为 `python3 -B native/tests/verify_android_multilingual.py --device both --home-resume-cards-only`。两台隔离模拟器实装同一份 16 KB 对齐的 Release APK，SHA-256 为 `73974c4380dbc77027f3f871c603f9b2845846ef4ac4dbe227854b4d6c89936a`，仪器包为 `a501f13b6fc8fd498aa0376c77446638e623e085285cb3dd0bc6070cceb19041`。
+- 4 份 Harbor Notes EPUB 与 1 份同名同作者 TXT。完整列表选择重读 EPUB，第 2／2 页、第二章正文及重读状态均正确。TXT 用本地同步接口写入源块 1、UTF-16 偏移 1820，确认旧的 1／8 和源块号都不显示。点开核对南码头原文标记与偏移，返回首页后再进完整列表。Pixel 6（Android 15）两处均显示第 4／7 页，Pixel Tablet（Android 14）两处均为第 5／9 页。焦点恢复和关闭返回通过。
+- 首轮手机检查未滚到屏幕外的首页卡片，后续一次未匹配系统大写的关闭按钮。修正测试操作，应用二进制未变。最终两台仪器测试均返回 -1，临时工程和模拟器均已回收。此项未使用网络或登录线上账号。

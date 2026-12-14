@@ -40,6 +40,8 @@ import android.text.SpannableString
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.ClickableSpan
@@ -1404,15 +1406,27 @@ class MainActivity : Activity() {
     }
 
     private fun showContinuingBooks(continuing: List<Book>) {
-        val labels = continuing.map { book ->
-            val details = mutableListOf<String>()
-            if (book.author.isNotBlank()) details.add(book.author)
-            if (book.format in setOf("PDF", "AZW4", "CBZ")) details.add(getString(R.string.physical_page, book.page + 1))
-            rereadStatus(book)?.let(details::add)
-            if (details.isEmpty()) book.title else "${book.title}\n${details.joinToString(" · ")}"
+        val adapter = object : ArrayAdapter<Book>(this, android.R.layout.select_dialog_item, continuing) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val row = convertView as? TextView ?: (layoutInflater.inflate(
+                    android.R.layout.select_dialog_item, parent, false) as TextView).apply {
+                    isSingleLine = false
+                    ellipsize = null
+                    layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    setPaddingRelative(paddingStart, dp(12), paddingEnd, dp(12))
+                }
+                val book = continuing[position]
+                val details = listOfNotNull(book.format, book.author.takeIf { it.isNotBlank() },
+                    shelfProgress(book).caption, rereadStatus(book)).joinToString(" · ")
+                row.text = SpannableString("${book.title}\n$details").apply {
+                    setSpan(StyleSpan(Typeface.BOLD), 0, book.title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    setSpan(RelativeSizeSpan(.85f), book.title.length + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                return row
+            }
         }
         AlertDialog.Builder(this).setTitle(getString(R.string.all_in_progress))
-            .setItems(labels.toTypedArray()) { _, index -> open(continuing[index]) }
+            .setAdapter(adapter) { _, index -> open(continuing[index]) }
             .setNegativeButton(getString(R.string.close), null).show()
     }
 
