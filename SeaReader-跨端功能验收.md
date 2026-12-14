@@ -107,12 +107,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 当前 Android APK 和 AAB 包含 [EPUB 无障碍链接修订](#android-accessible-epub-links-dec14)、[竖排 EPUB 无障碍焦点修订](#android-vertical-epub-accessibility-focus)、[竖排 EPUB 段内语种修订](#android-vertical-epub-inline-language)、[横排 EPUB 段内语种修订](#android-epub-inline-language)、[EPUB 正文语种修订](#android-epub-reading-language)、[主题切换中的 TalkBack 正文焦点修订](#android-talkback-same-reader-window)、[WorkOS 浏览器启动失败后的授权重试](#android-workos-browser-failure-release)、旧版 MOBI 原书粗斜体和[自动目录标题样式修订](#android-kindle-generated-headings-release)。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。此前 WorkOS 浏览器修订候选 `0ff4c74ff4e3-6675a66393e4` 已在 Android 15 的 16 KB 环境通过覆盖安装。[上一 AAB 的 16 KB 分包实装及十二份样书冷启动](#android-focus-aab-16kb-dec13)已通过。
 
+2026-12-14 更新本地候选，两端均包含原书的账号归属提示。以下校验和以当前归档复核结果为准。
+
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `fc03bca5496f1c7d5530ffaa4d7d6c7ac374edd98c67277b9c3c00ea4e89f0d4` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `6b83c3f0e93b950a3fc91ea90901127c656df749db5dd80dda32626623b06fed` |
-| Android 直接安装候选 | `release/android/53280e8089e9-34250078726d/SeaReader-Android-unsigned.apk` | `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1` |
-| Android 分发候选 | `release/android/53280e8089e9-34250078726d/SeaReader-Android-unsigned.aab` | `34250078726d59db33b4dc1802542b9e12046901f43c47eb4cc74a06c5f78664` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `c5fd593149391fcfdbf17298cae487d9124639c1c1e5e4aadc345b6f1bfd8180` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `6b0700511e927cb93a7edd376ae389cf9e2967e51cbff7c5412988e48ca9d04e` |
+| Android 直接安装候选 | `release/android/1c667ede075c-863a9f4ee34c/SeaReader-Android-unsigned.apk` | `1c667ede075cd34ec271d64b214983b799179b18e239026129451864817b5b8c` |
+| Android 分发候选 | `release/android/1c667ede075c-863a9f4ee34c/SeaReader-Android-unsigned.aab` | `863a9f4ee34c59c97f49cad5e1462a4e84e6665977b5287cd4461a8f7c358fba` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
@@ -122,7 +124,7 @@ Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩
 
 **签名前交接复核（2026-12-14）。** 读取当前本地文件，上表四份归档及两份真机样书包的 SHA-256 和 ZIP 完整性均通过。两份样书包分别按包内清单核对了 12 项和 17 项内容哈希。Apple 双归档的 20 个应用文件逐一匹配，主应用与分享扩展均为 arm64 iOS 设备目标，最低系统为 18.0，均支持 iPhone 和 iPad。两者没有包签名和嵌入描述文件。Android APK 通过 16 KB ZIP 对齐。当前机器未枚举到移动实体设备，Apple 有效签名身份为零。归档复核仅在临时目录提取可执行文件，退出后已清理。
 
-可用模拟器证据包括 [iPadOS 18.1 覆盖安装](#ipad18-current-upgrade)、[iOS 26.4 覆盖安装](#iphone26-current-upgrade)及[当前 AAB 在 16 KB 环境覆盖安装](#android16kb-current-upgrade)。真机交接时仍需执行上方四项验收，记录候选签名、实体触控和读屏、设备网络能力、真实 WorkOS 与跨端同步。
+可用模拟器证据包括 [iPadOS 18.1 覆盖安装](#ipad18-current-upgrade)、[iOS 26.4 覆盖安装](#iphone26-current-upgrade)及[此前 AAB 在 16 KB 环境覆盖安装](#android16kb-current-upgrade)。真机交接时仍需执行上方四项验收，记录候选签名、实体触控和读屏、设备网络能力、真实 WorkOS 与跨端同步。
 
 | 真机验收项 | 每台设备需记录的证据 |
 | --- | --- |
@@ -7379,3 +7381,5 @@ iPad Pro 11 英寸（M4）的 iPadOS 18.1 隔离模拟器运行同一 Release，
 **Android 原书传输列表的账号归属提示。** 云端出现与另一账号在此设备下载的原书相同的书目时，原生传输列表按书名显示来源限制，并禁用该行。可传输的其他原书仍列出正常操作。简中、英语和日语均有提示。Android 15 Pixel 6 隔离模拟器的 Release `--cloud-account-switch-only` 通过，实际从账户页同步并打开原书列表，核对受限提示与并存的可上传项，确认没有发出受限原书请求。同轮通过 A → B → A 书签和阅读数据隔离、固定版 EPUB 阅读锚点及书签冲突。测试使用隔离传输，临时构建、签名和模拟器已清理。
 
 **Android 原书传输在 200% 系统字号下。** Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器复跑当前 Release 的 `--device both --cloud-account-switch-only`，退出码为 0。原书列表启动时核对 Activity 实际字体倍率为 2.0。两端的系统无障碍树均可读回受限书目的完整提示，受限行不会触发操作。实际点选另一条可上传书目，两端均进入显示完整书名的确认框。取消后测试服务收到零条额外原书请求。测试结束恢复原字号，临时模拟器、构建和签名已清理。
+
+**包含原书账号归属提示的两端 Release 候选。** 从 `18ee9198` 构建上方真机交接表中的新版 Apple IPA／应用 ZIP 和 Android APK／AAB，四份归档的 SHA-256 已独立核对。Apple 包的 20 个应用文件在双归档逐一匹配，主程序与分享扩展的 App Group、10 类文档和三种界面语言通过。Android Release lint、系统分享入口、APK ZIP 对齐及 APK／AAB 各四个原生库的 16 KB ELF 对齐通过。新版 APK 的测试签名副本在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 通过 `--device both --cloud-account-switch-only`，含 200% 字号的原书限制、允许项确认和取消、账号切换后的阅读数据隔离。临时构建、签名及模拟器已清理。
