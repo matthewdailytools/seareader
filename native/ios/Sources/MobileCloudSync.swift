@@ -245,6 +245,19 @@ final class MobileCloudSync: ObservableObject {
         let current: SeaReaderCloudProgress
         let candidates: [SeaReaderCloudConflict]
         var id: String { book.id }
+
+        // If a push committed but its response was lost, the next revision may already
+        // contain the exact choice. Only a matching result can be applied without a receipt.
+        fileprivate func isSettled(_ candidateID: String?, in remote: MobileCloudRemote) -> Bool {
+            guard let latest = remote.progress[id], current.rev < Int64.max, latest.rev == current.rev + 1,
+                  let latestBook = remote.books[id], latestBook.restoredAtRev == book.restoredAtRev,
+                  !remote.conflicts.values.contains(where: { $0.bookId == id }) else { return false }
+            if let candidateID {
+                guard let selected = candidates.first(where: { $0.id == candidateID }) else { return false }
+                return latest.anchor == selected.anchor && latest.percent == selected.percent
+            }
+            return latest.anchor == current.anchor && latest.percent == current.percent
+        }
     }
 
     struct Resolution {
@@ -689,10 +702,13 @@ final class MobileCloudSync: ObservableObject {
         let previousCount = ledger.pending.count
         ledger.pending.removeAll { operation in
             guard operation.type == .progressResolve else { return false }
-            if let choice, choice.id == operation.id, choice.accountID == account,
+            if let choice, let remote, choice.id == operation.id, choice.accountID == account,
                choice.current.rev == operation.baseRev, choice.book.restoredAtRev == operation.restoredAtRev,
-               operation.value?.candidateCount == choice.candidates.count,
-               progressReviews(remote).contains(choice) { return false }
+               let value = operation.value, value.candidateCount == choice.candidates.count {
+                if progressReviews(remote).contains(choice) { return false }
+                if choice.local == localProgress(choice.id, account: account),
+                   choice.isSettled(value.candidateId, in: remote) { return true }
+            }
             report.changedChoices.insert(operation.id)
             return true
         }
@@ -792,11 +808,19 @@ final class MobileCloudSync: ObservableObject {
         return Capture(local: local, matchesProgress: matchesProgress, unavailable: unavailable)
     }
 
-    private func synchronize(account: String, resolving resolution: Resolution?,
+    private func synchronize(account: String, resolving requested: Resolution?,
                              reviewing bookmark: BookmarkResolution? = nil) async throws {
         var ledger = try files.ledger(account: account)
         ownership = try files.ownership()
         var report = PushReport()
+        // Retapping the same confirmation retries the queued operation once. A successful
+        // retry removes the candidates, so it must not be treated as a new selection.
+        let repeated = requested.map { selection in
+            ledger.pendingChoice == selection.review && ledger.pending.contains {
+                $0.type == .progressResolve && $0.id == selection.bookID && $0.value?.candidateId == selection.candidateID
+            }
+        } ?? false
+        let resolution = repeated ? nil : requested
         try await sendPending(&ledger, account: account, report: &report)
         var attention = false
         let previous = ledger.remote

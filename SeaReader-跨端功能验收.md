@@ -7532,3 +7532,11 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 模拟器，在未签名 SHA-256 
 - [五项阅读目标测试](native/ios/Tests/MobileGoalsTests.swift)、跨午夜记录和阅读数据交换合计 7／7，在 iPadOS 18.1 的 arm64 Release 上通过。覆盖稀疏记录、调整今日目标、昨日达标后今日尚未达标、漏读整天、闰日、跨年、上海与洛杉矶时区、夏令时切换的 23 和 25 小时自然日。简中、英语、日语的闰日日期、历史标题和 3／35 分钟显示逐一核对。
 - iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 模拟器实装相同 Release 可执行文件，SHA-256 为 `7815441031ca0ab9050fd45cbb24f4d4393a16b77b7acbcff4f9a6f748d1fc1e`。通过[原生英文界面](native/ios/UITests/MobileGoalsUITests.swift)将每日目标从 20 调到 21 分钟，核对两个连续天数和七个日期，展开 2024 年 2 月 29 日的 3／35 分钟。冷启动仍为 21，调回 20 后核实存储中只有原来的闰日记录。
 - 可用 `python3 -B native/tests/verify_apple_multilingual.py --device both --reading-goals-only` 复验。两个设备均输出 `APPLE_MULTILINGUAL_GOALS_PASS`，退出码为 0。测试模拟器与临时书库已删除。
+
+<a id="apple-progress-receipt-dec14"></a>
+### iOS 与 iPadOS 已提交的阅读位置丢失回执（2026-12-14）
+
+[断网送达前重试](#apple-offline-review-dec14)之外，另在模拟服务写入位置、清空其他候选之后断开连接。只有账号、书目恢复版本、本机位置未变、云端版本恰好前进一次、位置与百分比均符合选择且没有其他候选时，才在第一次恢复同步时应用已保存的结果。核对不通过时保留本机位置。
+
+- 选偏移 18 后服务端已处理，回执丢失。本机仍在 3。重启后首次同步即恢复 18，未再提交。另一次选择「保留云端」丢失回执后，用户再次点同一确认，云端只收到一条保留操作，客户端正确显示已完成。最后让云端又写入一次相同偏移 36，因版本再次变化，本机保持 18 并提示重新核对。
+- iPad Pro 11 英寸 M4 模拟器（iPadOS 18.1），`native/ios/check.sh`、arm64 Release、`ENABLE_TESTABILITY=YES`、禁用并行。同步 **19／19**，连同[阅读目标、分日和交换](#apple-local-reading-goals-dec14)共 **26／26**，零失败，用时 90.200 秒。覆盖本机持久化和注入的网络故障，未在外网中断真实连接。
