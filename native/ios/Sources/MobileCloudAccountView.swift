@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MobileCloudAccountView: View {
     @EnvironmentObject private var cloud: MobileCloudSync
+    @EnvironmentObject private var library: MobileLibrary
     @State private var prompt: Prompt?
 
     private enum Prompt: Identifiable {
@@ -231,7 +232,9 @@ struct MobileCloudAccountView: View {
     }
 
     private var shelf: some View {
-        Section {
+        // A system share can add a local file while this form stays open and the cloud shelf is unchanged.
+        let localBooks = Dictionary(uniqueKeysWithValues: library.books.map { ($0.id, $0) })
+        return Section {
             ForEach(cloud.shelf) { book in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: book.title).font(.headline)
@@ -241,7 +244,7 @@ struct MobileCloudAccountView: View {
                     if cloud.originalBelongsToAnotherAccount(book) {
                         Text(MobileCloudSync.Message.originalOtherAccount.title)
                             .foregroundStyle(.secondary)
-                    } else if cloud.localBook(for: book) != nil {
+                    } else if cloud.isLocalOriginal(localBooks[book.sha256], for: book) {
                         if !book.hasOriginal, let account = cloud.identity {
                             Button { prompt = .upload(book, account) } label: {
                                 Text("上传原书", tableName: "MobileCloud")

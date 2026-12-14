@@ -298,6 +298,65 @@ final class MobileCloudAccountTests: XCTestCase {
         XCTAssertFalse(late.exists)
         XCTAssertFalse(older.exists)
         print("APPLE_MULTILINGUAL_CLOUD_REVIEW_CONFIRMED keep=\(keep)")
+
+        let sharedDigest = try XCTUnwrap(environment["SEAREADER_REVIEW_SHARE_SHA256"])
+        let waiting = app.staticTexts["Waiting for the original file"].firstMatch
+        let upload = app.descendants(matching: .any)["cloud-upload-original-" + sharedDigest].firstMatch
+        reveal(waiting)
+        XCTAssertFalse(upload.exists)
+        try shareOriginalFromSender()
+        XCTAssertTrue(app.state == .runningBackground || app.state == .runningBackgroundSuspended,
+                      "Sharing must return to the same account screen without relaunching SeaReader")
+        app.activate()
+        XCTAssertTrue(app.navigationBars["Account and Cloud Sync"].firstMatch.waitForExistence(timeout: 10))
+        // No navigation, scrolling or manual sync should be needed to refresh this visible row.
+        XCTAssertTrue(upload.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(upload.isEnabled)
+        XCTAssertFalse(waiting.exists)
+        print("APPLE_MULTILINGUAL_CLOUD_SHARE_REFRESHED")
+    }
+
+    private func shareOriginalFromSender() throws {
+        let sender = XCUIApplication(bundleIdentifier: "com.matthewdailytools.seareader.qa-fixtures")
+        sender.launchArguments = ["-bookFixture", "YES"]
+        sender.activate()
+        let send = sender.buttons["Share Reading JSON"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 15))
+        send.tap()
+
+        // Different OS versions host the share sheet and the extension in different processes.
+        func control(_ labels: [String], in hosts: [XCUIApplication]) -> XCUIElement? {
+            let predicate = NSPredicate(format: "label IN %@ OR identifier IN %@", labels, labels)
+            let deadline = Date().addingTimeInterval(8)
+            repeat {
+                for host in hosts where host.state != .notRunning && host.state != .unknown {
+                    if let item = host.descendants(matching: .any).matching(predicate)
+                        .allElementsBoundByIndex.first(where: { $0.isHittable }) { return item }
+                }
+                Thread.sleep(forTimeInterval: 0.15)
+            } while Date() < deadline
+            return nil
+        }
+        let sharing = XCUIApplication(bundleIdentifier: "com.apple.SharingUIService")
+        let hosts = [sharing, sender]
+        let target = ["SeaReader", "Add to SeaReader", "添加到 SeaReader", "com.matthewdailytools.seareader.share"]
+        if let activity = control(target, in: hosts) {
+            activity.tap()
+        } else {
+            try XCTUnwrap(control(["More", "更多"], in: hosts)).tap()
+            try XCTUnwrap(control(target, in: hosts)).tap()
+        }
+        let extensionApp = XCUIApplication(bundleIdentifier: "com.matthewdailytools.seareader.share")
+        let extensionHosts = [extensionApp] + hosts
+        let done = try XCTUnwrap(control(["Done", "完成"], in: extensionHosts), extensionApp.debugDescription)
+        let success = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@",
+                                  "finish importing your books", "完成图书导入")
+        XCTAssertTrue(extensionHosts.contains { $0.staticTexts.matching(success).firstMatch.exists },
+                      extensionApp.debugDescription)
+        let frame = done.frame
+        let origin = sender.frame.origin
+        sender.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y)).tap()
     }
 
     func testNativeSettingsShowsWorkOSAsSignInRoute() {

@@ -335,9 +335,11 @@ final class MobileCloudSyncTests: XCTestCase {
         let original = try XCTUnwrap(mobile.shelf.first)
         XCTAssertFalse(mobile.originalBelongsToAnotherAccount(original))
         XCTAssertTrue(library.books.isEmpty)
+        XCTAssertFalse(mobile.isLocalOriginal(nil, for: original))
         let downloadStarted = Date.now
         await mobile.download(original)
         let downloaded = try XCTUnwrap(mobile.localBook(for: original))
+        XCTAssertTrue(mobile.isLocalOriginal(downloaded, for: original))
         XCTAssertGreaterThanOrEqual(downloaded.imported, downloadStarted)
         XCTAssertTrue(downloaded.isNewArrival(at: .now))
         XCTAssertEqual(try Data(contentsOf: library.url(for: downloaded)), bytes)
@@ -350,6 +352,7 @@ final class MobileCloudSyncTests: XCTestCase {
         }
         try FileManager.default.removeItem(at: library.url(for: downloaded))
         XCTAssertNil(mobile.localBook(for: original))
+        XCTAssertFalse(mobile.isLocalOriginal(downloaded, for: original))
         XCTAssertFalse(mobile.originalBelongsToAnotherAccount(original))
         await mobile.download(original)
         XCTAssertEqual(mobile.message, .originalDownloaded)
@@ -369,6 +372,7 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(synced.bookmarks.map(\.label), [bookmark.note])
 
         await mobile.signOut()
+        XCTAssertFalse(mobile.isLocalOriginal(restored, for: original))
         await relay.switchAccount()
         await relay.seedOriginal(bytes)
         mobile.signIn(locale: "en")
@@ -379,6 +383,7 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(sharedDigest.sha256, original.sha256)
         XCTAssertTrue(mobile.originalBelongsToAnotherAccount(sharedDigest))
         XCTAssertNil(mobile.localBook(for: sharedDigest))
+        XCTAssertFalse(mobile.isLocalOriginal(restored, for: sharedDigest))
         await mobile.download(sharedDigest)
         XCTAssertEqual(mobile.message, .originalOtherAccount)
         let downloadRequests = await relay.originalDownloads

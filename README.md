@@ -42,6 +42,8 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 复验阅读位置冲突时，Apple 运行 `python3 -B native/tests/verify_apple_workos.py --progress-review`，Android 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only`。两者使用隔离会话和模拟同步服务。真实 WorkOS 注册登录及回调配置见[官网联调说明](website/README.md#本地-workos-登录)。
 
+Apple 在处理冲突后保持账户页打开，从系统分享面板导入云端书架正在等待的 EPUB，检查回到原页后是否出现「上传原书」，且未自动上传。Android 在下载单本原书或接收进度后检查首页书卡与续读操作，并模拟原书已入库而进度写入失败的情况。
+
 Apple 和 Android 脚本均支持 `--system-theme-only`，可用日文竖排 EPUB 和阿拉伯文 TXT 复验系统深浅色实时切换、独立护眼纸色和恢复跟随书库。两端核对实际截图中的纸色和开篇正文。
 
 给任一多语言验收脚本加上 `--device both --epub-printed-find-only`，可用三本临时 EPUB 复验书内查找。手输数字时分别检查原书页码、当前排版页和正文结果，长按选中的数字只搜索正文。另检查日文竖排同章重号、固定版放大后的同页不同位置和逐次返回。Apple 用截图核对目标色块，Android 检查视口中心和屏幕可见范围。

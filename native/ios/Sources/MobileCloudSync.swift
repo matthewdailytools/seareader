@@ -465,10 +465,12 @@ final class MobileCloudSync: ObservableObject {
     }
 
     func localBook(for cloudBook: SeaReaderCloudBook) -> MobileBook? {
-        guard let account = identity?.accountId else { return nil }
-        return library.books.first {
-            $0.cloudID == cloudBook.id && ownership.contains($0, account: account) && library.isOriginalAvailable($0)
-        }
+        library.books.first { isLocalOriginal($0, for: cloudBook) }
+    }
+
+    func isLocalOriginal(_ book: MobileBook?, for cloudBook: SeaReaderCloudBook) -> Bool {
+        guard let book, book.cloudID == cloudBook.id, let account = identity?.accountId else { return false }
+        return ownership.contains(book, account: account) && library.isOriginalAvailable(book)
     }
 
     func originalBelongsToAnotherAccount(_ book: SeaReaderCloudBook) -> Bool {
