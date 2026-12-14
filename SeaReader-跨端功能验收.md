@@ -7307,3 +7307,9 @@ iPad Pro 11 英寸 M4 隔离模拟器使用 Release `ee8f4eae7a0011a0125413e1e33
 **Escape 诊断复跑。** 使用 `SEAREADER_PROBE_READER_ESCAPE=1 python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --hardware-keyboard-only` 可单独复现。当前实现的 Release 可执行文件 `3af38716bbac06e6f446a52651d074e3ecd904164a7f5071967d1bd61de1fee1` 仍在 XCTest 注入 Escape 后报告工具栏未关闭，诊断按实退出 1。试验去除 UIKit 按钮外层的 SwiftUI 快捷键，以及在 Escape 可用性变化时刷新第一响应者，均未使探针通过，已撤回这两处产品改动。已清理各轮临时构建、样书、测试报告及隔离模拟器。普通查找回归与 Escape 诊断可独立执行，虚拟键盘注入和实体键盘的结果仍需分别核对。
 
 **iPadOS 26.4 同一注入方式的对照。** iPad Pro 11 英寸 M4 隔离模拟器使用 Release `47a891d2b5287aea50be51d8c08d2d37dd05e5c63269132c9b883f29363dd7ca`，入库的英文 EPUB 原件 SHA-256 匹配。用上面的同一探针只替换运行时为 `com.apple.CoreSimulator.SimRuntime.iOS-26-4`，XCTest 注入 Escape 后排版按钮仍存在，复现同一断言失败，退出码为 1。因此该失败也出现在 26.4 的普通 XCTest 路径。此前 26.4 开启全键盘控制并用虚拟硬件键盘的实测通过。当前结果需要按键盘输入路径及焦点状态复验。临时样书、构建、报告和隔离模拟器已清理。
+
+### iOS 18.1 系统文件图片 OCR（2026-12-14）
+
+从 SeaReader「设置 → 图片文字识别」打开系统「文件」，依次选择有字 PNG、空白 PNG 和损坏 PNG。iPhone 16 Pro 首轮通过。修订后，iPhone SE（第三代）和 iPad Pro 11 英寸（M4）也各通过三项。测试从系统剪贴板核对原文 `SILVER LIGHTHOUSE`，并分别核对空白和损坏提示。iPad 初次复跑点击文件缩略图上缘后，选择器仍打开。改用系统文件单元格点击，并确认选择器关闭后再核对 OCR 结果。剪贴板验证独立于 XCTest 暴露的编辑器值。
+
+使用 `python3 -B native/tests/verify_apple_ocr_files.py --device ipad` 或替换为对应 iPhone 机型复跑。该项覆盖设置入口和系统文件选择，阅读中取消后恢复原文位置另待实测。

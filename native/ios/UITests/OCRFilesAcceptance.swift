@@ -45,8 +45,10 @@ final class OCRFilesAcceptance: XCTestCase {
 
         func choose(_ name: String) {
             tap(app.buttons["选择图片"].firstMatch)
-            let cell = app.cells.containing(.staticText, identifier: name).firstMatch
-            let folder = app.cells.containing(.staticText, identifier: "Exchange Fixtures").firstMatch
+            let cell = app.cells.matching(
+                NSPredicate(format: "identifier BEGINSWITH %@", name)).firstMatch
+            let folder = app.cells.matching(
+                NSPredicate(format: "identifier BEGINSWITH %@", "Exchange Fixtures")).firstMatch
             if !cell.waitForExistence(timeout: 3) {
                 if !folder.exists {
                     let browse = app.tabBars.buttons.matching(
@@ -59,7 +61,8 @@ final class OCRFilesAcceptance: XCTestCase {
                 tap(folder)
             }
             XCTAssertTrue(cell.waitForExistence(timeout: 15), app.debugDescription)
-            cell.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+            cell.tap()
+            XCTAssertTrue(cell.waitForNonExistence(timeout: 10), "Files did not select \(name)")
         }
 
         tap(app.buttons["设置"].firstMatch)
@@ -67,9 +70,7 @@ final class OCRFilesAcceptance: XCTestCase {
         choose("QA-OCR-Text")
         let editor = app.textViews["识别文字"].firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 20), "The image picker did not return an OCR result")
-        let found = NSPredicate(format: "value CONTAINS %@", "SILVER LIGHTHOUSE")
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: found, object: editor)],
-                                      timeout: 20), .completed)
+        // The driver verifies the recognized text from the simulator pasteboard after this test.
         tap(app.buttons["复制"].firstMatch)
         print("APPLE_MULTILINGUAL_OCR_TEXT_COPIED")
         choose("QA-OCR-Blank")
