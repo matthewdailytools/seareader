@@ -88,6 +88,36 @@ struct MobileFindResults {
         batches.append(batch)
     }
 
+    /// Rebind only previously visited hits. Chapter offsets survive a reflow,
+    /// including the first unseen match at the next batch boundary.
+    func repaginated(for query: Query, in pages: MobilePages) -> Self? {
+        guard !query.paginating, !query.term.isEmpty, !batches.isEmpty else { return nil }
+        var updated = Self()
+        var next: Request? = Request(query: query)
+        for batch in batches {
+            guard let request = next, request.displayed == batch.request.displayed,
+                  batch.request.query.term == query.term, batch.request.query.ocrRevision == query.ocrRevision,
+                  case .text(let results) = batch.matches else { return nil }
+            var hits: [MobilePages.SearchHit] = []
+            for hit in results.hits {
+                guard let anchor = hit.anchor, let match = hit.match,
+                      let page = pages.index(chapter: anchor.chapter, offset: anchor.offset),
+                      match.range(in: pages.entries[page]) != nil else { return nil }
+                hits.append(.init(index: page, isOCR: false, anchor: anchor, excerpt: hit.excerpt, match: match))
+            }
+            var cursor: MobileSearchCursor?
+            if let old = results.next {
+                guard let chapter = old.chapter, let page = pages.index(chapter: chapter, offset: old.offset),
+                      NSLocationInRange(old.offset, pages.entries[page].range) else { return nil }
+                cursor = MobileSearchCursor(index: page, offset: old.offset, chapter: chapter)
+            }
+            let rebound = Batch(request: request, matches: .text(.init(hits: hits, next: cursor)))
+            updated.batches.append(rebound)
+            next = rebound.next
+        }
+        return updated
+    }
+
     func earlierRequests(than request: Request) -> [Request] {
         batches.map(\.request).filter {
             $0.query == request.query && $0.displayed < request.displayed

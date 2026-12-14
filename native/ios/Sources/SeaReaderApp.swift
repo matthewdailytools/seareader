@@ -1916,10 +1916,8 @@ struct MobileReader: View {
         return isScrolling(document, at: chapter)
     }
 
-    private func hasAuthoredScrolling(_ document: ReaderDocument) -> Bool {
-        guard document.hasAuthoredReadingFlow else { return false }
-        let policy = flow(for: document)
-        return document.chapters.indices.contains { policy.flow(at: $0).scrolls }
+    private func usesChapterScrolling(_ document: ReaderDocument) -> Bool {
+        flow(for: document).usesChapterScrolling
     }
 
     private func changesViewportPagination(_ document: ReaderDocument, chapters: Set<Int>?) -> Bool {
@@ -2249,9 +2247,7 @@ struct MobileReader: View {
             if panel != nil { pendingFindStep = nil }
         }
         .onChange(of: findQuery) { previous, current in
-            // The initial page count arrives after restoring the download preview.
-            // Neither the search field nor the saved PDF match changed in that case.
-            resetFindNavigation(clearPDFMatches: !previous.term.isEmpty || !current.term.isEmpty)
+            updateFindNavigation(from: previous, to: current)
         }
         .onDisappear {
             MobileReadingDisplay.shared.release(readingDisplayID)
@@ -2503,7 +2499,8 @@ struct MobileReader: View {
                     let label = visible.count == 2 ? "\(first)–\(visible.upperBound)" : "\(first)"
                     let chapterIndex = pages.entries[position].chapter
                     let chapterFlow = flow(for: document).flow(at: chapterIndex)
-                    let movesByChapter = document.hasAuthoredReadingFlow && chapterFlow.scrolls
+                    let chapterScrolling = usesChapterScrolling(document)
+                    let movesByChapter = chapterScrolling && chapterFlow.scrolls
                     readerControl(movesByChapter ? "上一章" : "上一页", symbol: "chevron.left", compact: compactControls) {
                         moveFromReaderControl(-1, layout: layout)
                     }
@@ -2514,20 +2511,19 @@ struct MobileReader: View {
                     let printed = printedLabels(document: document, pages: pages, visible: visible)
                     let original = printed.isEmpty ? nil : String(localized: "原书 \(printed.joined(separator: "、"))")
                     let pendingVertical = !hasSettledPageNumbers(document) && hasVerticalEPUB(document)
-                    let authoredScrolling = hasAuthoredScrolling(document)
                     let scrollStatus = chapterFlow == .scrolledDocument ? String(localized: "分章滚动")
                         : String(localized: "连续滚动")
                     let chapterStatus = String(localized: "第 \(chapterIndex + 1) 章")
-                    let pageStatus = authoredScrolling ? (chapterFlow.scrolls ? scrollStatus : chapterStatus) : pendingVertical
+                    let pageStatus = chapterScrolling ? (chapterFlow.scrolls ? scrollStatus : chapterStatus) : pendingVertical
                         ? (verticalPaginationFailed ? String(localized: "暂时无法分页") : String(localized: "正在分页"))
                         : paginating ? String(localized: "第 \(label) 页，正在分页")
                         : String(localized: "第 \(label) 页，共 \(pages.entries.count) 页")
                     Button {
-                        pageDraft = pendingVertical || authoredScrolling ? "" : String(position + 1)
+                        pageDraft = pendingVertical || chapterScrolling ? "" : String(position + 1)
                         panel = .progress
                     } label: {
                         VStack(spacing: 2) {
-                            Text(verbatim: pendingVertical || authoredScrolling ? pageStatus
+                            Text(verbatim: pendingVertical || chapterScrolling ? pageStatus
                                  : "\(label) / \(paginating ? "…" : String(pages.entries.count))")
                                 .monospacedDigit()
                                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -2976,7 +2972,7 @@ struct MobileReader: View {
             library.update(book.id) {
                 $0.location = page
                 $0.sourcePosition = anchor
-                $0.readingPageCount = finished && document.map(hasAuthoredScrolling) != true ? index.entries.count : nil
+                $0.readingPageCount = finished && document.map(usesChapterScrolling) != true ? index.entries.count : nil
             }
         }
         saveReaderPosition()
@@ -3025,7 +3021,7 @@ struct MobileReader: View {
             textPageRevision += 1
             paginating = preferredLayout != .continuous
             document = updated
-            activeTextMatch = nil
+            resetFindNavigation()
             position = page
             sourceAnchor = replacement
             textEncodingChoice = encoding
@@ -3130,7 +3126,7 @@ struct MobileReader: View {
                 $0.opened = .now
                 if $0.hiddenFromContinue == true { $0.hiddenFromContinue = false }
                 $0.location = position
-                if !paginating { $0.readingPageCount = hasAuthoredScrolling(loaded) ? nil : index.entries.count }
+                if !paginating { $0.readingPageCount = usesChapterScrolling(loaded) ? nil : index.entries.count }
                 else if supportsMeasuredText(loaded) { $0.readingPageCount = nil }
                 if $0.sourcePosition == nil { $0.sourcePosition = sourceAnchor }
             }
@@ -3161,7 +3157,7 @@ struct MobileReader: View {
         if !document.contents.isEmpty {
             active = currentDirectorySection(document: document, pages: pages)
                 .map(MobileDirectoryRowID.contents)
-        } else if hasAuthoredScrolling(document) {
+        } else if usesChapterScrolling(document) {
             active = sourceAnchor.map { .chapter($0.chapter) }
         } else {
             active = hasSettledPageNumbers(document) ? .page(position) : nil
@@ -3192,7 +3188,7 @@ struct MobileReader: View {
                             .padding(.horizontal, 16).padding(.vertical, 8)
                     }
                 }
-            } else if hasAuthoredScrolling(document) {
+            } else if usesChapterScrolling(document) {
                 authoredChapterRows(document: document, pages: pages, dismissPanel: !docked, directoryStyle: appearance)
             } else if hasSettledPageNumbers(document) {
                 pageRows(pages, dismissPanel: !docked, directoryStyle: appearance)
@@ -3513,15 +3509,16 @@ struct MobileReader: View {
             storedTXTDefaultLayout = layout.rawValue
             return
         }
-        guard let document, document.hasAuthoredReadingFlow ||
-                (document.format == .epub && !document.fixedLayout &&
-                 (epubReadingLayout != nil || epubDefaultLayout != nil)) else {
-            preferredLayout = layout
-            return
-        }
+        guard let document else { preferredLayout = layout; return }
         let anchor = sourceAnchor
-        epubReadingLayout = layout
-        if let book = item.book { library.update(book.id) { $0.epubReadingLayout = layout } }
+        if document.hasAuthoredReadingFlow || (document.format == .epub && !document.fixedLayout &&
+                                              (epubReadingLayout != nil || epubDefaultLayout != nil)) {
+            epubReadingLayout = layout
+            if let book = item.book { library.update(book.id) { $0.epubReadingLayout = layout } }
+        } else {
+            preferredLayout = layout
+            guard hasVerticalEPUB(document) else { return }
+        }
         guard let anchor, let index = pages?.index(chapter: anchor.chapter, offset: anchor.offset) else { return }
         let progress = isScrolling(document, at: anchor.chapter) && document.chapters[anchor.chapter].writingMode == .horizontal
             ? MobileTextScrollProgress(anchor: anchor, page: index, fraction: 0, visibleText: anchor) : nil
@@ -3965,7 +3962,8 @@ struct MobileReader: View {
                                 .autocorrectionDisabled()
                                 .submitLabel(.search)
                                 .onSubmit { findFieldFocused = false }
-                            if !query.isEmpty || pdfDestination?.hasSearchMatch == true || jumpHistory.hasPDFSearchMatches {
+                            if !query.isEmpty || activeTextMatch != nil || jumpHistory.hasTextSearchMatches ||
+                                pdfDestination?.hasSearchMatch == true || jumpHistory.hasPDFSearchMatches {
                                 Button {
                                     // A restored preview can have a highlight but no stored query.
                                     if findQuery.term.isEmpty { resetFindNavigation() }
@@ -3986,7 +3984,7 @@ struct MobileReader: View {
                         if value == .progress {
                             Section("页码") {
                                 let settled = hasSettledPageNumbers(document)
-                                let authoredScrolling = hasAuthoredScrolling(document)
+                                let chapterScrolling = usesChapterScrolling(document)
                                 let draft = pageDraft.trimmingCharacters(in: .whitespacesAndNewlines)
                                 let number = numericPageInput(draft).flatMap(Int.init)
                                 let target = number.flatMap { page in
@@ -3996,7 +3994,7 @@ struct MobileReader: View {
                                 let layout = dynamicType.isAccessibilitySize
                                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                                     : AnyLayout(HStackLayout())
-                                if !authoredScrolling && (settled || !hasVerticalEPUB(document)) {
+                                if !chapterScrolling && (settled || !hasVerticalEPUB(document)) {
                                     layout {
                                         TextField(settled ? LocalizedStringKey("1–\(pages.entries.count)") : LocalizedStringKey("页码"),
                                                   text: $pageDraft)
@@ -4008,7 +4006,7 @@ struct MobileReader: View {
                                         Button("前往", action: goToPage).disabled(target == nil)
                                     }
                                 }
-                                if settled && !authoredScrolling && pages.entries.count > 1 {
+                                if settled && !chapterScrolling && pages.entries.count > 1 {
                                     let selectedPage = target ?? position + 1
                                     pageScrubber(selectedPage: selectedPage, count: pages.entries.count)
                                     .monospacedDigit()
@@ -4016,7 +4014,7 @@ struct MobileReader: View {
                                     .accessibilityValue(Text("第 \(String(selectedPage)) 页，共 \(pages.entries.count) 页"))
                                     .accessibilityIdentifier("reader-page-scrubber")
                                 }
-                                if !settled && (!authoredScrolling || verticalPaginationFailed) {
+                                if !settled && (!chapterScrolling || verticalPaginationFailed) {
                                     Text(LocalizedStringKey(verticalPaginationFailed ? "暂时无法分页" : "正在计算页数…"))
                                         .font(.footnote).foregroundStyle(.secondary)
                                     if verticalPaginationFailed {
@@ -4027,7 +4025,7 @@ struct MobileReader: View {
                                             panel = nil
                                         }
                                     }
-                                } else if !authoredScrolling && !draft.isEmpty && target == nil {
+                                } else if !chapterScrolling && !draft.isEmpty && target == nil {
                                     Text("请输入 1–\(pages.entries.count) 之间的页码。")
                                         .font(.footnote)
                                         .foregroundStyle(.red)
@@ -4039,7 +4037,7 @@ struct MobileReader: View {
                                         }
                                     }
                                 }
-                                if settled, !authoredScrolling, let measured = measuredTextLayout,
+                                if settled, !chapterScrolling, let measured = measuredTextLayout,
                                    !isScrolling,
                                    pages.entries.allSatisfy({ pages.measuredChapters.contains($0.chapter) ||
                                        pages.measuredVerticalChapters.contains($0.chapter) }) {
@@ -4082,7 +4080,7 @@ struct MobileReader: View {
                             let printed = MobilePrintedPageChoice.search(in: document, query: findQuery.term,
                                                                          fromSelection: findUsesSelectedText)
                             printedFindRows(printed, document: document, pages: pages)
-                            if !findUsesSelectedText, !hasAuthoredScrolling(document), let digits = numericPageInput(findQuery.term) {
+                            if !findUsesSelectedText, !usesChapterScrolling(document), let digits = numericPageInput(findQuery.term) {
                                 let number = Int(digits)
                                 if let number, number >= 1, number <= pages.entries.count,
                                    hasSettledPageNumbers(document) {
@@ -4113,7 +4111,7 @@ struct MobileReader: View {
                                             let page = hit.isOCR
                                                 ? String(localized: "OCR · 第 \(hit.index + 1) 页")
                                                 : String(localized: "第 \(hit.index + 1) 页 · 匹配 \(batch.request.displayed + index + 1)")
-                                            let pendingVertical = hasAuthoredScrolling(document) ||
+                                            let pendingVertical = usesChapterScrolling(document) ||
                                                 hasVerticalEPUB(document) && !hasSettledPageNumbers(document)
                                             let location = pendingVertical ? document.chapters[entry.chapter].title
                                                 : entry.title.isEmpty ? page : "\(entry.title) · \(page)"
@@ -4127,7 +4125,7 @@ struct MobileReader: View {
                                 }
                             }
                         } else {
-                            if hasAuthoredScrolling(document) {
+                            if usesChapterScrolling(document) {
                                 if document.contents.isEmpty {
                                     authoredChapterRows(document: document, pages: pages, dismissPanel: true)
                                 }
@@ -4205,13 +4203,49 @@ struct MobileReader: View {
         return FindRequest(query: query)
     }
 
-    private func resetFindNavigation(clearPDFMatches: Bool = true) {
+    private func updateFindNavigation(from previous: FindQuery, to current: FindQuery) {
+        if !current.term.isEmpty, previous.term == current.term, previous.ocrRevision == current.ocrRevision,
+           let document, supportsMeasuredText(document), let pages {
+            // Keep source matches while WebKit measures intermediate layouts.
+            // Their old query prevents stale buttons and page indices from being used.
+            pendingFindStep = nil
+            guard !current.paginating else { return }
+            if let updated = findResults.repaginated(for: current, in: pages) {
+                func rebound(_ request: FindRequest) -> FindRequest? {
+                    updated.batches.first { $0.request.displayed == request.displayed }?.request
+                }
+                findResults = updated
+                findContinuation = findContinuation.flatMap(rebound)
+                findHistory = updated.earlierRequests(than: findRequest)
+                // Return is available while the reader measures new columns.
+                // Its source match may already differ from the last selected row.
+                if panel != .find, let currentHit = updated.textOccurrence(matching: activeTextMatch, query: current) {
+                    selectFindRow(currentHit)
+                } else if let selection = findSelection, let request = rebound(selection.request) {
+                    findSelection = FindSelection(request: request, id: selection.id)
+                }
+                return
+            }
+        }
+        // Initial pagination must leave a restored preview's search paint intact.
+        resetFindNavigation(clearMatches: previous.term != current.term || previous.ocrRevision != current.ocrRevision)
+    }
+
+    private func resetFindNavigation(clearMatches: Bool = true) {
         findContinuation = nil
         findHistory.removeAll()
         findSelection = nil
         findResults = MobileFindResults()
         pendingFindStep = nil
-        guard clearPDFMatches, pdf != nil else { return }
+        guard clearMatches else { return }
+        if pdf == nil {
+            guard activeTextMatch != nil || jumpHistory.hasTextSearchMatches else { return }
+            activeTextMatch = nil
+            fixedPublicationSearchRequest = nil
+            jumpHistory.clearTextSearchMatches()
+            if item.book == nil { saveReaderPosition() }
+            return
+        }
         let clearedHistory = jumpHistory.clearPDFSearchMatches()
         guard clearedHistory || pdfDestination?.hasSearchMatch == true else { return }
         pdfDestination?.clearSearchMatch()
@@ -5309,7 +5343,7 @@ struct MobileReader: View {
     private func moveFromReaderControl(_ direction: Int, layout: MobileReaderLayout) {
         guard let document, let pages, pages.entries.indices.contains(position) else { return }
         let chapter = pages.entries[position].chapter
-        if document.hasAuthoredReadingFlow && flow(for: document).flow(at: chapter).scrolls {
+        if usesChapterScrolling(document) && flow(for: document).flow(at: chapter).scrolls {
             moveChapter(direction)
         } else {
             move(direction, layout: layout)

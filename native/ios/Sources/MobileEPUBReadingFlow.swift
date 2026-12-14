@@ -17,8 +17,21 @@ struct MobileEPUBReadingFlow {
         return Set(document.chapters.indices.filter { !flow(at: $0).scrolls })
     }
 
+    var usesChapterScrolling: Bool {
+        switch preference {
+        case .single, .facing: return false
+        case .automatic:
+            return document.hasAuthoredReadingFlow && document.chapters.contains { $0.readingFlow.scrolls }
+        case .continuous:
+            // A vertical book needs a single horizontal strip per writing direction.
+            // Keep horizontal neighbors separate from that strip in mixed books.
+            return document.hasAuthoredReadingFlow || (document.format == .epub && !document.fixedLayout &&
+                document.chapters.contains { $0.writingMode != .horizontal })
+        }
+    }
+
     func scrollChapters(at chapter: Int) -> Range<Int>? {
-        guard document.hasAuthoredReadingFlow, document.chapters.indices.contains(chapter),
+        guard usesChapterScrolling, document.chapters.indices.contains(chapter),
               flow(at: chapter).scrolls else { return nil }
         if flow(at: chapter) == .scrolledDocument { return chapter..<(chapter + 1) }
         let writingMode = document.chapters[chapter].writingMode

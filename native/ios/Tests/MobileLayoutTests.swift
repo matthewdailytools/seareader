@@ -61,6 +61,40 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertEqual(pages.entries[pages.turn(.facing, from: lastOuter, direction: 1)].chapter, 4)
     }
 
+    func testManualContinuousEPUBJoinsOnlyConsecutiveChaptersOfTheSameWritingMode() throws {
+        func book(_ modes: [ReaderWritingMode]) -> ReaderDocument {
+            ReaderDocument(url: URL(fileURLWithPath: "/columns.epub"), format: .epub, title: "", author: "",
+                chapters: modes.enumerated().map {
+                    ReaderChapter(id: String($0.offset), title: "", text: String(repeating: "🌊潮汐", count: 620),
+                                  writingMode: $0.element)
+                })
+        }
+        let document = book([.verticalRightToLeft, .verticalRightToLeft, .horizontal, .horizontal,
+                             .verticalLeftToRight, .verticalLeftToRight, .verticalRightToLeft])
+        XCTAssertFalse(document.hasAuthoredReadingFlow)
+        for choice in [MobileReaderLayout.automatic, .single, .facing] {
+            XCTAssertNil(MobileEPUBReadingFlow(document: document, preference: choice).scrollChapters(at: 1))
+        }
+        let policy = MobileEPUBReadingFlow(document: document, preference: .continuous)
+        XCTAssertEqual(document.chapters.indices.map { policy.scrollChapters(at: $0) },
+                       [0..<2, 0..<2, 2..<4, 2..<4, 4..<6, 4..<6, 6..<7])
+        XCTAssertFalse(MobileEPUBReadingFlow(document: book([.horizontal, .horizontal]),
+                                             preference: .continuous).usesChapterScrolling)
+        let pages = MobilePages(document)
+        for chapter in [0, 4] {
+            let joined = MobileVerticalScrollContent(document: document, chapters: try XCTUnwrap(policy.scrollChapters(at: chapter)))
+            for offset in [0, 1398, 1400, 2120] {
+                let source = ReadingPosition(chapter: chapter + 1, offset: offset)
+                let combined = try XCTUnwrap(joined.offset(of: source))
+                XCTAssertEqual(joined.anchor(at: combined), source)
+                XCTAssertEqual(joined.range(for: NSRange(location: offset, length: 2), chapter: chapter + 1),
+                               NSRange(location: combined, length: 2))
+            }
+            XCTAssertNotEqual(pages.index(chapter: chapter, offset: 2120), pages.index(chapter: chapter))
+            XCTAssertNil(joined.offset(of: ReadingPosition(chapter: chapter + 2, offset: 0)))
+        }
+    }
+
     func testAuthoredVerticalFlowJoinsNativeColumnsAndRestoresCanonicalAnchor() async throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
             .appendingPathComponent("Fixtures/mobile-authored-flow-vertical.epub")
@@ -1524,6 +1558,79 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertTrue(hits.allSatisfy { $0.index == 0 && !$0.isOCR })
         XCTAssertEqual(hits.compactMap { $0.anchor?.offset }, (0..<limit + 5).map { $0 * 2 })
         XCTAssertEqual(Set(hits.map(\.id)).count, hits.count)
+    }
+
+    func testRepeatedSearchTermsDoNotOverlapAtPageBreaks() throws {
+        let document = ReaderDocument(url: URL(fileURLWithPath: "/repeat.epub"), format: .epub,
+            title: "", author: "", chapters: ["哈哈哈哈哈", "哈哈哈哈哈"].enumerated().map {
+                ReaderChapter(id: String($0.offset), title: "", text: $0.element)
+            })
+        let expected = MobilePages(document).search("哈哈", in: document, recognizedPages: [:]).compactMap(\.anchor)
+        XCTAssertEqual(expected.map(\.offset), [0, 2, 0, 2])
+        for width in 1...4 {
+            let entries = (0...1).flatMap { chapter in
+                stride(from: 0, to: 5, by: width).map { start in
+                    MobilePage(chapter: chapter, range: NSRange(start..<min(5, start + width)), title: "")
+                }
+            }
+            let pages = MobilePages(measuredText: entries)
+            XCTAssertEqual(pages.search("哈哈", in: document, recognizedPages: [:]).compactMap(\.anchor), expected)
+            var cursor: MobileSearchCursor?
+            var anchors: [ReadingPosition] = []
+            repeat {
+                let batch = pages.searchBatch("哈哈", in: document, recognizedPages: [:], start: cursor, limit: 1)
+                anchors += batch.hits.compactMap(\.anchor)
+                cursor = batch.next
+            } while cursor != nil && anchors.count <= expected.count
+            XCTAssertEqual(anchors, expected)
+            XCTAssertNil(cursor)
+        }
+    }
+
+    func testRepaginatedFindKeepsExactRowsAndUnopenedBatchCursor() throws {
+        let document = ReaderDocument(url: URL(fileURLWithPath: "/columns.epub"), format: .epub,
+            title: "Columns", author: "", chapters: [
+                ReaderChapter(id: "first", title: "", text: "🌊灯台灯台"),
+                ReaderChapter(id: "second", title: "", text: "🌊灯台灯台")
+            ])
+        let pages = MobilePages(document)
+        let rotated = MobilePages(measuredText: (0...1).flatMap { chapter in
+            [0..<3, 3..<6].map { MobilePage(chapter: chapter, range: NSRange($0), title: "") }
+        })
+        let query = MobileFindResults.Query(term: "灯台", paginating: false, pageCount: 2, pageRevision: 1, ocrRevision: 0)
+        let nextQuery = MobileFindResults.Query(term: "灯台", paginating: false, pageCount: 4, pageRevision: 2, ocrRevision: 0)
+        var results = MobileFindResults()
+        let first = pages.searchBatch(query.term, in: document, recognizedPages: [:], start: nil, limit: 2)
+        results.append(.init(request: .init(query: query), matches: .text(first)))
+        var rebound = try XCTUnwrap(results.repaginated(for: nextQuery, in: rotated))
+        let last = try XCTUnwrap(rebound.textOccurrence(matching: first.hits[1].match, query: nextQuery))
+        XCTAssertEqual(last.id, first.hits[1].id)
+        XCTAssertNil(rebound.textOccurrence(matching: first.hits[1].match, query: query))
+        guard case .load(let more) = rebound.step(from: last, direction: 1) else { return XCTFail("Lost cursor") }
+        XCTAssertEqual(more.cursor?.index, 2)
+        let second = rotated.searchBatch(query.term, in: document, recognizedPages: [:], start: more.cursor)
+        XCTAssertEqual(second.hits.map(\.index), [2, 3])
+        XCTAssertEqual(second.hits.compactMap(\.anchor), [ReadingPosition(chapter: 1, offset: 2),
+                                                         ReadingPosition(chapter: 1, offset: 4)])
+        rebound.append(.init(request: more, matches: .text(second)))
+        let restored = try XCTUnwrap(rebound.repaginated(for: query, in: pages))
+        let third = try XCTUnwrap(restored.textOccurrence(matching: second.hits[0].match, query: query))
+        XCTAssertEqual(third.batch.request.cursor?.index, 1)
+        guard case .occurrence(let previous) = restored.step(from: third, direction: -1) else {
+            return XCTFail("Lost preceding batch")
+        }
+        XCTAssertEqual(previous.id, last.id)
+        let changed = MobileFindResults.Query(term: "台", paginating: false, pageCount: 2, pageRevision: 3, ocrRevision: 0)
+        XCTAssertNil(restored.repaginated(for: changed, in: pages))
+
+        var history = MobileJumpHistory()
+        for hit in first.hits + second.hits { history.record(try XCTUnwrap(hit.anchor), textMatch: hit.match) }
+        let anchors = history.origins
+        XCTAssertTrue(history.hasTextSearchMatches)
+        history.clearTextSearchMatches()
+        XCTAssertNil(history.textMatches)
+        XCTAssertEqual(history.origins, anchors)
+        XCTAssertEqual(history.takeOrigin(), anchors.last)
     }
 
     func testAdjacentTextSearchSkipsOCRWithoutRemovingRows() throws {

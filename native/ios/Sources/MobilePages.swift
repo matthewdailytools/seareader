@@ -88,6 +88,8 @@ struct MobileParagraphDirections {
 struct MobileSearchCursor: Equatable {
     let index: Int
     let offset: Int
+    // Text pagination can change while a later result batch is still unopened.
+    var chapter: Int? = nil
 }
 
 struct MobileTextSearchMatch: Codable, Equatable {
@@ -410,7 +412,7 @@ struct MobilePages {
         let anchor: ReadingPosition?
         let excerpt: String
         let match: MobileTextSearchMatch?
-        var id: String { "\(index):\(anchor?.offset ?? -1)" }
+        var id: String { anchor.map { "\($0.chapter):\($0.offset)" } ?? "ocr:\(index)" }
     }
 
     struct SearchBatch {
@@ -435,6 +437,7 @@ struct MobilePages {
         guard !term.isEmpty else { return SearchBatch(hits: [], next: nil) }
         var hits: [SearchHit] = []
         var chapter: Int?
+        var matchedThrough = 0
         var source: NSString = ""
         // Foundation matches canonically equivalent spellings at their original source length.
         let lookahead = term.decomposedStringWithCanonicalMapping.utf16.count - 1
@@ -443,6 +446,7 @@ struct MobilePages {
             let entry = entries[index]
             if entry.chapter != chapter {
                 chapter = entry.chapter
+                matchedThrough = 0
                 source = document.chapters[entry.chapter].text as NSString
             }
             let end = NSMaxRange(entry.range)
@@ -453,19 +457,25 @@ struct MobilePages {
             func find(from offset: Int) -> NSRange {
                 source.range(of: term, options: .caseInsensitive, range: NSRange(offset..<searchEnd), locale: .current)
             }
-            let first = find(from: entry.range.location)
+            // A match can consume characters on the next leaf. The same
+            // source must produce the same non-overlapping hits at any width.
+            let lowerBound = max(entry.range.location, matchedThrough)
+            if lowerBound >= end && entry.range.length > 0 { continue }
+            let first = find(from: lowerBound)
             if first.location != NSNotFound && NSLocationInRange(first.location, entry.range) {
                 let resume = start.flatMap { $0.index == index ? $0.offset : nil } ?? first.location
                 var match = resume > first.location ? find(from: resume) : first
                 while !Task.isCancelled && match.length > 0 && NSLocationInRange(match.location, entry.range) {
                     if hits.count == limit {
-                        return SearchBatch(hits: hits, next: MobileSearchCursor(index: index, offset: match.location))
+                        return SearchBatch(hits: hits, next: MobileSearchCursor(index: index, offset: match.location,
+                                                                               chapter: entry.chapter))
                     }
                     let anchor = ReadingPosition(chapter: entry.chapter, offset: match.location)
                     hits.append(SearchHit(index: index, isOCR: false, anchor: anchor,
                                           excerpt: searchExcerpt(source, around: match, startingAt: entry.range.location),
                                           match: MobileTextSearchMatch(chapter: entry.chapter, range: match)))
-                    match = find(from: NSMaxRange(match))
+                    matchedThrough = NSMaxRange(match)
+                    match = find(from: matchedThrough)
                 }
             } else if let recognized = recognizedPages[entry.chapter],
                       let range = recognized.range(of: term, options: .caseInsensitive, locale: .current) {
@@ -814,7 +824,7 @@ struct MobileJumpHistory {
         let comic: MobileComicViewport?
         let publication: MobilePublicationViewport?
         let textProgress: MobileTextScrollProgress?
-        let textMatch: MobileTextSearchMatch?
+        var textMatch: MobileTextSearchMatch?
     }
 
     private var points: [Origin]
@@ -874,7 +884,12 @@ struct MobileJumpHistory {
     }
 
     var canReturn: Bool { !points.isEmpty }
+    var hasTextSearchMatches: Bool { points.contains { $0.textMatch != nil } }
     var hasPDFSearchMatches: Bool { points.contains { $0.pdf?.hasSearchMatch == true } }
+
+    mutating func clearTextSearchMatches() {
+        for index in points.indices { points[index].textMatch = nil }
+    }
 
     @discardableResult
     mutating func clearPDFSearchMatches() -> Bool {
