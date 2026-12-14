@@ -1445,22 +1445,39 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun exerciseOriginalsPanel(storage: Context, library: Library, api: CloudApiClient,
                                        blockedTitle: String, allowedTitle: String) {
-        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        val panel = CloudAccountPanel(activity, library, api, storage) {}
+        fun settings(command: String): String = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            uiAutomation.executeShellCommand("settings $command")
+        ).bufferedReader().use { it.readText().trim() }
+        val previousScale = settings("get system font_scale").toFloatOrNull()
+        settings("put system font_scale 2.0")
         try {
-            runOnMainSync(panel::show)
-            clickAccessibilityNode(activity.getString(R.string.cloud_sync_now))
-            clickAccessibilityNode(activity.getString(R.string.cloud_originals))
-            val blocked = activity.getString(R.string.cloud_original_other_account, blockedTitle)
-            val allowed = activity.getString(R.string.cloud_upload_title, allowedTitle)
-            val blockedRow = waitForAccessibilityNode(blocked) { it.isVisibleToUser && it.text?.toString() == blocked }
-            check(!blockedRow.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            waitForAccessibilityNode(allowed) { it.isVisibleToUser && it.text?.toString() == allowed }
-            clickAccessibilityNode(activity.getString(R.string.close))
+            val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val panel = CloudAccountPanel(activity, library, api, storage) {}
+            try {
+                check(activity.resources.configuration.fontScale == 2f) { "The original transfer dialog needs 200% system text" }
+                runOnMainSync(panel::show)
+                clickAccessibilityNode(activity.getString(R.string.cloud_sync_now))
+                clickAccessibilityNode(activity.getString(R.string.cloud_originals))
+                val blocked = activity.getString(R.string.cloud_original_other_account, blockedTitle)
+                val allowed = activity.getString(R.string.cloud_upload_title, allowedTitle)
+                val blockedRow = waitForAccessibilityNode(blocked) { it.isVisibleToUser && it.text?.toString() == blocked }
+                check(!blockedRow.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                var allowedRow: AccessibilityNodeInfo? = waitForAccessibilityNode(allowed) {
+                    it.isVisibleToUser && it.text?.toString() == allowed
+                }
+                while (allowedRow != null && !allowedRow.isClickable) allowedRow = allowedRow.parent
+                check(allowedRow?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+                val confirmation = activity.getString(R.string.cloud_upload_confirmation, allowedTitle)
+                waitForAccessibilityNode(confirmation) { it.isVisibleToUser && it.text?.toString() == confirmation }
+                clickAccessibilityNode(activity.getString(R.string.cancel))
+            } finally {
+                runOnMainSync { panel.close(); activity.finish() }
+                waitForIdleSync()
+            }
         } finally {
-            runOnMainSync { panel.close(); activity.finish() }
-            waitForIdleSync()
+            if (previousScale == null) settings("delete system font_scale")
+            else settings("put system font_scale $previousScale")
         }
     }
 
