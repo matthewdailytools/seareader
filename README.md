@@ -175,6 +175,8 @@ adb shell am instrument -w \
 
 ### 书源故障样本
 
+运行 `python3 -B native/tests/verify_apple_catalog_return.py --device iphone-se --device ipad` 验证从 OPDS 目录直接下载并预览或导入。脚本使用独立的本地服务，核对预览返回位置、冷启动、下载复用、失败重试、取消、离开目录以及清理下载队列后的书库副本。
+
 在 Android 手机和平板模拟器复跑已订阅目录的离线恢复，使用 `python3 -B native/tests/verify_android_multilingual.py --device both --catalog-offline-only`。脚本自行启动临时 OPDS 服务，订阅后强制结束应用，依次注入 HTTP 503 和损坏内容，检查旧目录可读、重试后显示新卷及退订清除副本。只保存已订阅的目录，各页上限为 4 MiB。打开下级目录和下载书籍仍需联网。
 
 要复跑下载中断、重试及异常响应测试，启动带故障夹具的本地 RSS 服务。

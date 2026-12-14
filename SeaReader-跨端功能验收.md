@@ -8136,3 +8136,10 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 复跑 `python3 -B native/tests/verify_android_multilingual.py --device both --home-shortcuts-only`。此次使用同一临时签名包分别调用两台 API 35 模拟器的验收流程，并补跑已有首页续读仪器。Pixel 6 在 411 dp 英文标准字号与 320 dp 中日英 200% 字号，Pixel Tablet 在 800 dp 英文标准字号与中日英 200% 字号，8／8 通过。平板标准英文和放大中文保留图文，放大日文和英文自动收为图标。逐项核对原生按钮实际点击范围至少 48 dp、搜索与取消、外观保存及设置。
 - 两端都从系统文件选择器取消一次，搜索不存在的书名，再从首页导入 HomeHarbor.txt，核对入库字节及显示结果。续读回归 2／2，重读 EPUB 在 2／2，TXT 从源位置恢复后，手机为 4／7，平板为 3／5。首台平板启动时模拟器系统进程无响应，未跑到业务步骤，重建隔离设备后通过。没有修改系统异常处理规则。
 - 以 `125fbc1f` 加首页改动单独打包，未签名 APK SHA-256 `e55d82a1f96fc89cac8fe648ebd13b25898d00515318abb2ef6e9e944e5d5933`，签名后 `bb4370747d8efcd271cb8abc21c38d2bf5f61f4c07bf63d3231a515a90aa681d`。未进行真机或正式签名验收。
+
+### iOS 来源目录下载、预览、导入及返回（2026-12-15）
+
+- iPhone SE 第三代与 iPad Pro 11 英寸 M4 在 iOS 18.1 模拟器上通过，两个设备复用同一 Release 构建，主程序 SHA-256 `e9a4cc4537ab10e6b01abf8018a07c4cdcd0ce8fada960ed61465bc03e19e4e4`。临时目录内生成项目并调用 `verify_apple_catalog_return.verify_devices`，复跑入口为 `python3 -B native/tests/verify_apple_catalog_return.py --device iphone-se --device ipad`。
+- OPDS 长目录 Open Volume 31 返回前后纵坐标分别为 591.5 → 591.5、1058.5 → 1058.5 pt，冷启动回到原条目，坐标分别为 393.5、751.0 pt。书目预览前后偏移不超过 1 pt，预览中冷启动能回到正文，再返回来源条目。首轮手机测试仅检查屏幕内行数，改为逐行滚动并按名称核验状态后，两台设备均完成全部断言。
+- `ledger.txt` 普通下载、传输中请求预览、完成后再预览和导入共一次 HTTP 请求。`direct.txt` 直接导入。验证 503 后普通重试不自动入库，主动取消和离开目录后也不会误导入。清理已完成任务并冷启动后仅两本入库且可读，SHA-256 分别为 `a12b3e1c8cda58c19ce38fd1311fef835623aca795f6182b9a2efa91b6258d01`、`f328bcbefa4ccc51a545e89ff527365d5eb9f53d0be8b679d40fece22b7b9999`。
+- 另在 UI 构建后限制任务复用条件为链接和文件格式均相符。iPhone 16 Pro 模拟器 iOS 18.1 重新构建，`MobileSourceTests` 27／27 通过，含同一网址不可把已下载 HTML 复用为 EPUB 的回归。

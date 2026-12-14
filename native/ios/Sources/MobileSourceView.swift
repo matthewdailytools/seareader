@@ -13,6 +13,7 @@ struct MobileSourceView: View {
     private struct Preview: Identifiable {
         let job: QueuedBook
         let position: MobilePreviewPosition?
+        let catalogOrigin: CatalogEntryAnchor?
         var id: UUID { job.id }
     }
 
@@ -87,8 +88,15 @@ struct MobileSourceView: View {
             }
             .navigationDestination(for: CatalogRoute.self) { route in
                 RemoteCatalog(route: route, sources: sources, path: $catalogPath, restoredDepth: $restoredCatalogDepth, returning: $catalogReturn,
-                              anchors: $catalogAnchors) { anchor in
-                    guard isSelected, catalogPath.last == route, catalogAnchors[route] != anchor else { return }
+                              anchors: $catalogAnchors, active: isSelected && !isBookOpen && catalogPath.last == route,
+                              finishDownload: { job, origin, action in
+                    guard !Task.isCancelled, catalogPath.last == route, preview == nil else { return }
+                    switch action {
+                    case .preview: showPreview(job.id, position: nil, catalogOrigin: origin)
+                    case .addToLibrary: await importJob(job)
+                    }
+                }) { anchor in
+                    guard isSelected, preview == nil, catalogPath.last == route, catalogAnchors[route] != anchor else { return }
                     catalogAnchors[route] = anchor
                     saveCatalogAnchors()
                 }
@@ -155,22 +163,24 @@ struct MobileSourceView: View {
         .task {
             guard preview == nil,
                   let restored = MobilePreviewResume(sceneValue: savedPreview.isEmpty ? lastDownloadPreview : savedPreview) else { return }
-            showPreview(restored.id, position: restored.position)
+            showPreview(restored.id, position: restored.position, catalogOrigin: restored.catalogOrigin)
         }
         .fullScreenCover(item: $preview, onDismiss: {
-            let jobID = MobilePreviewResume(sceneValue: savedPreview)?.id
+            let checkpoint = MobilePreviewResume(sceneValue: savedPreview)
             clearPreviewCheckpoint()
             if showHomeAfterPreview {
                 showHomeAfterPreview = false
                 onPreviewImported()
-            } else if let jobID {
-                returningToQueue = QueueTarget(jobID: jobID, action: .preview)
+            } else if let origin = checkpoint?.catalogOrigin, let route = catalogPath.last {
+                catalogReturn = CatalogReturn(parent: route, previewOrigin: origin, restoredFromCheckpoint: false)
+            } else if let checkpoint {
+                returningToQueue = QueueTarget(jobID: checkpoint.id, action: .preview)
             }
         }) { presented in
             MobileReader(item: .preview(title: presented.job.name, file: sources.file(for: presented.job)), shelfTheme: theme,
                          initialPreviewPosition: presented.position, onPreviewPosition: { position in
                 guard preview?.id == presented.id else { return }
-                savePreviewCheckpoint(presented.id, position: position)
+                savePreviewCheckpoint(presented.id, position: position, catalogOrigin: presented.catalogOrigin)
             }, onImportPreview: { position in
                 let book = try await library.importFile(sources.file(for: presented.job), previewPosition: position)
                 sources.recordImport(presented.id, bookID: book.id)
@@ -356,7 +366,7 @@ struct MobileSourceView: View {
                                         }
                                         .accessibilityFocused($queueFocus, equals: QueueTarget(jobID: job.id, action: .openBook))
                                     } else {
-                                        Button("加入书库") { importJob(job) }.disabled(importing != nil)
+                                        Button("加入书库") { Task { await importJob(job) } }.disabled(importing != nil)
                                     }
                                 }
                                 if job.state != .running && job.state != .waiting {
@@ -426,15 +436,21 @@ struct MobileSourceView: View {
         return job
     }
 
-    private func showPreview(_ id: UUID, position: MobilePreviewPosition?) {
+    private func showPreview(_ id: UUID, position: MobilePreviewPosition?, catalogOrigin: CatalogEntryAnchor? = nil) {
         guard let job = availableDownload(id) else { return }
-        section = .downloads
-        savePreviewCheckpoint(id, position: position)
-        preview = Preview(job: job, position: position)
+        if let catalogOrigin, let route = catalogPath.last {
+            catalogReturn = nil
+            catalogAnchors[route] = catalogOrigin
+            saveCatalogAnchors()
+        } else {
+            section = .downloads
+        }
+        savePreviewCheckpoint(id, position: position, catalogOrigin: catalogOrigin)
+        preview = Preview(job: job, position: position, catalogOrigin: catalogOrigin)
     }
 
-    private func savePreviewCheckpoint(_ id: UUID, position: MobilePreviewPosition?) {
-        let checkpoint = MobilePreviewResume(id: id, position: position).sceneValue
+    private func savePreviewCheckpoint(_ id: UUID, position: MobilePreviewPosition?, catalogOrigin: CatalogEntryAnchor?) {
+        let checkpoint = MobilePreviewResume(id: id, position: position, catalogOrigin: catalogOrigin).sceneValue
         savedPreview = checkpoint
         lastDownloadPreview = checkpoint
     }
@@ -454,17 +470,16 @@ struct MobileSourceView: View {
         return book
     }
 
-    private func importJob(_ job: QueuedBook) {
-        guard availableDownload(job.id) != nil else { return }
+    private func importJob(_ job: QueuedBook) async {
+        guard importing == nil, availableDownload(job.id) != nil else { return }
         importing = job.id
-        Task {
-            defer { importing = nil }
-            do {
-                let book = try await library.importFile(sources.file(for: job))
-                sources.recordImport(job.id, bookID: book.id)
-                message = String(localized: "已加入书库。")
-            } catch { message = sourceErrorMessage(error) }
-        }
+        defer { importing = nil }
+        do {
+            let book = try await library.importFile(sources.file(for: job))
+            sources.recordImport(job.id, bookID: book.id)
+            message = String(localized: "已加入书库。")
+        } catch is CancellationError {
+        } catch { message = sourceErrorMessage(error) }
     }
 }
 
@@ -493,9 +508,15 @@ enum CatalogRoute: Hashable, Codable {
 
 private struct CatalogReturn {
     let parent: CatalogRoute?
-    let child: CatalogRoute
+    var child: CatalogRoute?
+    var previewOrigin: CatalogEntryAnchor?
     let restoredFromCheckpoint: Bool
+
+    var origin: CatalogRoute.Origin? { previewOrigin.map(CatalogRoute.Origin.link) ?? child?.origin }
 }
+
+private enum CatalogDownloadAction { case preview, addToLibrary }
+private typealias FinishCatalogDownload = (QueuedBook, CatalogEntryAnchor, CatalogDownloadAction) async -> Void
 
 struct CatalogEntryAnchor: Codable, Hashable {
     private struct LinkAnchor: Codable, Hashable {
@@ -538,6 +559,13 @@ struct CatalogEntryAnchor: Codable, Hashable {
 }
 
 private struct CatalogContents: View {
+    private struct PendingDownload: Identifiable {
+        let id = UUID()
+        let jobID: UUID
+        let origin: CatalogEntryAnchor
+        let action: CatalogDownloadAction
+    }
+
     private enum RowID: Hashable {
         case heading(UUID)
         case entry(UUID)
@@ -561,10 +589,14 @@ private struct CatalogContents: View {
     }
 
     @AppStorage("downloadOnlyNoncellular") private var noncellularOnly = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var pendingDownload: PendingDownload?
     let catalog: BookCatalog
     let sources: MobileSources
     let returnOrigin: CatalogRoute.Origin?
     let restoreViewport: Bool
+    let active: Bool
+    let finishDownload: FinishCatalogDownload
     let saveAnchor: (CatalogEntryAnchor) -> Void
     @State private var scrollRow: RowID?
     @State private var visibleRows: Set<RowID> = []
@@ -573,11 +605,14 @@ private struct CatalogContents: View {
 
     init(catalog: BookCatalog, sources: MobileSources, scrollAnchor: CatalogEntryAnchor?,
          initialOrigin: CatalogRoute.Origin?, returnOrigin: CatalogRoute.Origin?, restoreViewport: Bool,
+         active: Bool, finishDownload: @escaping FinishCatalogDownload,
          saveAnchor: @escaping (CatalogEntryAnchor) -> Void) {
         self.catalog = catalog
         self.sources = sources
         self.returnOrigin = returnOrigin
         self.restoreViewport = restoreViewport
+        self.active = active
+        self.finishDownload = finishDownload
         self.saveAnchor = saveAnchor
         _scrollRow = State(initialValue: Self.row(for: initialOrigin, in: catalog) ?? scrollAnchor?.rowID(in: catalog).map(RowID.entry))
     }
@@ -626,6 +661,24 @@ private struct CatalogContents: View {
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle(catalog.title)
+        // The transfer belongs to the queue. Only the visible catalog owns the one-shot action.
+        .onDisappear { pendingDownload = nil }
+        .onChange(of: active) { _, visible in if !visible { pendingDownload = nil } }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { pendingDownload = nil } }
+        .task(id: pendingDownload?.id) {
+            guard let request = pendingDownload else { return }
+            defer { if pendingDownload?.id == request.id { pendingDownload = nil } }
+            let job = await sources.downloadResult(request.jobID)
+            guard !Task.isCancelled, pendingDownload?.id == request.id, let job else { return }
+            switch job.state {
+            case .downloaded:
+                await finishDownload(job, request.origin, request.action)
+            case .failed:
+                sources.error = String(localized: String.LocalizationValue(job.error ?? job.state.rawValue))
+            case .cancelled, .waiting, .running:
+                break
+            }
+        }
     }
 
     @ViewBuilder private func catalogRow(_ row: CatalogRow, viewportHeight: CGFloat) -> some View {
@@ -712,10 +765,42 @@ private struct CatalogContents: View {
                 catalogRowLabel(title)
             }
         case .download:
-            Button { sources.enqueue(link, allowCellular: !noncellularOnly) } label: {
-                catalogRowLabel(title)
+            HStack(spacing: 0) {
+                Button { sources.enqueue(link, allowCellular: !noncellularOnly) } label: {
+                    catalogRowLabel(title)
+                }
+                if let pendingDownload, pendingDownload.origin == origin {
+                    Button {
+                        self.pendingDownload = nil
+                        sources.cancel(pendingDownload.jobID)
+                    } label: {
+                        Label("取消", systemImage: "stop.circle").labelStyle(.iconOnly)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityIdentifier("cancel-catalog-download")
+                } else {
+                    Menu {
+                        Button("下载并预览", systemImage: "eye") { beginDownload(link, origin: origin, action: .preview) }
+                        Button("下载并导入", systemImage: "books.vertical") { beginDownload(link, origin: origin, action: .addToLibrary) }
+                    } label: {
+                        Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("下载选项，\(origin.title)，\(link.fileExtension?.uppercased() ?? linkTitle(link))")
+                    .disabled(pendingDownload != nil)
+                    .focused($keyboardFocus, equals: .entry(link.id))
+                    .accessibilityFocused($accessibilityFocus, equals: .entry(link.id))
+                }
             }
+            .background(Color(uiColor: .secondarySystemGroupedBackground))
         }
+    }
+
+    private func beginDownload(_ link: CatalogLink, origin: CatalogEntryAnchor, action: CatalogDownloadAction) {
+        guard active, pendingDownload == nil else { return }
+        do {
+            let id = try sources.addDownload(link, allowCellular: !noncellularOnly)
+            pendingDownload = PendingDownload(jobID: id, origin: origin, action: action)
+        } catch { sources.error = sourceErrorMessage(error) }
     }
 
     private func linkTitle(_ link: CatalogLink) -> String {
@@ -737,6 +822,8 @@ private struct RemoteCatalog: View {
     @Binding var restoredDepth: Int
     @Binding var returning: CatalogReturn?
     @Binding var anchors: [CatalogRoute: CatalogEntryAnchor]
+    let active: Bool
+    let finishDownload: FinishCatalogDownload
     let saveAnchor: (CatalogEntryAnchor) -> Void
 
     private var url: URL { route.url }
@@ -758,7 +845,7 @@ private struct RemoteCatalog: View {
     }
 
     private var initialOrigin: CatalogRoute.Origin? {
-        if let returning, returning.parent == route, returning.restoredFromCheckpoint { return returning.child.origin }
+        if let returning, returning.parent == route, returning.restoredFromCheckpoint { return returning.origin }
         guard let index = path.lastIndex(of: route), index + 1 < restoredDepth, path.indices.contains(index + 1) else { return nil }
         return path[index + 1].origin
     }
@@ -768,8 +855,8 @@ private struct RemoteCatalog: View {
             if let catalog {
                 let activeReturn = returning?.parent == route ? returning : nil
                 CatalogContents(catalog: catalog, sources: sources, scrollAnchor: anchors[route], initialOrigin: initialOrigin,
-                                returnOrigin: activeReturn?.child.origin, restoreViewport: activeReturn?.restoredFromCheckpoint == true,
-                                saveAnchor: saveAnchor)
+                                returnOrigin: activeReturn?.origin, restoreViewport: activeReturn?.restoredFromCheckpoint == true,
+                                active: active, finishDownload: finishDownload, saveAnchor: saveAnchor)
                     .refreshable { await load(reload: true) }
             } else if loading || failure == nil {
                 ProgressView("正在加载")

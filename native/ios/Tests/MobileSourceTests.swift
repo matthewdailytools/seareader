@@ -403,6 +403,47 @@ final class MobileSourceTests: XCTestCase {
         XCTAssertEqual(library.books.count, 2)
     }
 
+    func testSameCatalogURLDoesNotReuseHTMLForAnEPUBRequest() async throws {
+        let base = try XCTUnwrap(URL(string: "https://reader.invalid/catalog"))
+        let xml = """
+            <feed xmlns="http://www.w3.org/2005/Atom"><title>Formats</title>
+              <entry><title>Shared endpoint</title>
+                <link rel="http://opds-spec.org/acquisition" href="/mixed/book.html" type="text/html"/>
+                <link rel="http://opds-spec.org/acquisition" href="/mixed/book.html" type="application/epub+zip"/>
+              </entry>
+            </feed>
+            """
+        let links = try XCTUnwrap(BookSources.parse(Data(xml.utf8), address: base).entries.first?.links)
+        XCTAssertEqual(links.map(\.fileExtension), ["html", "epub"])
+        let html = try XCTUnwrap(links.first)
+        let epub = try XCTUnwrap(links.last)
+        XCTAssertEqual(html.url, epub.url)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureCatalogProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let sources = MobileSources(directory: directory, session: session)
+        // Both jobs are still running when the second action is selected.
+        let htmlID = try sources.addDownload(html, allowCellular: true)
+        let epubID = try sources.addDownload(epub, allowCellular: true)
+        XCTAssertNotEqual(htmlID, epubID)
+        XCTAssertEqual(try sources.addDownload(epub, allowCellular: true), epubID)
+        try await waitForDownload(htmlID, state: .downloaded, in: sources)
+        try await waitForDownload(epubID, state: .failed, in: sources)
+
+        let reopened = MobileSources(directory: directory, session: session)
+        XCTAssertEqual(try reopened.addDownload(html, allowCellular: true), htmlID)
+        XCTAssertEqual(try reopened.addDownload(epub, allowCellular: true), epubID)
+        let retried = await reopened.downloadResult(epubID)
+        XCTAssertEqual(retried?.state, .failed)
+        XCTAssertEqual(retried?.error, SourceError.unexpectedHTML.localizedDescription)
+        XCTAssertNil(reopened.previewJob(epubID))
+        XCTAssertNotNil(reopened.previewJob(htmlID))
+        XCTAssertEqual(reopened.jobs.map(\.id), [htmlID, epubID])
+    }
+
     func testResumedDownloadChecksTheSavedPrefixForHTML() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -1052,6 +1093,10 @@ private final class FixtureCatalogProtocol: URLProtocol {
                 }
                 headers = ["Content-Type": "application/epub+zip"]
                 if status == 200 { headers["Content-Length"] = String(data.count) }
+            } else if url.path == "/mixed/book.html" {
+                data = Data("<!doctype html><html><body>Sign in to read</body></html>".utf8)
+                status = 200
+                headers = ["Content-Type": "application/octet-stream", "Content-Length": String(data.count)]
             } else if url.path == "/editions/story.txt" {
                 // Simulate two same-length editions at one address without shared mutable fixture state.
                 data = Data((request.allowsCellularAccess ? "Edition A" : "Edition B").utf8)

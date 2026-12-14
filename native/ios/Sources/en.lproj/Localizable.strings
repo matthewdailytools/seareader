@@ -215,6 +215,9 @@
 "打开目录" = "Open Catalog";
 "打开网页" = "Open Webpage";
 "下载文件" = "Download File";
+"下载选项，%@，%@" = "Download options, %@, %@";
+"下载并预览" = "Download and Preview";
+"下载并导入" = "Download and Import";
 "显示书架" = "Show Bookshelf";
 "全部书籍" = "All Books";
 "管理书架" = "Manage Bookshelves";

@@ -5,10 +5,12 @@ struct MobilePreviewResume: Codable, Equatable {
     static let storageKey = "lastDownloadPreview"
     let id: UUID
     let position: MobilePreviewPosition?
+    let catalogOrigin: CatalogEntryAnchor?
 
-    init(id: UUID, position: MobilePreviewPosition?) {
+    init(id: UUID, position: MobilePreviewPosition?, catalogOrigin: CatalogEntryAnchor? = nil) {
         self.id = id
         self.position = position
+        self.catalogOrigin = catalogOrigin
     }
 
     init?(sceneValue: String) {
@@ -147,17 +149,22 @@ final class MobileSources: ObservableObject {
         catch { self.error = error.localizedDescription }
     }
 
-    func addDownload(_ link: CatalogLink, allowCellular: Bool) throws {
-        for job in jobs where job.link.url == link.url {
-            if job.state == .waiting || job.state == .running { return }
-            if job.state == .downloaded, previewJob(job.id) != nil { return }
+    @discardableResult
+    func addDownload(_ link: CatalogLink, allowCellular: Bool) throws -> UUID {
+        // One endpoint can advertise both an HTML book and an EPUB. The format
+        // determines which response checks must pass before the file is usable.
+        func matches(_ job: QueuedBook) -> Bool {
+            job.link.url == link.url && job.link.fileExtension == link.fileExtension
         }
-        if let missing = jobs.last(where: {
-            $0.link.url == link.url && $0.link.fileExtension == link.fileExtension &&
-                $0.state == .failed && $0.error == Self.unavailableMessage
+        for job in jobs where matches(job) {
+            if job.state == .waiting || job.state == .running { return job.id }
+            if job.state == .downloaded, previewJob(job.id) != nil { return job.id }
+        }
+        if let retry = jobs.last(where: {
+            matches($0) && ($0.state == .failed || $0.state == .cancelled)
         }) {
-            start(missing.id, allowCellular: allowCellular)
-            return
+            start(retry.id, allowCellular: allowCellular)
+            return retry.id
         }
         let ext = link.fileExtension ?? "book"
         let candidate = link.bookTitle ?? link.url.deletingPathExtension().lastPathComponent
@@ -165,6 +172,13 @@ final class MobileSources: ObservableObject {
         let job = QueuedBook(link: link, name: (filename.isEmpty ? "书籍" : filename) + "." + ext)
         try save(catalogs: catalogs, jobs: jobs + [job])
         start(job.id, allowCellular: allowCellular)
+        return job.id
+    }
+
+    // Wait only for this attempt. A later manual retry must not inherit a preview or import.
+    func downloadResult(_ id: UUID) async -> QueuedBook? {
+        await running[id]?.value
+        return jobs.first { $0.id == id }
     }
 
     func start(_ id: UUID, allowCellular: Bool = true) {
