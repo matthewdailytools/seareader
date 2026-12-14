@@ -135,7 +135,8 @@ internal enum class LibrarySort(val labelResource: Int) {
         val collation = java.text.Collator.getInstance()
         val title = compareBy<Book, String>(collation) { it.title }.thenBy { it.id }
         val order = when (this) {
-            RECENT, MANUAL -> compareByDescending<Book> { maxOf(it.imported, it.opened) }.thenBy { it.id }
+            RECENT -> compareByDescending<Book> { maxOf(it.imported, it.opened) }.thenBy { it.id }
+            MANUAL -> compareBy<Book> { it.imported }.thenBy { it.id }
             FINISHED -> compareByDescending<Book> { it.finished ?: Long.MIN_VALUE }.then(title)
             TITLE -> title
             AUTHOR -> compareBy<Book> { it.author.isBlank() }
@@ -1399,7 +1400,8 @@ class Library(
         val ranks = shelfOrder()[shelf].orEmpty()
         val byID = candidates.associateBy { it.id }
         val ranked = ranks.toHashSet()
-        return ranks.mapNotNull { byID[it] } + candidates.filterNot { it.id in ranked }
+        val appended = LibrarySort.MANUAL.apply(candidates.filterNot { it.id in ranked })
+        return ranks.mapNotNull { byID[it] } + appended
     }
 
     internal fun saveManualOrder(shelf: String, ids: List<String>) = bookTransaction {

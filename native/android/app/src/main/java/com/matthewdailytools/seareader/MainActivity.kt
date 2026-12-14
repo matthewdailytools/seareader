@@ -1603,9 +1603,10 @@ class MainActivity : Activity() {
             val filtered = (series?.books ?: booksForShelf(shelf)).filter {
                 matchesLibraryFormat(it) && it.matchesShelfSearch(query)
             }
-            if (series != null) filtered else {
-                val sorted = currentSort.apply(filtered)
-                if (currentSort == LibrarySort.MANUAL) library.manuallyOrdered(sorted, shelfKey(shelf)) else sorted
+            when {
+                series != null -> filtered
+                currentSort == LibrarySort.MANUAL -> library.manuallyOrdered(filtered, shelfKey(shelf))
+                else -> currentSort.apply(filtered)
             }
         }
         shelfSelection?.let { selected ->
@@ -1677,11 +1678,6 @@ class MainActivity : Activity() {
             tab == 0 -> { book -> !ShelfArrivals.isNew(book, now) }
             inSeries -> { _ -> false }
             currentSort == LibrarySort.RECENT -> { _ -> true }
-            currentSort == LibrarySort.MANUAL -> {
-                val ranked = library.shelfOrder()[shelfKey(shelf)].orEmpty().toSet()
-                val unranked: (Book) -> Boolean = { it.id !in ranked }
-                unranked
-            }
             else -> { _ -> false }
         }
         shelfColumns = columns
@@ -2250,7 +2246,7 @@ class MainActivity : Activity() {
 
     private fun editShelfOrder(shelf: CollectionShelf?) {
         val key = shelfKey(shelf)
-        val draft = library.manuallyOrdered(LibrarySort.RECENT.apply(booksForShelf(shelf)), key).toMutableList()
+        val draft = library.manuallyOrdered(booksForShelf(shelf), key).toMutableList()
         val adapter = object : android.widget.BaseAdapter() {
             override fun getCount() = draft.size
             override fun getItem(position: Int) = draft[position]

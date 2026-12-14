@@ -2170,7 +2170,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    catalog_return_focus_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
                    reader_find_continuity_only=False, pdf_find_step_only=False, epub_printed_find_only=False,
-                   reader_bookmark_controls_only=False,
+                   shelf_arrival_expiry_only=False, reader_bookmark_controls_only=False,
                    reader_interactions=False,
                    selected_text_find_only=False, selection_copy_with_source_only=False,
                    ocr_find_invalidation_only=False,
@@ -2203,7 +2203,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
             short_ui_test = version == "android-35" and (
-                reading_goals_only or cloud_account_switch_only or catalog_offline_only or
+                reading_goals_only or cloud_account_switch_only or catalog_offline_only or shelf_arrival_expiry_only or
                 catalog_refresh_position_only or catalog_return_focus_only or download_faults_only or
                 series_overview_viewport_only or pdf_find_step_only or epub_printed_find_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
@@ -2244,6 +2244,13 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if reading_goals_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "reading-goals")
+                return
+            if shelf_arrival_expiry_only:
+                # Each instrumentation invocation starts a new application process.
+                for phase in ("seed", "expire", "reopen"):
+                    output = instrument(adb, "-e", "multilingual_reader_mode", f"shelf-arrival-{phase}")
+                    if f"PASS: shelf-arrival-{phase}" not in output:
+                        raise RuntimeError(f"{key} did not complete the shelf arrival {phase} check")
                 return
             if cloud_account_switch_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "cloud-account-switch")
@@ -2863,6 +2870,8 @@ def main():
                        help="Verify book details, next volume and return to a scrolled, filtered series overview")
     modes.add_argument("--shelf-batch-actions-only", action="store_true",
                        help="Verify native grid and list selection, batch favorites and custom bookshelf membership")
+    modes.add_argument("--shelf-arrival-expiry-only", action="store_true",
+                       help="Verify manual order and the 24-hour home badge across idle expiry and cold launches")
     modes.add_argument("--reader-interactions-only", action="store_true",
                        help="Verify Find, bookmarks, selected-text Find and copy with source in one build")
     modes.add_argument("--reader-find-continuity-only", action="store_true",
@@ -3129,6 +3138,7 @@ def main():
                            download_faults_only=args.download_faults_only,
                            series_overview_viewport_only=args.series_overview_viewport_only,
                            shelf_batch_actions_only=args.shelf_batch_actions_only,
+                           shelf_arrival_expiry_only=args.shelf_arrival_expiry_only,
                            reader_interactions=args.reader_interactions_only,
                            reader_find_continuity_only=args.reader_find_continuity_only,
                            pdf_find_step_only=args.pdf_find_step_only,

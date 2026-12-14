@@ -301,6 +301,8 @@ class LibraryTestRunner : Instrumentation() {
                     "annotation-upgrade-restore" -> verifyUpgradeAnnotations(seed = false)
                     "series-overview-viewport" -> verifySeriesOverviewViewport()
                     "shelf-batch-actions" -> verifyShelfBatchActions()
+                    "shelf-arrival-seed", "shelf-arrival-expire", "shelf-arrival-reopen" ->
+                        verifyShelfArrivalScreen(multilingual)
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
                     "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
                     "catalog-offline-seed", "catalog-offline-reopen" ->
