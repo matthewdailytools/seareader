@@ -9392,7 +9392,10 @@ class LibraryTestRunner : Instrumentation() {
                             check(offset == bytes.toString(java.nio.charset.Charset.forName(checkNotNull(doc.textEncoding)))
                                 .indexOf(nextHeading)) { "Wrong chapter anchor for $name" }
                         }
-                        val initial = multilingualFolio(activity, 1)
+                        // Cold WebView measurement can outlast a regular page turn.
+                        // Wait for the new viewport's folio before looking for its text.
+                        val measureAttempts = if (vertical) 300 else 100
+                        val initial = multilingualFolio(activity, 1, after = "opening $name", attempts = measureAttempts)
                         val alignment = show(activity, first, arabic)
                         if (vertical && name == "ja-vertical") {
                             val quote = "Harbor Watch"
@@ -9487,7 +9490,7 @@ class LibraryTestRunner : Instrumentation() {
                         val reopened = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         try {
-                            val resumed = multilingualFolio(reopened, savedFolio)
+                            val resumed = multilingualFolio(reopened, savedFolio, after = "reopening $name", attempts = measureAttempts)
                             val restored = active()
                             check(restored.page == saved.page && restored.sourceOffset == saved.sourceOffset)
                             show(reopened, chapterMarker)
@@ -9564,13 +9567,14 @@ class LibraryTestRunner : Instrumentation() {
                                 val initialLandscape = reopened.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                                 var reader = rotateReader(reopened, landscape = !initialLandscape)
                                 try {
+                                    if (vertical) multilingualFolio(reader, after = "rotating $name at the hit", attempts = measureAttempts)
                                     verifyEnding(reader, searchMark = true)
                                     enterMultilingualSearch(reader, "1")
                                     clickAccessibilityNode(reader.getString(R.string.search_go_to_page, 1))
                                     multilingualFolio(reader, 1)
                                     show(reader, first, clearSearch = true)
                                     reader = rotateReader(reader, landscape = initialLandscape)
-                                    multilingualFolio(reader, 1)
+                                    multilingualFolio(reader, 1, after = "rotating $name at the opening", attempts = measureAttempts)
                                     show(reader, first, clearSearch = true)
 
                                     clickMultilingualControl(reader, R.string.return_to_origin)
