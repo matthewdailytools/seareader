@@ -7333,3 +7333,9 @@ iPad Pro 11 英寸 M4 隔离模拟器使用 Release `ee8f4eae7a0011a0125413e1e33
 Android 15 Pixel Tablet 的隔离模拟器持续启用 TalkBack 和触摸探索，以独立仪器读取系统焦点。从原生阅读器单页模式聚焦日文竖排 EPUB 的「日本語の読み始め。」。旧 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1` 和系统「设置」真实并排后，阅读器仍为活动窗口，宽度为 1270 像素，但焦点落到「返回」。修订版在失去窗口焦点时保存之前聚焦的正文锚点，仅在书目及原文视口仍匹配时交给原有恢复流程。
 
 修订 Release 复跑通过。进入系统分屏及退出恢复全宽后，均自动回到同一句日文正文，测试未再次对正文请求焦点。仪器结果码为 −1，脚本退出码为 0。用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-split-focus-only` 复跑。本轮实测系统焦点，未录制 TalkBack 音频。临时构建、签名、样书和模拟器已清理。
+
+### 含 TalkBack 分屏修订的 Android 发布候选（2026-12-14）
+
+从 `942a06fc` 构建 [APK](release/android/03b59409158c-e29df86b5368/SeaReader-Android-unsigned.apk) 与 [AAB](release/android/03b59409158c-e29df86b5368/SeaReader-Android-unsigned.aab)。Release lint、系统分享入口、APK ZIP 对齐及 APK／AAB 各四个原生库的 16 KB ELF 对齐均通过。两个归档已独立按 `SHA256SUMS` 复核。
+
+同一公开候选 APK 的测试签名副本在 Android 15 Pixel Tablet 以 200% 系统字号与系统「设置」实际分屏。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB **4／4**，四次窗口宽度均为 2560 → 1270 → 2560 px。缩窄时从原生界面核对第二章和正文，恢复后再次核对原文。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --split-large-text --apk <当前 APK>`。
