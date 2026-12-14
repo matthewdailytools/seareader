@@ -2170,7 +2170,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    catalog_return_focus_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
                    reader_find_continuity_only=False, pdf_find_step_only=False, epub_printed_find_only=False,
-                   shelf_arrival_expiry_only=False, chapter_reading_order_only=False,
+                   shelf_arrival_expiry_only=False, continuous_source_sync_only=False, chapter_reading_order_only=False,
                    reader_bookmark_controls_only=False,
                    reader_interactions=False,
                    selected_text_find_only=False, selection_copy_with_source_only=False,
@@ -2205,7 +2205,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             print(f"Testing {key} {version}", flush=True)
             short_ui_test = version == "android-35" and (
                 reading_goals_only or cloud_account_switch_only or catalog_offline_only or shelf_arrival_expiry_only or
-                chapter_reading_order_only or
+                continuous_source_sync_only or chapter_reading_order_only or
                 catalog_refresh_position_only or catalog_return_focus_only or download_faults_only or
                 series_overview_viewport_only or pdf_find_step_only or epub_printed_find_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
@@ -2252,6 +2252,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 for layout in (("SINGLE", "FACING", "CONTINUOUS") if tablet else ("SINGLE", "CONTINUOUS")):
                     if f"PASS: chapter-reading-order {layout}" not in output:
                         raise RuntimeError(f"{key} did not verify chapter order in {layout}")
+                return
+            if continuous_source_sync_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "continuous-source-sync")
+                for fmt in ("TXT", "EPUB"):
+                    if f"PASS: continuous-source-sync {fmt}" not in output:
+                        raise RuntimeError(f"{key} did not verify the continuous {fmt} anchor")
                 return
             if shelf_arrival_expiry_only:
                 # Each instrumentation invocation starts a new application process.
@@ -2819,6 +2825,8 @@ def main():
                        help="Verify the native reading goals, calendar and streak display")
     modes.add_argument("--chapter-reading-order-only", action="store_true",
                        help="Check numbered EPUB lines across a short middle chapter in paged and continuous layouts")
+    modes.add_argument("--continuous-source-sync-only", action="store_true",
+                       help="Check continuous TXT and EPUB scroll position, bookmarks and cloud anchors")
     modes.add_argument("--cloud-account-switch-only", action="store_true",
                        help="Verify account-owned originals, progress and bookmarks across a native Android account switch")
     modes.add_argument("--cloud-offline-sign-out-only", action="store_true",
@@ -3152,6 +3160,7 @@ def main():
                            series_overview_viewport_only=args.series_overview_viewport_only,
                            shelf_batch_actions_only=args.shelf_batch_actions_only,
                            shelf_arrival_expiry_only=args.shelf_arrival_expiry_only,
+                           continuous_source_sync_only=args.continuous_source_sync_only,
                            chapter_reading_order_only=args.chapter_reading_order_only,
                            reader_interactions=args.reader_interactions_only,
                            reader_find_continuity_only=args.reader_find_continuity_only,

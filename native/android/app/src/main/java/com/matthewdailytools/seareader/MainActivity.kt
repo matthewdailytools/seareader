@@ -152,8 +152,13 @@ class MainActivity : Activity() {
     private var seriesOverviewQuery = ""
     private var seriesOverviewViewport: ShelfViewport? = null
     private var current: Book? = null
-    private class ScrollReaderList(context: Context, val sourcePages: IntRange) : ListView(context) {
+    private class ScrollReaderList(
+        context: Context, val sourcePages: IntRange, val bodyWidth: Int, val typography: String
+    ) : ListView(context) {
         val firstSourcePage: Int get() = sourcePages.first + firstVisiblePosition
+        // A requested word near the end of a chapter may be visible below the first line
+        // because ListView cannot scroll it all the way to the top.
+        var restoredTextTop: Int? = null
     }
 
     private var continuousPages: ScrollReaderList? = null
@@ -795,8 +800,9 @@ class MainActivity : Activity() {
         saveCatalogNavigation()?.let { out.putBundle("catalogNavigation", it) }
         out.putFloat("fixedZoom", fixedZoom)
         val fixedViewport = captureFixedViewport()
+        val textViewport = if (fixedViewport == null) captureTextViewport() else null
         if (fixedViewport != null) out.putBundle("fixedViewport", fixedViewport.save())
-        else captureTextViewport()?.let { out.putString("continuousViewport", it.saveCheckpoint().toString()) }
+        else textViewport?.let { out.putString("continuousViewport", it.saveCheckpoint().toString()) }
         pdfSearchHit?.let { out.putBundle("pdfMatch", it.saveMatch()) }
         textSearchMatch.saveTextMatch()?.let { out.putBundle("textMatch", it) }
         out.putString("book", current?.id ?: pendingOpenId)
@@ -843,7 +849,7 @@ class MainActivity : Activity() {
                 putBoolean("keepVerticalRuns", preview.keepVerticalRunsTogether)
                 putString("readingLayoutOverride", preview.readingLayoutOverride)
                 putInt("page", if (document == null) preview.page else page)
-                putInt("offset", (if (document == null) preview.offset else readerSourceOffset) ?: -1)
+                putInt("offset", (if (document == null) preview.offset else textViewport?.sourceOffset ?: readerSourceOffset) ?: -1)
                 putInt("queueY", preview.queueY)
             })
         }
@@ -3833,29 +3839,35 @@ class MainActivity : Activity() {
                     val restoredTextViewport = restoredContinuousViewport?.takeIf {
                         it.page == page && it.sourceOffset == readerSourceOffset
                     }
-                    val savedTextViewport = restoredTextViewport ?: savedViewport.takeIf { restoredContinuousFraction == null }
+                    // Older continuous readers could open a remote target at the block start
+                    // and save that empty viewport against an exact, nonzero source offset.
+                    val candidate = restoredTextViewport ?: savedViewport.takeIf { restoredContinuousFraction == null }
+                    val savedTextViewport = candidate?.takeUnless {
+                        it.continuousFraction == 0f && (it.continuousOffset ?: 0) == 0 &&
+                            (it.continuousTextOffset ?: 0) == 0 && tracksScrollingText(opened, page) &&
+                            (localReaderTextAnchor(opened) ?: 0) > 0
+                    }
                     val fraction = restoredContinuousFraction ?: savedTextViewport?.continuousFraction
                     val continuousOffset = savedTextViewport?.offsetForLayout(readerBodyWidth(dockedContentsWidth),
                         readerTextLayoutKey())?.let { -it }
-                    val textOffset = savedTextViewport?.continuousTextOffset ?: savedOffset.takeIf {
-                        opened is Epub && opened.hasHorizontalScreenText && readerLayout == ReaderLayout.CONTINUOUS
-                    }
                     viewport?.let { fixedZoom = it.zoom }
                     showReader(continuousOffset = continuousOffset, fixedViewport = viewport,
-                        continuousFraction = fraction, continuousTextOffset = textOffset,
+                        continuousFraction = fraction, continuousTextOffset = savedTextViewport?.continuousTextOffset,
                         pagedViewport = savedTextViewport)
                     sampleReading()
                     if (opened.textPaginationPending) worker.execute {
                         val publish = opened.finishTextPagination()
                         runOnUiThread {
                             if (publish != null && document === opened && !isDestroyed && !isFinishing) {
+                                val scroll = captureContinuousViewport()
                                 val pendingFraction = pendingContinuousFraction
                                 val pendingTextOffset = pendingContinuousTextOffset
                                 val offset = (continuousPages?.getChildAt(0)?.top ?: continuousOffset)
                                     .takeIf { pendingFraction == null && pendingTextOffset == null }
-                                val textAnchor = pendingTextOffset ?: continuousTextAnchor
+                                val textAnchor = scroll?.continuousTextOffset ?: pendingTextOffset ?: continuousTextAnchor
                                 val pagedViewport = capturePagedTextViewport(opened)
                                 publish()
+                                scroll?.sourceOffset?.let { readerSourceOffset = it }
                                 readerSourceOffset?.let { opened.pageAtOffset(it)?.let { canonical -> page = canonical } }
                                 current?.let { library.setPosition(it.id, page, readerSourceOffset, readingPageCount = opened.pageCount) }
                                 refreshOpenPageDialog?.invoke()
@@ -3886,10 +3898,9 @@ class MainActivity : Activity() {
         val encoding = resume.encoding
         val fixedViewport = captureFixedViewport()
         val continuous = if (fixedViewport == null) captureContinuousViewport() else null
-        val offset = continuous?.continuousTextOffset.takeIf { effectiveEpubFlow(opened, selectedPage)?.scrolls == true }
-            ?: readerSourceOffset
+        val offset = continuous?.sourceOffset ?: readerSourceOffset
         val viewport = if (fixedViewport != null) ReaderOrigin(selectedPage, offset, fixedViewport = fixedViewport)
-            else continuous?.copy(sourceOffset = offset)
+            else continuous
         val input = try {
             file.inputStream()
         } catch (error: java.io.IOException) {
@@ -3971,30 +3982,47 @@ class MainActivity : Activity() {
     }
 
     private fun saveLibraryReaderViewport() {
-        val book = current ?: return
+        if (encodingChanging || (current == null && previewResume == null)) return
         val viewport = captureFixedViewport()?.takeIf { page in it.centers }
         val origin = if (viewport != null) ReaderOrigin(page, readerSourceOffset, fixedViewport = viewport)
             else captureTextViewport()
-        origin?.let {
-            val scrolledAnchor = it.continuousTextOffset?.takeIf { document?.let { doc ->
-                effectiveEpubFlow(doc, page)?.scrolls == true
-            } == true }
-            if (scrolledAnchor != null && scrolledAnchor != readerSourceOffset) recordPage(page, scrolledAnchor)
-            library.saveReaderViewport(book.id, it.copy(sourceOffset = readerSourceOffset))
-        }
+        if (origin == null) return
+        if (origin.sourceOffset != readerSourceOffset) recordPage(page, origin.sourceOffset)
+        current?.let { library.saveReaderViewport(it.id, origin) }
+    }
+
+    private fun tracksScrollingText(doc: NativeDocument, index: Int): Boolean =
+        doc.plainTextSource != null ||
+            doc is Epub && doc.isReflowable(index) &&
+                (doc.writing(index) == EpubWriting.HORIZONTAL || !hasReaderWebView)
+
+    // TextView offsets are relative to one source block. TXT positions span the entire
+    // file, whereas EPUB keeps a block number and a local UTF-16 offset.
+    private fun scrollingSourceOffset(doc: NativeDocument, index: Int, local: Int): Int? {
+        if (!tracksScrollingText(doc, index)) return null
+        if (doc is Epub) return local.takeIf { it in 0..doc.text(index).length }
+        val start = doc.sourceOffset(index) ?: return null
+        return (start + local).takeIf { doc.pageAtOffset(it) == index }
     }
 
     private fun captureContinuousViewport(): ReaderOrigin? {
+        val doc = document ?: return null
         val list = continuousPages ?: return null
         if (list.firstSourcePage != page) return null
         val leaf = list.getChildAt(0) ?: return null
         val fraction = pendingContinuousFraction ?: captureContinuousFraction() ?: return null
         val offset = (list.paddingTop - leaf.top).coerceAtLeast(0)
-        return ReaderOrigin(page, readerSourceOffset, continuousFraction = fraction,
+        val local = pendingContinuousTextOffset ?: if (pendingContinuousFraction == null) {
+            continuousTextAnchor?.takeIf { list.restoredTextTop == leaf.top }
+                ?: captureContinuousTextOffset(leaf, offset)
+        } else null
+        val anchor = local?.takeIf { it != 0 || readerSourceOffset != null }
+            ?.let { scrollingSourceOffset(doc, page, it) } ?: readerSourceOffset
+        return ReaderOrigin(page, anchor, continuousFraction = fraction,
             continuousOffset = offset.takeIf { pendingContinuousTextOffset == null && pendingContinuousFraction == null },
-            continuousWidth = readerBodyWidth(dockedContentsWidth), continuousTypography = readerTextLayoutKey(),
-            continuousTextOffset = pendingContinuousTextOffset
-                ?: captureContinuousTextOffset(leaf, offset).takeIf { pendingContinuousFraction == null })
+            // The contents sidebar and preferences can already describe the next layout.
+            continuousWidth = list.bodyWidth, continuousTypography = list.typography,
+            continuousTextOffset = local)
     }
 
     private fun captureTextViewport(): ReaderOrigin? = captureContinuousViewport()
@@ -4019,7 +4047,8 @@ class MainActivity : Activity() {
     private fun captureContinuousTextOffset(leaf: View, offset: Int, retained: Int? = continuousTextAnchor): Int? =
         continuousSourceBlocks(leaf).firstNotNullOfOrNull { block ->
             val top = if (block === leaf) 0 else block.top
-            if (offset !in top until top + block.height) return@firstNotNullOfOrNull null
+            // Illustrated pages put their padding on the container, above the first block.
+            if (offset >= top + block.height) return@firstNotNullOfOrNull null
             val base = block.tag as Int
             if (block is ImageView) return@firstNotNullOfOrNull base
             val text = block as ReaderTextBlock
@@ -4032,20 +4061,13 @@ class MainActivity : Activity() {
         }
 
     private fun refreshReaderTypography(fontSize: Int? = null) {
-        val list = continuousPages
         val doc = document
-        val fraction = pendingContinuousFraction ?: captureContinuousFraction()
-        val textOffset = pendingContinuousTextOffset ?: if (list != null && list.firstSourcePage == page) {
-            list.getChildAt(0)?.let { leaf ->
-                captureContinuousTextOffset(leaf, (list.paddingTop - leaf.top).coerceAtLeast(0))
-            }
-        } else null
+        val scroll = captureContinuousViewport()
+        val fraction = pendingContinuousFraction ?: scroll?.continuousFraction
+        val textOffset = pendingContinuousTextOffset ?: scroll?.continuousTextOffset
         val paged = doc?.takeIf { textViewportFallback === it || fontSize != null }?.let(::capturePagedTextViewport)
+        if (scroll != null && scroll.sourceOffset != readerSourceOffset) recordPage(page, scroll.sourceOffset)
         if (fontSize != null) {
-            val offset = textOffset?.let { local ->
-                if (doc?.plainTextSource != null) doc.sourceOffset(page)?.plus(local) else local
-            }
-            if (offset != null && offset != readerSourceOffset) recordPage(page, offset)
             preferences.edit().putInt(ReaderDisplaySettings.FONT_SIZE_KEY, fontSize).apply()
         }
         showReader(continuousFraction = fraction, continuousTextOffset = textOffset, pagedViewport = paged)
@@ -4061,7 +4083,8 @@ class MainActivity : Activity() {
             if (block is ImageView) return@firstNotNullOfOrNull block.top.takeIf { offset == start }
             val text = block as ReaderTextBlock
             val layout = text.layout ?: return@firstNotNullOfOrNull null
-            if (offset !in start until start + text.sourceOffset(text.length())) return@firstNotNullOfOrNull null
+            val end = start + text.sourceText.length
+            if (offset !in start until end && !(text === leaf && offset == end)) return@firstNotNullOfOrNull null
             val line = layout.getLineForOffset(text.layoutOffset(offset - start))
             (if (text === leaf) 0 else text.top) + text.totalPaddingTop + layout.getLineTop(line)
         }
@@ -4201,6 +4224,12 @@ class MainActivity : Activity() {
             if ((readerSourceOffset == null || scrolled) && legacyOffset != null && legacyOffset in doc.text(page).indices) {
                 recordPage(page, legacyOffset)
             }
+        } else if (measured && doc.plainTextSource != null && continuousTextOffset != null &&
+            continuousTextOffset > 0 && localReaderTextAnchor(doc) == 0 &&
+            ((pagedViewport?.continuousOffset ?: 0) > 0 || (pagedViewport?.continuousFraction ?: 0f) > 0f)) {
+            // Legacy TXT stored the visible line only in its scroll viewport. Preserve
+            // that line if the reader switched to paged mode while this book was closed.
+            scrollingSourceOffset(doc, page, continuousTextOffset)?.let { recordPage(page, it) }
         }
         showMeasuredText = null
         if (!measured) clearMeasuredText()
@@ -4316,12 +4345,19 @@ class MainActivity : Activity() {
         continuousPages = null
         pendingContinuousFraction = null
         pendingContinuousTextOffset = null
-        val scrollTextOffset = continuousTextOffset ?: readerSourceOffset.takeIf { authoredScroll != null }
+        val trackText = layout == ReaderLayout.CONTINUOUS && tracksScrollingText(doc, page)
+        val scrollTextOffset = continuousTextOffset ?: when {
+            authoredScroll != null -> readerSourceOffset
+            // Cloud positions and page-to-scroll transitions may have no local viewport.
+            trackText && continuousOffset == null && (continuousFraction ?: 0f) == 0f ->
+                localReaderTextAnchor(doc)?.takeIf { it > 0 }
+            else -> null
+        }
         continuousTextAnchor = scrollTextOffset
         if (authoredScroll != null && scrollRun != null && authoredScroll.writing(page) != EpubWriting.HORIZONTAL && hasReaderWebView) {
             body.addView(authoredVerticalScroll(authoredScroll, scrollRun, ::updateFolio), FrameLayout.LayoutParams(-1, -1))
         } else if (layout == ReaderLayout.CONTINUOUS) {
-            val list = ScrollReaderList(this, scrollRun ?: (0 until doc.pageCount)).apply {
+            val list = ScrollReaderList(this, scrollRun ?: (0 until doc.pageCount), bodyWidth, readerTextLayoutKey()).apply {
                 dividerHeight = dp(1)
                 itemsCanFocus = true
                 adapter = object : BaseAdapter() {
@@ -4349,6 +4385,22 @@ class MainActivity : Activity() {
             val fraction = fixedViewport?.continuousPageFraction ?: continuousFraction
             val searchY = pdfSearchHit?.takeIf { it.page == initial && fixedViewport == null && fraction == null }
                 ?.bounds?.firstOrNull()?.centerY()
+            fun retainTextTarget() {
+                if (!trackText || scrollTextOffset == null) return
+                // setSelectionFromTop takes effect on the next layout. Do not sample the
+                // intermediate top or replace a precise target with a clamped first line.
+                pendingContinuousTextOffset = scrollTextOffset
+                list.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                    override fun onPreDraw(): Boolean {
+                        list.viewTreeObserver.removeOnPreDrawListener(this)
+                        if (continuousPages === list) {
+                            pendingContinuousTextOffset = null
+                            if (list.firstSourcePage == initial) list.restoredTextTop = list.getChildAt(0)?.top
+                        }
+                        return true
+                    }
+                })
+            }
             if (continuousOffset == null && (scrollTextOffset != null || searchY != null ||
                     fixedPageScrollTarget != null || (fraction != null && fraction > 0f))) {
                 pendingContinuousFraction = fraction
@@ -4375,16 +4427,20 @@ class MainActivity : Activity() {
                         } else null
                         val top = textTop ?: fixedTop ?: matchTop ?: fraction?.let { (firstPage.height * it).roundToInt() } ?: return true
                         list.setSelectionFromTop(initialIndex, -top)
+                        if (textTop != null) retainTextTarget()
                         return false
                     }
                 })
-            }
+            } else retainTextTarget()
             list.post {
                 if (continuousPages !== list || !list.isAttachedToWindow) return@post
                 val saveAnchor = Runnable {
-                    if (continuousPages === list && list.isAttachedToWindow) {
-                        captureContinuousViewport()?.continuousTextOffset?.let { anchor ->
-                            if (anchor != readerSourceOffset) recordPage(page, anchor)
+                    if (continuousPages === list && list.isAttachedToWindow && !encodingChanging && !importingPreview) {
+                        captureContinuousViewport()?.sourceOffset?.let { anchor ->
+                            if (anchor != readerSourceOffset) {
+                                recordPage(page, anchor)
+                                updateFolio()
+                            }
                         }
                     }
                 }
@@ -4394,11 +4450,13 @@ class MainActivity : Activity() {
                         if (continuousPages !== list || !list.isAttachedToWindow || visible == 0) return
                         if (list.firstSourcePage != page) {
                             continuousTextAnchor = null
+                            list.restoredTextTop = null
                             fixedOutlineIndex = null
                             recordPage(list.firstSourcePage)
                             updateFolio()
                         } else updateReaderFindControls()
-                        if (authoredScroll != null) {
+                        if (tracksScrollingText(doc, page)) {
+                            if (list.restoredTextTop != list.getChildAt(0)?.top) list.restoredTextTop = null
                             list.removeCallbacks(saveAnchor)
                             list.postDelayed(saveAnchor, 200)
                         }
@@ -8969,8 +9027,7 @@ class MainActivity : Activity() {
             .setSingleChoiceItems(modes.map { getString(it.titleResource) }.toTypedArray(), lineGuide().ordinal) { dialog, index ->
                 preferences.edit().putString("reader_line_guide", modes[index].name).apply()
                 dialog.dismiss()
-                val offset = continuousPages?.getChildAt(0)?.top ?: 0
-                showReader(continuousOffset = offset)
+                refreshReaderLayout()
             }.setNegativeButton(getString(R.string.cancel), null).show()
     }
 
@@ -9039,7 +9096,7 @@ class MainActivity : Activity() {
                 dialog.dismiss()
                 val choice = options[index]
                 if (choice == selected || encodingChanging) return@setSingleChoiceItems
-                val offset = readerSourceOffset ?: previous.sourceOffset(page) ?: 0
+                val offset = captureContinuousViewport()?.sourceOffset ?: readerSourceOffset ?: previous.sourceOffset(page) ?: 0
                 val origins = jumpHistory.toList()
                 val stored = choice.name.takeUnless { choice == TextEncoding.AUTOMATIC }
                 encodingChanging = true
@@ -9239,11 +9296,8 @@ class MainActivity : Activity() {
                     val key = if (txtDefaultLayout(doc) != null) ReaderDisplaySettings.TXT_LAYOUT_KEY else "reader_layout"
                     preferences.edit().putString(key, selection.name).apply()
                 }
-                if (doc != null && usesMeasuredText(doc, readerLayout)) {
-                    continuous?.continuousTextOffset?.let { local ->
-                        if (doc is Epub) recordPage(continuous.page, local)
-                        else doc.sourceOffset(continuous.page)?.let { start -> recordPage(continuous.page, start + local) }
-                    }
+                if (continuous != null && continuous.sourceOffset != readerSourceOffset) {
+                    recordPage(continuous.page, continuous.sourceOffset)
                 }
                 val textOffset = continuous?.continuousTextOffset
                     ?: doc?.takeIf { usesMeasuredText(it, previous) && readerLayout == ReaderLayout.CONTINUOUS }

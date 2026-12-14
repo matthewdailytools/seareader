@@ -287,6 +287,9 @@ class LibraryTestRunner : Instrumentation() {
                     "talkback-shelf-actions" -> verifyShelfActionsAccessibility()
                     "localized-preview" -> verifyLocalizedPreviewRecovery()
                     "pending-reader-back" -> verifyPendingReaderBack()
+                    "continuous-source-sync" -> verifyContinuousSourceSync(
+                        uniqueEpubFixture("multilingual/en.epub", ::continuousSourceChapter), ::withContinuousReader,
+                        ::verifyLegacyPagedLine)
                     "chapter-reading-order" -> verifyChapterReadingOrder { layout, verify ->
                         withResumedTestBook("Scroll Harbor.epub", uniqueEpubFixture("multilingual/scroll-harbor.epub"),
                             "OFF", layout, prepare = { library, book -> library.setReadingLayout(book.id, layout) },
@@ -1675,9 +1678,33 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun expectResumeCard(activity: Activity, title: String, opened: Boolean) {
+    private fun verifyLegacyPagedLine(library: Library, book: Book, line: String) {
+        withTransferShelf(library) { activity ->
+            val card = expectResumeCard(activity, book.title, opened = true)
+            runOnMainSync { check(card.performClick()) }
+            waitForReaderView(activity, "restored TXT line $line in single-page layout") { view ->
+                (view as? ReaderTextBlock)?.takeIf { it.isShown && it.sourceText.contains(line) }
+            }
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            expectResumeCard(activity, book.title, opened = true)
+        }
+    }
+
+    private fun withContinuousReader(library: Library, book: Book, verify: (ListView, () -> Unit) -> Unit) =
+        withTransferShelf(library) { activity ->
+            val card = expectResumeCard(activity, book.title, opened = true)
+            runOnMainSync { check(card.performClick()) }
+            val list = waitForReaderView(activity, "${book.format} continuous text") { view ->
+                (view as? ListView)?.takeIf { activity.hasWindowFocus() && it.getChildAt(0) is ReaderTextBlock }
+            }
+            verify(list) { sendReaderBookmarkShortcut(activity) }
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            expectResumeCard(activity, book.title, opened = true)
+        }
+
+    private fun expectResumeCard(activity: Activity, title: String, opened: Boolean): View {
         val action = activity.getString(if (opened) R.string.continue_reading else R.string.start_reading)
-        waitForReaderView(activity, "$title · $action") { view ->
+        return waitForReaderView(activity, "$title · $action") { view ->
             val label = view.contentDescription?.toString().orEmpty()
             view.takeIf { activity.hasWindowFocus() && it.isClickable &&
                 label.startsWith("$title，") && label.endsWith("，$action") }
