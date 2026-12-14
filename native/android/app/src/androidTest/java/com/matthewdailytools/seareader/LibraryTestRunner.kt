@@ -299,6 +299,8 @@ class LibraryTestRunner : Instrumentation() {
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
                         verifyScopedOriginalTransfers(targetContext, ::exerciseSingleOriginalTransfer),
                         verifyCloudProgressChoices(targetContext, ::exerciseProgressReviewPanel),
+                        verifyCloudProgressLocations(targetContext, context.assets.open("harbor-notes.pdf").use { it.readBytes() },
+                            ::exerciseProgressLocations),
                         verifyCloudShelfProgress(),
                         verifyCloudBookmarkConflicts(targetContext, ::exerciseBookmarkReviewPanel)
                     ).joinToString("\n")
@@ -1913,8 +1915,9 @@ class LibraryTestRunner : Instrumentation() {
             runOnMainSync(panel::show)
             clickAccessibilityNode(activity.getString(R.string.cloud_conflicts))
             fun offset(value: Int) = activity.getString(R.string.cloud_text_offset, value)
+            val label = "TXT · Reading choices"
             fun row(position: String) = activity.getString(R.string.cloud_conflict_for_device,
-                "Reading choices", "Other phone", position)
+                label, "Other phone", position)
             val percent = java.text.NumberFormat.getPercentInstance(activity.resources.configuration.locales[0])
                 .apply { maximumFractionDigits = 1 }.format(0.125)
             val candidate = if (useCandidate) offset(12) + " · " + percent else offset(15)
@@ -1930,7 +1933,8 @@ class LibraryTestRunner : Instrumentation() {
             val positions = activity.getString(R.string.cloud_conflict_positions, current, "Other phone", candidate)
             val scope = activity.getString(R.string.cloud_conflict_scope, if (useCandidate) 2 else 1)
             val local = if (useCandidate) "" else activity.getString(R.string.cloud_local_position, offset(12)) + "\n\n"
-            waitForAccessibilityNode(candidate) { it.isVisibleToUser && it.text?.toString() == local + positions + "\n\n" + scope }
+            val detail = label + "\n\n" + local + positions + "\n\n" + scope
+            waitForAccessibilityNode(candidate) { it.isVisibleToUser && it.text?.toString() == detail }
             beforeChoice()
             clickAccessibilityNode(activity.getString(if (useCandidate) R.string.cloud_use_candidate else R.string.cloud_keep_position))
             val done = activity.getString(R.string.cloud_sync_result, 1, if (useCandidate) 1 else 0, 0, 0, 0, 0)
@@ -1942,6 +1946,37 @@ class LibraryTestRunner : Instrumentation() {
         expectResumeCard(activity, "Reading choices", opened = true)
     }
 
+    private fun exerciseProgressLocations(storage: Context, library: Library, api: CloudApiClient,
+                                          examples: List<CloudReviewExample>) = withTransferShelf(library) { activity ->
+        fun location(anchor: CloudReadingAnchor) = when (anchor) {
+            is CloudReadingAnchor.Chapter -> activity.getString(R.string.cloud_chapter_offset, anchor.chapter + 1, anchor.offset)
+            is CloudReadingAnchor.Txt -> activity.getString(R.string.cloud_text_offset, anchor.offset)
+            is CloudReadingAnchor.Pdf -> activity.getString(R.string.cloud_page_position, anchor.page)
+        }
+        val panel = CloudAccountPanel(activity, library, api, storage) {}
+        try {
+            runOnMainSync(panel::show)
+            for ((index, example) in examples.withIndex()) {
+                clickAccessibilityNode(activity.getString(R.string.cloud_conflicts))
+                waitForAccessibilityNode("Other phone") { it.isVisibleToUser }
+                val candidate = location(example.candidate)
+                chooseVisibleReaderOption(activity.getString(R.string.cloud_conflict_for_device, example.label, "Other phone", candidate))
+                val warning = example.local?.let { activity.getString(R.string.cloud_local_position, location(it)) }
+                    ?: activity.getString(R.string.cloud_local_position_unavailable)
+                val positions = activity.getString(R.string.cloud_conflict_positions, location(example.current), "Other phone", candidate)
+                val message = listOf(example.label, warning, positions, activity.getString(R.string.cloud_conflict_scope, 1))
+                    .joinToString("\n\n")
+                waitForAccessibilityNode(candidate) { it.isVisibleToUser && it.text?.toString() == message }
+                val action = if (index == examples.lastIndex) R.string.cloud_use_candidate else R.string.cancel
+                clickAccessibilityNode(activity.getString(action))
+            }
+            val done = activity.getString(R.string.cloud_sync_result, 1, 1, examples.size - 1, 0, 0, 1)
+            waitForAccessibilityNode(done) { it.isVisibleToUser && it.text?.toString() == done }
+        } finally {
+            runOnMainSync(panel::close)
+        }
+    }
+
     private fun exerciseBookmarkReviewPanel(storage: Context, library: Library, api: CloudApiClient,
                                            action: Int, cloudLabel: String) {
         val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
@@ -1951,14 +1986,19 @@ class LibraryTestRunner : Instrumentation() {
             runOnMainSync(panel::show)
             val conflicts = activity.getString(R.string.cloud_bookmark_conflicts)
             clickAccessibilityNode(conflicts)
-            var row: AccessibilityNodeInfo? = waitForAccessibilityNode("Cloud bookmark conflict QA") {
-                it.isVisibleToUser && it.text?.toString()?.contains("Cloud bookmark conflict QA") == true
-            }
+            val title = library.books().single { it.title.startsWith("Cloud bookmark conflict QA") }.title
+            val offset = if (action == R.string.cloud_bookmark_delete_remote) 17 else 7
+            val label = activity.getString(R.string.cloud_bookmark_review_item, "TXT · $title",
+                activity.getString(R.string.cloud_text_offset, offset))
+            val item = waitForAccessibilityNode(title) { it.isVisibleToUser && it.text?.toString() == label }
+            val bounds = Rect().apply { item.getBoundsInScreen(this) }
+            check(bounds.height() > activity.resources.displayMetrics.density * 56) { "Long bookmark title is clipped: $bounds" }
+            var row: AccessibilityNodeInfo? = item
             while (row != null && !row.isClickable) row = row.parent
             check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
             val versions = activity.getString(R.string.cloud_bookmark_versions,
                 activity.getString(R.string.cloud_bookmark_deleted), cloudLabel)
-            waitForAccessibilityNode(cloudLabel) { it.isVisibleToUser && it.text?.toString() == versions }
+            waitForAccessibilityNode(cloudLabel) { it.isVisibleToUser && it.text?.toString() == label + "\n\n" + versions }
             clickAccessibilityNode(activity.getString(action))
             val local = action == R.string.cloud_bookmark_delete_remote
             val done = activity.getString(R.string.cloud_sync_result, if (local) 1 else 0,

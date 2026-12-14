@@ -508,11 +508,12 @@
     <string name="cloud_conflict_scope">この本には候補が %1$d 件あります。選択した読書位置だけが残ります。</string>
     <string name="cloud_conflict_for_device">%1$s\n%2$s · %3$s</string>
     <string name="cloud_local_position">選択すると、この端末の読書位置（%1$s）が置き換わります。</string>
+    <string name="cloud_local_position_unavailable">この端末の読書位置を確認できません。</string>
     <string name="cloud_conflict_positions">クラウド · %1$s\n%2$s · %3$s</string>
     <string name="cloud_keep_position">クラウド側を保持</string>
     <string name="cloud_use_candidate">別の位置を使用</string>
     <string name="cloud_bookmark_conflicts">しおりの競合</string>
-    <string name="cloud_bookmark_review_item">%1$s · %2$s</string>
+    <string name="cloud_bookmark_review_item">%1$s\n%2$s</string>
     <string name="cloud_bookmark_versions">この端末のしおり：%1$s\nクラウドのしおり：%2$s</string>
     <string name="cloud_bookmark_deleted">削除済み</string>
     <string name="cloud_bookmark_absent">クラウドにしおりがありません</string>

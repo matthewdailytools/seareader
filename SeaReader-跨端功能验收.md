@@ -8007,3 +8007,9 @@ iPhone 16 Pro，iOS 18.1 隔离模拟器，Debug 临时签名。通过 `native/i
 3. 在新的 Pixel 6 模拟器上使用同一 Android 安装包，通过 `--cross-page-txt-return` 对应流程导入 iOS 文件。原来的两页分段均恢复，再合并仍只有一条标注，仪器返回 -1。
 
 iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地文件交换，未走网络。往返测试退出码 0，临时应用、样书、交换数据、签名及模拟器已回收。独立清理预览没有可清理的遗留目录或过期候选，原有 8 份固定 Android 包保留。
+
+### Android 同名书目的位置与书签冲突（2026-12-15）
+
+- 修正 EPUB 本机内容块序号被显示为物理页的问题。选中冲突后按原书解析 TXT 正文偏移、EPUB 章和章内位置，PDF 显示物理页。读取失败显示位置不可用。格式和标题均相同时附文件指纹前 8 位。长标题和位置可换行。
+- 在共享临时目录调用 `verify_android_multilingual.py` 的 Release 构建、签名和 `verify_profile(cloud_account_switch_only=True)`，复跑命令为 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only`。Pixel 6（API 35）及 Pixel Tablet（API 34）模拟器各 8 项通过。实装 APK SHA-256 为 `60e449c488b634e535416e164f9a625585b3316a0a61f2a3b5597d0b94554c38`，测试 APK 为 `db3f8ff867a14eb2bd2a9eef09ce39becb192b38c783bc0f902ef6dfbf68969c`。
+- 四本同名书的原生弹窗分别核对 EPUB 第 2 章偏移 2619、TXT 旧记录偏移 1298、另一份 TXT 缺失及 PDF 第 2 页。选用 EPUB 第 1 章偏移 5 后核对数据库，其余三本不动。长书名书签两种选择、旧队列重试及回执丢失也通过。使用隔离模拟账号，未连接线上服务或核验 TalkBack 实际播音。临时构建及设备已清理。

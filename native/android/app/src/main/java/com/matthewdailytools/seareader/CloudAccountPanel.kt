@@ -213,6 +213,14 @@ internal class CloudAccountPanel(
         }
     }
 
+    private fun reviewTitles(books: Map<String, String>): Map<String, String> {
+        val labels = books.mapValues { (id, title) -> "${id.substringBefore(':').uppercase()} · $title" }
+        val counts = labels.values.groupingBy { it }.eachCount()
+        return labels.mapValues { (id, label) ->
+            if (counts.getValue(label) == 1) label else "$label · ${id.substringAfter(':').take(8)}"
+        }
+    }
+
     private fun showConflicts(current: CloudSession, candidates: List<CloudProgressConflict>) {
         val openedGeneration = generation
         val percentFormat = NumberFormat.getPercentInstance(activity.resources.configuration.locales[0]).apply {
@@ -220,41 +228,54 @@ internal class CloudAccountPanel(
         }
         fun position(anchor: CloudReadingAnchor, percent: Double?): String =
             describe(anchor) + (percent?.let { " · " + percentFormat.format(it / 100) } ?: "")
+        val titles = reviewTitles(candidates.associate { it.bookId to it.title })
         val labels = candidates.map {
-            activity.getString(R.string.cloud_conflict_for_device, it.title, it.device, position(it.candidate, it.candidatePercent))
+            activity.getString(R.string.cloud_conflict_for_device, titles.getValue(it.bookId), it.device,
+                position(it.candidate, it.candidatePercent))
         }
-        val rows = ArrayAdapter(activity, R.layout.cloud_progress_row, labels)
+        fun active(row: CloudProgressConflict) = generation == openedGeneration && session == current &&
+            dialog?.isShowing == true && !busy && row in reviews.positions
+        fun confirm(row: CloudProgressConflict, anchor: CloudReadingAnchor?) {
+            val message = buildString {
+                append(titles.getValue(row.bookId)).append("\n\n")
+                if (row.local != null) {
+                    append(if (anchor == null) activity.getString(R.string.cloud_local_position_unavailable)
+                        else activity.getString(R.string.cloud_local_position, describe(anchor)))
+                    append("\n\n")
+                }
+                append(activity.getString(R.string.cloud_conflict_positions, position(row.current, row.currentPercent),
+                    row.device, position(row.candidate, row.candidatePercent)))
+                append("\n\n").append(activity.getString(R.string.cloud_conflict_scope, row.candidateIds.size))
+            }
+            AlertDialog.Builder(activity).setTitle(R.string.cloud_conflicts).setMessage(message)
+                .setNegativeButton(R.string.cancel, null)
+                .setNeutralButton(R.string.cloud_keep_position) { _, _ -> if (active(row)) syncNow(current, row, false) }
+                .setPositiveButton(R.string.cloud_use_candidate) { _, _ -> if (active(row)) syncNow(current, row, true) }
+                .show()
+        }
         AlertDialog.Builder(activity).setTitle(R.string.cloud_conflicts)
-            .setAdapter(rows) { _, index ->
+            .setAdapter(ArrayAdapter(activity, R.layout.cloud_progress_row, labels)) { _, index ->
                 val row = candidates[index]
-                val message = buildString {
-                    row.local?.let {
-                        val local = if (row.bookId.startsWith("txt:") && it.offset != null)
-                            activity.getString(R.string.cloud_text_offset, it.offset)
-                        else activity.getString(R.string.cloud_page_position, it.page + 1)
-                        append(activity.getString(R.string.cloud_local_position, local)).append("\n\n")
-                    }
-                    append(activity.getString(R.string.cloud_conflict_positions, position(row.current, row.currentPercent),
-                        row.device, position(row.candidate, row.candidatePercent)))
-                    append("\n\n").append(activity.getString(R.string.cloud_conflict_scope, row.candidateIds.size))
+                if (!active(row)) return@setAdapter
+                if (row.local == null) return@setAdapter confirm(row, null)
+                val previousStatus = status
+                status = R.string.cloud_loading
+                runTask({ sync.localReviewAnchor(row) }) { local ->
+                    status = previousStatus
+                    render()
+                    if (active(row)) confirm(row, local)
                 }
-                fun choose(useCandidate: Boolean) {
-                    if (generation == openedGeneration && session == current && dialog?.isShowing == true &&
-                        !busy && row in reviews.positions) syncNow(current, row, useCandidate)
-                }
-                AlertDialog.Builder(activity).setTitle(row.title).setMessage(message)
-                    .setNegativeButton(R.string.cancel, null)
-                    .setNeutralButton(R.string.cloud_keep_position) { _, _ -> choose(false) }
-                    .setPositiveButton(R.string.cloud_use_candidate) { _, _ -> choose(true) }
-                    .show()
             }.setNegativeButton(R.string.close, null).show()
     }
 
     private fun showBookmarkReviews(current: CloudSession, reviews: List<CloudBookmarkReview>) {
         val openedGeneration = generation
-        val labels = reviews.map { activity.getString(R.string.cloud_bookmark_review_item, it.title, describe(it.anchor)) }
+        val titles = reviewTitles(reviews.associate { it.bookId to it.title })
+        val labels = reviews.map {
+            activity.getString(R.string.cloud_bookmark_review_item, titles.getValue(it.bookId), describe(it.anchor))
+        }
         AlertDialog.Builder(activity).setTitle(R.string.cloud_bookmark_conflicts)
-            .setItems(labels.toTypedArray()) { _, index ->
+            .setAdapter(ArrayAdapter(activity, R.layout.cloud_progress_row, labels)) { _, index ->
                 val review = reviews[index]
                 fun label(value: String?, missing: Int) = when {
                     value == null -> activity.getString(missing)
@@ -264,8 +285,8 @@ internal class CloudAccountPanel(
                 val local = label(review.local?.bookmarkLabel, R.string.cloud_bookmark_deleted)
                 val cloud = label(review.cloud?.label, if (review.cloudWasDeleted) R.string.cloud_bookmark_deleted
                     else R.string.cloud_bookmark_absent)
-                val detail = AlertDialog.Builder(activity).setTitle(labels[index])
-                    .setMessage(activity.getString(R.string.cloud_bookmark_versions, local, cloud))
+                val detail = AlertDialog.Builder(activity).setTitle(R.string.cloud_bookmark_conflicts)
+                    .setMessage(labels[index] + "\n\n" + activity.getString(R.string.cloud_bookmark_versions, local, cloud))
                     .setNegativeButton(R.string.cancel, null)
                 fun choose(keepCloud: Boolean) {
                     if (generation == openedGeneration && session == current && dialog?.isShowing == true &&

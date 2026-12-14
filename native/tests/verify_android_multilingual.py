@@ -2270,6 +2270,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if cloud_account_switch_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-account-switch")
+                if "PASS: Android conflict locations EPUB" not in output or "PASS: Android bookmark review UI" not in output:
+                    raise RuntimeError(f"{key} did not verify native conflict details and choices")
                 if "PASS: cloud shelf hides unmeasured TXT and EPUB pages" not in output:
                     raise RuntimeError(f"{key} did not verify shelf progress after cloud sync")
                 return

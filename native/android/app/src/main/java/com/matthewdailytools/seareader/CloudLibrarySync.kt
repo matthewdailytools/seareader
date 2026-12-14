@@ -838,13 +838,38 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         }
     }
 
+    private fun Book.localPosition(account: String): CloudLocalPosition? =
+        if (opened > 0 && originalAvailableTo(account) && progressAvailableTo(account))
+            CloudLocalPosition(page, sourceOffset, textEncodingOverride) else null
+
     private fun localPositions(account: String, ids: Set<String>): Map<String, CloudLocalPosition> =
         library.books().mapNotNull { book ->
             val id = book.cloudId ?: return@mapNotNull null
-            if (id !in ids || book.opened <= 0 || !book.originalAvailableTo(account) ||
-                !book.progressAvailableTo(account)) return@mapNotNull null
-            id to CloudLocalPosition(book.page, book.sourceOffset, book.textEncodingOverride)
+            if (id !in ids) return@mapNotNull null
+            book.localPosition(account)?.let { id to it }
         }.toMap()
+
+    // Resolve only the selected review for display. Conflict comparisons and outbox keys
+    // must keep using the original local page, offset and encoding even if the file disappears.
+    fun localReviewAnchor(review: CloudProgressConflict): CloudReadingAnchor? {
+        val local = review.local ?: return null
+        val book = library.books().firstOrNull {
+            it.cloudId == review.bookId && it.localPosition(review.account) == local
+        } ?: return null
+        if (book.format == "PDF") return if (local.page in 0 until Int.MAX_VALUE)
+            CloudReadingAnchor.Pdf(local.page + 1) else null
+        return try {
+            NativeDocument.open(library.file(book), book).use { document ->
+                CloudReadingAnchor.from(document, local.page, local.offset)?.takeIf {
+                    it.format.equals(book.format, ignoreCase = true)
+                }
+            }
+        } catch (error: InterruptedIOException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private fun Remote.progressReviews(account: String): List<CloudProgressConflict> {
         if (conflicts.isEmpty()) return emptyList()

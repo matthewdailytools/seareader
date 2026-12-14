@@ -503,6 +503,86 @@ internal fun verifyCloudProgressChoices(context: Context,
     }
 }
 
+internal data class CloudReviewExample(val label: String, val local: CloudReadingAnchor?,
+                                       val current: CloudReadingAnchor, val candidate: CloudReadingAnchor)
+
+internal fun verifyCloudProgressLocations(context: Context, pdfBytes: ByteArray,
+    inspect: (Context, Library, CloudApiClient, List<CloudReviewExample>) -> Unit): String {
+    val name = "cloud-review-anchors-${UUID.randomUUID()}"
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val expires = System.currentTimeMillis() + 300_000
+    val session = CloudSession(CloudIdentity("review", "phone", "a@example.test", null), "a".repeat(64), expires)
+    val peer = CloudSession(CloudIdentity("peer", "tablet", "b@example.test", null), "b".repeat(64), expires)
+    val server = SwitchServer(session, peer)
+    val cloud = server.accountA
+    val store = CloudSessionStore(scratch)
+    val title = "The harbor keeper and the long journey across the northern archipelago · 海港日誌 · 항구 일지"
+    val ebook = cloudEpub(fixed = false, beforeMarker = "A long chapter of the harbor ledger. ".repeat(70))
+    val text = SwitchBook("Ledger", "Waiting for the tide.\n".repeat(100))
+    val missing = SwitchBook("Lost", "Missing copy of the ledger.\n".repeat(100))
+    val pdf = SwitchBook("Charts", pdfBytes, "pdf")
+    try {
+        store.save(session)
+        Library(scratch, name, File(directory, "books")).use { library ->
+            val api = CloudApiClient(server::connect)
+            val sync = CloudLibrarySync(scratch, library, api)
+            fun add(source: SwitchBook): Book {
+                cloud.seed(source, title = title)
+                return library.importBook("${source.title}.${source.format}", source.bytes.inputStream())
+            }
+            val epub = add(ebook)
+            val chapterOffset = NativeDocument.open(library.file(epub), epub).use { doc ->
+                check(doc is Epub)
+                val first = checkNotNull(doc.pageAtChapterStart(1))
+                val block = (first until doc.pageCount).single { doc.text(it).contains("Harbor marker") }
+                check(block > first)
+                val local = doc.text(block).indexOf("Harbor marker") + 3
+                library.setPosition(epub.id, block, local, reopened = true)
+                (first until block).sumOf { doc.text(it).length } + local
+            }
+            val txt = add(text)
+            val textOffset = NativeDocument.open(library.file(txt), txt).use { checkNotNull(it.sourceOffset(1)) }
+            library.setPosition(txt.id, 1, reopened = true)
+            val lost = add(missing)
+            library.setPosition(lost.id, 1, reopened = true)
+            library.setPosition(add(pdf).id, 1, reopened = true)
+            check(sync.synchronize(session).sent == 4)
+            val examples = mutableListOf<CloudReviewExample>()
+            fun conflict(source: SwitchBook, label: String, local: CloudReadingAnchor?,
+                         current: CloudReadingAnchor, candidate: CloudReadingAnchor) {
+                cloud.peerProgress(source, current)
+                cloud.addCandidate(source, source.title, candidate)
+                examples.add(CloudReviewExample(label, local, current, candidate))
+            }
+            fun offset(n: Int) = CloudReadingAnchor.Txt(n, "utf-8")
+            conflict(text, "TXT · $title · ${text.sha256.take(8)}", offset(textOffset), offset(7), offset(11))
+            conflict(missing, "TXT · $title · ${missing.sha256.take(8)}", null, offset(7), offset(11))
+            conflict(pdf, "PDF · $title", CloudReadingAnchor.Pdf(2), CloudReadingAnchor.Pdf(1), CloudReadingAnchor.Pdf(2))
+            conflict(ebook, "EPUB · $title", CloudReadingAnchor.Chapter(1, chapterOffset, null),
+                CloudReadingAnchor.Chapter(0, 3, null), CloudReadingAnchor.Chapter(0, 5, null))
+            val saved = sync.synchronize(session).conflicts
+            check(saved.size == examples.size && library.file(lost).delete())
+            check(sync.savedReviews(session).positions == saved)
+            val before = cloud.writes.size
+            inspect(scratch, library, api, examples)
+            val choice = cloud.writes.drop(before).single()
+            check(choice.getString("type") == "progress.resolve" && choice.getString("id") == ebook.id)
+            check(library.books().single { it.id == epub.id }.let { it.page == 0 && it.sourceOffset == 5 })
+            check(sync.savedReviews(session).positions == saved.filterNot { it.bookId == ebook.id })
+            return "PASS: Android conflict locations EPUB chapter 2 offset $chapterOffset → chapter 1 offset 5, " +
+                "TXT block 1 offset $textOffset, same-title missing copy, PDF page 2 (EPUB SHA-256 ${ebook.sha256})"
+        }
+    } finally {
+        store.clear(session)
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
 private fun verifyFixedEpubCloudAnchors(context: Context): String {
     val name = "cloud-fixed-epub-${UUID.randomUUID()}"
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
@@ -604,7 +684,7 @@ private fun verifyFixedEpubCloudAnchors(context: Context): String {
     }
 }
 
-private fun cloudEpub(fixed: Boolean): SwitchBook {
+private fun cloudEpub(fixed: Boolean, beforeMarker: String = ""): SwitchBook {
     val title = if (fixed) "Cloud physical-sheet QA" else "Cloud reflow QA"
     val layout = if (fixed) "<meta property=\"rendition:layout\">pre-paginated</meta>" else ""
     val bytes = ByteArrayOutputStream()
@@ -658,7 +738,7 @@ private fun cloudEpub(fixed: Boolean): SwitchBook {
               <meta name="viewport" content="width=800,height=1000"/></head><body>$body</body></html>
         """.trimIndent()
         add("first.xhtml", sheet("<p>First physical sheet</p><a href=\"second.xhtml#entry\">Next landmark</a>"))
-        add("second.xhtml", sheet("<p>Before the saved landmark</p><p id=\"entry\">Harbor marker</p>"))
+        add("second.xhtml", sheet("<p>${beforeMarker}Before the saved landmark</p><p id=\"entry\">Harbor marker</p>"))
     }
     return SwitchBook(title, bytes.toByteArray(), "epub")
 }
@@ -673,7 +753,8 @@ internal fun verifyCloudBookmarkConflicts(
         override fun getNoBackupFilesDir(): File = directory
         override fun getCacheDir(): File = directory
     }
-    val book = SwitchBook("Cloud bookmark conflict QA", "Real source text 漢字 日本語 العربية. ".repeat(40))
+    val book = SwitchBook("Cloud bookmark conflict QA · The harbor keeper and the long journey across the northern archipelago",
+        "Real source text 漢字 日本語 العربية. ".repeat(40))
     val restored = SwitchBook("Restored bookmark conflict QA", "After the book is restored, review the local bookmark. ".repeat(30))
     val expires = System.currentTimeMillis() + 1_200_000
     val first = CloudSession(CloudIdentity("bookmark-account-a", "bookmark-device-a", "marks-a@example.test", null),
@@ -912,8 +993,11 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
             }
         }
 
-        fun addCandidate(book: SwitchBook, id: String, offset: Int, percent: Double? = null) {
-            val row = position(id, book.id, offset).put("deviceName", "Other phone").put("percent", percent)
+        fun addCandidate(book: SwitchBook, id: String, offset: Int, percent: Double? = null) =
+            addCandidate(book, id, CloudReadingAnchor.Txt(offset, "utf-8"), percent)
+
+        fun addCandidate(book: SwitchBook, id: String, anchor: CloudReadingAnchor, percent: Double? = null) {
+            val row = anchoredRow(id, book.id, anchor, 1).put("deviceName", "Other phone").put("percent", percent)
             candidates[id] = row
             changes.add(JSONObject().put("kind", "conflict").put("id", id).put("entity", row))
         }
