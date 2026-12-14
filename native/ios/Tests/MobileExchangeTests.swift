@@ -396,6 +396,133 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: library.url(for: book)), try Data(contentsOf: source))
     }
 
+    func testPortablePageNotesAndBookmarksHaveIndependentMembership() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let file = scratch.appendingPathComponent("Page Notes.txt")
+        try Data("T000000\nT000001\n".utf8).write(to: file)
+        let directory = scratch.appendingPathComponent("books")
+        let library = MobileLibrary(directory: directory)
+        let txt = try await library.importFile(file)
+        let epub = try await library.importFile(fixtures.appendingPathComponent("harbor-notes.epub"))
+        let pdf = try await library.importFile(fixtures.appendingPathComponent("harbor-notes.pdf"))
+        let fixed = try await library.importFile(fixtures.appendingPathComponent("mobile-fixed-epub.epub"))
+        let cases: [(id: String, position: String, chapter: Int, offset: Int)] = [
+            (txt.id, #"{"offset":8}"#, 0, 8),
+            (epub.id, #"native-epub:{"chapter":1,"offset":0,"lineFraction":0}"#, 1, 0),
+            (pdf.id, "2", 1, 0), (fixed.id, "2", 1, 0)
+        ]
+        var input = try WindowsReadingData.decode(MobileExchange.makeExport(books: library.books, directory: directory).data)
+        input.annotations = cases.enumerated().map { index, entry in
+            .init(id: Int64(index + 1), bookId: entry.id, position: entry.position, quotation: "",
+                  note: "页笔记 \(index) 🌊", updatedAt: 0, highlight: "none")
+        }
+        func prepare(_ data: WindowsReadingData) throws -> MobileExchange.Plan {
+            let plan = try MobileExchange.prepare(WindowsReadingData.decode(data.encoded()),
+                                                  books: library.books, directory: directory)
+            XCTAssertEqual(plan.matched, cases.count)
+            XCTAssertEqual(plan.unmapped, 0)
+            return plan
+        }
+        let notes = try prepare(input)
+        try library.applyExchange(notes.changes)
+        let reopened = MobileLibrary(directory: directory)
+        let firstExport = try MobileExchange.makeExport(books: reopened.books, directory: directory)
+        XCTAssertEqual(firstExport.omitted, 0)
+        let standalone = try WindowsReadingData.decode(firstExport.data)
+        XCTAssertTrue(standalone.bookmarks.isEmpty)
+        XCTAssertEqual(standalone.annotations.count, cases.count)
+        let echoed = try prepare(standalone)
+        try reopened.applyExchange(echoed.changes)
+
+        // Windows and Android may serialize the same TXT position differently in the two tables.
+        input.bookmarks = cases.enumerated().map { index, entry in
+            let raw = entry.id == txt.id ? #"{"lineFraction":0,"offset":8}"# : entry.position
+            return .init(id: Int64(index + 1), bookId: entry.id, position: raw, createdAt: 0)
+        }
+        let combined = try prepare(input)
+        input.annotations = []
+        let bookmarks = try prepare(input)
+        for (index, entry) in cases.enumerated() {
+            let original = try XCTUnwrap(notes.changes[entry.id]?.marks.first)
+            XCTAssertFalse(original.isBookmarked)
+            XCTAssertNil(original.bookmarkLabel)
+            XCTAssertEqual(original.cloudLabel, "")
+            XCTAssertTrue(original.hasSeparateNote)
+            XCTAssertEqual(original.note, "页笔记 \(index) 🌊")
+            XCTAssertEqual(original.chapter, entry.chapter)
+            XCTAssertEqual(original.offset, entry.offset)
+            XCTAssertEqual(reopened.books.first { $0.id == entry.id }?.marks, [original])
+            let pair = try XCTUnwrap(combined.changes[entry.id]?.marks)
+            XCTAssertEqual(pair.count, 1)
+            XCTAssertEqual(pair.first?.isBookmarked, true)
+            XCTAssertEqual(pair.first?.note, original.note)
+            XCTAssertEqual(pair.first?.bookmarkLabel, "")
+            XCTAssertEqual(pair.first?.cloudLabel, "")
+            XCTAssertEqual(bookmarks.changes[entry.id]?.marks.first?.note, "")
+        }
+        try reopened.applyExchange(bookmarks.changes)
+        try reopened.applyExchange(combined.changes)
+        let saved = MobileLibrary(directory: directory).books
+        for entry in cases {
+            let original = try XCTUnwrap(notes.changes[entry.id]?.marks.first)
+            let marks = try XCTUnwrap(saved.first { $0.id == entry.id }?.marks)
+            XCTAssertEqual(marks.map(\.id), [original.id])
+            XCTAssertEqual(marks.first?.isBookmarked, true)
+            XCTAssertEqual(marks.first?.hasSeparateNote, true)
+            XCTAssertEqual(marks.first?.cloudLabel, "")
+            XCTAssertEqual(marks.first?.note, original.note)
+        }
+        let exported = try MobileExchange.makeExport(books: saved, directory: directory)
+        XCTAssertEqual(exported.omitted, 0)
+        let output = try WindowsReadingData.decode(exported.data)
+        XCTAssertEqual(output.bookmarks.count, cases.count)
+        XCTAssertEqual(output.annotations.count, cases.count)
+        for row in output.bookmarks {
+            XCTAssertTrue(output.annotations.contains { $0.bookId == row.bookId && $0.position == row.position })
+        }
+    }
+
+    func testIncomingPageNoteKeepsNamedBookmarksAndLocalEdits() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let file = scratch.appendingPathComponent("Names.txt")
+        try Data("T000000\nT000001\nT000002\nT000003\n".utf8).write(to: file)
+        let directory = scratch.appendingPathComponent("books")
+        let library = MobileLibrary(directory: directory)
+        let book = try await library.importFile(file)
+        let local = [
+            MobileMark(chapter: 0, offset: 0, bookmarkLabel: "North pier"),
+            MobileMark(chapter: 0, offset: 8, note: "Edited locally", bookmarkLabel: "South pier"),
+            MobileMark(chapter: 0, offset: 16, note: "Legacy local text"),
+            MobileMark(chapter: 0, offset: 24, bookmarkLabel: "Label only")
+        ]
+        library.update(book.id) { $0.marks = local }
+        var input = try WindowsReadingData.decode(MobileExchange.makeExport(books: library.books, directory: directory).data)
+        input.bookmarks = []
+        input.annotations = local.prefix(3).enumerated().map { index, mark in
+            .init(id: Int64(index + 1), bookId: book.id, position: #"{"offset":\#(mark.offset)}"#, quotation: "",
+                  note: "Incoming \(index)", updatedAt: 0, highlight: "none")
+        }
+        let plan = try MobileExchange.prepare(WindowsReadingData.decode(input.encoded()), books: library.books, directory: directory)
+        XCTAssertEqual(plan.unmapped, 0)
+        try library.applyExchange(plan.changes)
+        try library.applyExchange(plan.changes)
+        let saved = try XCTUnwrap(MobileLibrary(directory: directory).books.first)
+        let marks = try XCTUnwrap(saved.marks)
+        XCTAssertEqual(marks.map(\.id), local.map(\.id))
+        XCTAssertEqual(marks.map(\.cloudLabel), local.map(\.cloudLabel))
+        XCTAssertEqual(marks.first?.note, "Incoming 0")
+        XCTAssertEqual(marks.first?.hasSeparateNote, true)
+        XCTAssertEqual(Array(marks.dropFirst()), Array(local.dropFirst()))
+        let output = try WindowsReadingData.decode(MobileExchange.makeExport(books: [saved], directory: directory).data)
+        XCTAssertEqual(output.bookmarks.count, 4)
+        XCTAssertEqual(output.annotations.map(\.note), ["Incoming 0", "Edited locally", "Legacy local text"])
+    }
+
     func testFixedEPUBPageExchangeKeepsDistinctLocalBookmarkNotes() async throws {
         let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
         let source = fixtures.appendingPathComponent("mobile-fixed-epub.epub")
@@ -435,6 +562,22 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(distinct.first, fragment)
         XCTAssertEqual(distinct.map(\.offset), [5, 0])
         XCTAssertEqual(distinct.map(\.note), [fragment.note, incomingNote])
+
+        // Windows uses one physical-page key for both rows. A page note must not absorb
+        // or duplicate a bookmark already attached to an exact local fragment.
+        let independent = MobileMark(chapter: 1, offset: 0, note: incomingNote, noteOnly: true)
+        let named = MobileMark(chapter: 1, offset: 5, bookmarkLabel: "Local fragment")
+        library.update(book.id) { $0.marks = [independent, named] }
+        let paired = try MobileExchange.makeExport(books: library.books, directory: directory)
+        XCTAssertEqual(paired.omitted, 0)
+        let portable = try WindowsReadingData.decode(paired.data)
+        XCTAssertEqual(portable.bookmarks.map(\.position), ["2"])
+        XCTAssertEqual(portable.annotations.map(\.position), ["2"])
+        XCTAssertEqual(portable.annotations.map(\.note), [incomingNote])
+        let echo = try MobileExchange.prepare(portable, books: library.books, directory: directory)
+        try library.applyExchange(echo.changes)
+        try library.applyExchange(echo.changes)
+        XCTAssertEqual(MobileLibrary(directory: directory).books.first?.marks, [independent, named])
     }
 
     func testRotatedPDFSelectionNoteRetainsItsCroppedPageRegions() async throws {

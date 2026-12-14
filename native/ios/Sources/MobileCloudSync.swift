@@ -283,8 +283,10 @@ final class MobileCloudSync: ObservableObject {
 
         var localLabel: String? { local?.label }
         var cloudLabel: String? { cloud?.label }
+        var keepsLocalNote: Bool { localMark?.hasSeparateNote == true }
         var fullLocalNote: String? {
-            guard let localMark, localMark.note != localLabel else { return nil }
+            guard let localMark, keepsLocalNote ||
+                    (localMark.bookmarkLabel == nil && localMark.note != localLabel) else { return nil }
             return localMark.note
         }
         var cloudAnchor: SeaReaderCloudAnchor? { cloud?.anchor }
@@ -690,7 +692,7 @@ final class MobileCloudSync: ObservableObject {
             let local = observed.bookmarks[id]
             let mark = local.flatMap { saved in
                 originals[bookID]?.marks?.first {
-                    $0.id == saved.id && (ownership.bookmarks[$0.id].map { $0 == account } ?? true)
+                    $0.isBookmarked && $0.id == saved.id && (ownership.bookmarks[$0.id].map { $0 == account } ?? true)
                 }
             }
             return BookmarkReview(id: id, accountID: account, bookID: bookID, title: book.title,
@@ -774,13 +776,14 @@ final class MobileCloudSync: ObservableObject {
     }
 
     private func capture(_ book: MobileBook, id: String, account: String,
-                         remote: MobileCloudRemote, old: MobileCloudObserved?) async throws -> Capture {
+                         remote: MobileCloudRemote, old: MobileCloudObserved?,
+                         knownDeletions: Set<String> = []) async throws -> Capture {
         let title = MobileCloudReading.label(book.title, fallback: "SeaReader")
         let author = MobileCloudReading.label(book.author)
         var local = MobileCloudObserved(title: title, author: author)
         let usesProgress = ownership.progress[book.id].map { $0 == account } ?? true
         let marks = (book.marks ?? []).filter { mark in
-            ownership.bookmarks[mark.id].map { $0 == account } ?? true
+            mark.isBookmarked && (ownership.bookmarks[mark.id].map { $0 == account } ?? true)
         }
         guard (usesProgress && (book.sourcePosition != nil || book.location != nil)) || !marks.isEmpty else {
             return Capture(local: local, matchesProgress: false, unavailable: false)
@@ -828,10 +831,16 @@ final class MobileCloudSync: ObservableObject {
                 let remotePosition = MobileCloudReading.resolve($0.anchor, document: source)
                 return MobileCloudReading.samePosition(position, remotePosition, document: source)
             }
-            let key = previous ?? matches?.id ?? anchor.bookmarkID(bookId: id)
+            var key = previous ?? matches?.id ?? anchor.bookmarkID(bookId: id)
+            if mark.bookmarkLabel != nil, previous == nil, matches == nil, old != nil,
+               old?.bookmarks[key] == nil, knownDeletions.contains(key), remote.removedBookmarks.contains(key) {
+                // The last completed sync already removed this bookmark. Marking the retained
+                // note again creates a new cloud record; the original cloud ID is tombstoned.
+                key = local.bookmarks.first { $0.value.anchor == anchor }?.key ?? UUID().uuidString.lowercased()
+            }
             let keepsFixedPagePairing = previous != nil && source.format == .epub && source.fixedLayout
             if local.bookmarks[key] == nil || keepsFixedPagePairing {
-                local.bookmarks[key] = .init(id: mark.id, anchor: anchor, label: MobileCloudReading.label(mark.note))
+                local.bookmarks[key] = .init(id: mark.id, anchor: anchor, label: MobileCloudReading.label(mark.cloudLabel))
             }
         }
         return Capture(local: local, matchesProgress: matchesProgress, unavailable: unavailable)
@@ -869,7 +878,8 @@ final class MobileCloudSync: ObservableObject {
         for book in library.books where ownership.contains(book, account: account) {
             guard let id = book.cloudID, !remote.removedBooks.contains(id),
                   !ledger.deletedBooks.contains(id) || remote.books[id] != nil else { continue }
-            let capture = try await capture(book, id: id, account: account, remote: remote, old: ledger.observed[id])
+            let capture = try await capture(book, id: id, account: account, remote: remote, old: ledger.observed[id],
+                                            knownDeletions: previous?.removedBookmarks ?? [])
             captures[id] = capture
             books[id] = book
             if capture.unavailable { unavailableIDs.insert(id) }
@@ -964,10 +974,12 @@ final class MobileCloudSync: ObservableObject {
 
         for id in captures.keys.sorted() {
             guard let capture = captures[id], let book = books[id], remote.books[id] != nil else { continue }
-            // A remote rename or deletion cannot be undone from a shortened cloud label.
+            // Older marks share one field for the note and the name. A shortened cloud
+            // label cannot recover the note. Separate page notes survive either action.
             // Recheck after pushing as another device may have changed the bookmark during that request.
             if let marks = book.marks, !marks.isEmpty {
-                let localNotes = Dictionary(marks.map { ($0.id, $0.note) }, uniquingKeysWith: { first, _ in first })
+                let localNotes = Dictionary(marks.lazy.filter { $0.isBookmarked && $0.bookmarkLabel == nil }
+                    .map { ($0.id, $0.note) }, uniquingKeysWith: { first, _ in first })
                 for (key, saved) in capture.local.bookmarks {
                     guard let note = localNotes[saved.id], note != saved.label else { continue }
                     if remote.removedBookmarks.contains(key) || remote.bookmarks[key].map({ $0.label != saved.label }) == true {
@@ -1072,11 +1084,56 @@ final class MobileCloudSync: ObservableObject {
         var marks = updated.marks ?? []
         var reviewApplied = false
         let originalMarks = Dictionary((original.marks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func removeBookmark(at index: Int) {
+            if marks[index].hasSeparateNote {
+                // Retain both the local note's identity and its account boundary.
+                marks[index].setBookmarked(false)
+            } else {
+                owners.bookmarks.removeValue(forKey: marks.remove(at: index).id)
+            }
+        }
+        func renameBookmark(at index: Int, to label: String) {
+            if marks[index].bookmarkLabel != nil {
+                marks[index].bookmarkLabel = label
+            } else {
+                marks[index].note = label
+            }
+            owners.bookmarks[marks[index].id] = account
+        }
+        // A moved bookmark leaves its note at the original text. At the destination
+        // we can reuse an unbookmarked note, but never one belonging to another account.
+        func installBookmark(at target: ReadingPosition, label: String, replacing previous: Int? = nil) -> UUID? {
+            let matches = marks.indices.filter { index in
+                let mark = marks[index]
+                let position = ReadingPosition(chapter: mark.chapter, offset: mark.offset)
+                return MobileCloudReading.samePosition(position, target, document: source)
+            }
+            guard !matches.contains(where: { marks[$0].isBookmarked }) else { return nil }
+            let id: UUID
+            if let index = matches.first(where: { index in
+                owners.bookmarks[marks[index].id].map { $0 == account } ?? true
+            }) {
+                guard marks[index] == originalMarks[marks[index].id] else { return nil }
+                marks[index].setBookmarked(true)
+                marks[index].bookmarkLabel = label
+                id = marks[index].id
+            } else if let previous, !marks[previous].hasSeparateNote, marks[previous].chapter == target.chapter {
+                marks[previous].offset = target.offset
+                renameBookmark(at: previous, to: label)
+                return marks[previous].id
+            } else {
+                let mark = MobileMark(chapter: target.chapter, offset: target.offset, note: label)
+                marks.append(mark)
+                id = mark.id
+            }
+            if let previous { removeBookmark(at: previous) }
+            owners.bookmarks[id] = account
+            return id
+        }
         for key in deleted {
             guard let saved = expected.bookmarks[key], let index = marks.firstIndex(where: { $0.id == saved.id }),
                   marks[index] == originalMarks[saved.id] else { continue }
-            owners.bookmarks.removeValue(forKey: marks[index].id)
-            marks.remove(at: index)
+            removeBookmark(at: index)
             observed.bookmarks.removeValue(forKey: key)
             if key == reviewedID { reviewApplied = true }
         }
@@ -1092,28 +1149,17 @@ final class MobileCloudSync: ObservableObject {
                 let old = marks[index]
                 let position = ReadingPosition(chapter: old.chapter, offset: old.offset)
                 let same = MobileCloudReading.samePosition(position, target, document: source)
-                if !same || saved.label != remoteMark.label {
-                    let note = saved.label == remoteMark.label ? old.note : remoteMark.label
-                    if old.chapter == target.chapter {
-                        if !same { marks[index].offset = target.offset }
-                        marks[index].note = note
-                    } else {
-                        marks[index] = MobileMark(chapter: target.chapter, offset: target.offset, note: note)
-                        owners.bookmarks.removeValue(forKey: old.id)
-                    }
-                    owners.bookmarks[marks[index].id] = account
+                if same {
+                    if saved.label != remoteMark.label { renameBookmark(at: index, to: remoteMark.label) }
+                    id = old.id
+                } else {
+                    let label = saved.label == remoteMark.label ? old.cloudLabel : remoteMark.label
+                    guard let moved = installBookmark(at: target, label: label, replacing: index) else { continue }
+                    id = moved
                 }
-                id = marks[index].id
             } else {
-                let containsPosition = marks.contains { mark in
-                    let position = ReadingPosition(chapter: mark.chapter, offset: mark.offset)
-                    return MobileCloudReading.samePosition(position, target, document: source)
-                }
-                guard !containsPosition else { continue }
-                let mark = MobileMark(chapter: target.chapter, offset: target.offset, note: remoteMark.label)
-                owners.bookmarks[mark.id] = account
-                marks.append(mark)
-                id = mark.id
+                guard let added = installBookmark(at: target, label: remoteMark.label) else { continue }
+                id = added
             }
             let normalized = MobileCloudReading.anchor(target, document: source) ?? remoteMark.anchor
             observed.bookmarks[remoteMark.id] = .init(id: id, anchor: normalized, label: remoteMark.label)

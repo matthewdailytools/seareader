@@ -9,12 +9,35 @@ struct MobileMark: Codable, Hashable, Identifiable {
     let chapter: Int
     var offset: Int
     var note: String
+    // Legacy rows were always bookmarks and used the note as the cloud label.
+    // An explicit empty label keeps a private note out of bookmark sync.
+    var noteOnly: Bool?
+    var bookmarkLabel: String?
 
-    init(chapter: Int, offset: Int, note: String = "") {
+    var isBookmarked: Bool { noteOnly != true }
+    var cloudLabel: String { isBookmarked ? bookmarkLabel ?? note : "" }
+    var hasSeparateNote: Bool { (!isBookmarked || bookmarkLabel != nil) && !note.isEmpty }
+
+    init(chapter: Int, offset: Int, note: String = "", noteOnly: Bool? = nil, bookmarkLabel: String? = nil) {
         self.id = UUID()
         self.chapter = chapter
         self.offset = offset
         self.note = note
+        self.noteOnly = noteOnly
+        self.bookmarkLabel = bookmarkLabel
+    }
+
+    mutating func setBookmarked(_ enabled: Bool) {
+        guard enabled != isBookmarked else { return }
+        noteOnly = enabled ? nil : true
+        bookmarkLabel = enabled && !note.isEmpty ? "" : nil
+    }
+
+    mutating func setPageNote(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed != note else { return }
+        if isBookmarked, bookmarkLabel == nil { bookmarkLabel = MobileCloudReading.label(note) }
+        note = trimmed
     }
 }
 
@@ -726,6 +749,39 @@ final class MobileLibrary: ObservableObject {
         catch { self.error = error.localizedDescription }
     }
 
+    enum PageMarkEdit { case note(String), bookmark(Bool) }
+    enum PageMarkError: Error { case changed }
+
+    @discardableResult
+    func editPageMark(bookID: String, at anchor: ReadingPosition, expected: MobileMark?,
+                      edit: PageMarkEdit) throws -> MobileMark? {
+        guard let index = books.firstIndex(where: { $0.id == bookID }) else { throw PageMarkError.changed }
+        var marks = books[index].marks ?? []
+        let existing = marks.firstIndex { $0.id == expected?.id }
+        if let expected {
+            guard let existing, marks[existing] == expected, expected.chapter == anchor.chapter,
+                  expected.offset == anchor.offset else { throw PageMarkError.changed }
+        } else if marks.contains(where: { $0.chapter == anchor.chapter && $0.offset == anchor.offset }) {
+            throw PageMarkError.changed
+        }
+        var mark = expected ?? MobileMark(chapter: anchor.chapter, offset: anchor.offset, noteOnly: true)
+        switch edit {
+        case .note(let text): mark.setPageNote(text)
+        case .bookmark(let enabled): mark.setBookmarked(enabled)
+        }
+        let result = mark.isBookmarked || !mark.note.isEmpty ? mark : nil
+        guard result != expected else { return expected }
+        if let existing {
+            if let result { marks[existing] = result } else { marks.remove(at: existing) }
+        } else if let result {
+            marks.append(result)
+        }
+        var updated = books
+        updated[index].marks = marks
+        try save(updated)
+        return result
+    }
+
     func repairOpenDocumentHighlights(_ id: String, in document: ReaderDocument) {
         guard document.format == .odt,
               let book = books.first(where: { $0.id == id }),
@@ -1049,6 +1105,10 @@ final class MobileLibrary: ObservableObject {
             if !rounds.isEmpty { updated[index].rereads = rounds }
             var marks = updated[index].marks ?? []
             for mark in change.marks {
+                // v1 collapses a fixed EPUB's fragments to a single page bookmark.
+                let addBookmark = mark.isBookmarked && !(change.usesFixedEPUBPageBookmarks &&
+                    marks.contains { $0.chapter == mark.chapter && $0.isBookmarked })
+                if !addBookmark && mark.note.isEmpty { continue }
                 var existing = marks.firstIndex { $0.chapter == mark.chapter && $0.offset == mark.offset }
                 if existing == nil, change.usesFixedEPUBPageBookmarks {
                     // A portable page bookmark can match a local fragment without replacing a distinct note.
@@ -1056,9 +1116,12 @@ final class MobileLibrary: ObservableObject {
                         ?? marks.firstIndex { $0.chapter == mark.chapter && $0.note.isEmpty }
                 }
                 if let existing {
-                    if marks[existing].note.isEmpty { marks[existing].note = mark.note }
+                    if addBookmark { marks[existing].setBookmarked(true) }
+                    if marks[existing].note.isEmpty { marks[existing].setPageNote(mark.note) }
                 } else {
-                    marks.append(mark)
+                    var incoming = mark
+                    incoming.setBookmarked(addBookmark)
+                    marks.append(incoming)
                 }
             }
             if !marks.isEmpty { updated[index].marks = marks }

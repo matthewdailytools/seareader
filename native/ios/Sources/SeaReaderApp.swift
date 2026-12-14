@@ -2009,6 +2009,7 @@ struct MobileReader: View {
     @AccessibilityFocusState private var toolsAccessibilityFocus: ReadingToolFocus?
     @FocusState private var toolsKeyboardFocus: ReadingToolFocus?
     @FocusState private var findFieldFocused: Bool
+    @FocusState private var pageNoteFocused: Bool
     @State private var inlineLinkOpenedAt: ContinuousClock.Instant?
     private let inlineLinkTapWindow: Duration = .milliseconds(350)
     @State private var pendingReaderTap: Task<Void, Never>?
@@ -2053,11 +2054,13 @@ struct MobileReader: View {
     @State private var publicationPositions = MobilePublicationPositions()
     @State private var noteDraft = ""
     @State private var bookmarkTarget: BookmarkTarget?
+    @State private var pageMarkError: LocalizedStringKey?
 
     private struct BookmarkTarget {
         let bookID: String
         let anchor: ReadingPosition
-        var markID: UUID?
+        var original: MobileMark?
+        var markID: UUID? { original?.id }
     }
     @State private var ocrTargetPage: Int?
     @State private var translationText = ""
@@ -3732,9 +3735,10 @@ struct MobileReader: View {
                 }
             case .marks:
                 let term = annotationQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-                let visibleMarks = marks.filter {
-                    let type: AnnotationFilter = $0.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .bookmarks : .notes
-                    return matchesAnnotation(type, term: term, fields: [$0.note, bookmarkPreviews[$0.id] ?? ""])
+                let visibleMarks = marks.filter { mark in
+                    let fields = [mark.note, mark.bookmarkLabel ?? "", bookmarkPreviews[mark.id] ?? ""]
+                    return (mark.isBookmarked && matchesAnnotation(.bookmarks, term: term, fields: fields))
+                        || (!mark.note.isEmpty && matchesAnnotation(.notes, term: term, fields: fields))
                 }
                 let visibleHighlights = highlights.filter {
                     let note = $0.note ?? ""
@@ -3746,11 +3750,7 @@ struct MobileReader: View {
                     return matchesAnnotation(type, term: term, fields: [$0.quote, note])
                 }
                 List {
-                    Section("当前位置") {
-                        TextField("页笔记", text: $noteDraft, axis: .vertical)
-                            .lineLimit(2...5)
-                        Button(currentMark == nil ? "添加书签" : "保存笔记") { saveMark() }
-                    }
+                    pageMarkEditor
                     let hasAnnotations = marks.contains { !$0.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
                         || !highlights.isEmpty || !pageAnnotations.isEmpty
                     if hasAnnotations || document?.glossary.isEmpty == false {
@@ -3759,6 +3759,7 @@ struct MobileReader: View {
                         } label: {
                             Label("学习卡片", systemImage: "rectangle.on.rectangle")
                         }
+                        .disabled(hasPageDraft)
                     }
                     if hasAnnotations {
                         Button("导出本书标注", systemImage: "square.and.arrow.up") {
@@ -3766,6 +3767,7 @@ struct MobileReader: View {
                                                                  excerpts: annotationExcerpts)
                             exportingAnnotations = true
                         }
+                        .disabled(hasPageDraft)
                     }
                     if !marks.isEmpty || !highlights.isEmpty || !pageAnnotations.isEmpty {
                         Section {
@@ -3785,41 +3787,7 @@ struct MobileReader: View {
                         Section("已保存") {
                             ForEach(visibleMarks) { mark in
                                 if let index = pages?.index(chapter: mark.chapter, offset: mark.offset) {
-                                    Button {
-                                        let anchor = ReadingPosition(chapter: mark.chapter, offset: mark.offset)
-                                        if let book = item.book {
-                                            bookmarkTarget = BookmarkTarget(bookID: book.id, anchor: anchor, markID: mark.id)
-                                        }
-                                        dismissPanelAndJump(to: index, anchor: anchor)
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            Label("第 \(index + 1) 页", systemImage: "bookmark")
-                                            if !mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                                Text(mark.note).foregroundStyle(Color.primary)
-                                            } else if let preview = bookmarkPreviews[mark.id] {
-                                                Text(preview).foregroundStyle(Color.primary).lineLimit(2)
-                                            }
-                                        }
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .contentShape(Rectangle())
-                                    }
-                                    .accessibilityIdentifier("bookmark-row-\(mark.id)")
-                                    .contextMenu {
-                                        if !mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                            shareAnnotation(annotationExcerpt(chapter: mark.chapter, offset: mark.offset, note: mark.note))
-                                        }
-                                    }
-                                    .swipeActions {
-                                        Button("删除", role: .destructive) {
-                                            if let book = item.book {
-                                                library.update(book.id) { $0.marks?.removeAll { $0.id == mark.id } }
-                                            }
-                                            if bookmarkTarget?.markID == mark.id && currentMark == nil {
-                                                bookmarkTarget?.markID = nil
-                                                noteDraft = ""
-                                            }
-                                        }
-                                    }
+                                    savedPageMark(mark, page: index)
                                 }
                             }
                         }
@@ -3830,6 +3798,7 @@ struct MobileReader: View {
                                 if let index = pages?.index(chapter: mark.chapter, offset: mark.offset) {
                                     HStack {
                                         Button {
+                                            guard saveDraftBeforeLeaving() else { return }
                                             dismissPanelAndJump(to: index, anchor: ReadingPosition(chapter: mark.chapter, offset: mark.offset))
                                         } label: {
                                             VStack(alignment: .leading) {
@@ -3871,7 +3840,7 @@ struct MobileReader: View {
                             ForEach(visiblePageAnnotations) { mark in
                                 HStack {
                                     Button {
-                                        locatePageAnnotation(mark)
+                                        if saveDraftBeforeLeaving() { locatePageAnnotation(mark) }
                                     } label: {
                                         VStack(alignment: .leading) {
                                             Label(mark.quote, systemImage: mark.paintStyle?.icon ?? "note.text").lineLimit(2)
@@ -3916,7 +3885,9 @@ struct MobileReader: View {
                 .navigationTitle(LocalizedStringKey(value.rawValue))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("完成") { panel = nil } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { if saveDraftBeforeLeaving() { panel = nil } }
+                    }
                 }
                 .task(id: marks) {
                     guard let document, !marks.isEmpty else {
@@ -4213,7 +4184,7 @@ struct MobileReader: View {
         .presentationDetents(value == .text || value == .marks || value == .glossary || value == .definition ||
                              (dynamicType.isAccessibilitySize && [.contents, .find, .ocr, .translate, .progress, .footnote].contains(value))
                              ? [.large] : [.medium, .large])
-        .interactiveDismissDisabled(requestedEncoding != nil)
+        .interactiveDismissDisabled(requestedEncoding != nil || (value == .marks && hasPageDraft))
     }
 
     private func openPrintedPage(_ original: ReaderPrintedPage, document: ReaderDocument, pages: MobilePages) {
@@ -5352,9 +5323,78 @@ struct MobileReader: View {
         return (notes + text + fixed).sorted { ($0.chapter, $0.offset) < ($1.chapter, $1.offset) } + glossary
     }
 
-    private var currentMark: MobileMark? {
-        guard let target = bookmarkTarget, target.bookID == item.book?.id, let id = target.markID else { return nil }
-        return marks.first { $0.id == id && $0.chapter == target.anchor.chapter && $0.offset == target.anchor.offset }
+    private var hasPageDraft: Bool { noteDraft != (bookmarkTarget?.original?.note ?? "") }
+
+    private var pageMarkEditor: some View {
+        Section("当前位置") {
+            TextField("页笔记", text: $noteDraft, axis: .vertical)
+                .lineLimit(2...5)
+                .focused($pageNoteFocused)
+            let bookmarked = bookmarkTarget?.original?.isBookmarked == true
+            ViewThatFits(in: .horizontal) {
+                HStack { pageMarkActions(bookmarked) }
+                VStack(alignment: .leading) { pageMarkActions(bookmarked) }
+            }
+            .buttonStyle(.borderless)
+            if let pageMarkError {
+                Text(pageMarkError).foregroundStyle(.red)
+            }
+            if hasPageDraft {
+                Button("放弃草稿", role: .destructive) { prepareBookmarkDraft() }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pageMarkActions(_ bookmarked: Bool) -> some View {
+        Button(bookmarked ? "移除书签" : "添加书签", systemImage: bookmarked ? "bookmark.slash" : "bookmark") {
+            commitCurrentMark(.bookmark(!bookmarked))
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        Button("保存笔记", systemImage: "note.text") { commitCurrentMark(.note(noteDraft)) }
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .disabled(!hasPageDraft)
+    }
+
+    private func savedPageMark(_ mark: MobileMark, page: Int) -> some View {
+        let anchor = ReadingPosition(chapter: mark.chapter, offset: mark.offset)
+        let row = BookmarkTarget(bookID: item.book?.id ?? "", anchor: anchor, original: mark)
+        return Button {
+            guard saveDraftBeforeLeaving() else { return }
+            bookmarkTarget = row
+            dismissPanelAndJump(to: page, anchor: anchor)
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Label("第 \(page + 1) 页", systemImage: mark.isBookmarked ? "bookmark" : "note.text")
+                if let label = mark.bookmarkLabel, !label.isEmpty, label != mark.note {
+                    Text(label).foregroundStyle(.secondary).lineLimit(2)
+                }
+                if !mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(mark.note).foregroundStyle(Color.primary)
+                } else if let preview = bookmarkPreviews[mark.id] {
+                    Text(preview).foregroundStyle(Color.primary).lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("bookmark-row-\(mark.id)")
+        .contextMenu {
+            if !mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                shareAnnotation(annotationExcerpt(chapter: mark.chapter, offset: mark.offset, note: mark.note))
+            }
+        }
+        .swipeActions(allowsFullSwipe: false) {
+            if mark.isBookmarked && annotationFilter != .notes {
+                Button("移除书签", role: .destructive) { commitPageMark(row, edit: .bookmark(false)) }
+            }
+            if !mark.note.isEmpty && annotationFilter != .bookmarks {
+                Button("删除笔记", role: .destructive) { commitPageMark(row, edit: .note("")) }
+                    .disabled(bookmarkTarget?.markID == mark.id && hasPageDraft)
+            }
+        }
     }
 
     private func prepareBookmarkDraft() {
@@ -5375,27 +5415,45 @@ struct MobileReader: View {
         let anchor = mark.map { ReadingPosition(chapter: $0.chapter, offset: $0.offset) }
             ?? visible.flatMap { $0.chapter == entry.chapter && NSLocationInRange($0.offset, entry.range) ? $0 : nil }
             ?? ReadingPosition(chapter: entry.chapter, offset: entry.range.location)
-        bookmarkTarget = BookmarkTarget(bookID: book.id, anchor: anchor, markID: mark?.id)
+        pageMarkError = nil
+        bookmarkTarget = BookmarkTarget(bookID: book.id, anchor: anchor, original: mark)
         noteDraft = mark?.note ?? ""
     }
 
-    private func saveMark() {
-        guard let target = bookmarkTarget, target.bookID == item.book?.id else { return }
-        let note = noteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let existing = currentMark
-        guard existing?.id == target.markID else { return }
-        var saved = existing ?? MobileMark(chapter: target.anchor.chapter, offset: target.anchor.offset)
-        saved.note = note
-        library.update(target.bookID) {
-            var marks = $0.marks ?? []
-            if let index = marks.firstIndex(where: { $0.id == saved.id }) {
-                marks[index] = saved
-            } else {
-                marks.append(saved)
+    private func saveDraftBeforeLeaving() -> Bool {
+        !hasPageDraft || commitCurrentMark(.note(noteDraft))
+    }
+
+    @discardableResult
+    private func commitCurrentMark(_ edit: MobileLibrary.PageMarkEdit) -> Bool {
+        guard let target = bookmarkTarget else { return false }
+        return commitPageMark(target, edit: edit)
+    }
+
+    @discardableResult
+    private func commitPageMark(_ target: BookmarkTarget, edit: MobileLibrary.PageMarkEdit) -> Bool {
+        guard target.bookID == item.book?.id else { return false }
+        do {
+            // A row can refresh from sync while the editor still holds an older draft.
+            if let editor = bookmarkTarget, editor.markID == target.markID,
+               editor.original != target.original { throw MobileLibrary.PageMarkError.changed }
+            let saved = try library.editPageMark(bookID: target.bookID, at: target.anchor,
+                                                 expected: target.original, edit: edit)
+            if target.anchor == bookmarkTarget?.anchor, target.markID == bookmarkTarget?.markID {
+                bookmarkTarget?.original = saved
+                if case .note = edit {
+                    noteDraft = saved?.note ?? ""
+                    pageNoteFocused = false
+                }
             }
-            $0.marks = marks
+            pageMarkError = nil
+            return true
+        } catch MobileLibrary.PageMarkError.changed {
+            pageMarkError = "标注已更改，请复制草稿后重新打开。"
+        } catch {
+            pageMarkError = "无法保存标注。"
         }
-        if marks.contains(saved) { bookmarkTarget?.markID = saved.id }
+        return false
     }
 
     private func atReadingEnd(_ document: ReaderDocument, layout: MobileReaderLayout) -> Bool {

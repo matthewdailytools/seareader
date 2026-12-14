@@ -323,7 +323,10 @@ struct MobileCloudAccountView: View {
                             Text("查看完整本机笔记", tableName: "MobileCloud").frame(minHeight: 44)
                         }
                         .accessibilityIdentifier("cloud-full-note-\(review.id)")
-                        Text("仅同步书签名称。替换或删除本机书签会丢失完整笔记。", tableName: "MobileCloud")
+                        let message: LocalizedStringKey = review.keepsLocalNote
+                            ? "仅同步书签名称。页笔记保留在本机。"
+                            : "仅同步书签名称。替换或删除本机书签会丢失完整笔记。"
+                        Text(message, tableName: "MobileCloud")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     if let other = review.cloudAnchor, other != review.anchor {
@@ -375,13 +378,13 @@ struct MobileCloudAccountView: View {
         let warning: LocalizedStringKey
         let action: LocalizedStringKey
         if keepCloud && review.cloudWasDeleted {
-            warning = "删除这台设备上的书签及其笔记？"
+            warning = review.keepsLocalNote ? "删除本机书签？页笔记将保留在原处。" : "删除这台设备上的书签及其笔记？"
             action = "从本机删除"
         } else if !keepCloud && review.localLabel == nil {
             warning = "删除云端书签？其他设备下次同步时也会收到删除请求。"
             action = "删除云端书签"
         } else if keepCloud {
-            warning = "用云端书签替换本机书签及其笔记？"
+            warning = review.keepsLocalNote ? "用云端书签替换本机书签？页笔记将保留在原处。" : "用云端书签替换本机书签及其笔记？"
             action = "替换本机书签"
         } else {
             warning = "用本机书签替换云端书签？其他设备下次同步时也会收到更改。"

@@ -68,6 +68,9 @@
 "确认位置" = "Confirm Position";
 "书签已变化，本次选择未生效。请重新核对。" = "The bookmark changed. Your choice was not applied. Review the latest version.";
 "查看完整本机笔记" = "View Full Local Note";
+"仅同步书签名称。页笔记保留在本机。" = "Only the bookmark name syncs. The page note stays on this device.";
+"删除本机书签？页笔记将保留在原处。" = "Delete the local bookmark? The page note will stay at its original location.";
+"用云端书签替换本机书签？页笔记将保留在原处。" = "Replace the local bookmark with the cloud bookmark? The page note will stay at its original location.";
 "仅同步书签名称。替换或删除本机书签会丢失完整笔记。" = "Only the bookmark name syncs. Replacing or deleting this bookmark on this device will discard the full note.";
 "删除这台设备上的书签及其笔记？" = "Delete this bookmark and its note from this device?";
 "从本机删除" = "Delete from This Device";

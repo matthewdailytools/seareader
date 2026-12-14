@@ -349,6 +349,10 @@
 "原稿纵向位置 %@" = "Vertical page position %@";
 "页笔记" = "Page Note";
 "添加书签" = "Add Bookmark";
+"移除书签" = "Remove Bookmark";
+"删除笔记" = "Delete Note";
+"放弃草稿" = "Discard Draft";
+"标注已更改，请复制草稿后重新打开。" = "This annotation changed. Copy your draft before reopening it.";
 "保存笔记" = "Save Note";
 "已保存" = "Saved";
 

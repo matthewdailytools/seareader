@@ -415,16 +415,26 @@ enum MobileExchange {
                 }
                 if change.position == nil { change.position = (index, anchor) }
             }
-            var marks: [ReadingPosition: String] = [:]
+            // Windows v1 stores bookmark membership and unquoted page notes independently.
+            // Join on the resolved source anchor, since two equivalent wire positions can differ.
+            var marks: [ReadingPosition: (bookmarked: Bool, note: String)] = [:]
             for row in rows {
-                if let anchor = resolve(row.position) { marks[anchor] = "" }
+                if let anchor = resolve(row.position) { marks[anchor] = (true, "") }
                 else { unmapped += 1 }
             }
             for row in notes {
                 let style = MobileAnnotationStyle(rawValue: row.highlight)
                 let noteOnly = row.highlight == "none" && !row.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                if row.highlight == "none", row.quotation.isEmpty, let anchor = resolve(row.position) {
-                    if marks[anchor]?.isEmpty != false { marks[anchor] = row.note }
+                if row.highlight == "none", row.quotation.isEmpty {
+                    guard !row.note.isEmpty, let anchor = resolve(row.position) else {
+                        unmapped += 1
+                        continue
+                    }
+                    if let existing = marks[anchor], !existing.note.isEmpty {
+                        if existing.note != row.note { unmapped += 1 }
+                    } else {
+                        marks[anchor] = (marks[anchor]?.bookmarked == true, row.note)
+                    }
                 } else if fixedEPUB, style != nil || noteOnly,
                           !row.quotation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                           let anchor = fixedEPUBAnnotationPosition(row.position, pageCount: document.fixedPages.count) {
@@ -447,8 +457,10 @@ enum MobileExchange {
                     change.highlights.append(highlight)
                 } else { unmapped += 1 }
             }
-            change.marks = marks.map { MobileMark(chapter: $0.key.chapter, offset: $0.key.offset, note: $0.value) }
-                .sorted { ($0.chapter, $0.offset) < ($1.chapter, $1.offset) }
+            change.marks = marks.map { anchor, mark in
+                MobileMark(chapter: anchor.chapter, offset: anchor.offset, note: mark.note,
+                           noteOnly: mark.bookmarked ? nil : true, bookmarkLabel: mark.bookmarked && !mark.note.isEmpty ? "" : nil)
+            }.sorted { ($0.chapter, $0.offset) < ($1.chapter, $1.offset) }
             for row in recognized {
                 if WindowsReadingData.pageFormats.contains(incoming.format), row.page > 0,
                    document.chapters.indices.contains(row.page - 1), !row.text.isEmpty {
@@ -586,7 +598,7 @@ enum MobileExchange {
                     omitted += 1
                     continue
                 }
-                if bookmarkKeys.insert(raw).inserted {
+                if mark.isBookmarked, bookmarkKeys.insert(raw).inserted {
                     data.bookmarks.append(.init(id: Int64(data.bookmarks.count) + 1, bookId: book.id,
                                                 position: raw, createdAt: timestamp))
                 }

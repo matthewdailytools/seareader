@@ -1627,6 +1627,70 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertEqual(MobileLibrary(directory: root).books.first?.marks, [])
     }
 
+    func testPageNoteIsIndependentOfBookmarkAndSurvivesFailedOrStaleWrites() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let store = MobileLibrary(directory: root)
+        let source = root.appendingPathComponent("Anchor.txt")
+        try Data("A harbor under the stars.".utf8).write(to: source)
+        try await store.importFile(source)
+        let id = try XCTUnwrap(store.books.first?.id)
+        let other = MobileMark(chapter: 0, offset: 0, note: "Existing name")
+        store.update(id) { $0.marks = [other] }
+        let anchor = ReadingPosition(chapter: 0, offset: 8)
+        func save(_ original: MobileMark?, _ action: MobileLibrary.PageMarkEdit) throws -> MobileMark? {
+            try store.editPageMark(bookID: id, at: anchor, expected: original, edit: action)
+        }
+        XCTAssertNil(try save(nil, .note(" \n")))
+        let note = try XCTUnwrap(save(nil, .note(" 私人笔记 🌊 ")))
+        XCTAssertFalse(note.isBookmarked)
+        XCTAssertTrue(note.hasSeparateNote)
+        XCTAssertEqual(note.note, "私人笔记 🌊")
+        XCTAssertEqual(note.cloudLabel, "")
+        XCTAssertEqual(MobileLibrary(directory: root).books.first?.marks, [other, note])
+        XCTAssertThrowsError(try save(nil, .bookmark(true)))
+
+        let index = root.appendingPathComponent("library.json")
+        let original = root.appendingPathComponent("backup")
+        try files.moveItem(at: index, to: original)
+        try files.createDirectory(at: index, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try save(note, .bookmark(true)))
+        XCTAssertThrowsError(try save(note, .note("unsaved")))
+        XCTAssertThrowsError(try save(note, .note("")))
+        XCTAssertEqual(store.books.first?.marks, [other, note])
+        try files.removeItem(at: index)
+        try files.moveItem(at: original, to: index)
+
+        let both = try XCTUnwrap(save(note, .bookmark(true)))
+        XCTAssertEqual(both.id, note.id)
+        XCTAssertEqual(both.note, note.note)
+        XCTAssertEqual(both.bookmarkLabel, "")
+        XCTAssertTrue(both.isBookmarked)
+        XCTAssertThrowsError(try save(note, .note("stale")))
+        XCTAssertEqual(try save(both, .bookmark(false)), note)
+        XCTAssertEqual(try save(note, .bookmark(true)), both)
+        let bookmark = try XCTUnwrap(save(both, .note("")))
+        XCTAssertTrue(bookmark.isBookmarked)
+        XCTAssertFalse(bookmark.hasSeparateNote)
+        XCTAssertEqual(bookmark.id, note.id)
+        XCTAssertNil(try save(bookmark, .bookmark(false)))
+        XCTAssertThrowsError(try save(bookmark, .note("do not recreate")))
+        let separate = try XCTUnwrap(save(nil, .note("standalone")))
+        XCTAssertNil(try save(separate, .note("")))
+        XCTAssertEqual(MobileLibrary(directory: root).books.first?.marks, [other])
+
+        let legacy = try JSONDecoder().decode(MobileMark.self, from: JSONEncoder().encode(other))
+        XCTAssertTrue(legacy.isBookmarked)
+        XCTAssertEqual(legacy.cloudLabel, other.note)
+        let edited = try XCTUnwrap(store.editPageMark(bookID: id, at: .init(chapter: 0, offset: 0),
+                                                     expected: legacy, edit: .note("local only")))
+        XCTAssertEqual(edited.cloudLabel, other.note)
+        XCTAssertEqual(edited.note, "local only")
+        XCTAssertEqual(edited.id, legacy.id)
+        XCTAssertEqual(MobileLibrary(directory: root).books.first?.marks, [edited])
+    }
+
     func testHighlightPreservesComposedSelectionAndRestoresItsOriginalRange() async throws {
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
