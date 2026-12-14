@@ -7341,3 +7341,7 @@ Android 15 Pixel Tablet 的隔离模拟器持续启用 TalkBack 和触摸探索�
 同一本地候选 APK 的测试签名副本在 Android 15 Pixel Tablet 以 200% 系统字号与系统「设置」实际分屏。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB **4／4**，四次窗口宽度均为 2560 → 1270 → 2560 px。缩窄时从原生界面核对第二章和正文，恢复后再次核对原文。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --split-large-text --apk <当前 APK>`。
 
 同一候选 APK 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 分别完成十二份样书的冷启动续读，两端各 **12／12**。样书经系统文件入口逐本导入，测试删除系统导入副本、强制停止应用，再从书库打开并核对末页与末句。日文竖排 EPUB 分别恢复到第 14／14、10／10 页，繁体 Big5 TXT 恢复到第 15／15、13–14／14 页，阿拉伯文 TXT／EPUB 也均恢复正确原文及末页。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --cold-only --apk <当前 APK>`，退出码为 0。临时构建、样书、测试签名和隔离模拟器已清理。
+
+**新版 AAB 的 16 KB 分包升级。** Android 15 Pixel 6 隔离模拟器实测运行时页大小为 16,384 字节。先安装上一候选 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`，再用同一临时证书覆盖安装新版 AAB `e29df86b536803b94e925646cd1d433ce8459b8ebd0a9bd3c0e936a217b746e4` 生成的三个设备分包。签名、16 KB ZIP 对齐及实际安装分包哈希通过。繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 分别恢复第 15／15、14／14、18／18 页和正确末句，三个旧书签都回到第 1 页。标注恢复与原测试设备会话也通过专项断言。
+
+复跑沿用 Bundletool 1.17.2 和 `--device phone16k --cold-only --verify-upgrade-session --verify-upgrade-annotations --verify-upgrade-bookmarks --upgrade-from <上一候选 APK> --bundle <当前 AAB> --bundletool <可执行文件>`。首次临时 SDK 的命令行工具通过符号链接定位到宿主 SDK，AVD 管理器未看到临时安装的镜像。将命令行工具复制到同一临时 SDK 后复跑退出码为 0。临时镜像、SDK 工具副本、构建、签名和模拟器已清理。
