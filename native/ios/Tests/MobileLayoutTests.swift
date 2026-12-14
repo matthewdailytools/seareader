@@ -2419,8 +2419,7 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(imported.first).matches(highlight))
     }
 
-    func testPDFSearchBatchesResumeOnSamePageAndIncludeOCR() throws {
-        let limit = MobilePDFSearch.limit
+    private func batchedPDFSearchDocument() throws -> PDFDocument {
         let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792)).pdfData { context in
             context.beginPage()
             for row in 0..<17 {
@@ -2430,7 +2429,12 @@ final class MobileLayoutTests: XCTestCase {
             context.beginPage()
             context.cgContext.fill(CGRect(x: 10, y: 10, width: 10, height: 10))
         }
-        let document = try XCTUnwrap(PDFDocument(data: data))
+        return try XCTUnwrap(PDFDocument(data: data))
+    }
+
+    func testPDFSearchBatchesResumeOnSamePageAndIncludeOCR() throws {
+        let limit = MobilePDFSearch.limit
+        let document = try batchedPDFSearchDocument()
         let recognized = [0: "OCR query duplicate", 1: "Scanned query"]
         let first = MobilePDFSearch.find("query", in: document, recognizedPages: recognized)
         let last = MobilePDFSearch.find("query", in: document, recognizedPages: recognized, after: try XCTUnwrap(first.next))
@@ -2442,6 +2446,164 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertEqual(Set(hits.map(\.id)).count, hits.count)
         let offsets = hits.compactMap { $0.range?.location }
         XCTAssertEqual(offsets, offsets.sorted())
+    }
+
+    func testPDFSearchStepsAcrossBatchesAndRestoresOCRRowsWithoutHighlights() throws {
+        let document = try batchedPDFSearchDocument()
+        let recognized = [1: "Scanned query"]
+        let query = MobileFindResults.Query(term: "query", paginating: false, pageCount: 2, pageRevision: 0, ocrRevision: 0)
+        let request = MobileFindResults.Request(query: query)
+        let first = MobilePDFSearch.find(query.term, in: document, recognizedPages: recognized)
+        let initial = MobileFindResults.Batch(request: request, matches: .pdf(first))
+        var results = MobileFindResults()
+        results.append(initial)
+        XCTAssertNil(results.step(from: .init(batch: initial, index: 0), direction: -1))
+        let before = MobileFindResults.Occurrence(batch: initial, index: MobilePDFSearch.limit - 1)
+        guard case .load(let next) = results.step(from: before, direction: 1) else {
+            return XCTFail("The last loaded PDF row should request the following batch.")
+        }
+        XCTAssertEqual(next.displayed, MobilePDFSearch.limit)
+        XCTAssertEqual(next.cursor, first.next)
+        let second = MobilePDFSearch.find(query.term, in: document, recognizedPages: recognized, after: next.cursor)
+        let following = MobileFindResults.Batch(request: next, matches: .pdf(second))
+        results.append(following)
+        XCTAssertEqual(results.earlierRequests(than: next), [request])
+        guard case .occurrence(let after) = results.step(from: before, direction: 1),
+              case .occurrence(let previous) = results.step(from: after, direction: -1) else {
+            return XCTFail("Both directions must cross the batch boundary.")
+        }
+        XCTAssertEqual(previous.row, before.row)
+        XCTAssertEqual(after.index, 0)
+        XCTAssertEqual(after.batch.id, following.id)
+        let left = try XCTUnwrap(before.pdfDestination(in: document))
+        let right = try XCTUnwrap(after.pdfDestination(in: document))
+        XCTAssertEqual(left.page, right.page)
+        XCTAssertNotEqual(try XCTUnwrap(left.searchRange), try XCTUnwrap(right.searchRange))
+        let lastText = MobileFindResults.Occurrence(batch: following, index: second.hits.count - 2)
+        guard case .occurrence(let ocr) = results.step(from: lastText, direction: 1),
+              case .occurrence(let text) = results.step(from: ocr, direction: -1) else {
+            return XCTFail("A PDF OCR row should participate in stepping.")
+        }
+        XCTAssertEqual(text.row, lastText.row)
+        XCTAssertNil(results.step(from: ocr, direction: 1))
+        let page = try XCTUnwrap(ocr.pdfDestination(in: document))
+        XCTAssertEqual(page.page, 1)
+        XCTAssertNil(page.searchRange)
+        XCTAssertEqual(page.bounds, try XCTUnwrap(document.page(at: 1)).bounds(for: .cropBox))
+        let restored = try XCTUnwrap(results.pdfOccurrence(at: page.searchRow, query: query))
+        XCTAssertEqual(restored.row, ocr.row)
+        XCTAssertEqual(page.returnDestination(restoring: restored).searchRow, ocr.row)
+        XCTAssertNil(page.returnDestination(restoring: restored).searchRange)
+    }
+
+    func testPDFSearchReturnRestoresViewportAndRejectsAStaleSearchRow() throws {
+        let document = try batchedPDFSearchDocument()
+        let query = MobileFindResults.Query(term: "query", paginating: false, pageCount: 2, pageRevision: 0, ocrRevision: 0)
+        let request = MobileFindResults.Request(query: query)
+        let hits = MobilePDFSearch.find(query.term, in: document, recognizedPages: [:])
+        let batch = MobileFindResults.Batch(request: request, matches: .pdf(hits))
+        var results = MobileFindResults()
+        results.append(batch)
+        let match = MobileFindResults.Occurrence(batch: batch, index: 1)
+        let target = try XCTUnwrap(match.pdfDestination(in: document))
+        let viewport = MobilePDFDestination(page: 0, bounds: CGRect(x: 15, y: 140, width: 215, height: 250),
+                                            alignViewport: true, relativeZoom: 2)
+        let origin = target.searchOrigin(viewport: viewport, applied: target.id)
+        let pending = target.searchOrigin(viewport: viewport, applied: nil)
+        XCTAssertEqual(pending.bounds, target.bounds)
+        let restored = origin.returnDestination(restoring: results.pdfOccurrence(at: origin.searchRow, query: query))
+        XCTAssertEqual(restored.searchRange, try XCTUnwrap(target.searchRange))
+        XCTAssertEqual(restored.searchRow, match.row)
+        XCTAssertEqual(restored.bounds, viewport.bounds)
+        XCTAssertEqual(restored.relativeZoom, 2)
+        XCTAssertTrue(restored.alignViewport)
+        XCTAssertNotEqual(restored.id, origin.id)
+        XCTAssertNil(MobilePDFViewport(restored).destination?.searchRow)
+        var restarted = MobileFindResults()
+        restarted.append(.init(request: request, matches: .pdf(hits)))
+        let stale = restarted.pdfOccurrence(at: origin.searchRow, query: query)
+        XCTAssertNil(stale)
+        let locationOnly = origin.returnDestination(restoring: stale)
+        XCTAssertEqual(locationOnly.bounds, viewport.bounds)
+        XCTAssertNil(locationOnly.searchRow)
+        XCTAssertNil(locationOnly.searchRange)
+
+        var history = MobileJumpHistory()
+        history.record(ReadingPosition(chapter: 0), pdf: origin)
+        history.record(ReadingPosition(chapter: 1), pdf: MobilePDFDestination(
+            page: 1, bounds: viewport.bounds, searchRow: .init(batchID: batch.id, index: 5)))
+        XCTAssertTrue(history.clearPDFSearchMatches())
+        XCTAssertFalse(history.clearPDFSearchMatches())
+        XCTAssertNil(history.takePoint()?.pdf?.searchRow)
+        let cleared = try XCTUnwrap(history.takePoint()?.pdf)
+        XCTAssertFalse(cleared.hasSearchMatch)
+        XCTAssertEqual(cleared.bounds, viewport.bounds)
+        XCTAssertEqual(cleared.relativeZoom, viewport.relativeZoom)
+    }
+
+    func testPDFSearchPreviewRestartPreservesRangesUntilSearchChanges() throws {
+        let first = MobilePDFDestination(page: 0, bounds: CGRect(x: 20, y: 75, width: 250, height: 300),
+                                         searchRange: NSRange(location: 5, length: 3), alignViewport: true,
+                                         relativeZoom: 2, searchRow: .init(batchID: UUID(), index: 0))
+        let current = MobilePDFDestination(page: 1, bounds: CGRect(x: 12, y: 45, width: 312, height: 525),
+                                           searchRange: NSRange(location: 7, length: 3), alignViewport: true,
+                                           relativeZoom: 1.5, searchRow: .init(batchID: UUID(), index: 1))
+        let anchor = ReadingPosition(chapter: 0)
+        let position = MobilePreviewPosition(page: 1, anchor: ReadingPosition(chapter: 1), tools: false,
+                                             origins: [anchor], pdfViewport: MobilePDFViewport(current),
+                                             originPDFViewports: [MobilePDFViewport(first)])
+        let saved = MobilePreviewResume(id: UUID(), position: position)
+        let loaded = try XCTUnwrap(MobilePreviewResume(sceneValue: saved.sceneValue)?.position)
+        var active = try XCTUnwrap(loaded.pdfViewport?.destination)
+        var history = MobileJumpHistory(origins: loaded.origins, pdfViewports: loaded.originPDFViewports)
+        XCTAssertNil(active.searchRow)
+        XCTAssertEqual(active.searchRange, current.searchRange)
+        XCTAssertTrue(history.hasPDFSearchMatches)
+        var untouched = history
+        let previous = try XCTUnwrap(untouched.takePoint()?.pdf)
+        XCTAssertNil(previous.searchRow)
+        XCTAssertEqual(previous.returnDestination(restoring: nil).searchRange, first.searchRange)
+
+        let activeID = active.id
+        active.clearSearchMatch()
+        XCTAssertEqual(active.id, activeID)
+        XCTAssertFalse(active.hasSearchMatch)
+        XCTAssertEqual(active.bounds, current.bounds)
+        XCTAssertEqual(active.relativeZoom, current.relativeZoom)
+        XCTAssertTrue(history.clearPDFSearchMatches())
+        XCTAssertFalse(history.hasPDFSearchMatches)
+        XCTAssertEqual(history.origins, [anchor])
+        var reopened = MobileJumpHistory(origins: history.origins, pdfViewports: history.pdfViewports)
+        let origin = try XCTUnwrap(reopened.takePoint()?.pdf)
+        let location = origin.returnDestination(restoring: nil)
+        XCTAssertNil(location.searchRange)
+        XCTAssertEqual(location.bounds, first.bounds)
+        XCTAssertEqual(location.relativeZoom, first.relativeZoom)
+        XCTAssertTrue(location.alignViewport)
+    }
+
+    func testPDFSearchOnlySkipsRepeatedVisibleRowsAtFitZoom() {
+        let row = MobileFindResults.Row(batchID: UUID(), index: 2)
+        let rect = CGRect(x: 20, y: 70, width: 80, height: 12)
+        let range = NSRange(location: 28, length: 3)
+        let current = MobilePDFDestination(page: 0, bounds: rect, searchRange: range, searchRow: row)
+        let again = MobilePDFDestination(page: 0, bounds: rect, searchRange: range, searchRow: row)
+        let visible = MobilePDFDestination(page: 0, bounds: CGRect(x: 0, y: 0, width: 250, height: 330),
+                                           alignViewport: true, relativeZoom: 1)
+        XCTAssertTrue(current.isShowingSearchTarget(again, viewport: visible, applied: current.id))
+        XCTAssertFalse(current.isShowingSearchTarget(again, viewport: visible, applied: nil))
+        XCTAssertFalse(current.isShowingSearchTarget(again, viewport: nil, applied: current.id))
+        var another = again
+        another.searchRow = .init(batchID: row.batchID, index: 3)
+        XCTAssertFalse(current.isShowingSearchTarget(another, viewport: visible, applied: current.id))
+        var zoomed = visible
+        zoomed.relativeZoom = 2
+        XCTAssertFalse(current.isShowingSearchTarget(again, viewport: zoomed, applied: current.id))
+        for offset in [75.0, 120.0] {
+            let clipped = MobilePDFDestination(page: 0, bounds: visible.bounds.offsetBy(dx: 0, dy: offset),
+                                               alignViewport: true, relativeZoom: 1)
+            XCTAssertFalse(current.isShowingSearchTarget(again, viewport: clipped, applied: current.id))
+        }
     }
 
     func testPDFSearchFindsSamePageOccurrencesAndKeepsOCRResultsPageBased() throws {

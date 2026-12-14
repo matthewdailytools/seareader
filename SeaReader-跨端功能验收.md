@@ -7632,3 +7632,10 @@ Android 15 Pixel 6 隔离模拟器，Release 未签名 APK SHA-256 `f37e69d8fa51
 - 停在第 256 行 OCR 结果时调用系统 Activity 重建，重新验证当前页、OCR 提示、无虚构矩形、选中项和返回历史，再退到有文字坐标的第 255 处。只在配置重建期间保留数据，新界面重新建立回调及 PDF 文件引用。进程退出后不恢复完整查询。
 - 改查找草稿后取消并返回第 2 处，恢复原词时选中第 2 行。清空或改搜 `scanned` 后返回旧位置，不重新绘制过期矩形、不显示旧步进按钮。标注定位与查找临时框分开处理。原文件、OCR 文本和持久高亮记录核对通过。
 - 首轮流式 EPUB 在列表滚动后找不到第 250 行。测试改为检查目标行是否已显示后再操作，复跑跨批往返、跳过仅有 OCR 的行、实际下划线、结果选中和正文位置均通过。可用 `python3 -B native/tests/verify_android_multilingual.py --device phone --reader-interactions-only` 复跑，或用 `--pdf-find-step-only` 单跑 PDF。
+
+### iOS 原生 PDF 查找跨批、高亮与返回（2026-12-14）
+
+iPhone 16 Pro 模拟器 iOS 18.1，arm64 Release 实装可执行文件 SHA-256 `ae6c9652a59b76e21752caae2c7c070cb2accfb01b1739f57c7a41b8a78b5615`。用 [XCUITest](native/ios/UITests/PDFFindStepTests.swift) 操作真实 PDFKit 阅读器，**5／5** 个检查点通过。复跑命令为 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --pdf-find-step-only`。
+
+- 样书两页，首张 251 处、次张 1 处。验证第一处禁用向前、251 → 250 → 251 跨批切换、252 跨页末端、原路连续返回、重复点选及清空后返回。采样页面中部高亮像素的位置和宽度，复查重开面板时可见的选中行、批次和读屏值，关闭后原书散列不变，未写入批注。初版测试重开第 250 行后顶部搜索框在屏幕外，改为回到第二批再操作清空，回退覆盖两个批次。
+- iPad Pro 11 英寸 M4、iPadOS 18.1 隔离模拟器，`native/ios/check.sh` 下运行 Release [MobileLayoutTests](native/ios/Tests/MobileLayoutTests.swift) 查找、锚点、目录、标注和返回相关用例，**21／21** 通过。包含预览序列化后首次恢复保留矩形、清除后历史只恢复原视口、失效查询行不复活、仅在默认缩放且整处可见时合并重复点击。OCR 以整页定位，不生成虚构选区。预览重启和 OCR 此项为模型测试。

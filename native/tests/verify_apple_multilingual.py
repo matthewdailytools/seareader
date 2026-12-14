@@ -233,6 +233,22 @@ def reader_find_fixture(samples):
     return source
 
 
+def pdf_find_step_fixture(samples):
+    from FormatFeed.fixtures import pdf_book
+
+    # The batch boundary is on page 1. Its two hits lie on opposite sides of
+    # the monochrome page so the UI test can identify the rendered selection.
+    source = samples / "pdf-find-step.pdf"
+    source.write_bytes(pdf_book("PDF Find Step Ledger", [
+        ("Opening log", (" ".join(["Bay"] * 248),
+                         "Beacon 249 Bay west of the tower.",
+                         "Left 250 Bay by the jetty.",
+                         "The ship crossed the quiet arch at the old east port. Right 251 Bay.")),
+        ("Final log", ("",) * 20 + ("Distant lights stand near. Final 252 Bay.",)),
+    ], include_footer=False))
+    return source
+
+
 def authored_vertical_note_fixture(samples):
     from dataclasses import replace
     from FormatFeed.fixtures import archive
@@ -1027,7 +1043,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
     elif geometry_mode or mode in ("home-resume", "progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
-                 "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
+                 "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note", "pdf-find-step",
                  "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry",
                                home_resume=mode == "home-resume")
@@ -1082,7 +1098,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if geometry_mode or mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
                  "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility",
-                 "fixed-epub-selection", "epub-find-step", "fixed-epub-preview-search"):
+                 "fixed-epub-selection", "epub-find-step", "pdf-find-step", "fixed-epub-preview-search"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -1099,6 +1115,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                    "SeaReaderMultilingualUITests/ReaderSelectionCopyTests")
     command.append(f"-{'only' if mode == 'pdf-selection-note' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/PDFSelectionNoteTests")
+    command.append(f"-{'only' if mode == 'pdf-find-step' else 'skip'}-testing:"
+                   "SeaReaderMultilingualUITests/PDFFindStepTests")
     command.append(f"-{'only' if mode == 'rich-footnote' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/RichFootnoteAcceptance")
     for specialty, test in (("fixed-epub-note", "testFixedPublicationSelectionNoteAtOriginalText"),
@@ -1275,6 +1293,18 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             book, = (book for book in books if book["id"] == digest)
             if (shelf / book["filename"]).read_bytes() != sample.read_bytes() or book.get("highlights"):
                 raise RuntimeError(f"{label} changed the fixed EPUB or persisted a temporary search highlight")
+        return
+    if mode == "pdf-find-step":
+        completed = re.findall(r"^APPLE_MULTILINGUAL_PDF_FIND_STEP_PASS (\S+)$", output, re.MULTILINE)
+        if completed != ["first", "251-250-251", "252", "return-251-250-251-origin", "clear-and-reselect"]:
+            raise RuntimeError(f"{label} did not restore the PDF batch, selection, or reader history: {completed}")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        book, = json.loads((shelf / "library.json").read_text())["books"]
+        source = samples[0].read_bytes()
+        if (book["id"] != hashlib.sha256(source).hexdigest() or (shelf / book["filename"]).read_bytes() != source
+                or book.get("pdfHighlights") or book.get("highlights")):
+            raise RuntimeError(f"{label} changed the original PDF or turned temporary search results into notes")
+        print(f"{label} verified both PDF result batches, rendered selections, history and original SHA-256", flush=True)
         return
     if mode == "epub-find-step":
         expected = ["fixed-touch", "reflow-batches"]
@@ -1677,6 +1707,8 @@ def main():
                        help="Copy with source and verify individual XHTML and SVG search occurrences")
     modes.add_argument("--epub-find-step-only", dest="mode", action="store_const", const="epub-find-step",
                        help="Move to adjacent fixed and reflow EPUB matches from the native reader")
+    modes.add_argument("--pdf-find-step-only", dest="mode", action="store_const", const="pdf-find-step",
+                       help="Step through PDF text matches across native result batches and restore reader history")
     modes.add_argument("--fixed-epub-preview-search-only", dest="mode", action="store_const", const="fixed-epub-preview-search",
                        help="Download fixed EPUB and recover original search paint and Return through cold preview")
     modes.add_argument("--fixed-svg-note-only", dest="mode", action="store_const", const="fixed-svg-note",
@@ -1775,6 +1807,8 @@ def main():
             samples = [directory_scroll_fixture(fixtures)]
         if args.mode == "reader-find-continuity":
             samples = [reader_find_fixture(fixtures)]
+        if args.mode == "pdf-find-step":
+            samples = [pdf_find_step_fixture(fixtures)]
         if args.mode == "selection-find":
             samples = selection_find_fixtures(fixtures)
         if args.mode in ("selection-copy", "pdf-selection-note"):

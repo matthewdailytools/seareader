@@ -2023,8 +2023,7 @@ struct MobileReader: View {
     }
     @State private var query = ""
     @State private var findUsesSelectedText = false
-    @State private var pdfSearchResult: (request: FindRequest, matches: MobilePDFSearch.Results)?
-    @State private var textFindBatches: [TextFindBatch] = []
+    @State private var findResults = MobileFindResults()
     @State private var pendingFindStep: PendingFindStep?
     @State private var activeTextMatch: MobileTextSearchMatch?
     @State private var findContinuation: FindRequest?
@@ -2090,50 +2089,20 @@ struct MobileReader: View {
         var id: Panel { panel }
     }
 
-    private struct FindQuery: Equatable {
-        let term: String
-        let paginating: Bool
-        let pageCount: Int
-        let pageRevision: Int
-        let ocrRevision: Int
-    }
-
-    private struct FindRequest: Equatable {
-        let query: FindQuery
-        var cursor: MobileSearchCursor? = nil
-        var displayed = 0
-    }
+    private typealias FindQuery = MobileFindResults.Query
+    private typealias FindRequest = MobileFindResults.Request
 
     private struct FindSelection {
         let request: FindRequest
         let id: String
     }
 
-    private struct TextFindBatch {
-        let request: FindRequest
-        let batch: MobilePages.SearchBatch
-
-        var hits: [MobilePages.SearchHit] { batch.hits }
-        var next: FindRequest? {
-            batch.next.map { FindRequest(query: request.query, cursor: $0, displayed: request.displayed + hits.count) }
-        }
-    }
-
-    private struct TextFindOccurrence {
-        let batch: TextFindBatch
-        let index: Int
-        var hit: MobilePages.SearchHit { batch.hits[index] }
-    }
-
-    private enum FindStepTarget {
-        case occurrence(TextFindOccurrence)
-        case load(FindRequest)
-    }
-
     private struct PendingFindStep: Equatable {
         let id = UUID()
         let request: FindRequest
-        let match: MobileTextSearchMatch
+        let row: MobileFindResults.Row
+        let destinationID: UUID?
+        let pdfViewport: MobilePDFViewport?
         let anchor: ReadingPosition?
         let page: Int
     }
@@ -2262,6 +2231,7 @@ struct MobileReader: View {
         }
         .onChange(of: scene) {
             if scene != .active {
+                pendingFindStep = nil
                 cancelBodyFontPinch()
                 bodyFontCommit = nil
                 if !closingReader { saveReaderPosition() }
@@ -2282,7 +2252,11 @@ struct MobileReader: View {
         .onChange(of: panel) {
             if panel != nil { pendingFindStep = nil }
         }
-        .onChange(of: findQuery, resetFindNavigation)
+        .onChange(of: findQuery) { previous, current in
+            // The initial page count arrives after restoring the download preview.
+            // Neither the search field nor the saved PDF match changed in that case.
+            resetFindNavigation(clearPDFMatches: !previous.term.isEmpty || !current.term.isEmpty)
+        }
         .onDisappear {
             MobileReadingDisplay.shared.release(readingDisplayID)
             cancelBodyFontPinch()
@@ -3493,7 +3467,9 @@ struct MobileReader: View {
         if let target = jumpAfterPanelDismissal {
             jumpAfterPanelDismissal = nil
             if let pdf = target.pdf {
-                jumpToPDFDestination(pdf)
+                if pdf.searchRow == nil || findResults.pdfOccurrence(at: pdf.searchRow, query: findQuery) != nil {
+                    jumpToPDFDestination(pdf)
+                }
             } else if let fixedEPUB = target.fixedEPUB {
                 jumpToFixedEPUBAnnotation(fixedEPUB)
             } else {
@@ -3976,8 +3952,10 @@ struct MobileReader: View {
                                 .autocorrectionDisabled()
                                 .submitLabel(.search)
                                 .onSubmit { findFieldFocused = false }
-                            if !query.isEmpty {
+                            if !query.isEmpty || pdfDestination?.hasSearchMatch == true || jumpHistory.hasPDFSearchMatches {
                                 Button {
+                                    // A restored preview can have a highlight but no stored query.
+                                    if findQuery.term.isEmpty { resetFindNavigation() }
                                     findDraft.wrappedValue = ""
                                     findFieldFocused = true
                                 } label: {
@@ -4107,31 +4085,21 @@ struct MobileReader: View {
                                 }
                             }
                             if pdf != nil {
-                                let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                                MobilePDFSearchResults(term: term, result: pdfSearchResult.flatMap {
-                                    $0.request == findRequest ? $0.matches : nil
-                                }, displayed: findRequest.displayed, selected: selectedFindResult) { hit in
-                                    findSelection = FindSelection(request: findRequest, id: hit.id)
-                                    if let bounds = hit.bounds {
-                                        jumpToPDFDestination(MobilePDFDestination(page: hit.page, bounds: bounds, searchRange: hit.range))
-                                    } else {
-                                        jumpWithHistory(hit.page)
-                                    }
-                                    panel = nil
-                                }
+                                MobilePDFSearchResults(term: findQuery.term, batch: findBatch,
+                                                       selected: selectedFindResult, onSelect: openFindOccurrence)
                             } else if !findQuery.term.isEmpty {
-                                if let result = textSearchResult {
+                                if let batch = findBatch, case .text(let result) = batch.matches {
                                     if result.hits.isEmpty {
                                         Text("没有匹配结果").foregroundStyle(.secondary)
                                     }
                                     ForEach(Array(result.hits.enumerated()), id: \.element.id) { index, hit in
                                         let entry = pages.entries[hit.index]
                                         Button {
-                                            openTextSearchHit(hit, request: result.request)
+                                            openFindOccurrence(.init(batch: batch, index: index))
                                         } label: {
                                             let page = hit.isOCR
                                                 ? String(localized: "OCR · 第 \(hit.index + 1) 页")
-                                                : String(localized: "第 \(hit.index + 1) 页 · 匹配 \(result.request.displayed + index + 1)")
+                                                : String(localized: "第 \(hit.index + 1) 页 · 匹配 \(batch.request.displayed + index + 1)")
                                             let pendingVertical = hasAuthoredScrolling(document) ||
                                                 hasVerticalEPUB(document) && !hasSettledPageNumbers(document)
                                             let location = pendingVertical ? document.chapters[entry.chapter].title
@@ -4168,7 +4136,7 @@ struct MobileReader: View {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("关闭") { panel = nil }
                         }
-                        if searchBatchIsReady {
+                        if let batch = findBatch {
                             ToolbarItemGroup(placement: .primaryAction) {
                                 if !findHistory.isEmpty {
                                     Button("上一批结果", systemImage: "chevron.left") {
@@ -4176,7 +4144,7 @@ struct MobileReader: View {
                                     }
                                     .labelStyle(.iconOnly)
                                 }
-                                if let next = nextFindRequest {
+                                if let next = batch.next {
                                     Button("更多结果", systemImage: "chevron.right") {
                                         findHistory.append(findRequest)
                                         findContinuation = next
@@ -4202,20 +4170,26 @@ struct MobileReader: View {
         return FindRequest(query: query)
     }
 
-    private func resetFindNavigation() {
+    private func resetFindNavigation(clearPDFMatches: Bool = true) {
         findContinuation = nil
         findHistory.removeAll()
         findSelection = nil
-        textFindBatches.removeAll()
+        findResults = MobileFindResults()
         pendingFindStep = nil
+        guard clearPDFMatches, pdf != nil else { return }
+        let clearedHistory = jumpHistory.clearPDFSearchMatches()
+        guard clearedHistory || pdfDestination?.hasSearchMatch == true else { return }
+        pdfDestination?.clearSearchMatch()
+        pdfNavigator.view?.highlightedSelections = nil
+        if item.book == nil { saveReaderPosition() }
     }
 
-    private var textSearchResult: TextFindBatch? {
-        textFindBatches.first { $0.request == findRequest }
+    private var findBatch: MobileFindResults.Batch? {
+        findResults.batch(for: findRequest)
     }
 
     private var selectedFindResult: String? {
-        guard let findSelection, findSelection.request == findRequest, searchBatchIsReady else { return nil }
+        guard let findSelection, findSelection.request == findRequest, findBatch != nil else { return nil }
         return findSelection.id
     }
 
@@ -4224,8 +4198,7 @@ struct MobileReader: View {
             ScrollViewReader { scroll in
                 list
                     .task(id: findRequest) { [request = findRequest] in
-                        if pdf != nil { await searchPDF(request) }
-                        else { await searchText(request) }
+                        await searchBook(request)
                     }
                     .task(id: selectedFindResult) { [target = selectedFindResult] in
                         guard let target else { return }
@@ -4239,87 +4212,60 @@ struct MobileReader: View {
         }
     }
 
-    private var searchBatchIsReady: Bool {
-        if pdf != nil { return pdfSearchResult?.request == findRequest }
-        return textSearchResult != nil
-    }
-
-    private var nextFindRequest: FindRequest? {
-        if pdf == nil { return textSearchResult?.next }
-        guard let result = pdfSearchResult, result.request == findRequest, let next = result.matches.next else { return nil }
-        return FindRequest(query: result.request.query, cursor: next,
-                           displayed: result.request.displayed + result.matches.hits.count)
-    }
-
-    private func searchText(_ request: FindRequest) async {
-        guard !textFindBatches.contains(where: { $0.request == request }) else { return }
+    private func searchBook(_ request: FindRequest) async {
+        guard findResults.batch(for: request) == nil else { return }
         do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
-        guard let result = await loadTextFindBatch(request), findRequest == request else { return }
-        textFindBatches.append(result)
+        guard let result = await loadFindBatch(request), findRequest == request else { return }
+        findResults.append(result)
     }
 
-    private func loadTextFindBatch(_ request: FindRequest) async -> TextFindBatch? {
+    private func loadFindBatch(_ request: FindRequest) async -> MobileFindResults.Batch? {
         guard !Task.isCancelled, request.query == findQuery, !request.query.term.isEmpty, !request.query.paginating,
               let document, let pages else { return nil }
         let recognized = recognizedPages
-        let work = Task.detached(priority: .userInitiated) {
-            pages.searchBatch(request.query.term, in: document, recognizedPages: recognized, start: request.cursor)
+        let isPDF = pdf != nil
+        let work = Task.detached(priority: .userInitiated) { () -> MobileFindResults.Batch.Matches in
+            if isPDF {
+                guard let pdf = document.makePDFDocument() else { return .pdf(.init(hits: [])) }
+                return .pdf(MobilePDFSearch.find(request.query.term, in: pdf, recognizedPages: recognized,
+                                                 after: request.cursor))
+            }
+            return .text(pages.searchBatch(request.query.term, in: document, recognizedPages: recognized,
+                                           start: request.cursor))
         }
-        let batch = await withTaskCancellationHandler {
+        let matches = await withTaskCancellationHandler {
             await work.value
         } onCancel: {
             work.cancel()
         }
-        guard !Task.isCancelled, request.query == findQuery else { return nil }
-        return TextFindBatch(request: request, batch: batch)
+        guard !Task.isCancelled, request.query == findQuery, isPDF == (pdf != nil) else { return nil }
+        return MobileFindResults.Batch(request: request, matches: matches)
     }
 
     private var canStepFind: Bool {
-        pdf == nil && scene == .active && panel == nil && readerSheet == nil && !blocksPinchCompanions && !importingPreview &&
+        scene == .active && panel == nil && readerSheet == nil && !blocksPinchCompanions && !importingPreview &&
             requestedEncoding == nil && !hasVerticalSelection && fixedPublicationSelection == nil &&
-            !textViewportNavigator.hasActiveSelection
+            pdfSelectionText.isEmpty && pdfSelection.isEmpty && !textViewportNavigator.hasActiveSelection
     }
 
-    private func findOccurrence(matching match: MobileTextSearchMatch?) -> TextFindOccurrence? {
-        guard let match else { return nil }
-        for result in textFindBatches where result.request.query == findQuery {
-            if let index = result.hits.firstIndex(where: { $0.match == match }) {
-                return TextFindOccurrence(batch: result, index: index)
-            }
+    private var currentFindOccurrence: MobileFindResults.Occurrence? {
+        if pdf != nil {
+            guard let destination = pdfDestination, destination.page == position else { return nil }
+            return findResults.pdfOccurrence(at: destination.searchRow, query: findQuery)
         }
-        return nil
-    }
-
-    private var currentFindOccurrence: TextFindOccurrence? {
-        findOccurrence(matching: activeTextMatch)
-    }
-
-    private func findStepTarget(from occurrence: TextFindOccurrence, direction: Int) -> FindStepTarget? {
-        var batch: TextFindBatch? = occurrence.batch
-        var index: Int? = occurrence.index
-        while let result = batch {
-            if let adjacent = result.batch.adjacentTextHit(from: index, direction: direction) {
-                return .occurrence(TextFindOccurrence(batch: result, index: adjacent))
-            }
-            index = nil
-            if direction < 0 {
-                batch = textFindBatches.first { $0.next == result.request }
-            } else {
-                guard let next = result.next else { return nil }
-                guard let following = textFindBatches.first(where: { $0.request == next }) else { return .load(next) }
-                batch = following
-            }
-        }
-        return nil
+        return findResults.textOccurrence(matching: activeTextMatch, query: findQuery)
     }
 
     @ViewBuilder private var findStepControls: some View {
         if canStepFind, let occurrence = currentFindOccurrence {
+            let location = Text(verbatim: occurrence.pdfLocation ?? "")
             HStack(spacing: 0) {
                 readerControl("上一处匹配", symbol: "chevron.up", compact: true) { stepFind(-1) }
-                    .disabled(findStepTarget(from: occurrence, direction: -1) == nil)
+                    .accessibilityValue(location)
+                    .disabled(findResults.step(from: occurrence, direction: -1) == nil)
                 readerControl("下一处匹配", symbol: "chevron.down", compact: true) { stepFind(1) }
-                    .disabled(findStepTarget(from: occurrence, direction: 1) == nil)
+                    .accessibilityValue(location)
+                    .disabled(findResults.step(from: occurrence, direction: 1) == nil)
             }
             .disabled(pendingFindStep != nil)
             .background(.regularMaterial, in: Capsule())
@@ -4330,25 +4276,28 @@ struct MobileReader: View {
 
     private func stepFind(_ direction: Int) {
         guard canStepFind, pendingFindStep == nil, let occurrence = currentFindOccurrence,
-              let target = findStepTarget(from: occurrence, direction: direction) else { return }
+              let target = findResults.step(from: occurrence, direction: direction) else { return }
         switch target {
-        case .occurrence(let adjacent): openTextSearchHit(adjacent.hit, request: adjacent.batch.request)
+        case .occurrence(let adjacent): openFindOccurrence(adjacent)
         case .load(let request):
-            guard let match = activeTextMatch else { return }
-            pendingFindStep = PendingFindStep(request: request, match: match, anchor: sourceAnchor, page: position)
+            pendingFindStep = PendingFindStep(request: request, row: occurrence.row, destinationID: pdfDestination?.id,
+                                              pdfViewport: capturePDFViewport().map(MobilePDFViewport.init),
+                                              anchor: sourceAnchor, page: position)
         }
     }
 
     private func runFindStep(_ step: PendingFindStep) async {
         defer { if pendingFindStep == step { pendingFindStep = nil } }
         var request = step.request
-        while let result = await loadTextFindBatch(request) {
-            guard !Task.isCancelled, pendingFindStep == step, canStepFind, activeTextMatch == step.match,
-                  sourceAnchor == step.anchor, position == step.page, let occurrence = currentFindOccurrence else { return }
-            textFindBatches.append(result)
-            switch findStepTarget(from: occurrence, direction: 1) {
+        while let result = await loadFindBatch(request) {
+            guard !Task.isCancelled, pendingFindStep == step, canStepFind, pdfDestination?.id == step.destinationID,
+                  capturePDFViewport().map(MobilePDFViewport.init) == step.pdfViewport,
+                  sourceAnchor == step.anchor, position == step.page, let occurrence = currentFindOccurrence,
+                  occurrence.row == step.row else { return }
+            findResults.append(result)
+            switch findResults.step(from: occurrence, direction: 1) {
             case .occurrence(let adjacent):
-                openTextSearchHit(adjacent.hit, request: adjacent.batch.request)
+                openFindOccurrence(adjacent)
                 return
             case .load(let next): request = next
             case nil: return
@@ -4356,24 +4305,31 @@ struct MobileReader: View {
         }
     }
 
-    private func selectTextSearchRow(_ hit: MobilePages.SearchHit, request: FindRequest) {
+    private func selectFindRow(_ occurrence: MobileFindResults.Occurrence) {
+        let request = occurrence.batch.request
         if findRequest != request {
             findContinuation = request.cursor == nil ? nil : request
-            findHistory = textFindBatches.map(\.request).filter {
-                $0.query == request.query && $0.displayed < request.displayed
-            }.sorted { $0.displayed < $1.displayed }
+            findHistory = findResults.earlierRequests(than: request)
         }
-        findSelection = FindSelection(request: request, id: hit.id)
+        findSelection = FindSelection(request: request, id: occurrence.id)
     }
 
-    private func openTextSearchHit(_ hit: MobilePages.SearchHit, request: FindRequest) {
-        selectTextSearchRow(hit, request: request)
-        if panel == .find {
-            tools = false
-            dismissPanelAndJump(to: hit.index, anchor: hit.anchor, match: hit.match)
-        } else {
-            pendingReaderTap?.cancel()
-            seekTextSearchHit(hit.index, anchor: hit.anchor, match: hit.match)
+    private func openFindOccurrence(_ occurrence: MobileFindResults.Occurrence) {
+        let batch = occurrence.batch
+        guard batch.request.query == findQuery, findResults.batch(for: batch.request)?.id == batch.id,
+              panel == nil || (panel == .find && findRequest == batch.request) else { return }
+        pendingReaderTap?.cancel()
+        selectFindRow(occurrence)
+        if panel == .find { tools = false }
+        switch batch.matches {
+        case .pdf:
+            guard let pdf, let destination = occurrence.pdfDestination(in: pdf) else { return }
+            if panel == .find { dismissPanelAndJump(to: destination.page, pdf: destination) }
+            else { jumpToPDFDestination(destination) }
+        case .text(let result):
+            let hit = result.hits[occurrence.index]
+            if panel == .find { dismissPanelAndJump(to: hit.index, anchor: hit.anchor, match: hit.match) }
+            else { seekTextSearchHit(hit.index, anchor: hit.anchor, match: hit.match) }
         }
     }
 
@@ -4382,26 +4338,6 @@ struct MobileReader: View {
         if document?.fixedLayout == true {
             fixedPublicationSearchRequest = match.map { FixedPublicationSearchRequest(match: $0) }
         }
-    }
-
-    private func searchPDF(_ request: FindRequest) async {
-        guard pdfSearchResult?.request != request else { return }
-        let term = request.query.term
-        pdfSearchResult = nil
-        guard let document, pdf != nil, !term.isEmpty else { return }
-        do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
-        let recognized = recognizedPages
-        let work = Task.detached(priority: .userInitiated) {
-            guard let pdf = document.makePDFDocument() else { return MobilePDFSearch.Results(hits: []) }
-            return MobilePDFSearch.find(term, in: pdf, recognizedPages: recognized, after: request.cursor)
-        }
-        let matches = await withTaskCancellationHandler {
-            await work.value
-        } onCancel: {
-            work.cancel()
-        }
-        guard !Task.isCancelled, findRequest == request else { return }
-        pdfSearchResult = (request, matches)
     }
 
     @ViewBuilder
@@ -5364,7 +5300,7 @@ struct MobileReader: View {
             let origin = isScrolling || document?.hasAuthoredReadingFlow == true ? sourceAnchor
                 : (textViewportNavigator.visiblePosition(in: pages.entries[position], retaining: sourceAnchor) ?? sourceAnchor)
             let fraction = continuousOrigin?.page == position ? continuousOrigin?.fraction : nil
-            jumpHistory.record(origin, pdf: capturePDFViewport(),
+            jumpHistory.record(origin, pdf: pdfOrigin(viewport: capturePDFViewport()),
                                fraction: fraction, comic: comicNavigator.capture(page: position),
                                publication: publicationPositions.capture(zoom: fixedZoom), textProgress: captureTextScrollProgress(),
                                textMatch: activeTextMatch)
@@ -5439,10 +5375,20 @@ struct MobileReader: View {
     }
 
     private func jumpToPDFDestination(_ destination: MobilePDFDestination) {
-        if let sourceAnchor { jumpHistory.record(sourceAnchor, pdf: capturePDFViewport()) }
+        let viewport = capturePDFViewport()
+        if let current = pdfDestination, current.page == position,
+           current.isShowingSearchTarget(destination, viewport: viewport, applied: pdfNavigator.appliedDestination) {
+            return
+        }
+        if let sourceAnchor { jumpHistory.record(sourceAnchor, pdf: pdfOrigin(viewport: viewport)) }
         jump(destination.page)
         pdfDestination = destination
         saveReaderPosition()
+    }
+
+    private func pdfOrigin(viewport: MobilePDFDestination?) -> MobilePDFDestination? {
+        guard let current = pdfDestination, current.page == position, current.hasSearchMatch else { return viewport }
+        return current.searchOrigin(viewport: viewport, applied: pdfNavigator.appliedDestination)
     }
 
     private func capturePDFViewport() -> MobilePDFDestination? {
@@ -5457,17 +5403,15 @@ struct MobileReader: View {
               let index = pages.index(chapter: origin.anchor.chapter, offset: origin.anchor.offset) else { return }
         jump(index, anchor: origin.anchor, continuousFraction: origin.fraction,
              textProgress: origin.textProgress, textMatch: origin.textMatch)
-        if let occurrence = findOccurrence(matching: origin.textMatch) {
-            selectTextSearchRow(occurrence.hit, request: occurrence.batch.request)
+        let pdfOccurrence = findResults.pdfOccurrence(at: origin.pdf?.searchRow, query: findQuery)
+        if let occurrence = pdfOccurrence ?? findResults.textOccurrence(matching: origin.textMatch, query: findQuery) {
+            selectFindRow(occurrence)
         }
         if let zoom = origin.pdf?.relativeZoom, MobileFixedZoom.range.contains(zoom), zoom != fixedZoom {
             fixedZoom = zoom
             fixedZoomRequest = .init(relative: zoom)
         }
-        pdfDestination = origin.pdf.map {
-            MobilePDFDestination(page: $0.page, bounds: $0.bounds, alignViewport: $0.alignViewport,
-                                 relativeZoom: $0.relativeZoom, outlinePoint: $0.outlinePoint, outlineEntry: $0.outlineEntry)
-        }
+        pdfDestination = origin.pdf?.returnDestination(restoring: pdfOccurrence)
         if document?.format == .cbz { restoreComicViewport(origin.comic, at: index) }
         if let document {
             restorePublicationViewport(origin.publication, in: document)
@@ -7173,26 +7117,24 @@ private struct MobileSearchHitLabel: View {
 
 private struct MobilePDFSearchResults: View {
     let term: String
-    let result: MobilePDFSearch.Results?
-    let displayed: Int
+    let batch: MobileFindResults.Batch?
     let selected: String?
-    let onSelect: (MobilePDFSearch.Hit) -> Void
+    let onSelect: (MobileFindResults.Occurrence) -> Void
 
     var body: some View {
         Group {
             if !term.isEmpty {
-                if let result {
+                if let batch, case .pdf(let result) = batch.matches {
                     if result.hits.isEmpty { Text("没有匹配结果").foregroundStyle(.secondary) }
                     ForEach(Array(result.hits.enumerated()), id: \.element.id) { index, hit in
+                        let number = batch.request.displayed + index + 1
                         Button {
-                            onSelect(hit)
+                            onSelect(.init(batch: batch, index: index))
                         } label: {
-                            let location = hit.fromOCR
-                                ? String(localized: "OCR · 第 \(hit.page + 1) 页")
-                                : String(localized: "第 \(hit.page + 1) 页 · 匹配 \(displayed + index + 1)")
-                            MobileSearchHitLabel(excerpt: hit.excerpt, location: location)
+                            MobileSearchHitLabel(excerpt: hit.excerpt, location: hit.location(number: number))
                         }
                         .accessibilityAddTraits(selected == hit.id ? .isSelected : [])
+                        .accessibilityIdentifier("pdf-find-result-\(number)")
                         .id(hit.id)
                     }
                 } else {
@@ -7212,10 +7154,52 @@ struct MobilePDFDestination {
     var relativeZoom: Double? = nil
     var outlinePoint: ReaderPDFOutlinePoint? = nil
     var outlineEntry: Int? = nil
+    // The row is scoped to the open reader. A saved viewport must not retain the search session.
+    var searchRow: MobileFindResults.Row? = nil
+
+    var hasSearchMatch: Bool { searchRow != nil || searchRange != nil }
+
+    mutating func clearSearchMatch() {
+        searchRow = nil
+        searchRange = nil
+    }
+
+    func isShowingSearchTarget(_ target: Self, viewport: Self?, applied: UUID?) -> Bool {
+        guard let row = searchRow, row == target.searchRow, searchRange == target.searchRange,
+              applied == id, page == target.page, let viewport, viewport.page == page, viewport.alignViewport,
+              let zoom = viewport.relativeZoom, abs(zoom - 1) < 0.0001 else { return false }
+        return viewport.bounds.contains(target.bounds)
+    }
+
+    func searchOrigin(viewport: Self?, applied: UUID?) -> Self {
+        guard applied == id, var viewport, viewport.page == page else { return self }
+        viewport.searchRange = searchRange
+        viewport.searchRow = searchRow
+        return viewport
+    }
+
+    func returnDestination(restoring occurrence: MobileFindResults.Occurrence?) -> Self {
+        // Range-only preview matches remain valid until the reader starts a new search.
+        let restoreMatch = searchRow == nil || occurrence?.row == searchRow
+        return Self(page: page, bounds: bounds, searchRange: restoreMatch ? searchRange : nil,
+                    alignViewport: alignViewport, relativeZoom: relativeZoom, outlinePoint: outlinePoint,
+                    outlineEntry: outlineEntry, searchRow: restoreMatch ? searchRow : nil)
+    }
 
     static func outline(_ point: ReaderPDFOutlinePoint?, page index: Int, in document: PDFDocument, entry: Int? = nil) -> Self? {
         guard point != nil || entry != nil, let page = document.page(at: index) else { return nil }
         return Self(page: index, bounds: page.bounds(for: .cropBox), outlinePoint: point, outlineEntry: entry)
+    }
+}
+
+extension MobileFindResults.Occurrence {
+    func pdfDestination(in document: PDFDocument) -> MobilePDFDestination? {
+        guard case .pdf(let result) = batch.matches, result.hits.indices.contains(index) else { return nil }
+        let hit = result.hits[index]
+        guard let page = document.page(at: hit.page) else { return nil }
+        // OCR and text outside the crop box can only be located at page level.
+        return MobilePDFDestination(page: hit.page, bounds: hit.bounds ?? page.bounds(for: .cropBox),
+                                    searchRange: hit.bounds == nil ? nil : hit.range, searchRow: row)
     }
 }
 
@@ -7338,13 +7322,16 @@ struct NativePDFPage: UIViewRepresentable {
     func updateUIView(_ view: PDFView, context: Context) {
         (view as? FittingPDFView)?.readerKeyActions = keyActions
         context.coordinator.onDestinationApplied = { [weak navigator] id in navigator?.appliedDestination = id }
-        if view.document !== document {
+        if view.document !== document || context.coordinator.startupDestination != nil {
             context.coordinator.startupDestination = destination
         }
         context.coordinator.sync(view, document: document, index: index, mode: displayMode, zoomRequest: zoomRequest,
                                  onZoomChanged: onZoomChanged, onPageChanged: onPageChanged)
         context.coordinator.onSelectionChanged = onSelectionChanged
         context.coordinator.showHighlights(highlights, in: view)
+        if destination?.searchRange == nil, view.highlightedSelections?.isEmpty == false {
+            view.highlightedSelections = nil
+        }
         navigator?.view = view
         if context.coordinator.startupDestination != nil {
             context.coordinator.scheduleStartupDestination(in: view)

@@ -782,7 +782,7 @@ struct MobilePublicationProgress: Codable, Hashable {
 struct MobileJumpHistory {
     struct Origin {
         let anchor: ReadingPosition
-        let pdf: MobilePDFDestination?
+        var pdf: MobilePDFDestination?
         let fraction: CGFloat?
         let comic: MobileComicViewport?
         let publication: MobilePublicationViewport?
@@ -847,6 +847,17 @@ struct MobileJumpHistory {
     }
 
     var canReturn: Bool { !points.isEmpty }
+    var hasPDFSearchMatches: Bool { points.contains { $0.pdf?.hasSearchMatch == true } }
+
+    @discardableResult
+    mutating func clearPDFSearchMatches() -> Bool {
+        var changed = false
+        for index in points.indices where points[index].pdf?.hasSearchMatch == true {
+            points[index].pdf?.clearSearchMatch()
+            changed = true
+        }
+        return changed
+    }
 
     mutating func record(_ origin: ReadingPosition, pdf: MobilePDFDestination? = nil,
                          fraction: CGFloat? = nil, comic: MobileComicViewport? = nil,
