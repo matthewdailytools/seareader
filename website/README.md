@@ -22,6 +22,8 @@ Windows 可使用 `python -B scripts/with-scratch.py node website/workflow.mjs p
 
 原生端复用同一个 WorkOS 回调地址，通过系统浏览器登录，再使用应用持有的验证器兑换自己的设备会话。接口见[账号与设备](SYNC-API.md#账号与设备)。
 
+修改回调前先在 WorkOS 左上角确认项目为 **SeaReader**、环境为 **Staging**，再在 Applications 中核对该应用的 Client ID 与本地 `WORKOS_CLIENT_ID` 一致。账号下其他项目的 Users 链接会直接打开各自的环境。应用的 Redirects 管理回调，Authentication → Features 管理自助注册和候补名单。可用 `scripts/with-scratch.sh node website/workflow.mjs check` 在临时数据库验证模拟登录、同步与逐设备退出。该命令不使用本地真实身份，实测回调需另运行 `preview`。
+
 2026-12-11 为 SeaReader 建立独立 WorkOS Staging 项目。两个登记地址为 `https://localhost:8787/auth/callback` 和 `https://seareader-staging.onlinefreetools.org/auth/callback`，后者是默认回调。本地预览使用新项目，托管注册和登录入口均返回 HTTP 200。用保留示例域名的一次性身份实测 WorkOS API 注册、验证邮箱和再次登录，随后确认该测试身份已清理。[WorkOS 测试邮箱文档](https://workos.com/docs/email#testing-with-example-domains)
 
 通过项目专用链接可直接进入 SeaReader Staging 的回调设置。若从 keybox 的 Users 页面进入，先用左上角项目菜单切换到 SeaReader。 [SeaReader Staging 回调设置](https://dashboard.workos.com/environment_01M9H8FQ66PSZZ3A6YQV84B171/applications/app_01M9H8FQEW6N2GWGAP1H1ZRYSS/redirects)
