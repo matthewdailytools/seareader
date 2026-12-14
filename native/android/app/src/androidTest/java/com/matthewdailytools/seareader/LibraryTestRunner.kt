@@ -5436,13 +5436,22 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun readerMatchButton(activity: Activity, direction: Int, enabled: Boolean): AccessibilityNodeInfo {
+    private fun readerMatchButton(activity: Activity, direction: Int, enabled: Boolean): Rect {
         val title = activity.getString(if (direction < 0) R.string.previous_search_match else R.string.next_search_match)
-        return waitForAccessibilityNode(title) { it.isVisibleToUser && it.isEnabled == enabled && it.contentDescription?.toString() == title }
+        // On API 26 the active accessibility window can still be the dismissed results
+        // dialog. Read the visible button in the resumed reader, then tap its screen bounds.
+        return waitForReaderView(activity, "$title enabled=$enabled") { view ->
+            if (!activity.hasWindowFocus() || !view.isClickable || view.contentDescription?.toString() != title ||
+                view.isEnabled != enabled) return@waitForReaderView null
+            val node = view.createAccessibilityNodeInfo()
+            val bounds = Rect().also(node::getBoundsInScreen)
+            bounds.takeIf { !it.isEmpty && node.isVisibleToUser && node.isEnabled == enabled &&
+                node.contentDescription?.toString() == title }
+        }
     }
 
     private fun tapReaderMatch(activity: Activity, direction: Int) {
-        val bounds = Rect().also(readerMatchButton(activity, direction, enabled = true)::getBoundsInScreen)
+        val bounds = readerMatchButton(activity, direction, enabled = true)
         check(!bounds.isEmpty)
         tapReaderScreenPoint(bounds.centerX(), bounds.centerY())
     }
@@ -5472,6 +5481,8 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun verifyPdfAdjacentFind(): String {
+        // The fixture uses the PDFBox fallback before MainActivity.onCreate on older systems.
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(targetContext)
         val fixture = pdfSearchBatchFixture() + "\n% ${UUID.randomUUID()}\n".encodeToByteArray()
         val term = "query"
         val recognized = mapOf(1 to "scanned query")
@@ -5530,16 +5541,22 @@ class LibraryTestRunner : Instrumentation() {
                             }
                         }
                         if (number == null) {
-                            check(listOf(R.string.previous_search_match, R.string.next_search_match).none { resource ->
-                                uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(activity.getString(resource))
-                                    .orEmpty().any { it.isVisibleToUser }
-                            })
+                            runOnMainSync {
+                                val controls = ArrayList<View>()
+                                for (resource in listOf(R.string.previous_search_match, R.string.next_search_match)) {
+                                    activity.window.decorView.findViewsWithText(controls, activity.getString(resource),
+                                        View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+                                }
+                                check(controls.none { it.isShown }) { "A stale PDF navigation button is still visible" }
+                            }
                         } else {
                             readerMatchButton(activity, -1, enabled = number > 1)
                             readerMatchButton(activity, 1, enabled = number < hits.size)
                             if (hit?.fromOcr == true) {
                                 val label = activity.getString(R.string.ocr_page, hit.page + 1)
-                                waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.toString() == label }
+                                waitForReaderView(activity, label) { view ->
+                                    view.takeIf { it is TextView && it.text.toString() == label && it.getGlobalVisibleRect(Rect()) }
+                                }
                             }
                             if (checkList) {
                                 reopenSelected(number)
@@ -5549,7 +5566,7 @@ class LibraryTestRunner : Instrumentation() {
                         }
                     }
                     fun backTo(number: Int?) {
-                        click(R.string.return_to_origin)
+                        clickMultilingualControl(activity, R.string.return_to_origin)
                         expect(number, checkList = true)
                     }
                     expect(null)
@@ -5593,7 +5610,7 @@ class LibraryTestRunner : Instrumentation() {
                     enterMultilingualSearch(activity, "queryX")
                     click(R.string.cancel)
                     waitForReaderView(activity, "draft dismissed") { activity.takeIf { it.hasWindowFocus() } }
-                    click(R.string.return_to_origin)
+                    clickMultilingualControl(activity, R.string.return_to_origin)
                     waitForReaderView(activity, "draft retained at hit 2") { view ->
                         Unit.takeIf { view is FixedPageView && activity.hasWindowFocus() && paint.matches(view, hits[1].bounds) }
                     }

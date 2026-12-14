@@ -7647,3 +7647,17 @@ iPhone 16 Pro 模拟器 iOS 18.1，arm64 Release 实装可执行文件 SHA-256 `
 - iPad 的 `--pdf-find-step-only` **5／5** 通过。首轮点查找未打开面板，改用控件中心的实际触点后，首末处、跨批和跨页的选区、列表选中项、清空与连续返回均与 iPhone 一致，原书无改写。
 - 两台设备的 `--reader-find-continuity-only` **2／2** 通过。首轮 iPhone 的键盘搜索键在无障碍树中存在，坐标却超出可视窗口。将 [TXT 测试](native/ios/UITests/MultilingualReadingTests.swift) 改为在当前输入框发送回车。实际选中第二批第 271 处，重开面板确认选中行可见，再选第 291 处，连续返回第 271 处和开头，末次返回后不残留历史按钮。
 - 复跑使用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 加上对应单项参数。本轮仅调整 UI 测试操作。
+
+### Android 8.0、14 和 15 的阅读交互复验（2026-12-14）
+
+三台隔离模拟器用同一未签名 Release APK `f37e69d8fa51d775425db30810b703b3ff8ce43d9b6a49d7121ab8098e26aaf7` 的测试签名副本。每次安装前校验 APK 内容及 16 KB ZIP 对齐。入口为 [Android 多语言脚本](native/tests/verify_android_multilingual.py)，测试实现见 [LibraryTestRunner](native/android/app/src/androidTest/java/com/matthewdailytools/seareader/LibraryTestRunner.kt)。
+
+| 设备 | 验收范围 | 结果 |
+| --- | --- | --- |
+| Android 15 Pixel 6 | `--device phone --reader-interactions-only` | 5 组通过 |
+| Android 14 Pixel Tablet | `--device tablet --reader-interactions-only` | 5 组通过 |
+| Android 8.0 Pixel 2 | `--device api26 --pdf-find-step-only` | PDF 专项通过 |
+
+- 手机和平板的五组分别覆盖 PDF 查找、TXT 与流式 EPUB 查找、键盘和触摸书签、选中文字查找、普通复制和带出处复制。书签检查含 v29 迁移及 TXT、EPUB、PDF 页注。选词和复制覆盖 TXT、横排与竖排 EPUB、PDF，复查原文定位和无新增标注。
+- Android 14 在启动 Activity 前生成预期值，第一次未初始化 PDFBox。测试准备阶段补齐后通过。Android 8 在结果弹窗关闭后偶发无法获取当前无障碍窗口。测试改为读取可见原生按钮自身的无障碍信息并按实际屏幕坐标触摸，返回操作通过当前阅读器控件触发。复跑第 250 与 251 处、F3 与 Shift+F3、第 255 处与 OCR、重建、草稿、清空及改词均通过。手机和平板先前使用全局无障碍树定位，最后这项测试定位调整只在 Android 8 重跑。
+- Android 8 重试时模拟器将新建分区扩为 6 GB，磁盘一度不足。最终运行在临时目录复制 SDK 的初始用户镜像，使用模拟器随附的 `e2fsck` 和 `resize2fs` 预建 2 GB 数据分区后运行同一专项，退出码为 0。SDK 镜像和共享缓存保持原样。
