@@ -23,6 +23,15 @@ final class OCRFilesAcceptance: XCTestCase {
         let found = NSPredicate { _, _ in (editor.value as? String)?.contains("SILVER LIGHTHOUSE") == true }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: found, object: nil)],
                                       timeout: 25), .completed, app.debugDescription)
+        let chooseFile = app.buttons["选择图片"].firstMatch
+        XCTAssertTrue(chooseFile.waitForExistence(timeout: 15), app.debugDescription)
+        chooseFile.tap()
+        let cancel = app.buttons.matching(
+            NSPredicate(format: "label IN %@", ["取消", "Cancel"])).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 15), app.debugDescription)
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10), app.debugDescription)
+        print("APPLE_MULTILINGUAL_OCR_FILES_CANCELLED")
         let copy = app.buttons["复制"].firstMatch
         XCTAssertTrue(copy.waitForExistence(timeout: 15))
         copy.tap()

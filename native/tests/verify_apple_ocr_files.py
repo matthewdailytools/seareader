@@ -93,7 +93,9 @@ def main():
                     f"-only-testing:SeaReaderMultilingualUITests/OCRFilesAcceptance/{test}",
                 ], log, label=label)
                 output = log.read_text()
-                markers = ("PHOTO_COPIED",) if args.photos_only else ("TEXT_COPIED", "BLANK_REJECTED", "BROKEN_REJECTED")
+                markers = ("FILES_CANCELLED", "PHOTO_COPIED") if args.photos_only else (
+                    "TEXT_COPIED", "BLANK_REJECTED", "BROKEN_REJECTED",
+                )
                 for marker in markers:
                     if f"APPLE_MULTILINGUAL_OCR_{marker}" not in output:
                         raise RuntimeError(f"{label} did not verify {marker}")
