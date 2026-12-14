@@ -7327,3 +7327,9 @@ iPad Pro 11 英寸 M4 隔离模拟器使用 Release `ee8f4eae7a0011a0125413e1e33
 **最低支持版本的 PDF OCR 查找。** Android 8.0（API 26）Pixel 2 的隔离模拟器使用同一 Release APK，执行 `--device api26 --ocr-find-invalidation-only`。取消清除、原样保存、确认清除、改写、重新查找和返回原位均通过。第 3 页 OCR、第 1 页原生文字及 PDF 原件字节通过核对。专项报告包含完成标记，仪器结果码为 −1，脚本退出码为 0。
 
 **Android 14 平板在 200% 系统字号下的分屏。** Pixel Tablet 隔离模拟器安装 Release APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。繁体 Big5 TXT、日文竖排 EPUB 与阿拉伯文 RTL TXT／EPUB 均通过 **4／4**。与系统「设置」实际并排后，四次窗口均由 2560 缩至 1270 像素，再通过拖动系统分隔线恢复 2560 像素。缩窄后从界面树核对第二章的原句和目录，复原则再次核对正文。日文另验证全宽恢复前后的可见段落交集和原书第 23 页。本轮验证系统无障碍树能回读正文，TalkBack 语音仍需单独验收。用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --system-split-only --split-large-text --apk <当前 APK>` 复跑，退出码为 0。
+
+### SYS-01 Android 15 分屏后恢复 TalkBack 日文正文焦点
+
+Android 15 Pixel Tablet 的隔离模拟器持续启用 TalkBack 和触摸探索，以独立仪器读取系统焦点。从原生阅读器单页模式聚焦日文竖排 EPUB 的「日本語の読み始め。」。旧 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1` 和系统「设置」真实并排后，阅读器仍为活动窗口，宽度为 1270 像素，但焦点落到「返回」。修订版在失去窗口焦点时保存之前聚焦的正文锚点，仅在书目及原文视口仍匹配时交给原有恢复流程。
+
+修订 Release 复跑通过。进入系统分屏及退出恢复全宽后，均自动回到同一句日文正文，测试未再次对正文请求焦点。仪器结果码为 −1，脚本退出码为 0。用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-split-focus-only` 复跑。本轮实测系统焦点，未录制 TalkBack 音频。临时构建、签名、样书和模拟器已清理。

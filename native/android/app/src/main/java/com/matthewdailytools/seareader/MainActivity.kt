@@ -255,6 +255,7 @@ class MainActivity : Activity() {
     private var restoringReaderTextFocus: Pair<String, String>? = null
     private var readerTextFocusBeforeThemeChange: Pair<String, String>? = null
     private var restoringVerticalReadingFocus: VerticalReadingAccessibility.Anchor? = null
+    private var verticalReadingFocusBeforeWindowLoss: VerticalReadingAccessibility.Anchor? = null
     private var readerTextSelection: ActionMode? = null
     private data class ReaderSwipe(
         val x: Float, val y: Float, val time: Long, val edge: Boolean?, val rightToLeft: Boolean,
@@ -799,17 +800,11 @@ class MainActivity : Activity() {
         val focusedText = readerTextFocusBeforeThemeChange?.takeIf { it.first == current?.id } ?: focusedReaderText()
         focusedText?.let { out.putString("readerFocusedText", it.second) }
         out.putInt("readerWidthDp", resources.configuration.screenWidthDp)
-        val source = (document as? Epub)?.screenText
-        val book = current?.id
-        if (source != null && book != null && Build.VERSION.SDK_INT >= 34 && hasWindowFocus() &&
-            getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) {
-            val body = readerBody as? FrameLayout
-            val viewport = source.offset(page, readerSourceOffset)
-            if (body != null && viewport != null) {
-                VerticalReadingAccessibility.capture(measuredVerticalFocusLeaves(body), source, book, viewport)
-                    ?.let { out.putBundle("readerVerticalFocus", it.save()) }
+        val verticalFocus = if (hasWindowFocus()) captureVerticalReadingFocus()
+            else verticalReadingFocusBeforeWindowLoss?.takeIf {
+                it.book == current?.id && it.viewport == (document as? Epub)?.screenText?.offset(page, readerSourceOffset)
             }
-        }
+        verticalFocus?.let { out.putBundle("readerVerticalFocus", it.save()) }
         out.putString("shelfQuery", query)
         out.putBoolean("shelfFavorites", favorites)
         out.putBoolean("seriesMode", seriesMode)
@@ -902,6 +897,7 @@ class MainActivity : Activity() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
+        verticalReadingFocusBeforeWindowLoss = if (hasFocus) null else captureVerticalReadingFocus()
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus && document != null) cancelReaderFontPinch()
         if (hasFocus) {
@@ -4536,6 +4532,16 @@ class MainActivity : Activity() {
             val leaf = leaves.getChildAt(index) as? VerticalPublicationWebView ?: return@mapNotNull null
             leaf.measuredSourceRange?.takeIf { leaf.readyForPageTurn && !it.isEmpty() }?.let { leaf to it }
         }
+    }
+
+    private fun captureVerticalReadingFocus(): VerticalReadingAccessibility.Anchor? {
+        if (Build.VERSION.SDK_INT < 34 ||
+            !getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) return null
+        val source = (document as? Epub)?.screenText ?: return null
+        val book = current?.id ?: return null
+        val body = readerBody as? FrameLayout ?: return null
+        val viewport = source.offset(page, readerSourceOffset) ?: return null
+        return VerticalReadingAccessibility.capture(measuredVerticalFocusLeaves(body), source, book, viewport)
     }
 
     private fun restoreVerticalReadingFocus(body: FrameLayout, back: View, doc: NativeDocument) {

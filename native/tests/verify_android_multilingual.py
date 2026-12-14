@@ -2055,7 +2055,8 @@ def enable_talkback(adb):
 
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *,
                    pdf_outline_position_only=False, large_text=False, appearance_only=False,
-                   system_theme_only=False, theme_accessibility_only=False, direction_only=False, horizontal_selection=False,
+                   system_theme_only=False, theme_accessibility_only=False, talkback_split_focus_only=False,
+                   direction_only=False, horizontal_selection=False,
                    vertical_reflow_only=False, epub_illustration_viewer_only=False, large_txt_index_only=False,
                    measured_txt_only=False, authored_epub_direction_only=False,
                    large_txt_import_only=False, import_integrity_only=False, system_split_assets=None,
@@ -2107,7 +2108,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
         try:
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
-            if ((system_split_assets is not None and key == "tablet35") or
+            if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
                     ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only or vertical_inline_note_only
                       or vertical_authored_scroll_note_only or fixed_epub_geometry_note_only or fixed_epub_selection_note_only
                       or fixed_epub_fragments_only
@@ -2469,6 +2470,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if appearance_only or system_theme_only:
                 verify_reader_appearance(adb, cold_assets, system_only=system_theme_only)
                 return
+            if talkback_split_focus_only:
+                enable_talkback(adb)
+                output = instrument(adb, "-e", "multilingual_reader_mode", "talkback-split-focus")
+                if "PASS: TalkBack retained Japanese text focus through system split and return" not in output:
+                    raise RuntimeError(f"{key} did not verify the split-screen TalkBack focus")
+                return
             if theme_accessibility_only or talkback_theme_only or talkback_text_focus_only or talkback_shelf_actions_only:
                 mode = "theme-accessibility"
                 talkback = talkback_theme_only or talkback_text_focus_only or talkback_shelf_actions_only
@@ -2709,6 +2716,8 @@ def main():
                        help="Download Chinese and Japanese models and verify cold offline translation")
     modes.add_argument("--talkback-theme-only", action="store_true",
                        help="Verify TalkBack can focus reader text across paper and system theme changes")
+    modes.add_argument("--talkback-split-focus-only", action="store_true",
+                       help="Verify the Japanese text focus through real Android 15 tablet split screen")
     modes.add_argument("--talkback-text-focus-only", action="store_true",
                        help="Verify automatic TalkBack focus restoration in native TXT after a system theme change")
     modes.add_argument("--talkback-shelf-actions-only", action="store_true",
@@ -2802,6 +2811,8 @@ def main():
         parser.error("--system-split-only requires a tablet profile")
     if args.split_large_text and not args.system_split_only:
         parser.error("--split-large-text requires --system-split-only")
+    if args.talkback_split_focus_only and args.device != "tablet35":
+        parser.error("--talkback-split-focus-only requires --device tablet35")
     if args.vertical_dock_accessibility_diagnostic and args.device not in ("tablet", "tablet35"):
         parser.error("--vertical-dock-accessibility-diagnostic requires --device tablet or tablet35")
     if args.wifi_download_policy and (not args.native_only or args.download_fixture_port is None
@@ -2924,6 +2935,7 @@ def main():
                                pdf_outline_position_only=args.pdf_outline_position_only,
                                large_text=args.large_text_only, appearance_only=args.appearance_only,
                                theme_accessibility_only=args.theme_accessibility_only,
+                               talkback_split_focus_only=args.talkback_split_focus_only,
                            system_theme_only=args.system_theme_only, direction_only=args.direction_only,
                            horizontal_selection=args.horizontal_selection_only, vertical_reflow_only=args.vertical_reflow_only,
                                epub_illustration_viewer_only=args.epub_illustration_viewer_only,

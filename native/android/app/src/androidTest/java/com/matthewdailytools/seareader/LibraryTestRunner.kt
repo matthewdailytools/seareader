@@ -281,6 +281,7 @@ class LibraryTestRunner : Instrumentation() {
                         probeVerticalDockAccessibility(multilingual.substringAfterLast('-'))
                     "theme-accessibility" -> verifyMultilingualThemeAccessibility()
                     "talkback-theme" -> verifyMultilingualThemeAccessibility(talkBack = true)
+                    "talkback-split-focus" -> verifyTalkBackSplitFocus()
                     "talkback-text-focus" -> verifyMultilingualThemeAccessibility(talkBack = true, restoreTextFocus = true)
                     "talkback-shelf-actions" -> verifyShelfActionsAccessibility()
                     "localized-preview" -> verifyLocalizedPreviewRecovery()
@@ -2081,6 +2082,67 @@ class LibraryTestRunner : Instrumentation() {
             "Vertical dock diagnostic found missing text or hosts in the system or local WebView tree"
         }
         return "Vertical dock diagnostic observed accessible text in all $checked measured leaves"
+    }
+
+    private fun verifyTalkBackSplitFocus(): String {
+        val automation = getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val accessibility = targetContext.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        check(accessibility.isTouchExplorationEnabled)
+        fun shell(command: String): String = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            automation.executeShellCommand(command)
+        ).bufferedReader().use { it.readText() }
+        fun task(packageName: String): Int = Regex("""ActivityRecord\{[^\n]*? ${Regex.escape(packageName)}/\S+ t(\d+)\}""")
+            .find(shell("dumpsys activity activities"))?.groupValues?.get(1)?.toInt()
+            ?: error("No task for $packageName")
+        fun split(command: String) = shell("dumpsys activity service SystemUIService WMShell splitscreen $command")
+        fun focusPassage(node: AccessibilityNodeInfo?, marker: String): Boolean {
+            if (node == null) return false
+            if (node.isVisibleToUser && node.text?.contains(marker) == true &&
+                node.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)) return true
+            return (0 until node.childCount).any { focusPassage(node.getChild(it), marker) }
+        }
+        fun waitForFocus(phase: String, marker: String, allowInitialFocus: Boolean = false, width: (Int) -> Boolean) {
+            var last = ""
+            repeat(120) {
+                val root = automation.rootInActiveWindow
+                val bounds = Rect()
+                root?.getBoundsInScreen(bounds)
+                val focus = root?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+                last = "package=${root?.packageName} bounds=$bounds focus=${focus?.text ?: focus?.contentDescription}"
+                if (root?.packageName?.toString() == targetContext.packageName && width(bounds.width())) {
+                    if (focus?.text?.contains(marker) == true) return
+                    if (allowInitialFocus) focusPassage(root, marker)
+                }
+                SystemClock.sleep(100)
+            }
+            error("$phase: the reader did not restore the visible Japanese passage $marker ($last)")
+        }
+        shell("wm user-rotation lock 0")
+        shell("am start -W -a android.settings.SETTINGS")
+        val settings = task("com.android.settings")
+        val file = "ja-vertical.epub"
+        val data = context.assets.open("multilingual/$file").use { it.readBytes() }
+        val sample = context.assets.open("multilingual/manifest.json").bufferedReader().use { JSONArray(it.readText()) }
+        val marker = (0 until sample.length()).map(sample::getJSONObject)
+            .single { it.getString("name") == "ja-vertical" }.getString("first")
+        withResumedTestBook(file, data, "OFF", ReaderLayout.SINGLE) {
+            val bounds = Rect()
+            automation.rootInActiveWindow.getBoundsInScreen(bounds)
+            val fullWidth = bounds.width()
+            check(fullWidth >= 2000)
+            val reader = task(targetContext.packageName)
+            waitForFocus("before split", marker, allowInitialFocus = true) { it == fullWidth }
+            try {
+                val transition = split("moveToSideStage $settings 1")
+                val focusTask = shell("am task focus $reader")
+                sendStatus(1, Bundle().apply { putString("stream", "\nTALKBACK SPLIT setup: $transition $focusTask\n") })
+                waitForFocus("in split", marker) { it in 1 until fullWidth - 100 }
+            } finally {
+                split("exitSplitScreen $reader")
+            }
+            waitForFocus("after split", marker) { it == fullWidth }
+        }
+        return "PASS: TalkBack retained Japanese text focus through system split and return"
     }
 
     private fun verifyMultilingualThemeAccessibility(talkBack: Boolean = false, restoreTextFocus: Boolean = false): String {
