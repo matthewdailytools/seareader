@@ -542,7 +542,8 @@ function startAccount(root) {
     const panel = node('section', '', 'account-conflicts')
     panel.append(node('h4', t('conflictTitle')))
     const resolve = candidateId => {
-      const change = operation('progress.resolve', book.id, position?.rev ?? 0, { candidateId }, book.restoredAtRev)
+      const change = operation('progress.resolve', book.id, position?.rev ?? 0,
+        { candidateId, candidateCount: conflicts.length }, book.restoredAtRev)
       perform(account => saveOperation(account, change, 'chosenPosition'))
     }
     if (position) {

@@ -54,6 +54,10 @@ function normalize(op) {
   } else if (action === "resolve") {
     if (value.candidateId !== null && !isId(value.candidateId)) return null;
     payload = { candidateId: value.candidateId };
+    if (value.candidateCount !== undefined) {
+      if (!integer(value.candidateCount, 1)) return null;
+      payload.candidateCount = value.candidateCount;
+    }
   } else {
     if (kind === "progress" && value.bookId !== id) return null;
     const anchor = anchorFor(format, value.anchor);
@@ -161,6 +165,10 @@ function planOperation(op, { row, book, deviceName, conflicts }) {
     if (!current || !conflicts.length || (payload.candidateId !== null && !selected)) {
       return { result: done("conflict", "candidate_missing") };
     }
+    // Candidates are append-only until a resolution advances progress.rev or the book is replaced.
+    if (payload.candidateCount !== undefined && conflicts.length !== payload.candidateCount) {
+      return { result: done("conflict", "candidates_changed") };
+    }
     payload = selected ? JSON.parse(selected.payload) : JSON.parse(row.payload);
     payload = { anchor: payload.anchor, ...(payload.percent === undefined ? {} : { percent: payload.percent }) };
     writes = conflicts.map((candidate) => ({ kind: "conflict", id: candidate.id, bookId,
@@ -184,6 +192,12 @@ function commitOperation(db, who, op, requestHash, context, plan) {
   if (context.book) {
     conditions.push(`EXISTS (SELECT 1 FROM sync_records WHERE account_id = ? AND kind = 'book' AND id = ? AND rev = ?)`);
     values.push(accountId, context.book.id, context.book.rev);
+  }
+  if (op.action === "resolve" && op.payload.candidateCount !== undefined && plan.writes) {
+    // A stale progress.set can add a candidate without advancing progress.rev between the read and this batch.
+    conditions.push(`(SELECT COUNT(*) FROM sync_records WHERE account_id = ? AND kind = 'conflict'
+      AND book_id = ? AND deleted = 0) = ?`);
+    values.push(accountId, op.bookId, op.payload.candidateCount);
   }
   const statements = [db.prepare(`INSERT INTO sync_receipts (account_id, op_id, request_hash, nonce, result)
     SELECT ?, ?, ?, ?, ? WHERE ${conditions.join(" AND ")} ON CONFLICT DO NOTHING`)

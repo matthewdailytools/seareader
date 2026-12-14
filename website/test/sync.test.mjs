@@ -210,6 +210,55 @@ test("one concurrent progress write wins and the other can be chosen by a differ
   assert.deepEqual((await laptop.snapshot()).conflicts, []);
 });
 
+test("resolving a position never clears an unseen candidate at the same progress revision", async (t) => {
+  const { laptop, tablet } = await fixture(t);
+  await laptop.push(book("shelf"), progress("current", 0, 10));
+  await tablet.push(progress("first", 0, 20));
+  const choice = (opId, candidateId, candidateCount) =>
+    operation("progress.resolve", bookId, opId, 1, { candidateId, candidateCount });
+  const stale = choice("select-first", "first", 1);
+  const keep = choice("keep", null, 1);
+  await tablet.push(progress("second", 0, 30));
+  const before = await laptop.snapshot();
+  assert.equal(before.conflicts.length, 2);
+  assert.equal(before.progress[0].rev, 1);
+  for (const op of [stale, keep, stale]) {
+    const [receipt] = await laptop.push(op);
+    assert.equal(receipt.status, "conflict");
+    assert.equal(receipt.code, "candidates_changed");
+  }
+  for (const count of [0, 1.5, "2", null]) {
+    const [receipt] = await laptop.push(choice("invalid-count", null, count));
+    assert.equal(receipt.code, "invalid_operation");
+  }
+  assert.deepEqual(await laptop.snapshot(), before);
+  const [chosen] = await laptop.push(choice("confirm", "second", 2));
+  assert.equal(chosen.status, "applied");
+  assert.deepEqual(chosen.entity.anchor, anchor(30));
+  assert.deepEqual((await laptop.snapshot()).conflicts, []);
+});
+
+test("a concurrent position survives whether it arrives before or after a reviewed choice", async (t) => {
+  const { laptop, tablet } = await fixture(t);
+  await laptop.push(book("shelf"), progress("current", 0, 10));
+  await tablet.push(progress("shown", 0, 20));
+  const choice = operation("progress.resolve", bookId, "keep-reviewed", 1, { candidateId: null, candidateCount: 1 });
+  const [[chosen], [incoming]] = await Promise.all([
+    laptop.push(choice), tablet.push(progress("incoming", 0, 30)),
+  ]);
+  assert.equal(incoming.code, "progress_conflict");
+  const snapshot = await laptop.snapshot();
+  assert.deepEqual(snapshot.progress[0].anchor, anchor(10));
+  if (chosen.status === "applied") {
+    assert.deepEqual(snapshot.conflicts.map(row => row.id), ["incoming"]);
+    assert.equal(snapshot.progress[0].rev, 2);
+  } else {
+    assert.equal(chosen.code, "candidates_changed");
+    assert.deepEqual(snapshot.conflicts.map(row => row.id).sort(), ["incoming", "shown"]);
+    assert.equal(snapshot.progress[0].rev, 1);
+  }
+});
+
 test("deleted bookmarks and books remain deleted when an old device retries", async (t) => {
   const { laptop, tablet } = await fixture(t);
   await laptop.push(book("add-book"), progress("save-position", 0, 4), bookmark("save-bookmark"));

@@ -36,7 +36,7 @@ Web 客户端和原生客户端从 `/api/v1/` 发起请求，使用 `Secure`、`
 | `book.delete` | `id` 为书目 ID，传当前 `baseRev`。删除云书目及所属记录。 |
 | `book.restore` | 用户确认后重新加入一本已删除的书。`value` 与 `book.upsert` 一致。`baseRev` 使用 `record_deleted` 返回的已删除版本，并提交新的 `opId`。 |
 | `progress.set` | `id` 为书目 ID。`value` 含 `bookId`、`anchor` 和可选 `percent`。过期版本的不同位置成为冲突候选。 |
-| `progress.resolve` | `value` 含 `candidateId`，值为 `null` 时保留当前进度。需要当前进度的 `baseRev`。 |
+| `progress.resolve` | `value` 含 `candidateId`，值为 `null` 时保留云端进度。传入用户看到的进度版本 `baseRev` 及该书的候选总数 `value.candidateCount`。有新候选时返回 `conflict / candidates_changed`，刷新后请用户重新选择。兼容未发送候选总数的旧客户端。 |
 | `bookmark.upsert` | `id` 为稳定书签 ID。`value` 含 `bookId`、`anchor`、`label`。同一书签的版本冲突返回现有记录。 |
 | `bookmark.delete` | 传书签 ID 和当前 `baseRev`。 |
 
