@@ -7323,3 +7323,5 @@ iPad Pro 11 英寸 M4 隔离模拟器使用 Release `ee8f4eae7a0011a0125413e1e33
 **iPhone 关闭阅读器 OCR 后保留页码。** iPhone 16 Pro 的 iOS 18.1 隔离模拟器以 Release 运行同一两页 PDF，从阅读进度跳到第 2 页，打开再关闭原生 OCR 面板后，进度仍为第 2／2 页。完整专项同时通过 PDF 选区笔记、冷启动打开无高亮笔记、缩放 133% 时打开薄荷绿笔记，以及缩放 300% 时从裁切正文打开笔记。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --pdf-selection-note-only`，退出码为 0。隔离模拟器、样书和构建已清理。
 
 **Android 平板 PDF 的 OCR 查找更新。** Android 14 Pixel Tablet 的隔离模拟器安装 Release APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`。从 PDF 第 2 页取消清除或原样保存，旧命中仍能打开。确认清除或替换后，更新旧命中并保留原查询，从新命中返回原位有效。第 3 页的 OCR、第 1 页的 PDF 原生文字及入库原件字节均保留。两次首轮在关闭确认框后立即读取仍在切换的无障碍窗口，未能取得编辑框。验收改为等编辑框可见，不依赖空框的占位提示。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --ocr-find-invalidation-only --apk <当前 APK>`，退出码为 0，报告包含 OCR 专项完成标记。
+
+**最低支持版本的 PDF OCR 查找。** Android 8.0（API 26）Pixel 2 的隔离模拟器使用同一 Release APK，执行 `--device api26 --ocr-find-invalidation-only`。取消清除、原样保存、确认清除、改写、重新查找和返回原位均通过。第 3 页 OCR、第 1 页原生文字及 PDF 原件字节通过核对。专项报告包含完成标记，仪器结果码为 −1，脚本退出码为 0。
