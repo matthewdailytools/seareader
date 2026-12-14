@@ -8109,3 +8109,10 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 冷启动后恢复 18 号字，翻到下一页只写笔记。全部标注有 3 行，书签筛选只列原有 2 行，笔记筛选只列带笔记的书签和独立页笔记。重开编辑器并跳回第二条，核对 TXT 第一章和 EPUB 第三章原文位置 8。两份书的字节、两个书签原 ID、空云名称、页注内容及仅笔记状态逐项核对通过。
 - 未通过的调试轮次单列。小屏第三行在惰性列表视口外，iPad 按整屏坐标滑动又落在弹窗外，改从“已保存”分区标题滑动。另外两次复测在 18.1 的 `XCTAutomationSupport` 日志回调中 SIGSEGV，触发线程均经过系统高日志量隔离。仅在这个 UI 用例启动应用时设置 `OS_ACTIVITY_MODE=disable`，保留所有交互、磁盘断言和正常应用日志配置，重跑两台通过。
 - 已回收本次隔离模拟器、临时书库、生成的样书及两份对应的测试日志回调崩溃报告。独立清理预览无可回收的遗留目录或过期候选包，保留 8 份已固定的 Android 验收包。未使用真机，未重新签发发布包。
+
+### WorkOS 官网撤销手机后四端重连（2026-12-15）
+
+- 在 Chrome 打开 SeaReader / Staging 应用的 Redirect URIs，确认 `https://localhost:8787/auth/callback` 与默认的 `https://seareader-staging.onlinefreetools.org/auth/callback`。给定 Users 链接使用另一环境编号，未更改任一环境。按 `scripts/with-scratch.sh node website/workflow.mjs preview` 启动隔离站点，注册开放，WorkOS 可用，旧邮件验证码入口停用。网页授权跳转到真实 AuthKit 托管页面，HTTP 200，含登录与注册入口。使用本地应用标识核对授权 URL 和本机回调，取消网页授权返回 303。
+- 对本地站点分别以 Windows、macOS、iOS、Android 为设备名调用原生协议，逐次检查独立的客户端和 WorkOS S256 验证、待授权 202、取消回调 303 及再次兑换 410。结束预览后确认端口释放，临时站点及 D1 已清理。
+- 扩展 [四端登录与同步测试](website/test/workos.test.mjs)。在测试提供方和隔离数据库中，Android 退出重登后，再由同一账号的网页设备列出五个会话，按设备 ID 撤销 iOS。旧会话读取和上传进度均为 401。iOS 用新设备 ID 重登后，旧会话仍为 401，设备列表中的 ID 和四端的书目、进度、韩文书签、游标均与预期一致。
+- `scripts/with-scratch.sh node website/workflow.mjs check` 完成 4 条本地迁移、27／27 项自动测试、Wrangler HTTP 冒烟和部署预演。未修改线上数据或部署。此次真实认证到托管页与取消为止，完整线上登录及四端实装同步见[此前记录](#workos-public-all-four-native)。

@@ -62,13 +62,14 @@ async function fixture(t, siteOrigin = origin) {
     return Response.json({ user: grant.user, access_token: "test-provider-access-token" });
   });
 
-  function call(path, { body, browserCookie, requestOrigin = siteOrigin, config = env } = {}) {
+  function call(path, { body, browserCookie, requestOrigin = siteOrigin, config = env,
+                        method = body === undefined ? "GET" : "POST" } = {}) {
     const headers = new Headers();
     if (browserCookie) headers.set("Cookie", browserCookie);
     if (requestOrigin) headers.set("Origin", requestOrigin);
     if (body !== undefined) headers.set("Content-Type", "application/json");
     const request = new Request(`${siteOrigin}${path}`, {
-      method: body === undefined ? "GET" : "POST", headers, body: JSON.stringify(body),
+      method, headers, body: JSON.stringify(body),
     });
     return worker.fetch(request, config);
   }
@@ -169,8 +170,8 @@ test("native WorkOS authorization links the same account and issues exactly one 
   assert.equal((await app.redeem()).status, 410);
 });
 
-test("four native WorkOS logins share a library and signing out only ends one device session", async (t) => {
-  const { native, identity, call } = await fixture(t);
+test("four native WorkOS logins share a library across local sign-out and remote revocation from the website", async (t) => {
+  const { native, identity, call, authorize } = await fixture(t);
   async function signIn(deviceName) {
     const flow = await native({ deviceName });
     const browser = await flow.authorizeBrowser();
@@ -227,6 +228,30 @@ test("four native WorkOS logins share a library and signing out only ends one de
   assert.notEqual(rejoined.deviceId, android.deviceId);
   assert.deepEqual(await rejoined.read("sync/snapshot"), expected);
   assert.equal((await android.api("sync/snapshot")).status, 401);
+
+  const browser = await authorize({ deviceName: "Website" });
+  const session = await browser.callback();
+  const web = await identity(session);
+  assert.equal(web.accountId, ios.accountId);
+  const browserCookie = cookie(session, sessionCookieName).split(";")[0];
+  const listDevices = async () => (await (await call("/api/v1/devices", { browserCookie })).json()).devices;
+  const registered = await listDevices();
+  assert.deepEqual(registered.map((d) => d.name).sort(), [...names, "Website"].sort());
+  assert.deepEqual(registered.filter((d) => d.isCurrent).map((d) => d.id), [web.deviceId]);
+  const target = registered.find((d) => d.name === "iOS");
+  assert.equal(target.id, ios.deviceId);
+  assert.equal((await call(`/api/v1/devices/${target.id}`, { method: "DELETE", browserCookie })).status, 200);
+  assert.equal((await ios.api("sync/snapshot")).status, 401);
+  const operations = [{ opId: crypto.randomUUID(), type: "progress.set", id: bookId, baseRev: next.rev,
+    value: { bookId, anchor: anchor(35) } }];
+  assert.equal((await ios.api("sync/push", { operations })).status, 401);
+  const replacement = await signIn("iOS");
+  assert.notEqual(replacement.deviceId, ios.deviceId);
+  assert.equal(replacement.accountId, web.accountId);
+  assert.equal((await ios.api("sync/snapshot")).status, 401);
+  const current = [windows, mac, rejoined, replacement];
+  assert.deepEqual((await listDevices()).map((d) => d.id).sort(), [web.deviceId, ...current.map((d) => d.deviceId)].sort());
+  for (const device of current) assert.deepEqual(await device.read("sync/snapshot"), expected);
 });
 
 test("native WorkOS authorization rejects cross-origin starts, expired flows, superseded browsers and cancellation", async (t) => {
