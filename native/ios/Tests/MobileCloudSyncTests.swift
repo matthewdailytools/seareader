@@ -29,6 +29,23 @@ final class MobileCloudSyncTests: XCTestCase {
         let downloaded = try XCTUnwrap(mobile.localBook(for: original))
         XCTAssertEqual(try Data(contentsOf: library.url(for: downloaded)), bytes)
 
+        let bookmark = MobileMark(chapter: 0, offset: 8, note: "Original bookmark")
+        library.update(downloaded.id) {
+            $0.location = 0
+            $0.sourcePosition = ReadingPosition(offset: 5)
+            $0.marks = [bookmark]
+        }
+        try FileManager.default.removeItem(at: library.url(for: downloaded))
+        XCTAssertNil(mobile.localBook(for: original))
+        XCTAssertFalse(mobile.originalBelongsToAnotherAccount(original))
+        await mobile.download(original)
+        XCTAssertEqual(mobile.message, .complete)
+        let restored = try XCTUnwrap(mobile.localBook(for: original))
+        XCTAssertEqual(library.books.map(\.id), [downloaded.id])
+        XCTAssertEqual(restored.sourcePosition, ReadingPosition(offset: 5))
+        XCTAssertEqual(restored.marks?.map(\.id), [bookmark.id])
+        XCTAssertEqual(try Data(contentsOf: library.url(for: restored)), bytes)
+
         await mobile.signOut()
         await relay.switchAccount()
         await relay.seedOriginal(bytes)
@@ -43,7 +60,7 @@ final class MobileCloudSyncTests: XCTestCase {
         await mobile.download(sharedDigest)
         XCTAssertEqual(mobile.message, .originalOtherAccount)
         let downloadRequests = await relay.originalDownloads
-        XCTAssertEqual(downloadRequests, 1)
+        XCTAssertEqual(downloadRequests, 2)
         XCTAssertEqual(try Data(contentsOf: library.url(for: downloaded)), bytes)
     }
 

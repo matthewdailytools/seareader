@@ -7401,3 +7401,5 @@ iPad Pro 11 英寸（M4）的 iPadOS 18.1 隔离模拟器运行同一 Release，
 **含原书账号归属提示的 iOS 26.4 覆盖安装。** iPhone 16 Pro 隔离模拟器先安装 `caf0f302` Release，逐本导入并核对繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 的文件哈希。旧版保存三本的末页锚点和书签。覆盖安装当前 Release 后，实装可执行文件 SHA-256 为 `564450e2363be730d2797ee54b0f212fffc47859d34e77e5615f2e1c2c56a316`，原件、三个原文锚点和三条书签记录均保持一致。重开三本分别回到第 16／16、14／14、20／20 页并读到对应末句，日文仍显示原书第 23 页。用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref caf0f302` 复跑，退出码为 0，临时工程、报告、样书和模拟器已清理。
 
 **iOS 原书限制在传输层复核。** 云书架提示与下载入口共用账号归属状态。若下载入口仍收到另一账号的原书请求，直接显示账号关联说明，且不发送请求。原件 ID 与 SHA-256 不一致仍单独按原书校验错误处理。iPhone 16 Pro 的 iOS 18.1 隔离模拟器通过 Release `MobileCloudSyncTests` **12／12**，核对被阻止的下载状态、测试服务请求次数和原件字节。测试使用隔离传输，临时构建与模拟器已清理。
+
+**iOS 原账号恢复缺失的原书。** iPad Pro 11 英寸（M4）的 iPadOS 18.1 隔离模拟器通过 Release `MobileCloudSyncTests` **12／12**。测试删除账号 A 下载的文件，保留设备书目、原文进度与书签。A 重新下载后，原件字节、书目 ID、UTF-16 位置及书签 UUID 均与恢复前一致。切换至也拥有相同哈希原书的账号 B 后，再次请求仍被本机拦截，服务端只收到来自 A 的首次下载与恢复请求。使用隔离测试传输，临时构建和模拟器已清理。
