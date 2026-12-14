@@ -31,13 +31,25 @@ internal class ReaderFindBatch(val page: ReaderFindPage, val matches: ReaderFind
     val next = matches.next?.let { ReaderFindPage(it, page.displayed + matches.hits.size, page) }
 }
 
+// Keep data only while Android replaces the Activity. Results callbacks capture the old
+// Activity and the PDF handle belongs to the old document, so neither may cross this boundary.
+internal class RetainedPdfFind(
+    val book: String?, val preview: Long?, val pages: Int, val draft: String,
+    val queryId: Long, val term: String, val recognized: Map<Int, String>,
+    val occurrence: ReaderFindOccurrence?, val hit: AndroidPdfSearch.Hit?, val history: List<ReaderOrigin>,
+    val batches: List<Batch>
+) {
+    class Batch(val page: ReaderFindPage, val matches: ReaderFindMatches, val selected: Int,
+                val firstVisible: Int, val top: Int, val current: Boolean)
+}
+
 internal sealed interface ReaderFindStep {
     data class Open(val batch: ReaderFindBatch, val index: Int) : ReaderFindStep
     data class Load(val page: ReaderFindPage) : ReaderFindStep
 }
 
 internal class ReaderFindQuery(
-    val id: Long, val term: String, private val recognized: Map<Int, String>, val fixed: Boolean,
+    val id: Long, val term: String, val recognized: Map<Int, String>, val fixed: Boolean,
     private val pdf: File?
 ) {
     val first = ReaderFindPage(if (pdf == null) ReaderOcr.SearchCursor(0, 0) else AndroidPdfSearch.Cursor())

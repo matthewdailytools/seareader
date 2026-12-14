@@ -20,7 +20,7 @@ import java.io.File
 internal object AndroidPdfSearch {
     data class Hit(
         override val page: Int, val bounds: List<RectF>, override val excerpt: String, val ordinal: Int,
-        override val fromOcr: Boolean = false
+        override val fromOcr: Boolean = false, val annotation: Boolean = false
     ) : ReaderFindHit {
         override val canStep get() = fromOcr || bounds.isNotEmpty()
     }

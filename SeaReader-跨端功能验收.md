@@ -7624,3 +7624,11 @@ Android 15 Pixel 6 隔离模拟器安装 Release 测试签名副本，构建报�
 - 在 [WorkOS 测试](website/test/workos.test.mjs) 增加一次完整的四端接力。用模拟的 WorkOS 身份和临时 D1，依次完成四次原生授权、回调和兑换。核对同一账号、四个设备 ID 及当前设备标识。Windows 新建 TXT 书目，Android 取得书目并记录进度，iOS 添加韩文书签，macOS 读取增量并更新进度，四份快照的内容、版本及游标一致。
 - Android 退出后原会话拉取返回 401，其他三个会话仍能读取同一快照。Android 再登录保留账号及书库，设备 ID 更新，旧会话仍为 401。运行 `scripts/with-scratch.sh node website/workflow.mjs check`，**27／27** 通过，HTTP 预览检查和部署预演成功。
 - 另用 `scripts/with-scratch.sh node website/workflow.mjs preview` 读取本机配置，在 HTTPS 预览验证账户页 200、匿名身份 401、允许注册、WorkOS 启用、旧邮件验证码关闭。四个设备名各自取得独立请求，授权入口 302 到 WorkOS，校验 S256、本机回调和授权前兑换 202。结束后确认 8787 端口及临时目录已释放。此轮没有提交账号、修改线上配置或部署，真实客户端结果见[四端同账号验收](#workos-public-all-four-native)。
+
+### Android 查找在界面重建、清空和改词后的行为（2026-12-14）
+
+Android 15 Pixel 6 隔离模拟器，Release 未签名 APK SHA-256 `f37e69d8fa51d775425db30810b703b3ff8ce43d9b6a49d7121ab8098e26aaf7`，安装测试签名副本。16 KB ZIP 对齐通过。[原生仪器测试](native/android/app/src/androidTest/java/com/matthewdailytools/seareader/LibraryTestRunner.kt) 中 PDF、TXT 查找连续性和流式 EPUB 查找 **3／3** 通过。
+
+- 停在第 256 行 OCR 结果时调用系统 Activity 重建，重新验证当前页、OCR 提示、无虚构矩形、选中项和返回历史，再退到有文字坐标的第 255 处。只在配置重建期间保留数据，新界面重新建立回调及 PDF 文件引用。进程退出后不恢复完整查询。
+- 改查找草稿后取消并返回第 2 处，恢复原词时选中第 2 行。清空或改搜 `scanned` 后返回旧位置，不重新绘制过期矩形、不显示旧步进按钮。标注定位与查找临时框分开处理。原文件、OCR 文本和持久高亮记录核对通过。
+- 首轮流式 EPUB 在列表滚动后找不到第 250 行。测试改为检查目标行是否已显示后再操作，复跑跨批往返、跳过仅有 OCR 的行、实际下划线、结果选中和正文位置均通过。可用 `python3 -B native/tests/verify_android_multilingual.py --device phone --reader-interactions-only` 复跑，或用 `--pdf-find-step-only` 单跑 PDF。

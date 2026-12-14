@@ -89,6 +89,7 @@ private const val MAX_SAVED_MATCH_REGIONS = 512
 
 internal fun AndroidPdfSearch.Hit.saveMatch() = Bundle().apply {
     putInt("page", page)
+    putBoolean("annotation", annotation)
     val regions = bounds.take(MAX_SAVED_MATCH_REGIONS)
     val coordinates = FloatArray(regions.size * 4)
     regions.forEachIndexed { index, rect ->
@@ -111,7 +112,7 @@ internal fun restorePdfMatch(state: Bundle?): AndroidPdfSearch.Hit? {
         RectF(coordinates[offset], coordinates[offset + 1], coordinates[offset + 2], coordinates[offset + 3])
     }
     if (regions.any { it.isEmpty }) return null
-    return AndroidPdfSearch.Hit(page, regions, "", 1)
+    return AndroidPdfSearch.Hit(page, regions, "", 1, annotation = state.getBoolean("annotation"))
 }
 
 private const val MAX_SAVED_TEXT_MATCH_PARTS = 32
@@ -171,6 +172,7 @@ internal fun restoreFixedCheckpoint(checkpoint: JSONObject?): FixedReaderViewpor
 
 internal fun AndroidPdfSearch.Hit.saveCheckpoint() = JSONObject()
     .put("page", page)
+    .put("annotation", annotation)
     .put("regions", JSONArray(bounds.take(MAX_SAVED_MATCH_REGIONS).flatMap { region ->
         listOf(region.left.toDouble(), region.top.toDouble(), region.right.toDouble(), region.bottom.toDouble())
     }))
@@ -180,6 +182,7 @@ internal fun restoreMatchCheckpoint(checkpoint: JSONObject?): AndroidPdfSearch.H
     val coordinates = checkpoint.optJSONArray("regions").readCoordinates(MAX_SAVED_MATCH_REGIONS * 4) ?: return null
     return restorePdfMatch(Bundle().apply {
         putInt("page", checkpoint.optInt("page", -1))
+        putBoolean("annotation", checkpoint.optBoolean("annotation"))
         putFloatArray("regions", coordinates)
     })
 }
