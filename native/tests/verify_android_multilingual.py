@@ -2204,7 +2204,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     raise RuntimeError(f"{key} did not verify all selection citation and plain Copy formats")
                 return
             if ocr_find_invalidation_only:
-                instrument(adb, "-e", "multilingual_reader_mode", "ocr-find-invalidation")
+                output = instrument(adb, "-e", "multilingual_reader_mode", "ocr-find-invalidation")
+                if "PASS: OCR cancellation and unchanged save kept the cached hit" not in output:
+                    raise RuntimeError(f"{key} did not verify the OCR search results after editing or clearing text")
                 return
             if reflowable_note_retry_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "reflowable-note-retry")

@@ -5284,8 +5284,16 @@ class LibraryTestRunner : Instrumentation() {
                     val title = activity.getString(R.string.ocr_page, 2)
                     waitForAccessibilityNode(title) { it.isVisibleToUser && it.text?.toString() == title }
                 }
+                fun awaitOcrEditor(): AccessibilityNodeInfo {
+                    repeat(60) {
+                        editableAccessibilityNode(uiAutomation.rootInActiveWindow)
+                            ?.takeIf { it.refresh() && it.isVisibleToUser }?.let { return it }
+                        SystemClock.sleep(100)
+                    }
+                    error("The current-page OCR editor did not become accessible")
+                }
                 fun editOcr(text: String) {
-                    val field = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                    val field = awaitOcrEditor()
                     check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                         putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
                     }))
