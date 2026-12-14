@@ -1543,9 +1543,14 @@ def verify_shelf_favorite_viewport(adb, assets):
 
 def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
     ui = AndroidUI(adb)
+    samples = {sample["name"]: sample for sample in json.loads((assets / "manifest.json").read_text())}
     for name in ("zh-hans", "en", "ko"):
         for extension in ("txt", "epub"):
             ui.shell("rm", ui.import_book(assets / f"{name}.{extension}"))
+            title = name if extension == "txt" else samples[name]["title"]
+            kind = extension.upper()
+            ui.wait_for(lambda node: node.get("package") == APP and any(
+                label.startswith(title) and kind in label for label in ui.labels(node)))
     density = int(re.findall(r"density:\s*(\d+)", ui.shell("wm", "density"))[-1])
     minimum = 48 * density / 160
     themes = (("Warm Paper", "暖纸书房"), ("Cool Light", "清透浅色"), ("Ink Dark", "墨色夜读"))

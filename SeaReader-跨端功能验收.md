@@ -7247,3 +7247,9 @@ Android 8.0 Pixel 2 隔离模拟器使用 APK `53280e8089e9fdf798d9defcd754dd10d
 第三代 iPhone SE 的 375 pt 隔离模拟器运行 Release `cb09e21baf6842a493cb10908fea3a47a33eb7a7f797de0ef6ce40d21f86791f`，经系统文件入口导入十二份样书并逐本核对 SHA-256。暖纸、清透、墨色书库在标准字号下分别为 3／2／3 列，最大辅助字号下均为两列，列宽均为 160.5 pt。两档字号均通过取消导入、收藏和格式筛选、打开书卡操作、封面与列表往返、增删收藏与保持首本位置。
 
 首轮最大字号用例触发 iOS 18.1 的 XCTest 日志回调崩溃。复验减少该用例的活动日志，纯网格阶段显式起于封面布局，列表交互则通过真实菜单切回封面后再运行往返，避免继承其他阶段的布局状态或覆盖实际用户切换。完整复跑 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --shelf-layout-only`，退出码为 0。临时构建、样书、结果包和隔离模拟器已清理。
+
+### VIS-01／LIB-02 当前 Android 手机和平板的三套书库外观（2026-12-14）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器运行 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`，经系统文件入口逐本导入简体中文、英语和韩文的 TXT 与 EPUB。按暖纸、清透、墨色顺序，标准字号下手机为 3／2／3 列、平板为 5／4／5 列。200% 字号下手机各两列、平板各三列，**12／12**。两端在两档字号下均通过封面与列表切换、收藏和取消收藏、取消系统导入。平板在 1700 px 窄窗切换到菜单入口也通过。
+
+首轮连续导入时第二次文件选择器未打开。验收脚本现在等待当前书名和格式出现在书库后才开始下一次导入。以 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-layout-only --apk <当前 APK>` 复跑，退出码为 0。临时样书、签名和隔离模拟器已清理。
