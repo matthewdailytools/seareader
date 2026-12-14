@@ -7345,3 +7345,7 @@ Android 15 Pixel Tablet 的隔离模拟器持续启用 TalkBack 和触摸探索�
 **新版 AAB 的 16 KB 分包升级。** Android 15 Pixel 6 隔离模拟器实测运行时页大小为 16,384 字节。先安装上一候选 APK `53280e8089e9fdf798d9defcd754dd10d199081e9b2df662dbddf883ea9d04a1`，再用同一临时证书覆盖安装新版 AAB `e29df86b536803b94e925646cd1d433ce8459b8ebd0a9bd3c0e936a217b746e4` 生成的三个设备分包。签名、16 KB ZIP 对齐及实际安装分包哈希通过。繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 分别恢复第 15／15、14／14、18／18 页和正确末句，三个旧书签都回到第 1 页。标注恢复与原测试设备会话也通过专项断言。
 
 复跑沿用 Bundletool 1.17.2 和 `--device phone16k --cold-only --verify-upgrade-session --verify-upgrade-annotations --verify-upgrade-bookmarks --upgrade-from <上一候选 APK> --bundle <当前 AAB> --bundletool <可执行文件>`。首次临时 SDK 的命令行工具通过符号链接定位到宿主 SDK，AVD 管理器未看到临时安装的镜像。将命令行工具复制到同一临时 SDK 后复跑退出码为 0。临时镜像、SDK 工具副本、构建、签名和模拟器已清理。
+
+**默认 WorkOS 内测环境的测试身份核对。** 默认内测的能力接口返回 WorkOS 可用、注册开启、旧验证码关闭。一次原生启动请求的 AuthKit 重定向使用与本地配置相同的 WorkOS 应用、S256 和内测 HTTPS 回调。提交正确设备验证器、浏览器尚未授权时，返回 `202 pending` 且没有会话 Cookie。用本地对应的 WorkOS API 凭据只读查询该环境的 AuthKit 用户列表，HTTP 200、零条用户且无下一页。内测 Worker 仍要求已验证邮箱位于白名单内，目前缺少可用于默认入口真实授权和同步的测试身份。本次没有修改 WorkOS 或 Worker 配置。
+
+`scripts/with-scratch.sh node website/workflow.mjs check` 以 0 退出。四条迁移、认证与同步自动测试、HTTP 冒烟及 Worker 打包 dry-run 均通过。临时数据库及构建已清理。
