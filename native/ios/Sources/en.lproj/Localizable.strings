@@ -333,6 +333,7 @@
 "出处 %@" = "Source %@";
 "原文位置 %lld" = "Source position %lld";
 "第 %lld 章" = "Chapter %lld";
+"第 %lld 处" = "Occurrence %lld";
 "第 %lld 章 · 原文位置 %lld" = "Chapter %1$lld · Text Position %2$lld";
 "第 %lld–%lld 页" = "Pages %1$lld–%2$lld";
 

@@ -1488,6 +1488,70 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertEqual(following.hits.first?.anchor?.chapter, 2)
     }
 
+    func testEPUBPrintedFindUsesExactLabelsAndKeepsBodyAndPageListIndependent() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures/printed-find.epub")
+        let document = try DocumentLoader.load(url: url)
+        func choices(_ term: String) -> [MobilePrintedPageChoice] {
+            MobilePrintedPageChoice.search(in: document, query: term, fromSelection: false)
+        }
+        // This book carries a second NCX copy of the first NAV destination.
+        XCTAssertEqual(document.printedPages.map(\.label), ["2", "12", "2", "i", "I", "Plate A"])
+        let twos = choices("2")
+        XCTAssertEqual(twos.map(\.id), [0, 2])
+        XCTAssertEqual(twos.map(\.findID), ["find-printed-page-1", "find-printed-page-3"])
+        XCTAssertEqual(twos.map(\.chapterTitle), ["Tide Log", "Tide Log"])
+        XCTAssertTrue(twos.allSatisfy { $0.repeatedTitle && $0.occurrence == nil })
+        XCTAssertEqual(Set(twos.map(\.location)).count, 2)
+        XCTAssertEqual(twos.map { $0.page.chapter }, [1, 2])
+        XCTAssertEqual(twos.compactMap { $0.page.fragment }, ["north", "south"])
+        XCTAssertEqual(choices("12").map(\.id), [1])
+        XCTAssertEqual(choices("i").map(\.id), [3])
+        XCTAssertEqual(choices("I").map(\.id), [4])
+        XCTAssertEqual(choices(" \tPLATE\u{a0} \n A ").map(\.id), [5])
+        XCTAssertTrue(choices("Pla").isEmpty)
+        XCTAssertTrue(choices(" \n").isEmpty)
+        XCTAssertTrue(MobilePrintedPageChoice.search(in: document, query: "2", fromSelection: true).isEmpty)
+        XCTAssertEqual(document.printedPageMatches("2"), [0, 2, 1])
+        let pages = MobilePages(document)
+        let body = try XCTUnwrap(pages.search("2", in: document, recognizedPages: [:]).first)
+        XCTAssertEqual(body.index, 0)
+        XCTAssertNotNil(body.match)
+        for (choice, text) in zip(twos, ["North pier.", "South pier."]) {
+            let anchor = choice.page.anchor(in: document)
+            XCTAssertNil(anchor.fixedFragment)
+            XCTAssertTrue((document.chapters[anchor.chapter].text as NSString).substring(from: anchor.offset).hasPrefix(text))
+        }
+    }
+
+    func testEPUBPrintedFindPreservesVerticalNCXOrderAndZeroOffsetFixedFragments() throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        for fixed in [false, true] {
+            let file = fixed ? "printed-find-fixed.epub" : "printed-find-vertical.epub"
+            let document = try DocumentLoader.load(url: fixtures.appendingPathComponent(file))
+            let choices = MobilePrintedPageChoice.search(in: document, query: "IX", fromSelection: false)
+            XCTAssertEqual(document.fixedLayout, fixed)
+            XCTAssertEqual(choices.compactMap(\.occurrence), [1, 2])
+            XCTAssertEqual(Set(choices.map(\.location)).count, 2)
+            XCTAssertTrue(choices.allSatisfy { !$0.repeatedTitle && $0.page.chapter == 1 })
+            let anchors = choices.map { $0.page.anchor(in: document) }
+            XCTAssertEqual(Set(anchors).count, 2)
+            if fixed {
+                XCTAssertEqual(anchors.map(\.offset), [0, 0])
+                XCTAssertEqual(anchors.compactMap(\.fixedFragment), ["upper", "lower"])
+            } else {
+                XCTAssertEqual(choices.compactMap { $0.page.fragment }, ["north", "south"])
+                XCTAssertEqual(anchors.map(\.offset), anchors.map(\.offset).sorted())
+                XCTAssertTrue(anchors.allSatisfy { $0.fixedFragment == nil })
+            }
+            var history = MobileJumpHistory()
+            for anchor in anchors { history.record(anchor) }
+            let data = try JSONEncoder().encode(history.origins)
+            var restored = MobileJumpHistory(origins: try JSONDecoder().decode([ReadingPosition].self, from: data))
+            XCTAssertEqual(restored.takeOrigin(), anchors.last)
+            XCTAssertEqual(restored.takeOrigin(), anchors.first)
+        }
+    }
+
     func testEPUBPrintedPagesKeepRepeatedLabelsAtDistinctDestinations() throws {
         let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
         for edition in ["modern", "legacy"] {

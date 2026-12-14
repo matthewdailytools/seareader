@@ -7681,3 +7681,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4，系统 18.1，模拟器 arm64 Release 
 在已登录的 Chrome 核对项目名称、环境和应用。最初提供的控制台链接落在其他项目。SeaReader 使用独立的 Staging 项目，本机配置生成的网页和原生授权请求中的客户端 ID 均与该项目一致。控制台自助注册为 Enabled，候补名单为 Disabled。回调仅有 `https://localhost:8787/auth/callback` 和 `https://seareader-staging.onlinefreetools.org/auth/callback`，后者是默认项。未修改任一项目的设置。
 
 运行 `scripts/with-scratch.sh node website/workflow.mjs preview`，使用临时 D1 和预览服务自带证书。账户页 200，匿名身份 401，注册及 WorkOS 可用，邮件验证码关闭。网页授权地址和 iOS、Android、macOS、Windows 四份原生请求均使用本机回调及 S256。四次原生兑换在用户操作前均为 202，模拟用户取消的回调均为 303，再兑换均为 410。退出后 8787 端口和临时目录已释放。本轮核对应用归属、回调和取消授权。真实账号的设备接力另见[四端同账号验收](#workos-public-all-four-native)。
+
+### Apple 共用 EPUB 页码解析与 iOS 查找模型（2026-12-14）
+
+- 解析优先使用 EPUB 3 导航中可解析的页标，缺少可用目标时回退到 NCX。保留固定版元素 ID，区分同一页中文字偏移相同的空白色块。查找按完整页标匹配，优先保留大小写，不换行空格和连续空白按一个空格处理。单独的原书页码列表继续支持部分匹配。
+- 在 iPad Pro 11 英寸 M4、iPadOS 18.1 临时模拟器用 `native/ios/check.sh` 运行 [MobileLayoutTests](native/ios/Tests/MobileLayoutTests.swift) 的 8 项 Release 测试，8／8 通过。含两个新增原书页码查找用例、既有重号页、固定版视口与有效搜索范围、横排 UTF-16 锚点、跳转历史、PDF 重号实体页。退出后已删除测试设备。
+- `native/macos/Tests/smoke.sh` 共 182 条 PASS，退出码 0，覆盖原书页码、固定版几何、阅读器查找和账户同步模型。本节点只记录模型及共用解析回归。

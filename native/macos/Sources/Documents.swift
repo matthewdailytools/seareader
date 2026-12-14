@@ -201,6 +201,7 @@ struct ReaderContentsItem: Hashable, Sendable {
     let offset: Int
     var isSubsection = false
     var pdfPoint: ReaderPDFOutlinePoint? = nil
+    var fixedFragment: String? = nil
 }
 
 struct ReaderGlossaryItem: Hashable {
@@ -231,6 +232,7 @@ struct ReaderPrintedPage: Hashable {
     let label: String
     let chapter: Int
     let offset: Int
+    var fragment: String? = nil
 }
 
 struct ReaderFixedPage {
@@ -1218,7 +1220,9 @@ private extension DocumentLoader {
         let navigation = nav.flatMap { item in (try? archive.read(item.path)).flatMap { try? parseMarkup($0, html: true) } }
         var labels: [String: String] = [:]
         var contentsLinks: [(label: String, path: String, fragment: String?, depth: Int)] = []
-        var pageLinks: [(label: String, path: String, fragment: String?)] = []
+        typealias PageLink = (label: String, path: String, fragment: String?, literal: String?)
+        var navPages: [PageLink] = []
+        var ncxPages: [PageLink] = []
         var landmarks: [(path: String, fragment: String?, preferred: Bool)] = []
         if let nav, let navigation {
             for section in navigation.all("nav") {
@@ -1231,7 +1235,9 @@ private extension DocumentLoader {
                         contentsLinks.append((label, target.path, target.fragment, max(0, levels - 1)))
                         if labels[target.path] == nil { labels[target.path] = label }
                     }
-                    if types.contains("page-list"), !label.isEmpty { pageLinks.append((label, target.path, target.fragment)) }
+                    if types.contains("page-list"), !label.isEmpty {
+                        navPages.append((label, target.path, target.fragment, URLComponents(string: href)?.percentEncodedFragment))
+                    }
                     if types.contains("landmarks") {
                         let landmarkTypes = tokens(link.attributeText("type"))
                         let preferred = landmarkTypes.contains("ibooks:reader-start-page")
@@ -1243,7 +1249,8 @@ private extension DocumentLoader {
                 }
             }
         }
-        if let tocID = spine.attributeText("toc"), let toc = items[tocID],
+        if let toc = spine.attributeText("toc").flatMap({ items[$0] }) ??
+            items.values.first(where: { $0.mediaType == "application/x-dtbncx+xml" }),
            let ncx = try? parseMarkup(archive.read(toc.path)) {
             let appendContents = contentsLinks.isEmpty
             for point in ncx.all("navpoint") {
@@ -1258,8 +1265,10 @@ private extension DocumentLoader {
             for point in ncx.all("pagetarget") {
                 guard let href = point.child("content")?.attributeText("src"),
                       let target = resolveBookLink(href, relativeTo: toc.path) else { continue }
-                let label = display(point.child("navlabel")?.child("text")?.stringValue ?? point.attributeText("value"))
-                if !label.isEmpty { pageLinks.append((label, target.path, target.fragment)) }
+                let label = display(point.child("navlabel")?.child("text")?.stringValue, display(point.attributeText("value")))
+                if !label.isEmpty {
+                    ncxPages.append((label, target.path, target.fragment, URLComponents(string: href)?.percentEncodedFragment))
+                }
             }
         }
 
@@ -1345,14 +1354,18 @@ private extension DocumentLoader {
 
         var chapterByPath: [String: Int] = [:]
         for (index, chapter) in chapters.enumerated() where chapterByPath[chapter.id] == nil { chapterByPath[chapter.id] = index }
-        let printed = pageLinks.compactMap { page -> ReaderPrintedPage? in
+        func printedPage(_ page: PageLink) -> ReaderPrintedPage? {
             guard let chapter = chapterByPath[page.path] else { return nil }
-            if let fragment = page.fragment {
-                guard let offset = chapters[chapter].anchors[fragment] else { return nil }
-                return ReaderPrintedPage(label: page.label, chapter: chapter, offset: offset)
+            if let fragment = page.fragment, !fragment.isEmpty {
+                let anchors = chapters[chapter].anchors
+                let actual = page.literal.flatMap { anchors[$0] == nil ? nil : $0 } ?? fragment
+                guard let offset = anchors[actual] else { return nil }
+                return ReaderPrintedPage(label: page.label, chapter: chapter, offset: offset, fragment: actual)
             }
             return ReaderPrintedPage(label: page.label, chapter: chapter, offset: 0)
         }
+        let validNAV = navPages.compactMap(printedPage)
+        let printed = validNAV.isEmpty ? ncxPages.compactMap(printedPage) : validNAV
         let coverID = metadata?.elements.first {
             $0.tag == "meta" && $0.attributeText("name") == "cover"
         }?.attributeText("content")
@@ -1387,7 +1400,8 @@ private extension DocumentLoader {
         document.contents = contentsLinks.compactMap { item in
             guard let chapter = chapterByPath[item.path] else { return nil }
             let offset = item.fragment.flatMap { chapters[chapter].anchors[$0] } ?? 0
-            return ReaderContentsItem(title: item.label, depth: item.depth, chapter: chapter, offset: offset)
+            return ReaderContentsItem(title: item.label, depth: item.depth, chapter: chapter, offset: offset,
+                                      fixedFragment: fixed ? item.fragment : nil)
         }
         if format == .epub { document.epubSeries = readEPUBSeries(metadata) }
         document.epubSharesDesktopChapterOrder = !fixed && !defaultFixed && spineItems.count == entries.count &&

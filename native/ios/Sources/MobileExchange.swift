@@ -20,6 +20,8 @@ enum LibraryError: LocalizedError {
 struct ReadingPosition: Codable, Hashable, Sendable {
     var chapter = 0
     var offset = 0
+    // Fixed EPUB elements may occupy the same text offset, including zero.
+    var fixedFragment: String? = nil
 }
 
 struct MobileShelfPreferences {
