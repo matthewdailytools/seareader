@@ -79,8 +79,6 @@ internal data class ReaderOrigin(
         continuousOffset?.takeIf { continuousWidth == width && continuousTypography == typography }
 }
 
-internal data class ReaderFindOccurrence(val query: Long, val cursor: ReaderOcr.SearchCursor, val index: Int)
-
 internal data class PagedTextScroll(val y: Int, val width: Int, val typography: String) {
     fun offsetForLayout(width: Int, typography: String): Int? =
         y.takeIf { this.width == width && this.typography == typography }

@@ -154,7 +154,10 @@ internal object ReaderOcr {
         }
     }
 
-    data class Hit(val page: Int, val fromOcr: Boolean, val excerpt: String, val offset: Int? = null)
+    data class Hit(override val page: Int, override val fromOcr: Boolean, override val excerpt: String,
+                   val offset: Int? = null) : ReaderFindHit {
+        override val canStep get() = !fromOcr && offset != null
+    }
     internal fun textMatch(document: NativeDocument, hit: Hit, term: String, fixedProjection: Boolean = false): List<TextHighlight> {
         val start = hit.offset ?: return emptyList()
         val query = if (fixedProjection) FixedEpubSearchText.normalize(term) else term.trim()
@@ -182,7 +185,7 @@ internal object ReaderOcr {
         }.takeIf { it.sumOf { part -> part.quote.length } == length }.orEmpty()
     }
 
-    data class SearchCursor(val page: Int, val offset: Int)
+    data class SearchCursor(val page: Int, val offset: Int) : ReaderFindCursor
     data class SearchBatch(val hits: List<Hit>, val next: SearchCursor?)
 
     fun search(document: NativeDocument, recognized: Map<Int, String>, term: String): List<Hit> =

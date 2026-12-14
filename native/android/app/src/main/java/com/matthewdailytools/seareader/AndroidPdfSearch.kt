@@ -19,9 +19,12 @@ import java.io.File
 
 internal object AndroidPdfSearch {
     data class Hit(
-        val page: Int, val bounds: List<RectF>, val excerpt: String, val ordinal: Int, val fromOcr: Boolean = false
-    )
-    data class Cursor(val page: Int = 0, val ordinal: Int = 1)
+        override val page: Int, val bounds: List<RectF>, override val excerpt: String, val ordinal: Int,
+        override val fromOcr: Boolean = false
+    ) : ReaderFindHit {
+        override val canStep get() = fromOcr || bounds.isNotEmpty()
+    }
+    data class Cursor(val page: Int = 0, val ordinal: Int = 1) : ReaderFindCursor
     data class Results(val hits: List<Hit>, val next: Cursor? = null)
 
     val isAvailable: Boolean

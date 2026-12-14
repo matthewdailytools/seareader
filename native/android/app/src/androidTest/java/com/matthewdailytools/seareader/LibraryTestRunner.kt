@@ -306,6 +306,7 @@ class LibraryTestRunner : Instrumentation() {
                     "catalog-offline-seed", "catalog-offline-reopen" ->
                         verifyCatalogOffline(checkNotNull(catalogRefreshFixture), multilingual == "catalog-offline-seed")
                     "reader-find-continuity" -> listOf(verifyReaderFindContinuity(), verifyReflowAdjacentFind()).joinToString("\n")
+                    "pdf-find-step" -> verifyPdfAdjacentFind()
                     "mixed-files-import" -> {
                         val expected = checkNotNull(mixedImportSha256).split(",").sorted()
                         Library(targetContext).use { library ->
@@ -5300,11 +5301,16 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun sendReaderBookmarkShortcut(activity: Activity, shift: Boolean = false, repeat: Boolean = false) {
+        sendReaderShortcut(activity, KeyEvent.KEYCODE_D, shift, repeat, control = true)
+    }
+
+    private fun sendReaderShortcut(activity: Activity, code: Int, shift: Boolean = false, repeat: Boolean = false,
+                                   control: Boolean = false) {
         waitForReaderView(activity, "focused reader for native keyboard event") { activity.takeIf { it.hasWindowFocus() } }
         val time = SystemClock.uptimeMillis()
-        val modifiers = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+        val modifiers = (if (control) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0) or
             (if (shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
-        fun event(action: Int, count: Int) = KeyEvent(time, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_D,
+        fun event(action: Int, count: Int) = KeyEvent(time, SystemClock.uptimeMillis(), action, code,
             count, modifiers, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
         check(uiAutomation.injectInputEvent(event(KeyEvent.ACTION_DOWN, 0), true))
         if (repeat) check(uiAutomation.injectInputEvent(event(KeyEvent.ACTION_DOWN, 1), true))
@@ -5441,6 +5447,132 @@ class LibraryTestRunner : Instrumentation() {
         tapReaderScreenPoint(bounds.centerX(), bounds.centerY())
     }
 
+    private fun scrollResultsTo(position: Int) {
+        fun list(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null || node.className == "android.widget.ListView") return node
+            return (0 until node.childCount).firstNotNullOfOrNull { list(node.getChild(it)) }
+        }
+        val results = checkNotNull(list(uiAutomation.rootInActiveWindow))
+        check(results.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_TO_POSITION.id, Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_ROW_INT, position)
+        })) { "Search result list did not scroll to position $position" }
+    }
+
+    private fun verifyPdfAdjacentFind(): String {
+        val fixture = pdfSearchBatchFixture() + "\n% ${UUID.randomUUID()}\n".encodeToByteArray()
+        val term = "query"
+        val recognized = mapOf(1 to "scanned query")
+        lateinit var bookId: String
+        lateinit var hits: List<AndroidPdfSearch.Hit>
+        withResumedTestBook("PDF Adjacent Find QA.pdf", fixture, "OFF", ReaderLayout.SINGLE,
+            prepare = { library, book ->
+                bookId = book.id
+                library.saveOcr(book.id, 1, recognized.getValue(1))
+                fun batch(cursor: AndroidPdfSearch.Cursor) = checkNotNull(
+                    AndroidPdfSearch.find(library.file(book), term, recognized, targetContext.cacheDir, cursor))
+                val first = batch(AndroidPdfSearch.Cursor())
+                check(first.next == AndroidPdfSearch.Cursor(0, 251))
+                hits = first.hits + batch(checkNotNull(first.next)).hits
+                check(hits.size == 256 && hits.last().let { it.page == 1 && it.fromOcr && it.bounds.isEmpty() })
+                check(hits.take(255).withIndex().all { (i, hit) ->
+                    hit.page == 0 && hit.ordinal == i + 1 && hit.bounds.isNotEmpty()
+                })
+                check(hits[249].bounds.first().centerX() < hits[250].bounds.first().centerX())
+            }) { activity ->
+            fun click(resource: Int) = clickAccessibilityNode(activity.getString(resource))
+            fun result(number: Int): AccessibilityNodeInfo {
+                val hit = hits[number - 1]
+                val kind = if (hit.fromOcr) "OCR" else activity.getString(R.string.search_match, hit.ordinal)
+                val caption = "${activity.getString(R.string.physical_page, hit.page + 1)} · $kind"
+                val label = waitForAccessibilityNode(caption) { it.isVisibleToUser && it.text?.toString() == caption }
+                return generateSequence(label) { it.parent }.first { it.isClickable }
+            }
+            fun reopenSelected(number: Int) {
+                check(openMultilingualSearch(activity).text?.toString() == term)
+                click(R.string.search_results)
+                val row = result(number)
+                check(row.isSelected || row.collectionItemInfo?.isSelected == true) {
+                    "PDF search reopened without selecting hit $number"
+                }
+            }
+            PdfSearchPaint().use { paint ->
+                fun expect(number: Int?, checkList: Boolean = false) {
+                    val hit = number?.let { hits[it - 1] }
+                    waitForReaderView(activity, "PDF hit $number, page ${hit?.page ?: 0}, paint ${hit?.bounds}") { view ->
+                        Unit.takeIf {
+                            view is FixedPageView && activity.hasWindowFocus() && view.originalPage == (hit?.page ?: 0) &&
+                                view.width > 0 && view.height > 0 && paint.matches(view, hit?.bounds.orEmpty())
+                        }
+                    }
+                    if (number == null) {
+                        check(listOf(R.string.previous_search_match, R.string.next_search_match).none { resource ->
+                            uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(activity.getString(resource))
+                                .orEmpty().any { it.isVisibleToUser }
+                        })
+                    } else {
+                        readerMatchButton(activity, -1, enabled = number > 1)
+                        readerMatchButton(activity, 1, enabled = number < hits.size)
+                        if (hit?.fromOcr == true) {
+                            val label = activity.getString(R.string.ocr_page, hit.page + 1)
+                            waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.toString() == label }
+                        }
+                        if (checkList) {
+                            reopenSelected(number)
+                            click(R.string.close)
+                            waitForReaderView(activity, "PDF reader focus") { activity.takeIf { it.hasWindowFocus() } }
+                        }
+                    }
+                }
+                fun backTo(number: Int?) {
+                    click(R.string.return_to_origin)
+                    expect(number, checkList = true)
+                }
+                expect(null)
+                enterMultilingualSearch(activity, term)
+                click(R.string.find)
+                result(1)
+                scrollResultsTo(249)
+                check(result(250).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                expect(250)
+                tapReaderMatch(activity, 1)
+                expect(251, checkList = true)
+                tapReaderMatch(activity, -1)
+                expect(250, checkList = true)
+                backTo(251)
+                backTo(250)
+                backTo(null)
+
+                reopenSelected(250)
+                scrollResultsTo(0)
+                check(result(1).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                expect(1)
+                sendReaderShortcut(activity, KeyEvent.KEYCODE_F3)
+                expect(2)
+                sendReaderShortcut(activity, KeyEvent.KEYCODE_F3, shift = true)
+                expect(1)
+                reopenSelected(1)
+                click(R.string.more_search_results)
+                result(251)
+                scrollResultsTo(4)
+                check(result(255).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                expect(255)
+                tapReaderMatch(activity, 1)
+                expect(256, checkList = true)
+                tapReaderMatch(activity, -1)
+                expect(255, checkList = true)
+                backTo(256)
+                backTo(255)
+                backTo(1)
+            }
+            Library(targetContext).use { library ->
+                val book = library.books().single { it.id == bookId }
+                check(book.page == 0 && library.pdfHighlights(bookId).isEmpty())
+                check(library.recognizedPages(bookId) == recognized && library.file(book).readBytes().contentEquals(fixture))
+            }
+        }
+        return "PASS: Android PDF adjacent matches 250↔251, F3/Shift+F3 1↔2, 255↔OCR, exact paint, endpoints, selected batches and return history"
+    }
+
     private fun verifyReflowAdjacentFind(): String {
         val term = "HarborStep"
         val opening = "Opening for adjacent EPUB search."
@@ -5485,16 +5617,6 @@ class LibraryTestRunner : Instrumentation() {
                 val caption = activity.getString(R.string.search_match, number)
                 val label = waitForAccessibilityNode(caption) { it.isVisibleToUser && it.text?.endsWith(" · $caption") == true }
                 return generateSequence(label) { it.parent }.first { it.isClickable }
-            }
-            fun scrollResultsTo(position: Int) {
-                fun list(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-                    if (node == null || node.className == "android.widget.ListView") return node
-                    return (0 until node.childCount).firstNotNullOfOrNull { list(node.getChild(it)) }
-                }
-                val results = checkNotNull(list(uiAutomation.rootInActiveWindow))
-                check(results.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_TO_POSITION.id, Bundle().apply {
-                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_ROW_INT, position)
-                })) { "Search result list did not scroll to position $position" }
             }
             fun checkMatch(number: Int) {
                 val label = passage(number)
@@ -11265,8 +11387,7 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun verifyPdfSearchBatches(folder: File) {
-        val file = File(folder, "search-batches.pdf")
+    private fun pdfSearchBatchFixture(): ByteArray {
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f }
         val pdf = PdfDocument()
         try {
@@ -11276,10 +11397,14 @@ class LibraryTestRunner : Instrumentation() {
             val second = pdf.startPage(PdfDocument.PageInfo.Builder(612, 792, 2).create())
             second.canvas.drawRect(10f, 10f, 20f, 20f, paint)
             pdf.finishPage(second)
-            file.outputStream().use(pdf::writeTo)
+            return ByteArrayOutputStream().also(pdf::writeTo).toByteArray()
         } finally {
             pdf.close()
         }
+    }
+
+    private fun verifyPdfSearchBatches(folder: File) {
+        val file = File(folder, "search-batches.pdf").apply { writeBytes(pdfSearchBatchFixture()) }
         val recognized = mapOf(0 to "duplicate OCR query", 1 to "scanned query")
         fun verify(search: (AndroidPdfSearch.Cursor) -> AndroidPdfSearch.Results?) {
             val first = checkNotNull(search(AndroidPdfSearch.Cursor()))

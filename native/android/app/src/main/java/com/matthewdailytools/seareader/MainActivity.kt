@@ -1032,6 +1032,14 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (importingPreview) return true
         val doc = document ?: return super.dispatchKeyEvent(event)
+        if (event.keyCode == KeyEvent.KEYCODE_F3 && currentFocus !is EditText &&
+            (event.hasNoModifiers() || event.hasModifiers(KeyEvent.META_SHIFT_ON)) &&
+            readerFindControls?.isShown == true && hasWindowFocus()) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                stepReaderFind(if (event.isShiftPressed) -1 else 1)
+            }
+            return true
+        }
         if (!event.hasNoModifiers() || currentFocus is EditText) return super.dispatchKeyEvent(event)
         when (event.keyCode) {
             KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN -> {
@@ -4337,7 +4345,10 @@ class MainActivity : Activity() {
             val initialIndex = initial - list.sourcePages.first
             list.setSelectionFromTop(initialIndex, continuousOffset ?: 0)
             val fraction = fixedViewport?.continuousPageFraction ?: continuousFraction
-            if (continuousOffset == null && (scrollTextOffset != null || fixedPageScrollTarget != null || (fraction != null && fraction > 0f))) {
+            val searchY = pdfSearchHit?.takeIf { it.page == initial && fixedViewport == null && fraction == null }
+                ?.bounds?.firstOrNull()?.centerY()
+            if (continuousOffset == null && (scrollTextOffset != null || searchY != null ||
+                    fixedPageScrollTarget != null || (fraction != null && fraction > 0f))) {
                 pendingContinuousFraction = fraction
                 pendingContinuousTextOffset = scrollTextOffset
                 list.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
@@ -4356,7 +4367,11 @@ class MainActivity : Activity() {
                                 else -> null
                             }
                         }
-                        val top = textTop ?: fixedTop ?: fraction?.let { (firstPage.height * it).roundToInt() } ?: return true
+                        val matchTop = if (searchY != null && firstPage is FixedPageView) {
+                            (firstPage.scrollOffsetForPageY(searchY) - list.height / 2)
+                                .coerceIn(0, (firstPage.height - list.height).coerceAtLeast(0))
+                        } else null
+                        val top = textTop ?: fixedTop ?: matchTop ?: fraction?.let { (firstPage.height * it).roundToInt() } ?: return true
                         list.setSelectionFromTop(initialIndex, -top)
                         return false
                     }
@@ -8279,7 +8294,7 @@ class MainActivity : Activity() {
                     savedText = text
                     readerFind?.takeIf { it.document === doc }?.apply {
                         results = null
-                        this.text = null
+                        query = null
                     }
                     cancelReaderFindStep()
                 }
@@ -8361,14 +8376,7 @@ class MainActivity : Activity() {
     private class ReaderFindSession(val document: NativeDocument) {
         var draft = ""
         var results: ReaderFindResults? = null
-        var text: ReaderTextFindQuery? = null
-    }
-
-    private class ReaderFindResults(val term: String, val rows: () -> List<Pair<String, String>>,
-                                    val more: (() -> Unit)?, val previous: (() -> Unit)?, val select: (Int) -> Unit) {
-        var selected = -1
-        var firstVisible = 0
-        var top = 0
+        var query: ReaderFindQuery? = null
     }
 
     private fun findSession(doc: NativeDocument): ReaderFindSession = readerFind?.takeIf { it.document === doc }
@@ -8380,10 +8388,14 @@ class MainActivity : Activity() {
         val session = findSession(doc)
         session.draft = draft
         if (session.results?.term != term) session.results = null
-        val recognized = current?.let { library.recognizedPages(it.id) }.orEmpty()
-        val file = doc.pdfSource
-        if (file != null) searchPDF(doc, file, term, recognized)
-        else searchText(session, textFindQuery(session, term, recognized))
+        val query = session.query?.takeIf { it.term == term } ?: ReaderFindQuery(
+            ++readerFindSequence, term, current?.let { library.recognizedPages(it.id) }.orEmpty(),
+            canRenderFixedEpub(doc), doc.pdfSource
+        ).also {
+            session.query = it
+            updateReaderFindControls()
+        }
+        searchBatch(session, query, query.first)
     }
 
     private fun findText() {
@@ -8404,7 +8416,7 @@ class MainActivity : Activity() {
         }
         val clear = readerIcon(getString(R.string.clear_search), android.R.drawable.ic_menu_close_clear_cancel) {
             session.results = null
-            session.text = null
+            session.query = null
             updateReaderFindControls()
             input.requestFocus()
             input.text.clear()
@@ -8482,82 +8494,73 @@ class MainActivity : Activity() {
         refreshPageDialogOnPagination(doc, dialog, ::refreshPageSuggestion)
     }
 
-    private data class SearchPage<C>(val cursor: C, val displayed: Int = 0, val previous: SearchPage<C>? = null)
-
-    private class ReaderTextFindQuery(val id: Long, val term: String, val recognized: Map<Int, String>, val fixed: Boolean) {
-        val batches = mutableMapOf<ReaderOcr.SearchCursor, ReaderTextFindBatch>()
-
-        fun search(document: NativeDocument, cursor: ReaderOcr.SearchCursor): ReaderOcr.SearchBatch =
-            ReaderOcr.searchBatch(document, recognized, term, cursor, fixed)
-    }
-
-    private fun textFindQuery(session: ReaderFindSession, term: String, recognized: Map<Int, String>): ReaderTextFindQuery =
-        session.text?.takeIf { it.term == term } ?: ReaderTextFindQuery(++readerFindSequence, term,
-            recognized, canRenderFixedEpub(session.document)).also {
-            session.text = it
-            updateReaderFindControls()
-        }
-
-    private class ReaderTextFindBatch(val page: SearchPage<ReaderOcr.SearchCursor>, val search: ReaderOcr.SearchBatch,
-                                      val results: ReaderFindResults) {
-        val next = search.next?.let { SearchPage(it, page.displayed + search.hits.size, page) }
-    }
-
-    private sealed interface ReaderTextFindStep {
-        data class Open(val batch: ReaderTextFindBatch, val index: Int) : ReaderTextFindStep
-        data class Load(val page: SearchPage<ReaderOcr.SearchCursor>) : ReaderTextFindStep
-    }
-
-    private fun searchText(session: ReaderFindSession, query: ReaderTextFindQuery,
-                           page: SearchPage<ReaderOcr.SearchCursor> = SearchPage(ReaderOcr.SearchCursor(0, 0))) {
-        fun show(batch: ReaderTextFindBatch) {
-            if (readerFind !== session || session.text !== query) return
-            if (batch.search.hits.isEmpty()) {
+    private fun searchBatch(session: ReaderFindSession, query: ReaderFindQuery, page: ReaderFindPage) {
+        fun show(batch: ReaderFindBatch) {
+            if (readerFind !== session || session.query !== query) return
+            if (batch.matches.hits.isEmpty()) {
                 session.results = null
                 alert(getString(R.string.no_matches), query.term)
             } else presentSearchResults(session.document, batch.results)
         }
         query.batches[page.cursor]?.let { show(it); return }
-        runReaderSearch(session.document, query.term, R.string.book_search_failed, { query.search(session.document, page.cursor) }) {
-            if (readerFind === session && session.text === query) show(cacheTextFindBatch(session, query, page, it))
+        runReaderSearch(session.document, query.term, query.failureTitle, {
+            query.search(session.document, page.cursor, cacheDir)
+        }) {
+            if (readerFind === session && session.query === query) show(cacheFindBatch(session, query, page, it))
         }
     }
 
-    private fun cacheTextFindBatch(session: ReaderFindSession, query: ReaderTextFindQuery,
-                                   page: SearchPage<ReaderOcr.SearchCursor>, search: ReaderOcr.SearchBatch): ReaderTextFindBatch {
+    private fun cacheFindBatch(session: ReaderFindSession, query: ReaderFindQuery, page: ReaderFindPage,
+                               matches: ReaderFindMatches): ReaderFindBatch {
         val doc = session.document
         val rows = {
-            search.hits.mapIndexed { index, hit ->
-                val pageNumber = if (usesMeasuredText(doc, readerLayout)) measuredPageNumber(doc, hit.page, hit.offset)
-                    else hit.page + 1
+            matches.hits.mapIndexed { index, hit ->
+                val pageNumber = if (hit is ReaderOcr.Hit && usesMeasuredText(doc, readerLayout)) {
+                    measuredPageNumber(doc, hit.page, hit.offset)
+                } else hit.page + 1
                 val pageLabel = pageNumber?.let { getString(R.string.physical_page, it) }
-                val kind = if (hit.fromOcr) "OCR" else getString(R.string.search_match, page.displayed + index + 1)
+                val ordinal = (hit as? AndroidPdfSearch.Hit)?.ordinal ?: (page.displayed + index + 1)
+                val kind = if (hit.fromOcr) "OCR" else getString(R.string.search_match, ordinal)
                 listOfNotNull(pageLabel, kind).joinToString(" · ") to hit.excerpt
             }
         }
-        val more = search.next?.let { next -> { searchText(session, query, SearchPage(next, page.displayed + search.hits.size, page)) } }
-        val previous = page.previous?.let { before -> { searchText(session, query, before) } }
-        val results = ReaderFindResults(query.term, rows, more, previous) { index ->
-            query.batches[page.cursor]?.let { openTextFindOccurrence(session, query, it, index) }
+        val more = matches.next?.let { next ->
+            { searchBatch(session, query, ReaderFindPage(next, page.displayed + matches.hits.size, page)) }
         }
-        return ReaderTextFindBatch(page, search, results).also { query.batches[page.cursor] = it }
+        val previous = page.previous?.let { before -> { searchBatch(session, query, before) } }
+        val results = ReaderFindResults(query.term, rows, more, previous) { index ->
+            query.batches[page.cursor]?.let { openFindOccurrence(session, query, it, index) }
+        }
+        return ReaderFindBatch(page, matches, results).also { query.batches[page.cursor] = it }
     }
 
-    private fun openTextFindOccurrence(session: ReaderFindSession, query: ReaderTextFindQuery, batch: ReaderTextFindBatch, index: Int) {
-        if (readerFind !== session || document !== session.document || session.text !== query) return
-        val hit = batch.search.hits[index]
-        val exact = ReaderOcr.textMatch(session.document, hit, query.term, query.fixed)
-        val occurrence = ReaderFindOccurrence(query.id, batch.page.cursor, index).takeIf { exact.isNotEmpty() }
+    private fun openFindOccurrence(session: ReaderFindSession, query: ReaderFindQuery, batch: ReaderFindBatch, index: Int) {
+        if (readerFind !== session || document !== session.document || session.query !== query) return
+        val hit = batch.matches.hits[index]
+        val occurrence = ReaderFindOccurrence(query.id, batch.page.cursor, index)
         batch.results.selected = index
         session.results = batch.results
-        jumpToText(hit.page, hit.offset, exact, occurrence)
+        when (hit) {
+            is AndroidPdfSearch.Hit -> {
+                // An OCR result points at the page, without a synthetic highlight.
+                jump(hit.page, hit = hit.takeIf { it.canStep }, findOccurrence = occurrence.takeIf { hit.canStep })
+            }
+            is ReaderOcr.Hit -> {
+                val exact = ReaderOcr.textMatch(session.document, hit, query.term, query.fixed)
+                jumpToText(hit.page, hit.offset, exact, occurrence.takeIf { exact.isNotEmpty() })
+            }
+        }
     }
 
-    private fun currentFindOccurrence(): Pair<ReaderTextFindQuery, ReaderFindOccurrence>? {
+    private fun currentFindOccurrence(): Pair<ReaderFindQuery, ReaderFindOccurrence>? {
         val session = readerFind?.takeIf { document === it.document } ?: return null
-        val query = session.text?.takeIf { it.term == session.draft.trim() } ?: return null
+        val query = session.query?.takeIf { it.term == session.draft.trim() } ?: return null
         val occurrence = readerFindOccurrence?.takeIf { it.query == query.id } ?: return null
-        if (textSearchMatch.isEmpty()) return null
+        val hit = query.batches[occurrence.cursor]?.matches?.hits?.getOrNull(occurrence.index) ?: return null
+        when (hit) {
+            is AndroidPdfSearch.Hit -> if (pdfSearchHit != hit) return null
+            is ReaderOcr.Hit -> if (textSearchMatch.isEmpty()) return null
+        }
         return query to occurrence
     }
 
@@ -8575,20 +8578,7 @@ class MainActivity : Activity() {
         val list = continuousPages?.takeIf { it.childCount > 0 }
         val visible = if (list != null) list.firstSourcePage..(list.sourcePages.first + list.lastVisiblePosition)
             else visibleReaderPages(doc, layout)
-        return textSearchMatch.any { it.page in visible }
-    }
-
-    private fun adjacentTextFind(query: ReaderTextFindQuery, occurrence: ReaderFindOccurrence, direction: Int): ReaderTextFindStep? {
-        var batch = query.batches.getValue(occurrence.cursor)
-        var index = occurrence.index + direction
-        while (true) {
-            val indices = if (direction > 0) index until batch.search.hits.size else index downTo 0
-            val exact = indices.firstOrNull { batch.search.hits[it].let { hit -> !hit.fromOcr && hit.offset != null } }
-            if (exact != null) return ReaderTextFindStep.Open(batch, exact)
-            val next = (if (direction > 0) batch.next else batch.page.previous) ?: return null
-            batch = query.batches[next.cursor] ?: return ReaderTextFindStep.Load(next)
-            index = if (direction > 0) 0 else batch.search.hits.lastIndex
-        }
+        return pdfSearchHit?.page?.let { it in visible } ?: textSearchMatch.any { it.page in visible }
     }
 
     private fun cancelReaderFindStep() {
@@ -8604,24 +8594,26 @@ class MainActivity : Activity() {
         val body = readerBody
         val sourcePage = page
         val sourceOffset = readerSourceOffset
+        val viewport = if (pdfSearchHit != null) captureFixedViewport() else null
         fun current() = foreground && hasWindowFocus() && !isDestroyed && !isFinishing && readerFind === session &&
             currentFindOccurrence()?.second == occurrence && readerBody === body && page == sourcePage &&
-            readerSourceOffset == sourceOffset && readerFindMatchIsVisible(session.document)
+            readerSourceOffset == sourceOffset && readerFindMatchIsVisible(session.document) &&
+            (viewport == null || captureFixedViewport() == viewport)
         fun advance() {
             if (!current()) return
-            when (val next = adjacentTextFind(query, occurrence, direction)) {
-                is ReaderTextFindStep.Open -> openTextFindOccurrence(session, query, next.batch, next.index)
-                is ReaderTextFindStep.Load -> {
+            when (val next = query.adjacent(occurrence, direction)) {
+                is ReaderFindStep.Open -> openFindOccurrence(session, query, next.batch, next.index)
+                is ReaderFindStep.Load -> {
                     lateinit var task: Future<*>
                     task = worker.submit {
-                        val loaded = runCatching { query.search(session.document, next.page.cursor) }
+                        val loaded = runCatching { query.search(session.document, next.page.cursor, cacheDir) }
                         runOnUiThread {
                             if (readerFindStep !== task) return@runOnUiThread
                             readerFindStep = null
                             if (current()) loaded.onSuccess {
-                                cacheTextFindBatch(session, query, next.page, it)
+                                cacheFindBatch(session, query, next.page, it)
                                 advance()
-                            }.onFailure { alert(getString(R.string.book_search_failed), documentError(it, query.term)) }
+                            }.onFailure { alert(getString(query.failureTitle), documentError(it, query.term)) }
                             updateReaderFindControls()
                         }
                     }
@@ -8645,6 +8637,11 @@ class MainActivity : Activity() {
                     rotation = 90f
                 }, LinearLayout.LayoutParams(dp(48), dp(48)))
             }
+            addView(label("", 13).apply {
+                visibility = View.GONE
+                setPadding(0, 0, dp(12), 0)
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            })
             body.addView(this, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.BOTTOM).apply { marginStart = dp(10) })
         }
         updateReaderFindControls()
@@ -8665,8 +8662,13 @@ class MainActivity : Activity() {
             controls.layoutParams = margins
         }
         val (query, occurrence) = active
-        for (index in 0 until controls.childCount) {
-            val enabled = readerFindStep == null && adjacentTextFind(query, occurrence, if (index == 0) -1 else 1) != null
+        val ocr = pdfSearchHit?.takeIf { it.fromOcr }
+        (controls.getChildAt(2) as TextView).apply {
+            visibility = if (ocr == null) View.GONE else View.VISIBLE
+            if (ocr != null) text = getString(R.string.ocr_page, ocr.page + 1)
+        }
+        for (index in 0..1) {
+            val enabled = readerFindStep == null && query.adjacent(occurrence, if (index == 0) -1 else 1) != null
             controls.getChildAt(index).apply { isEnabled = enabled; alpha = if (enabled) 1f else .4f }
         }
     }
@@ -8734,36 +8736,6 @@ class MainActivity : Activity() {
             list.getChildAt(0)?.let { row ->
                 results.firstVisible = list.firstVisiblePosition
                 results.top = row.top
-            }
-        }
-    }
-
-    private fun searchPDF(doc: NativeDocument, file: File, term: String, recognized: Map<Int, String>,
-                          batchPage: SearchPage<AndroidPdfSearch.Cursor> = SearchPage(AndroidPdfSearch.Cursor())) {
-        val find = { AndroidPdfSearch.find(file, term, recognized, cacheDir, batchPage.cursor) }
-        runReaderSearch(doc, term, R.string.pdf_search_failed, find) { matches ->
-            if (matches == null) {
-                val session = readerFind?.takeIf { it.document === doc } ?: return@runReaderSearch
-                searchText(session, textFindQuery(session, term, recognized))
-            } else if (matches.hits.isEmpty()) {
-                readerFind?.takeIf { it.document === doc }?.results = null
-                alert(getString(R.string.no_matches), term)
-            } else {
-                val rows = {
-                    matches.hits.map { hit ->
-                        val kind = if (hit.fromOcr) "OCR" else getString(R.string.search_match, hit.ordinal)
-                        "${getString(R.string.physical_page, hit.page + 1)} · $kind" to hit.excerpt
-                    }
-                }
-                val more = matches.next?.let { next ->
-                    { searchPDF(doc, file, term, recognized, SearchPage(next, previous = batchPage)) }
-                }
-                val previous = batchPage.previous?.let { page -> { searchPDF(doc, file, term, recognized, page) } }
-                val results = ReaderFindResults(term, rows, more, previous) { index ->
-                    val hit = matches.hits[index]
-                    jump(hit.page, hit = hit.takeIf { it.bounds.isNotEmpty() })
-                }
-                presentSearchResults(doc, results)
             }
         }
     }

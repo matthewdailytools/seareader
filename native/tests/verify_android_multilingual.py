@@ -2161,7 +2161,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    catalog_refresh_position_only=False, catalog_offline_only=False,
                    catalog_return_focus_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
-                   reader_find_continuity_only=False, reader_bookmark_controls_only=False,
+                   reader_find_continuity_only=False, pdf_find_step_only=False, reader_bookmark_controls_only=False,
                    reader_interactions=False,
                    selected_text_find_only=False, selection_copy_with_source_only=False,
                    ocr_find_invalidation_only=False,
@@ -2196,7 +2196,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             short_ui_test = version == "android-35" and (
                 reading_goals_only or cloud_account_switch_only or catalog_offline_only or
                 catalog_refresh_position_only or catalog_return_focus_only or download_faults_only or
-                series_overview_viewport_only)
+                series_overview_viewport_only or pdf_find_step_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
                     short_ui_test or
                     ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only or vertical_inline_note_only
@@ -2273,6 +2273,13 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if home_resume_cards_only:
                 instrument(adb, "-e", "home_resume_cards_only", "true")
                 return
+            if pdf_find_step_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "pdf-find-step")
+                if "PASS: Android PDF adjacent matches" not in output:
+                    raise RuntimeError(f"{key} did not complete native PDF search navigation and history")
+                if not reader_interactions:
+                    return
+                run(*adb, "shell", "pm", "clear", APP)
             if reader_find_continuity_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "reader-find-continuity")
                 if not reader_interactions:
@@ -2846,6 +2853,8 @@ def main():
                        help="Verify Find, bookmarks, selected-text Find and copy with source in one build")
     modes.add_argument("--reader-find-continuity-only", action="store_true",
                        help="Verify in-book query and selected result batch survive reopening Find")
+    modes.add_argument("--pdf-find-step-only", action="store_true",
+                       help="Check native PDF match rectangles, batch navigation, OCR pages and return history")
     modes.add_argument("--reader-bookmark-controls-only", action="store_true",
                        help="Verify keyboard and touch bookmarks keep reading positions and page notes")
     modes.add_argument("--selected-text-find-only", action="store_true",
@@ -2892,6 +2901,7 @@ def main():
                        help="Exercise a real WorkOS browser launch failure, retry and cancellation")
     args = parser.parse_args()
     if args.reader_interactions_only:
+        args.pdf_find_step_only = True
         args.reader_find_continuity_only = True
         args.reader_bookmark_controls_only = True
         args.selected_text_find_only = True
@@ -3102,6 +3112,7 @@ def main():
                            shelf_batch_actions_only=args.shelf_batch_actions_only,
                            reader_interactions=args.reader_interactions_only,
                            reader_find_continuity_only=args.reader_find_continuity_only,
+                           pdf_find_step_only=args.pdf_find_step_only,
                            reader_bookmark_controls_only=args.reader_bookmark_controls_only,
                            selected_text_find_only=args.selected_text_find_only,
                            selection_copy_with_source_only=args.selection_copy_with_source_only,
