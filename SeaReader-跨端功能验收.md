@@ -7355,3 +7355,9 @@ Android 15 Pixel Tablet 的隔离模拟器持续启用 TalkBack 和触摸探索�
 iPhone 16 Pro 的 iOS 18.1 隔离模拟器运行 Release `MobileCloudSyncTests`，**10／10**。本次新增用例用隔离传输返回 503、待授权及成功三种响应，核对浏览器仅打开一次、等待时无设备凭据，完成后相同授权写入 Keychain。自动测试使用模拟服务，默认线上真实会话另待专用身份验证。构建、模拟器和临时测试数据已清理。
 
 **iOS 首次打不开系统浏览器时保留 WorkOS 授权。** 原生账户页继续提供「重新打开登录网页」和「取消登录」，沿用原授权地址。首次打开失败时不发送兑换请求，打开成功后才恢复轮询，仍遵守原授权期限。iPhone 16 Pro iOS 18.1 隔离模拟器的 Release `MobileCloudSyncTests` **11／11**。新增用例从模拟的系统浏览器首次打开失败开始，核对重开使用同一地址、等待时没有兑换请求，以及成功后写入设备凭据。该故障专项使用注入的浏览器结果与测试传输。临时构建和模拟器已清理。
+
+### Apple 当前 WorkOS 浏览器回归与未签名候选
+
+从 `caf0f302` 构建 Release。iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 iOS／iPadOS 18.1 独立模拟器安装同一测试签名可执行文件，SHA-256 为 `a6e71fb03873267d4c6f832cd8a70670d902b5f6de8d1f94b6de19578ebede8b`。两端由原生「账户与云同步」打开真实默认内测 AuthKit 页面，返回应用重新打开页面，再取消并核对注册登录入口恢复，**2／2**。这轮未提交账号凭据。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --cloud-browser-only` 复跑，退出码为 0。
+
+同一生产源码发布 0.1.0（1）未签名 [应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) 和 [IPA](release/ios/SeaReader-unsigned.ipa)，SHA-256 分别为 `1c69b6514409aed8656183f300cc8e656a20099a385254904d1bd1932d7aa33c` 和 `b7f89cc19ee9e73862444c07bc87fa035fcfd2a09df0490193c22643e083eb3a`。两份归档的 20 个应用文件逐字节一致。主程序及分享扩展的 App Group、最低 iOS 18.0、10 类文档及三个界面语言已核对。临时模拟器与构建已清理。正式签名和实际设备安装仍待验收。
