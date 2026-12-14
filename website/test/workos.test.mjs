@@ -169,6 +169,66 @@ test("native WorkOS authorization links the same account and issues exactly one 
   assert.equal((await app.redeem()).status, 410);
 });
 
+test("four native WorkOS logins share a library and signing out only ends one device session", async (t) => {
+  const { native, identity, call } = await fixture(t);
+  async function signIn(deviceName) {
+    const flow = await native({ deviceName });
+    const browser = await flow.authorizeBrowser();
+    assert.equal((await browser.callback()).status, 303);
+    const response = await flow.redeem();
+    assert.equal(response.status, 200);
+    const { accountId, deviceId } = await identity(response);
+    const browserCookie = cookie(response, sessionCookieName).split(";")[0];
+    const api = (path, body) => call(`/api/v1/${path}`, { browserCookie, body });
+    const read = async (path, body) => {
+      const result = await api(path, body);
+      assert.equal(result.status, 200, `${deviceName} ${path}`);
+      return result.json();
+    };
+    async function write(type, id, baseRev, value) {
+      const operations = [{ opId: crypto.randomUUID(), type, id, baseRev, value }];
+      const { results: [receipt] } = await read("sync/push", { operations });
+      assert.equal(receipt.status, "applied");
+      return receipt.entity;
+    }
+    return { accountId, deviceId, read, write, api };
+  }
+
+  const names = ["Windows", "macOS", "iOS", "Android"];
+  const devices = [];
+  for (const name of names) devices.push(await signIn(name));
+  const [windows, mac, ios, android] = devices;
+  assert.equal(new Set(devices.map((d) => d.accountId)).size, 1);
+  assert.equal(new Set(devices.map((d) => d.deviceId)).size, 4);
+  const registry = (await ios.read("devices")).devices;
+  assert.deepEqual(registry.map((d) => d.name).sort(), [...names].sort());
+  assert.deepEqual(registry.filter((d) => d.isCurrent).map((d) => d.id), [ios.deviceId]);
+
+  const sha256 = createHash("sha256").update("海港 · Harbor · 항구 · 港灣 · みなと · ميناء").digest("hex");
+  const bookId = `txt:${sha256}`;
+  const anchor = (offset) => ({ type: "txt", encoding: "utf-8", offset });
+  const book = await windows.write("book.upsert", bookId, 0, { format: "txt", sha256, title: "海港" });
+  const first = await android.read("sync/snapshot");
+  assert.deepEqual(first.books, [book]);
+  const position = await android.write("progress.set", bookId, 0, { bookId, anchor: anchor(5) });
+  const mark = await ios.write("bookmark.upsert", "port", 0, { bookId, anchor: anchor(14), label: "항구" });
+  const delta = await mac.read(`sync/pull?cursor=${first.cursor}`);
+  assert.deepEqual(delta.changes.map((change) => change.entity), [position, mark]);
+  const next = await mac.write("progress.set", bookId, position.rev, { bookId, anchor: anchor(21) });
+  const expected = await windows.read("sync/snapshot");
+  assert.deepEqual(expected, { books: [book], progress: [next], bookmarks: [mark], conflicts: [], cursor: delta.cursor + 1 });
+  for (const device of devices.slice(1)) assert.deepEqual(await device.read("sync/snapshot"), expected);
+
+  await android.read("auth/logout", {});
+  assert.equal((await android.api("sync/snapshot")).status, 401);
+  for (const device of [windows, mac, ios]) assert.deepEqual(await device.read("sync/snapshot"), expected);
+  const rejoined = await signIn("Android");
+  assert.equal(rejoined.accountId, android.accountId);
+  assert.notEqual(rejoined.deviceId, android.deviceId);
+  assert.deepEqual(await rejoined.read("sync/snapshot"), expected);
+  assert.equal((await android.api("sync/snapshot")).status, 401);
+});
+
 test("native WorkOS authorization rejects cross-origin starts, expired flows, superseded browsers and cancellation", async (t) => {
   const { DB, call, native } = await fixture(t);
   const start = "/api/v1/auth/native/start";
