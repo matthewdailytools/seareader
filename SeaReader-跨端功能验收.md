@@ -7271,3 +7271,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装 APK `53280e
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器使用 Release `6b22ee250c034ab753fb23eb6f4c54af1dc07992358ac7e4b5095a1a028bf0e4`。每端预置四份两页 PDF 并逐份核对原件 SHA-256。从首页横滑到第三张续读卡，打开并恢复第 2 页，返回首页后可在保留的视口直接再次点按该卡。第四本从「全部在读」打开，亦恢复第 2 页。两端 **2／2**。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --home-resume-only`，退出码为 0。临时样书、构建、结果包和隔离模拟器已清理。
+
+### SYS-01／RD-02 当前 iPadOS 18.1 最大辅助字号下的系统分屏（2026-12-14）
+
+iPad Pro 11 英寸 M4 隔离模拟器使用 Release `b13667a02a7c24b9fca86b91160c7e3d203fe1978155ed6b36269f22067b55d9`。启用最大辅助字号，经系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB，四份原件均通过 SHA-256 校验。四本均在实际系统分屏中经历阅读窗口宽度 834 → 504 → 834 pt，缩窄及恢复后均通过原文位置和停靠目录验证，**4／4**。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --system-split-only --maximum-text-size`，退出码为 0。临时构建、样书、结果包和隔离模拟器已清理。
