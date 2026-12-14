@@ -1601,6 +1601,56 @@ final class MobileLibraryTests: XCTestCase {
                        now.addingTimeInterval(86_401))
     }
 
+    func testCollectionMembershipKeepsSelectionOrderAcrossRemovalReentryAndRestart() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        let books = ["b", "d", "a", "c"].enumerated().map { index, id in
+            MobileBook(id: id, filename: id + ".txt", title: id, author: "", format: .txt,
+                       imported: Date(timeIntervalSince1970: Double(index)))
+        }
+        let index = root.appendingPathComponent("library.json")
+        try JSONEncoder().encode(books).write(to: index)
+        for book in books { try Data(book.id.utf8).write(to: root.appendingPathComponent(book.filename)) }
+        let library = MobileLibrary(directory: root)
+        try library.saveManualOrder(["b", "a"], shelf: "all")
+        try library.saveCollection(named: "Tides", bookIDs: ["c", "a", "b", "b", "missing"])
+        let shelf = try XCTUnwrap(library.collections.first)
+        let key = shelf.orderKey
+        XCTAssertEqual(library.manualOrder[key], ["c", "a", "b"])
+        library.toggleCollection(shelf.id, bookID: "c")
+        XCTAssertEqual(library.manualOrder[key], ["a", "b"])
+        library.toggleCollection(shelf.id, bookID: "c")
+        XCTAssertEqual(library.manualOrder[key], ["a", "b", "c"])
+        try library.updateCollectionMembers(shelf.id, adding: [], removing: ["a", "b"])
+        try library.updateCollectionMembers(shelf.id, adding: ["c", "a", "d", "a", "b"], removing: [])
+        XCTAssertEqual(library.manualOrder[key], ["c", "a", "d", "b"])
+
+        try library.updateCollectionMembers(shelf.id, adding: [], removing: ["d"])
+        // A pre-upgrade snapshot has one stale rank and two surviving, unranked members.
+        try library.saveManualOrder(["d", "a"], shelf: key)
+        let before = library.collections
+        let backup = root.appendingPathComponent("backup")
+        try files.moveItem(at: index, to: backup)
+        try files.createDirectory(at: index, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try library.updateCollectionMembers(shelf.id, adding: ["d"], removing: ["a"]))
+        XCTAssertEqual(library.collections, before)
+        XCTAssertEqual(library.manualOrder[key], ["d", "a"])
+        try files.removeItem(at: index)
+        try files.moveItem(at: backup, to: index)
+        try library.updateCollectionMembers(shelf.id, adding: ["d"], removing: [])
+        XCTAssertEqual(library.manualOrder[key], ["a", "b", "c", "d"])
+        try library.updateCollectionMembers(shelf.id, adding: [], removing: ["a"])
+        try library.saveManualOrder(["a", "c", "b", "d"], shelf: key)
+        let external = MobileCollection(name: "Tides", bookIDs: ["a"])
+        try library.applyExchange([:], collections: [external], manualOrder: [external.orderKey: ["a"]])
+        let reopened = MobileLibrary(directory: root)
+        XCTAssertEqual(reopened.collections.first?.bookIDs, ["a", "b", "c", "d"])
+        XCTAssertEqual(reopened.manualOrder[key], ["c", "b", "d", "a"])
+        XCTAssertEqual(reopened.manualOrder["all"], ["b", "a"])
+    }
+
     func testPageNotePersistsByOriginalAnchorAndCanBeRemoved() async throws {
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)

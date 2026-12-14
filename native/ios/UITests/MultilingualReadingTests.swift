@@ -23,9 +23,10 @@ final class MultilingualReadingTests: XCTestCase {
         continueAfterFailure = false
         struct Snapshot: Decodable {
             struct Book: Decodable { let id: String; let title: String; let favorite: Bool }
-            struct Shelf: Decodable { let name: String; let bookIDs: Set<String> }
+            struct Shelf: Decodable { let id: UUID; let name: String; let bookIDs: Set<String> }
             let books: [Book]
             let collections: [Shelf]
+            let manualOrder: [String: [String]]?
         }
         let names = ["en", "ko", "zh-hans"]
         let newShelf = "Batch QA Shelf"
@@ -67,6 +68,9 @@ final class MultilingualReadingTests: XCTestCase {
         }
 
         tap(button("书库"))
+        // A launch argument for the sort would override the later change to manual order.
+        tap(button("书库显示"))
+        tap(choice("书名"))
         startSelecting()
         let index = try requestShelfDirectory("files").appendingPathComponent("library.json")
         let books = try snapshot(index).books
@@ -74,9 +78,17 @@ final class MultilingualReadingTests: XCTestCase {
         let ids = Dictionary(uniqueKeysWithValues: books.map { ($0.title, $0.id) })
         let pairs = try Set(names.prefix(2).map { try XCTUnwrap(ids[$0]) })
         let all = Set(ids.values)
+        func assertOrder(_ titles: [String], line: UInt = #line) throws {
+            let data = try snapshot(index)
+            let shelf = try XCTUnwrap(data.collections.first)
+            let expected = try titles.map { try XCTUnwrap(ids[$0]) }
+            XCTAssertEqual(shelf.bookIDs, Set(expected), line: line)
+            XCTAssertEqual(data.manualOrder?["collection:" + shelf.id.uuidString], expected, line: line)
+        }
 
-        tap(book(names[0]))
+        // Pick in reverse to distinguish display order from tap order.
         tap(book(names[1]))
+        tap(book(names[0]))
         XCTAssertTrue(app.staticTexts["已选 2 本"].exists)
         organize("新建书架并加入")
         let name = app.alerts.textFields.firstMatch
@@ -84,6 +96,7 @@ final class MultilingualReadingTests: XCTestCase {
         name.typeText(newShelf)
         tap(app.alerts.buttons["保存"].firstMatch)
         XCTAssertEqual(try snapshot(index).collections.first?.bookIDs, pairs)
+        try assertOrder(Array(names.prefix(2)))
         organize("加入收藏")
         XCTAssertEqual(try Set(snapshot(index).books.filter(\.favorite).map(\.id)), pairs)
         organize("移出收藏")
@@ -109,6 +122,7 @@ final class MultilingualReadingTests: XCTestCase {
         let destination = try XCTUnwrap(targets.allElementsBoundByIndex.first(where: \.isHittable))
         destination.tap()
         XCTAssertEqual(try snapshot(index).collections.first?.bookIDs, all)
+        try assertOrder(names)
         tap(button("完成"))
 
         openCustomShelf()
@@ -117,6 +131,7 @@ final class MultilingualReadingTests: XCTestCase {
         organize("移出当前书架")
         let remaining = all.subtracting([try XCTUnwrap(ids[names[1]])])
         XCTAssertEqual(try snapshot(index).collections.first?.bookIDs, remaining)
+        try assertOrder([names[0], names[2]])
         XCTAssertEqual(try Set(snapshot(index).books.map(\.id)), all)
         tap(button("完成"))
         app.terminate()
@@ -131,6 +146,29 @@ final class MultilingualReadingTests: XCTestCase {
         XCTAssertEqual(try snapshot(index).collections.first?.bookIDs, remaining)
         XCTAssertEqual(try Set(snapshot(index).books.filter(\.favorite).map(\.id)), pairs)
         XCTAssertEqual(try Set(snapshot(index).books.map(\.id)), all)
+
+        if button("全部书籍").isHittable { tap(button("全部书籍")) }
+        else {
+            tap(button("library-shelf-filter"))
+            tap(choice("全部书籍"))
+        }
+        XCTAssertTrue(book(names[1]).waitForExistence(timeout: 12))
+        startSelecting()
+        tap(book(names[1]))
+        organize("加入书架")
+        let item = try XCTUnwrap(targets.allElementsBoundByIndex.first(where: \.isHittable))
+        item.tap()
+        try assertOrder([names[0], names[2], names[1]])
+        tap(button("完成"))
+        openCustomShelf()
+        tap(button("书库显示"))
+        tap(choice("手工排序"))
+        let ordered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            names.allSatisfy { book($0).exists } && book(names[0]).frame.midY < book(names[2]).frame.midY &&
+                book(names[2]).frame.midY < book(names[1]).frame.midY
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ordered], timeout: 12), .completed, app.debugDescription)
+        print("APPLE_MULTILINGUAL_BATCH_READD_PASS")
         print("APPLE_MULTILINGUAL_BATCH_SHELF_PASS")
     }
 

@@ -996,7 +996,7 @@ final class MobileLibrary: ObservableObject {
         if updated != books { try save(updated) }
     }
 
-    func saveCollection(named rawName: String, id: UUID? = nil, bookIDs: Set<String> = []) throws {
+    func saveCollection(named rawName: String, id: UUID? = nil, bookIDs: [String] = []) throws {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = WindowsReadingData.collectionKey(name)
         guard !key.isEmpty, name.utf16.count <= 80,
@@ -1008,31 +1008,42 @@ final class MobileLibrary: ObservableObject {
             throw LibraryError.invalidCollection("书架名称已存在。")
         }
         var updated = collections
+        var ranks = manualOrder
         if let id {
             guard let index = updated.firstIndex(where: { $0.id == id }) else { return }
             updated[index].name = name
         } else {
-            updated.append(MobileCollection(name: name, bookIDs: bookIDs.intersection(books.map(\.id))))
+            var available = Set(books.map(\.id))
+            let ordered = bookIDs.filter { available.remove($0) != nil }
+            let shelf = MobileCollection(name: name, bookIDs: Set(ordered))
+            updated.append(shelf)
+            if !ordered.isEmpty { ranks[shelf.orderKey] = ordered }
         }
-        try save(books, collections: updated)
+        try save(books, collections: updated, manualOrder: ranks)
     }
 
     func toggleCollection(_ id: UUID, bookID: String) {
-        guard books.contains(where: { $0.id == bookID }),
-              let index = collections.firstIndex(where: { $0.id == id }) else { return }
-        var updated = collections
-        if !updated[index].bookIDs.insert(bookID).inserted { updated[index].bookIDs.remove(bookID) }
-        do { try save(books, collections: updated) }
+        guard let shelf = collections.first(where: { $0.id == id }) else { return }
+        let remove = shelf.bookIDs.contains(bookID)
+        do { try updateCollectionMembers(id, adding: remove ? [] : [bookID], removing: remove ? [bookID] : []) }
         catch { self.error = error.localizedDescription }
     }
 
-    func updateCollectionMembers(_ id: UUID, adding: Set<String>, removing: Set<String>) throws {
+    func updateCollectionMembers(_ id: UUID, adding: [String], removing: Set<String>) throws {
         guard let index = collections.firstIndex(where: { $0.id == id }) else { return }
         let available = Set(books.map(\.id))
+        let shelf = collections[index]
         var updated = collections
         updated[index].bookIDs.subtract(removing)
-        updated[index].bookIDs.formUnion(adding.intersection(available))
-        if updated != collections { try save(books, collections: updated) }
+        let additions = adding.filter { available.contains($0) && updated[index].bookIDs.insert($0).inserted }
+        guard updated != collections else { return }
+        // Freeze the previous visible manual order, including unranked legacy members.
+        // Old ranks for missing members must never take effect when those books return.
+        let retained = books.filter { shelf.bookIDs.contains($0.id) && !removing.contains($0.id) }
+        let order = manuallyOrdered(retained, shelf: shelf.orderKey).map(\.id) + additions
+        var ranks = manualOrder
+        ranks[shelf.orderKey] = order.isEmpty ? nil : order
+        try save(books, collections: updated, manualOrder: ranks)
     }
 
     func removeCollection(_ id: UUID) {
@@ -1179,6 +1190,11 @@ final class MobileLibrary: ObservableObject {
             let key = WindowsReadingData.collectionKey(shelf.name)
             shelf.bookIDs.formIntersection(availableIDs)
             if let index = shelfIndices[key] {
+                let existing = shelves[index]
+                if !shelf.bookIDs.isSubset(of: existing.bookIDs) {
+                    let previous = updated.filter { existing.bookIDs.contains($0.id) }
+                    ranks[existing.orderKey] = manuallyOrdered(previous, shelf: existing.orderKey).map(\.id)
+                }
                 shelves[index].bookIDs.formUnion(shelf.bookIDs)
                 appendOrder(incomingOrder[shelf.orderKey, default: []], to: shelves[index].orderKey,
                             eligible: shelves[index].bookIDs)

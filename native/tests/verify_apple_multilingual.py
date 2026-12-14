@@ -1633,8 +1633,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             raise RuntimeError(f"{label} did not restore the selected search result and both reader anchors")
         return
     if mode == "batch-shelf":
-        if "APPLE_MULTILINGUAL_BATCH_SHELF_PASS" not in output:
-            raise RuntimeError(f"{label} did not complete native batch organization")
+        if not all(marker in output for marker in ("APPLE_MULTILINGUAL_BATCH_SHELF_PASS",
+                                                    "APPLE_MULTILINGUAL_BATCH_READD_PASS")):
+            raise RuntimeError(f"{label} did not verify batch organization and the manual order after rejoining")
         return
     if mode == "book-details":
         languages = re.findall(r"^APPLE_MULTILINGUAL_BOOK_DETAILS_RETRY_PASS (\S+)$", output, re.MULTILINE)

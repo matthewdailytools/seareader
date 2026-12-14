@@ -940,7 +940,8 @@ private struct MobileShelf: View {
                     } else if dynamicTypeSize.isAccessibilitySize {
                         HStack(spacing: 8) {
                             Spacer(minLength: 0)
-                            libraryActions(showsSidebar: showsSidebar)
+                            libraryFilters
+                            libraryActions
                         }
                         .buttonStyle(.plain)
                         .padding(.horizontal, 20)
@@ -996,8 +997,14 @@ private struct MobileShelf: View {
                     }
                 }
                 if !dynamicTypeSize.isAccessibilitySize && shelfSelection == nil {
+                    // A long shelf title can push the display menu and import button
+                    // into overflow on compact phones. Keep filtering on the leading side.
+                    if !showsSidebar && selectedSeries == nil {
+                        ToolbarItemGroup(placement: .topBarLeading) { libraryFilters }
+                    }
                     ToolbarItemGroup(placement: .topBarTrailing) {
-                        libraryActions(showsSidebar: showsSidebar)
+                        if !showsSidebar && selectedSeries != nil { libraryFilters }
+                        libraryActions
                     }
                 }
             }
@@ -1006,7 +1013,8 @@ private struct MobileShelf: View {
                 Button("取消", role: .cancel) {}
                 Button("保存") {
                     guard let shelfSelection, !shelfSelection.isEmpty else { return }
-                    organizeSelection { try library.saveCollection(named: selectionShelfName, bookIDs: shelfSelection) }
+                    let ordered = books.map(\.id).filter(shelfSelection.contains)
+                    organizeSelection { try library.saveCollection(named: selectionShelfName, bookIDs: ordered) }
                 }
                 .disabled(selectionShelfName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -1045,13 +1053,15 @@ private struct MobileShelf: View {
     }
 
     @ViewBuilder
-    private func libraryActions(showsSidebar: Bool) -> some View {
-        if !showsSidebar {
-            shelfMenu
-            if !library.books.isEmpty || shelfFormat != nil {
-                formatMenu(showsTitle: false)
-            }
+    private var libraryFilters: some View {
+        shelfMenu
+        if !library.books.isEmpty || shelfFormat != nil {
+            formatMenu(showsTitle: false)
         }
+    }
+
+    @ViewBuilder
+    private var libraryActions: some View {
         layoutMenu
         Button { importing = true } label: {
             Image(systemName: "plus")
@@ -1200,7 +1210,7 @@ private struct MobileShelf: View {
     }
 
     private func selectionActions(_ ids: Set<String>) -> some View {
-        let selectedBooks = library.books.filter { ids.contains($0.id) }
+        let selectedBooks = filteredBooks.filter { ids.contains($0.id) }
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
@@ -1218,7 +1228,9 @@ private struct MobileShelf: View {
                     Menu("加入书架", systemImage: "folder.badge.plus") {
                         ForEach(library.collections) { shelf in
                             Button(shelf.name) {
-                                organizeSelection { try library.updateCollectionMembers(shelf.id, adding: ids, removing: []) }
+                                organizeSelection {
+                                    try library.updateCollectionMembers(shelf.id, adding: selectedBooks.map(\.id), removing: [])
+                                }
                             }.disabled(ids.isSubset(of: shelf.bookIDs))
                         }
                     }
@@ -8018,10 +8030,13 @@ private struct MobileCollectionMembersView: View {
         _selected = State(initialValue: shelf.bookIDs)
     }
 
+    private var orderedBooks: [MobileBook] {
+        library.books.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
     private var matchingBooks: [MobileBook] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return library.books.filter { $0.matchesShelfSearch(term) }
-            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        return orderedBooks.filter { $0.matchesShelfSearch(term) }
     }
 
     var body: some View {
@@ -8076,7 +8091,8 @@ private struct MobileCollectionMembersView: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存") {
                     do {
-                        try library.updateCollectionMembers(shelf.id, adding: selected.subtracting(shelf.bookIDs),
+                        let additions = selected.subtracting(shelf.bookIDs)
+                        try library.updateCollectionMembers(shelf.id, adding: orderedBooks.map(\.id).filter(additions.contains),
                                                             removing: shelf.bookIDs.subtracting(selected))
                         dismiss()
                     } catch {

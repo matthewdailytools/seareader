@@ -8094,3 +8094,10 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 使用上述 README 书架专项，隔离书架功能构建，同一临时签名 Release 安装到 Pixel 6（1080×2400，420 dpi）和 Pixel Tablet（2560×1600，320 dpi），Android 15 API 35 arm64。实际回读应用 SHA-256 均为 `357b1a079ff5cb48265e66a8d910a44116632d5c8198de00eff0696ac5eaccbb`。手机 90.17 秒、平板 162.41 秒，两台均通过。首轮手机测试用固定标题查找已改为当前书架名的入口，修正用例后用相同应用重跑。
 - 两台均按 B、A 点击，列表顺序 A、B，新建得到 A、B，追加到 G 后得到 G、A、B。移出 G 后为 A、B，重新加入后为 A、B、G。重开 SQLite 并重建 Activity 后核对屏幕书卡顺序，应用相关崩溃及连接池告警均为 0。此项未杀进程。
 - 编译器参数类型提示修正后用 `python3 -B native/android/check.py --console=plain --max-workers=2 :app:testDebugUnitTest --tests com.matthewdailytools.seareader.CollectionOrderTest` 在合入其他节点的源码上复跑，4／4 通过，无跳过。另用 SQLite 隔离检查失效排名、未排名成员和事务回滚。临时目录、安装包和设备均已清理。
+
+### iOS 自定义书架顺序与紧凑导航栏（2026-12-15）
+
+- 批量勾选按来源列表显示顺序加入新书架或已有书架。移出成员的同时移除该架旧排名，重新加入时排在原有成员之后。补齐旧书库中尚未排名的成员，保持其他书架的手工排序。测试另验拒写后成员和排序一起回退、单本重加、旧排名及 Windows v1 文件补入成员。
+- iPhone SE 打开长名称书架时，导航栏曾把书库显示和导入按钮收进更多菜单。紧凑书库现把筛选放到左侧，显示和导入留在右侧。平板保留侧栏。首轮复测通过了重加和持久化，但测试的启动参数锁住标题排序。改成从原生菜单选择书名及手工排序后重跑，首轮未计入。
+- 用 `verify_apple_multilingual.py --batch-shelf-only` 对应流程分别在 iPhone SE 第三代、iPad Pro 11 英寸 M4 的 iOS 18.1 模拟器上实装，同一 Release 可执行文件 SHA-256 为 `ab4ba2e07597c0617cdaac58dfc13b8a287af4bced9ac8fa4af0b1b1e140a6f1`。两台均通过重加专项和完整批量操作。
+- 先按书名显示，逆序点 ko、en，得到 en、ko。再加入已存在的 ko 和新书 zh-hans，成员无重复。移出 ko 后冷启动，核对收藏、书架和三本原书记录，再从全部书籍重新加入 ko。文件排名和实际书卡坐标均为 en、zh-hans、ko。模拟器及临时目录均已回收。
