@@ -1051,7 +1051,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         prepare_shelf_drop_files(device, app, samples)
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
-    elif geometry_mode or mode in ("home-resume", "shelf-arrival-expiry", "progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
+    elif geometry_mode or mode in ("home-resume", "shelf-arrival-expiry", "chapter-reading-order",
+                 "progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "pdf-find-step", "epub-find-step", "epub-printed-find",
                  "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility"):
@@ -1105,7 +1106,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
-    if geometry_mode or mode in ("directory-scroll", "shelf-drop", "shelf-arrival-expiry", "series-overview", "selection-note-retry",
+    if geometry_mode or mode in ("directory-scroll", "shelf-drop", "shelf-arrival-expiry",
+                 "chapter-reading-order", "series-overview", "selection-note-retry",
                  "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility",
                  "fixed-epub-selection", "epub-find-step", "pdf-find-step", "epub-printed-find", "fixed-epub-preview-search"):
@@ -1158,6 +1160,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "series-overview": "testSeriesOverviewRestoresViewportThroughVolumeAndColdReturn",
         "home-resume": "testHomeResumeCardsAndReturn",
         "shelf-arrival-expiry": "testHomeArrivalExpiryAcrossColdLaunches",
+        "chapter-reading-order": "testChapterReadingOrder",
         "big5": "testBig5ManualEncodingSurvivesColdReopen",
         "direction": "testReadingPageEdges",
         "study-cards": "testEPUBStudyCardsAcrossLayouts",
@@ -1415,6 +1418,15 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
             raise RuntimeError(f"{label} changed the source EPUB")
         print(f"{label} preserved the original authored vertical EPUB bytes", flush=True)
+        return
+    if mode == "chapter-reading-order":
+        completed = re.findall(r"^APPLE_MULTILINGUAL_CHAPTER_ORDER (SINGLE|FACING|CONTINUOUS) markers=208\b", output, re.MULTILINE)
+        if completed != ["FACING" if label.startswith("iPad") else "SINGLE", "CONTINUOUS"]:
+            raise RuntimeError(f"{label} did not traverse all three chapters in both layouts: {completed}")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        book, = json.loads((shelf / "library.json").read_text())["books"]
+        if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
+            raise RuntimeError(f"{label} changed the original EPUB during chapter traversal")
         return
     if mode == "shelf-arrival-expiry":
         stages = re.findall(r"^APPLE_MULTILINGUAL_ARRIVAL_PASS (\S+)", output, re.MULTILINE)
@@ -1751,6 +1763,8 @@ def main():
                        help="Move to adjacent fixed and reflow EPUB matches from the native reader")
     modes.add_argument("--pdf-find-step-only", dest="mode", action="store_const", const="pdf-find-step",
                        help="Step through PDF text matches across native result batches and restore reader history")
+    modes.add_argument("--chapter-reading-order-only", dest="mode", action="store_const", const="chapter-reading-order",
+                       help="Check numbered EPUB lines across a short middle chapter in paged and continuous layouts")
     modes.add_argument("--epub-printed-find-only", dest="mode", action="store_const", const="epub-printed-find",
                        help="Find original EPUB page labels alongside page shortcuts and literal text matches")
     modes.add_argument("--fixed-epub-preview-search-only", dest="mode", action="store_const", const="fixed-epub-preview-search",
@@ -1931,6 +1945,9 @@ def main():
             samples = [svg]
         if args.mode == "epub-find-step":
             samples = epub_find_step_fixtures(fixtures)
+        if args.mode == "chapter-reading-order":
+            from FormatFeed.printed_find_fixtures import write_continuous_source_fixtures
+            samples = write_continuous_source_fixtures(fixtures)[1:]
         if args.mode == "epub-printed-find":
             from FormatFeed.printed_find_fixtures import write_printed_find_fixtures
             samples = write_printed_find_fixtures(fixtures)
