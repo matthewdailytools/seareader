@@ -222,6 +222,10 @@ def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False
     print(f"{label} prepared {len(samples)} shelf fixtures with matching SHA-256", flush=True)
 
 
+def vertical_find_fixtures(fixtures):
+    return [fixtures / f"ja-vertical-{direction}-ltr.epub" for direction in ("lr", "rl")]
+
+
 def directory_scroll_fixture(samples):
     source = samples / "directory-viewport.txt"
     source.write_text("\n\n".join(
@@ -1054,7 +1058,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     elif geometry_mode or mode in ("home-resume", "shelf-arrival-expiry", "continuous-source-sync", "chapter-reading-order",
                  "progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
-                 "pdf-find-step", "epub-find-step", "epub-printed-find",
+                 "pdf-find-step", "epub-find-step", "vertical-find-rotation", "epub-printed-find",
                  "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry",
                                home_resume=mode == "home-resume")
@@ -1106,7 +1110,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     shelf_exchange = None
     if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note", "authored-vertical-note",
                 "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note", "fixed-svg-note",
-                "fixed-svg-accessibility", "fixed-epub-selection", "shelf-arrival-expiry", "continuous-source-sync"):
+                "fixed-svg-accessibility", "fixed-epub-selection", "shelf-arrival-expiry", "continuous-source-sync",
+                "vertical-find-rotation"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -1121,7 +1126,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                  "chapter-reading-order", "series-overview", "selection-note-retry",
                  "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility",
-                 "fixed-epub-selection", "epub-find-step", "pdf-find-step", "epub-printed-find", "fixed-epub-preview-search"):
+                 "fixed-epub-selection", "epub-find-step", "vertical-find-rotation", "pdf-find-step", "epub-printed-find", "fixed-epub-preview-search"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -1180,6 +1185,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "large-txt-import": "testLargeTXTImportColdReopen",
         "search": "testOriginalScriptSearch",
         "epub-find-step": "testReflowEPUBAdjacentSearchBatches",
+        "vertical-find-rotation": "testVerticalFindRotation",
         "reader-find-continuity": "testReaderFindRestoresSelectedRowAndBackAnchors",
         "progress-scrubber": "testProgressScrubber",
         "system-split": "testOriginalScriptSystemSplit",
@@ -1348,12 +1354,19 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                 raise RuntimeError(f"{label} changed {sample.name} or persisted temporary Find results as notes")
         print(f"{label} verified EPUB printed labels, literal text, numeric jumps and both fixed fragments", flush=True)
         return
+    if mode == "vertical-find-rotation":
+        completed = re.findall(r"^APPLE_MULTILINGUAL_VERTICAL_FIND_PASS (vertical-lr|vertical-rl) ", output, re.MULTILINE)
+        crossed = re.findall(r"^APPLE_MULTILINGUAL_VERTICAL_SCROLL_PASS (vertical-lr|vertical-rl) chapter=0 offset=[1-9]\d*$",
+                             output, re.MULTILINE)
+        if completed != ["vertical-lr", "vertical-rl"] or crossed != completed:
+            raise RuntimeError(f"{label} did not verify both vertical Find sessions and chapter drags: {completed}, {crossed}")
     if mode == "epub-find-step":
         expected = ["fixed-touch", "reflow-batches"]
         completed = re.findall(r"^APPLE_MULTILINGUAL_EPUB_FIND_STEP_PASS (\S+)$", output, re.MULTILINE)
         cancellations = re.findall(r"^APPLE_MULTILINGUAL_EPUB_FIND_STEP_CANCEL (\S+)$", output, re.MULTILINE)
         if sorted(completed) != sorted(expected) or cancellations != ["fixed-query"]:
             raise RuntimeError(f"{label} did not step through the required EPUB text occurrences")
+    if mode in ("epub-find-step", "vertical-find-rotation"):
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         books = json.loads((shelf / "library.json").read_text())["books"]
         for sample in samples:
@@ -1785,6 +1798,8 @@ def main():
                        help="Save and reopen a native fixed EPUB text selection and verify its original archive and link")
     modes.add_argument("--fixed-epub-selection-only", dest="mode", action="store_const", const="fixed-epub-selection",
                        help="Copy with source and verify individual XHTML and SVG search occurrences")
+    modes.add_argument("--vertical-find-rotation-only", dest="mode", action="store_const", const="vertical-find-rotation",
+                       help="Rotate both vertical EPUB directions and verify adjacent Find hits, clearing and return")
     modes.add_argument("--epub-find-step-only", dest="mode", action="store_const", const="epub-find-step",
                        help="Move to adjacent fixed and reflow EPUB matches from the native reader")
     modes.add_argument("--pdf-find-step-only", dest="mode", action="store_const", const="pdf-find-step",
@@ -1856,9 +1871,10 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="seareader-apple-multilingual-") as directory:
         work = Path(directory).resolve()
-        ios, fixtures = prepare_project(work, direction_variants=args.mode == "direction")
+        variants = args.mode in ("direction", "vertical-find-rotation")
+        ios, fixtures = prepare_project(work, direction_variants=variants)
         samples = sorted(path for path in fixtures.iterdir() if path.suffix in (".txt", ".epub"))
-        if len(samples) != (16 if args.mode == "direction" else 12):
+        if len(samples) != (16 if variants else 12):
             raise RuntimeError("Unexpected number of multilingual sample files")
         if args.replace_from_ref:
             samples = [fixtures / name for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.txt")]
@@ -1955,6 +1971,8 @@ def main():
                 sample = fixtures / f"{name}.txt"
                 sample.write_bytes(text.encode(encoding))
                 samples.append(sample)
+        if args.mode == "vertical-find-rotation":
+            samples = vertical_find_fixtures(fixtures)
         if args.mode == "direction":
             samples = [fixtures / name for name in ("ja-mixed-default.epub", "ja-mixed-vertical-first.epub", "ja-vertical.epub", "ja-vertical-lr-ltr.epub",
                                                      "ja-vertical-rl-ltr.epub", "ar-rtl.epub", "en.txt")]

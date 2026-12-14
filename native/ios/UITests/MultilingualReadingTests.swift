@@ -2621,6 +2621,25 @@ final class MultilingualReadingTests: XCTestCase {
         print("APPLE_MULTILINGUAL_EPUB_FIND_STEP_PASS reflow-batches")
     }
 
+    func searchPaintPixels(in body: XCUIElement) throws -> Int {
+        let image = try XCTUnwrap(body.screenshot().image.cgImage)
+        let colorSpace = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
+                                               bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                               space: colorSpace,
+                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        var count = 0
+        for offset in stride(from: 0, to: context.bytesPerRow * image.height, by: 4) {
+            let red = Int(bytes[offset]), green = Int(bytes[offset + 1]), blue = Int(bytes[offset + 2])
+            if (162...222).contains(red), (178...235).contains(green), green >= red + 8, green >= blue + 7 {
+                count += 1
+            }
+        }
+        return count
+    }
+
     func testOriginalScriptSearch() throws {
         try checkReleaseReading(searchOnly: true)
     }
@@ -2801,22 +2820,7 @@ final class MultilingualReadingTests: XCTestCase {
                 ? app.webViews.containing(matchedText).firstMatch
                 : app.textViews.matching(matchedText).firstMatch
             XCTAssertTrue(body.waitForExistence(timeout: 15))
-            let image = try XCTUnwrap(body.screenshot().image.cgImage)
-            let colorSpace = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
-            let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
-                                                   bitsPerComponent: 8, bytesPerRow: image.width * 4,
-                                                   space: colorSpace,
-                                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
-            var count = 0
-            for offset in stride(from: 0, to: context.bytesPerRow * image.height, by: 4) {
-                let red = Int(bytes[offset]), green = Int(bytes[offset + 1]), blue = Int(bytes[offset + 2])
-                if (162...222).contains(red), (178...235).contains(green), green >= red + 8, green >= blue + 7 {
-                    count += 1
-                }
-            }
-            return count
+            return try self.searchPaintPixels(in: body)
         }
 
         func paste(_ text: String, into field: XCUIElement, replacing current: String = "") {
