@@ -1544,16 +1544,22 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         stages = re.findall(r"^APPLE_BOOKMARK_PREVIEW_PASS ([TE]) (\d+) \d+$", output, re.MULTILINE)
         if stages != [("T", "18"), ("E", "18"), ("T", "30"), ("E", "30")]:
             raise RuntimeError(f"{label} did not check both same-page bookmarks after reflow: {stages}")
+        if re.findall(r"^APPLE_BOOKMARK_EDIT_PASS ([TE]) \d+$", output, re.MULTILINE) != ["T", "E"]:
+            raise RuntimeError(f"{label} did not check the saved page notes after reopening and changing pages")
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         books = json.loads((shelf / "library.json").read_text())["books"]
         for sample in samples:
             source = sample.read_bytes()
             book, = (row for row in books if row["id"] == hashlib.sha256(source).hexdigest())
             chapter = 0 if book["format"] == "TXT" else 2
+            first, second = original_marks[book["id"]]
+            expected = [first, dict(second, note="81008" if book["format"] == "TXT" else "83008")]
             if (book["sourcePosition"] != dict(chapter=chapter, offset=8) or
-                    book["marks"] != original_marks[book["id"]] or
+                    book["marks"] != expected or
                     (shelf / book["filename"]).read_bytes() != source):
-                raise RuntimeError(f"{label} incorrect bookmark or changed data in {sample.name} at {book.get('sourcePosition')}")
+                raise RuntimeError(f"{label} changed data in {sample.name} at {book.get('sourcePosition')}, "
+                                   f"expected {expected}, found {book['marks']}")
+            print(f"{label} {sample.name} edited only the bookmark at offset 8 and kept both IDs", flush=True)
         return
     if mode == "continuous-source-sync":
         saved = re.findall(r"^APPLE_MULTILINGUAL_CONTINUOUS_SYNC (TXT|EPUB) (\d+) (\d+)", output, re.MULTILINE)
@@ -1924,7 +1930,7 @@ def main():
     modes.add_argument("--chapter-reading-order-only", dest="mode", action="store_const", const="chapter-reading-order",
                        help="Check numbered EPUB lines across a short middle chapter in paged and continuous layouts")
     modes.add_argument("--bookmark-previews-only", dest="mode", action="store_const", const="bookmark-previews",
-                       help="Distinguish, search and reopen same-page TXT and EPUB bookmarks after reflow")
+                       help="Distinguish, search, edit and reopen same-page TXT and EPUB bookmarks after reflow")
     modes.add_argument("--continuous-source-sync-only", dest="mode", action="store_const", const="continuous-source-sync",
                        help="Verify continuous TXT and EPUB source anchors after remote restore, scrolling and cold launch")
     modes.add_argument("--epub-printed-find-only", dest="mode", action="store_const", const="epub-printed-find",

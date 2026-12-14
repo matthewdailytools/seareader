@@ -8058,3 +8058,10 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only` 对应的临时工程和 `verify_profile`。首轮手机旧摘录搜索控件拒绝输入，未计通过。未改代码复跑通过，再集成目录工具栏修复，手机和平板均在同一签名 Release 上跑完。实装 APK SHA-256 `d30bd24e995c2d1586298256126dd71a130cd979f8de24c5ca86b285cb877436`，仪器 APK `acbc86e0a6a5b785a58f972c59d321916e2f1ba4967fa5af0d0d75a4cb543006`。
 - Pixel 6（API 35）和 Pixel Tablet（API 34）各验证拒写并重试、`Activity.recreate()` 后恢复输入再保存、云端改名后拒绝过时修改。页码均为第 2 页，原文块 1，目标 slot 1，三组偏移分别为手机 710／713／710、平板 636／639／636。检查长草稿含中文、表情和阿拉伯文，对照同块另一条、另一页、书签所属账户、云端名称和原件。
 - 同次通过 v29 迁移、TXT 和 EPUB 偏移 8 的摘录、TXT／EPUB／PDF 键盘与触摸书签。两个验收进程均以 0 退出，仪器返回 -1，临时工程、签名和 AVD 已回收。此项是模拟器活动重建，未测试实体设备旋转或系统终止进程后恢复未保存草稿。
+
+### iPhone 与 iPad 同页第二条书签的笔记归属（2026-12-15）
+
+- 以 `40862226` 为基线，iPhone 原生 Release `f238300f7994665545fd1a494f6c88b43e57321b1b7dd3eade4dba96ba7b66a2` 复现。TXT 和 EPUB 选中偏移 8，返回标注面板后输入笔记，阅读位置仍为 8，但笔记写到了偏移 0 的第一条。现在分页顶端优先核对准确原文位置，编辑绑定书籍、书签 ID 和原文位置。已滚动的页面仍按可见正文定位。未推测或移动历史笔记。
+- 对应复跑 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --bookmark-previews-only`。在临时工程调用相同构建、启动、验收函数。两台实装的独立修复版 Release 为 `672b3c5bb0394545922e03df690b77e71d6277b154c8101e762e3d846d72c2af`，不含并行账户界面改动。首次回读时已填内容的编辑器不再显示占位文字，改为按实际内容定位，再用同一应用重跑。
+- iPhone 16 Pro 用时 200.944 秒，18 → 30 → 18 磅时 TXT 17 → 25 → 17 页，EPUB 12 → 17 → 12 页。iPad Pro 11 英寸 M4 用时 198.371 秒，TXT 11 → 15 → 11 页，EPUB 8 → 11 → 8 页。两台各通过六阶段。TXT 仅第 1 章偏移 8 写入 81008，EPUB 仅第 3 章偏移 8 写入 83008。偏移 0 仍为空，书签 ID、原件字节、换书、冷启动及翻页后跳回均核对。范围是 18.1 模拟器横排单页。
+- 另以合入账户与页笔记两项改动的源码运行 `native/ios/check.sh` 临时签名 iPhone 16 Pro 测试。书签摘录 3、云同步 21、布局 82、书库页笔记 1、交换 23 通过，共 130 项通过，0 失败。131 项中的 `testCrossPageTXTExchangeFromAndroid` 依赖 Android 当场生成的文件而跳过，见上方 12 月 15 日跨页 TXT 往返专项，未重复计入。临时设备、书籍和构建均已回收。

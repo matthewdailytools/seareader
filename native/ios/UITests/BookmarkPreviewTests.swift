@@ -34,19 +34,42 @@ extension MultilingualReadingTests {
             tap(back)
             XCTAssertTrue(app.buttons["书库"].firstMatch.waitForExistence(timeout: 15))
         }
+        func openMarks() {
+            let panel = app.buttons["标注"].firstMatch
+            if !panel.isHittable { tap(app.buttons["阅读工具"].firstMatch) }
+            tap(panel)
+        }
+        func emptyNoteField() -> XCUIElement {
+            let multiline = app.textViews["页笔记"].firstMatch
+            return multiline.exists ? multiline : app.textFields["页笔记"].firstMatch
+        }
+        func verifyEditorNote(_ note: String, file: StaticString = #filePath, line: UInt = #line) {
+            // Once the vertical TextField has a value, SwiftUI no longer exposes its placeholder.
+            let filled = NSPredicate(format: "value == %@", note)
+            waitFor("Missing note in the page editor", file: file, line: line) {
+                app.textFields.matching(filled).firstMatch.exists || app.textViews.matching(filled).firstMatch.exists
+            }
+        }
+        func dismissMarks() {
+            tap(app.navigationBars.buttons["完成"].firstMatch)
+            waitFor("Dismiss the bookmark editor") { progress.isHittable }
+        }
+        let books = [("Scroll Ledger", "T", "81008"), ("Scroll Harbor", "E", "83008")]
+        var editedIDs: [String: String] = [:]
         var counts: [String: Int] = [:]
-        for size in [18, 30] {
+        func launch(size: Int) {
             app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
                                    "-readerFontSize", String(size), "-mobileReaderLayout", "单页",
                                    "-readerTXTDefaultLayout", "单页", "-readerEPUBDefaultLayout", "单页"]
             app.launch()
-            for (title, prefix) in [("Scroll Ledger", "T"), ("Scroll Harbor", "E")] {
+        }
+        for size in [18, 30] {
+            launch(size: size)
+            for (title, prefix, note) in books {
                 let count = open(title)
                 if let previous = counts[title] { XCTAssertGreaterThan(count, previous) }
                 counts[title] = count
-                let panel = app.buttons["标注"].firstMatch
-                if !panel.isHittable { tap(app.buttons["阅读工具"].firstMatch) }
-                tap(panel)
+                openMarks()
                 let first = rows.matching(NSPredicate(format: "label CONTAINS %@", prefix + "000000")).firstMatch
                 let target = prefix + "000001"
                 let second = rows.matching(NSPredicate(format: "label CONTAINS %@", target)).firstMatch
@@ -59,15 +82,59 @@ extension MultilingualReadingTests {
                 tap(search)
                 search.typeText(target)
                 waitFor("Search should isolate the second source offset") { rows.count == 1 && second.exists }
+                if let originalID = editedIDs[title] { XCTAssertEqual(second.identifier, originalID) }
+                editedIDs[title] = second.identifier
                 tap(second)
                 waitFor("Selecting the bookmark should dismiss the list") { !search.exists && progress.isHittable }
                 if prefix == "E" {
                     waitFor("Wrong EPUB chapter") { (progress.value as? String)?.contains("Last pier") == true }
+                }
+                if size == 30 {
+                    openMarks()
+                    let save = app.buttons["保存笔记"].firstMatch
+                    XCTAssertTrue(save.waitForExistence(timeout: 12), app.debugDescription)
+                    let field = emptyNoteField()
+                    tap(field)
+                    field.typeText(note)
+                    tap(save)
+                    dismissMarks()
                 }
                 close()
                 print("APPLE_BOOKMARK_PREVIEW_PASS \(prefix) \(size) \(count)")
             }
             app.terminate()
         }
+        // Reopen at a different size and in the other book first. A page turn must
+        // release the edit target, and another explicit jump must restore it.
+        launch(size: 18)
+        for (title, prefix, note) in books {
+            let count = open(title)
+            XCTAssertLessThan(count, try XCTUnwrap(counts[title]))
+            let initial = try XCTUnwrap(progress.value as? String)
+            let second = app.buttons[try XCTUnwrap(editedIDs[title])].firstMatch
+            openMarks()
+            waitFor("Only the selected bookmark should have a note") {
+                second.exists && second.label.contains(note) &&
+                    rows.matching(NSPredicate(format: "label CONTAINS %@", prefix + "000000")).count == 1
+            }
+            verifyEditorNote(note)
+            dismissMarks()
+            let next = app.buttons["下一页"].firstMatch
+            if !next.isHittable { tap(app.buttons["阅读工具"].firstMatch) }
+            tap(next)
+            waitFor("Turn away from the saved bookmarks") { (progress.value as? String).map { $0 != initial } == true }
+            openMarks()
+            XCTAssertTrue(app.buttons["添加书签"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
+            XCTAssertTrue(emptyNoteField().waitForExistence(timeout: 8), app.debugDescription)
+            tap(second)
+            waitFor("Return to the edited bookmark") { progress.isHittable && progress.value as? String == initial }
+            openMarks()
+            XCTAssertTrue(app.buttons["保存笔记"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
+            verifyEditorNote(note)
+            dismissMarks()
+            close()
+            print("APPLE_BOOKMARK_EDIT_PASS \(prefix) \(count)")
+        }
+        app.terminate()
     }
 }

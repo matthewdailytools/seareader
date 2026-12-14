@@ -2052,7 +2052,13 @@ struct MobileReader: View {
     @State private var fixedZoomRequest: MobileFixedZoom.Request?
     @State private var publicationPositions = MobilePublicationPositions()
     @State private var noteDraft = ""
-    @State private var bookmarkDraftAnchor: ReadingPosition?
+    @State private var bookmarkTarget: BookmarkTarget?
+
+    private struct BookmarkTarget {
+        let bookID: String
+        let anchor: ReadingPosition
+        var markID: UUID?
+    }
     @State private var ocrTargetPage: Int?
     @State private var translationText = ""
     @State private var footnote = ReaderFootnote(text: "")
@@ -2618,8 +2624,7 @@ struct MobileReader: View {
                         return
                     }
                     if value == .marks {
-                        bookmarkDraftAnchor = captureTextScrollProgress()?.visibleText ?? sourceAnchor
-                        noteDraft = currentMark?.note ?? ""
+                        prepareBookmarkDraft()
                     }
                     if value == .ocr { ocrTargetPage = pages.entries[position].chapter }
                     if value == .text { typographyPanelProgress = captureTextScrollProgress() }
@@ -3781,7 +3786,11 @@ struct MobileReader: View {
                             ForEach(visibleMarks) { mark in
                                 if let index = pages?.index(chapter: mark.chapter, offset: mark.offset) {
                                     Button {
-                                        dismissPanelAndJump(to: index, anchor: ReadingPosition(chapter: mark.chapter, offset: mark.offset))
+                                        let anchor = ReadingPosition(chapter: mark.chapter, offset: mark.offset)
+                                        if let book = item.book {
+                                            bookmarkTarget = BookmarkTarget(bookID: book.id, anchor: anchor, markID: mark.id)
+                                        }
+                                        dismissPanelAndJump(to: index, anchor: anchor)
                                     } label: {
                                         VStack(alignment: .leading, spacing: 5) {
                                             Label("第 \(index + 1) 页", systemImage: "bookmark")
@@ -3805,7 +3814,10 @@ struct MobileReader: View {
                                             if let book = item.book {
                                                 library.update(book.id) { $0.marks?.removeAll { $0.id == mark.id } }
                                             }
-                                            if currentMark == nil { noteDraft = "" }
+                                            if bookmarkTarget?.markID == mark.id && currentMark == nil {
+                                                bookmarkTarget?.markID = nil
+                                                noteDraft = ""
+                                            }
                                         }
                                     }
                                 }
@@ -5341,30 +5353,49 @@ struct MobileReader: View {
     }
 
     private var currentMark: MobileMark? {
-        guard let entry = pages?.entries[position] else { return nil }
-        if let exact = marks.first(where: { $0.chapter == bookmarkDraftAnchor?.chapter && $0.offset == bookmarkDraftAnchor?.offset }) {
-            return exact
+        guard let target = bookmarkTarget, target.bookID == item.book?.id, let id = target.markID else { return nil }
+        return marks.first { $0.id == id && $0.chapter == target.anchor.chapter && $0.offset == target.anchor.offset }
+    }
+
+    private func prepareBookmarkDraft() {
+        guard let book = item.book, let pages, pages.entries.indices.contains(position) else { return }
+        let entry = pages.entries[position]
+        let viewport = captureTextScrollProgress()
+        let visible = viewport?.visibleText ?? sourceAnchor
+        // A page that fits the screen stays at the top even after jumping to its second bookmark.
+        // Prefer the exact reading anchor there, while a scrolled viewport still uses its visible line.
+        let target = viewport?.paged == true && pagedTextAtTop ? sourceAnchor : visible
+        let candidates = marks.filter {
+            $0.chapter == entry.chapter && pages.index(chapter: $0.chapter, offset: $0.offset) == position
         }
-        return marks.first { $0.chapter == entry.chapter && $0.offset == entry.range.location }
-            ?? marks.first { $0.chapter == entry.chapter && NSLocationInRange($0.offset, entry.range) }
+        let exact = candidates.filter { $0.chapter == target?.chapter && $0.offset == target?.offset }
+        let mark = exact.first { $0.id == bookmarkTarget?.markID } ?? exact.first
+            ?? candidates.first { $0.offset == entry.range.location }
+            ?? candidates.first { NSLocationInRange($0.offset, entry.range) }
+        let anchor = mark.map { ReadingPosition(chapter: $0.chapter, offset: $0.offset) }
+            ?? visible.flatMap { $0.chapter == entry.chapter && NSLocationInRange($0.offset, entry.range) ? $0 : nil }
+            ?? ReadingPosition(chapter: entry.chapter, offset: entry.range.location)
+        bookmarkTarget = BookmarkTarget(bookID: book.id, anchor: anchor, markID: mark?.id)
+        noteDraft = mark?.note ?? ""
     }
 
     private func saveMark() {
-        guard let book = item.book, let entry = pages?.entries[position] else { return }
+        guard let target = bookmarkTarget, target.bookID == item.book?.id else { return }
         let note = noteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let existingID = currentMark?.id
-        let anchor = bookmarkDraftAnchor.flatMap {
-            $0.chapter == entry.chapter && NSLocationInRange($0.offset, entry.range) ? $0 : nil
-        } ?? ReadingPosition(chapter: entry.chapter, offset: entry.range.location)
-        library.update(book.id) {
+        let existing = currentMark
+        guard existing?.id == target.markID else { return }
+        var saved = existing ?? MobileMark(chapter: target.anchor.chapter, offset: target.anchor.offset)
+        saved.note = note
+        library.update(target.bookID) {
             var marks = $0.marks ?? []
-            if let index = marks.firstIndex(where: { $0.id == existingID }) {
-                marks[index].note = note
+            if let index = marks.firstIndex(where: { $0.id == saved.id }) {
+                marks[index] = saved
             } else {
-                marks.append(MobileMark(chapter: anchor.chapter, offset: anchor.offset, note: note))
+                marks.append(saved)
             }
             $0.marks = marks
         }
+        if marks.contains(saved) { bookmarkTarget?.markID = saved.id }
     }
 
     private func atReadingEnd(_ document: ReaderDocument, layout: MobileReaderLayout) -> Bool {
