@@ -419,8 +419,70 @@ internal fun verifyCloudProgressChoices(context: Context,
             check(!retried.progressReviewChanged && retried.pending == 0 && retried.conflicts.isEmpty())
             check(cloud.writes.count { it.getString("opId") == retry } == 2)
             check(library.books().single().sourceOffset == 30)
+
+            // Distinguish a dropped response after commit from an interruption before commit.
+            fun loseReceipt(row: CloudProgressConflict, useCandidate: Boolean = true,
+                            afterCommit: (JSONObject) -> Unit = {}) {
+                cloud.afterResolution = { updated ->
+                    cloud.afterResolution = null
+                    afterCommit(updated)
+                    throw java.io.IOException("Test reply lost after commit")
+                }
+                check(runCatching { sync.synchronize(session, row, useCandidate) }.exceptionOrNull() is java.io.IOException)
+                check(JSONObject(file.readText()).getJSONArray("pending").length() == 1)
+            }
+            fun resumeAfterCommit(repeat: CloudProgressConflict? = null): CloudSyncResult {
+                val op = cloud.writes.last().getString("opId")
+                val result = CloudLibrarySync(scratch, library, api).synchronize(session, repeat, true)
+                check(cloud.writes.count { it.getString("opId") == op } == 1)
+                check(result.pending == 0 && !JSONObject(file.readText()).has("progressOutcomeKey"))
+                return result
+            }
+            cloud.addCandidate(book, "committed", 36, 37.5)
+            val committed = sync.synchronize(session).conflicts.single()
+            loseReceipt(committed)
+            val recovered = resumeAfterCommit()
+            check(!recovered.progressReviewChanged && recovered.conflicts.isEmpty() && recovered.received == 1)
+            check(library.books().single().sourceOffset == 36)
+
+            cloud.addCandidate(book, "keep", 39)
+            val keep = sync.synchronize(session).conflicts.single()
+            check(keep.currentPercent == 37.5)
+            loseReceipt(keep, false)
+            // An earlier release saved the review key but not the expected result.
+            val older = JSONObject(file.readText()).apply { remove("progressOutcomeKey") }
+            file.writeText(older.toString())
+            check(!resumeAfterCommit().progressReviewChanged && library.books().single().sourceOffset == 36)
+
+            cloud.addCandidate(book, "tap-again", 42)
+            val repeated = sync.synchronize(session).conflicts.single()
+            loseReceipt(repeated)
+            check(!resumeAfterCommit(repeated).progressReviewChanged && library.books().single().sourceOffset == 42)
+
+            cloud.addCandidate(book, "other-percent", 45, 40.0)
+            loseReceipt(sync.synchronize(session).conflicts.single()) { it.put("percent", 41.0) }
+            check(resumeAfterCommit().progressReviewChanged && library.books().single().sourceOffset == 42)
+            cloud.addCandidate(book, "still-reading", 48)
+            loseReceipt(sync.synchronize(session).conflicts.single())
+            library.setPosition(book.sha256, 0, 51, reopened = true)
+            check(resumeAfterCommit().progressReviewChanged && library.books().single().sourceOffset == 51)
+
+            cloud.addCandidate(book, "more", 54)
+            loseReceipt(sync.synchronize(session).conflicts.single())
+            cloud.addCandidate(book, "not-seen", 57)
+            val later = resumeAfterCommit()
+            check(later.progressReviewChanged && later.conflicts.single().candidateId == "not-seen")
+            check(library.books().single().sourceOffset == 51)
+            loseReceipt(later.conflicts.single())
+            cloud.peerProgress(book, CloudReadingAnchor.Txt(57, "utf-8"))
+            check(resumeAfterCommit().progressReviewChanged && library.books().single().sourceOffset == 51)
+            cloud.addCandidate(book, "replaced", 60)
+            loseReceipt(sync.synchronize(session).conflicts.single())
+            cloud.restoreBook(book, 3)
+            cloud.restartPullAtSnapshot()
+            check(resumeAfterCommit().progressReviewChanged && library.books().single().sourceOffset == 51)
         }
-        return "PASS: Android saved progress UI, same-name candidates, choose and keep cloud, account isolation, stale, legacy, offline and concurrent choices"
+        return "PASS: Android saved progress UI, same-name candidates, choose and keep cloud, account isolation, stale, legacy, offline, lost replies and concurrent choices"
     } finally {
         store.clear(session)
         scratch.deleteDatabase(name)
@@ -822,6 +884,7 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
             private set
         var retryBookmarks = false
         var beforeResolution: (() -> Unit)? = null
+        var afterResolution: ((JSONObject) -> Unit)? = null
         private var resetPull = false
 
         fun seed(book: SwitchBook, original: Boolean = false, progress: Int? = null, bookmarks: List<Int> = emptyList(),
@@ -950,7 +1013,8 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
                     }
                     val selected = if (value.isNull("candidateId")) current else candidates.getValue(value.getString("candidateId"))
                     val rev = current.getLong("rev") + 1
-                    val updated = JSONObject(current.toString()).put("anchor", selected.getJSONObject("anchor")).put("rev", rev)
+                    val updated = JSONObject(current.toString()).put("anchor", selected.getJSONObject("anchor"))
+                        .put("percent", selected.opt("percent")).put("rev", rev)
                     positions[id] = updated
                     changes.add(JSONObject().put("kind", "progress").put("id", id).put("entity", updated))
                     for (row in rows) {
@@ -960,6 +1024,7 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
                     }
                     result.put("status", "applied").put("rev", rev).put("entity", updated)
                     receipts[opId] = result
+                    afterResolution?.invoke(updated)
                     results.put(result)
                     continue
                 }

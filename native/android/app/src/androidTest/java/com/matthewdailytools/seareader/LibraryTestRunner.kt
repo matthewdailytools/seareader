@@ -1532,10 +1532,10 @@ class LibraryTestRunner : Instrumentation() {
             }
             while (choice != null && !choice.isClickable) choice = choice.parent
             check(choice?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
-            val current = offset(if (useCandidate) 9 else 12)
+            val current = if (useCandidate) offset(9) else offset(12) + " · " + percent
             val positions = activity.getString(R.string.cloud_conflict_positions, current, "Other phone", candidate)
             val scope = activity.getString(R.string.cloud_conflict_scope, if (useCandidate) 2 else 1)
-            val local = if (useCandidate) "" else activity.getString(R.string.cloud_local_position, current) + "\n\n"
+            val local = if (useCandidate) "" else activity.getString(R.string.cloud_local_position, offset(12)) + "\n\n"
             waitForAccessibilityNode(candidate) { it.isVisibleToUser && it.text?.toString() == local + positions + "\n\n" + scope }
             beforeChoice()
             clickAccessibilityNode(activity.getString(if (useCandidate) R.string.cloud_use_candidate else R.string.cloud_keep_position))
