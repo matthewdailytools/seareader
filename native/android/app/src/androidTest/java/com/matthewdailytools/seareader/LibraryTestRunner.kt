@@ -5717,7 +5717,14 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun verifyEpubPrintedFind(): String {
         fun edition(asset: String, title: String, verify: PrintedFindUi.(Library, Book) -> Unit) {
-            val fixture = uniqueEpubFixture("multilingual/$asset.epub")
+            val fixture = uniqueEpubFixture("multilingual/$asset.epub") { path, bytes ->
+                // The printed edition can have more pages than the current layout.
+                if (asset == "printed-find" && path == "EPUB/nav.xhtml") {
+                    val nav = bytes.decodeToString()
+                    val end = nav.indexOf("</ol>", nav.indexOf("""epub:type="page-list""""))
+                    nav.replaceRange(end, end, """<li><a href="chapter-3.xhtml#south">9999</a></li>""").encodeToByteArray()
+                } else bytes
+            }
             var id: String? = null
             try {
                 withResumedTestBook("$title.epub", fixture, "OFF", ReaderLayout.SINGLE,
@@ -5746,10 +5753,10 @@ class LibraryTestRunner : Instrumentation() {
         }
         edition("printed-find", "Printed Tide Ledger") { library, book ->
             val pages = epub.printedPages
-            check(pages.map { it.label } == listOf("2", "12", "2", "i", "I", "Plate A")) { pages }
+            check(pages.map { it.label } == listOf("2", "12", "2", "i", "I", "Plate A", "9999")) { pages }
             val twos = pages.filter { it.label == "2" }
             check(twos.map { it.chapter } == listOf(1, 2) && twos.all { it.chapterTitle == "Tide Log" && it.occurrence == null })
-            check(pages.drop(3).map { it.chapter } == listOf(1, 2, 2))
+            check(pages.drop(3).map { it.chapter } == listOf(1, 2, 2, 2))
             check(epub.printedPageFindMatches("Plate").isEmpty() && epub.printedPageFindMatches(" ").isEmpty())
             val opening = "Harbor opening."
             fun original() {
@@ -5781,6 +5788,25 @@ class LibraryTestRunner : Instrumentation() {
             check(control(numeric, R.string.search_go_to_page, 2).performAction(AccessibilityNodeInfo.ACTION_CLICK))
             readerFocus()
             multilingualFolio(activity, 2)
+            back()
+            original()
+            check(multilingualFolio(activity).second < 9999)
+            val large = enter("9999")
+            val suggestion = control(large, R.string.find_printed_pages, "9999", 1)
+            val error = activity.getString(R.string.search_page_out_of_range)
+            check(checkNotNull(uiAutomation.rootInActiveWindow).findAccessibilityNodeInfosByText(error)
+                .none { it.isVisibleToUser }) { "Valid printed page was marked out of range" }
+            check(suggestion.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            check(control(dialog(R.string.original_pages), R.string.cancel).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitForAccessibilityNode("9999") {
+                it.windowId == large && it.isEditable && it.text?.toString() == "9999"
+            }
+            check(control(large, R.string.cancel).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            readerFocus()
+            original()
+            choose("9999", listOf(pages.last()), 0)
+            multilingualText(activity, "South pier.")
+            library.exact(book, pages.last())
             back()
             original()
             for ((term, target) in listOf("12" to pages[1], "i" to pages[3], "I" to pages[4], "pLaTe  a" to pages[5])) {
@@ -5866,7 +5892,7 @@ class LibraryTestRunner : Instrumentation() {
             library.exact(book)
         }
         return "PASS: Android EPUB printed Find distinguishes original labels, screen pages and text, exact case and whitespace, " +
-            "repeat titles, vertical NCX and zoomed fixed fragments with return history"
+            "out-of-layout labels and cancellation, repeat titles, vertical NCX and zoomed fixed fragments with return history"
     }
 
     private fun verifyReflowAdjacentFind(): String {

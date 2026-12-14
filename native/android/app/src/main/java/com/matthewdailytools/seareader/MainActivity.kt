@@ -8543,7 +8543,7 @@ class MainActivity : Activity() {
             val target = numeric?.toIntOrNull()?.takeIf { it in 1..presentedPageCount(doc) }
             pageAction.visibility = if (target == null) View.GONE else View.VISIBLE
             target?.let { pageAction.text = getString(R.string.search_go_to_page, it) }
-            rangeMessage.visibility = if (numeric != null && target == null) View.VISIBLE else View.GONE
+            rangeMessage.visibility = if (numeric != null && target == null && printed.isEmpty()) View.VISIBLE else View.GONE
             rangeMessage.setText(if (presentedPaginationPending(doc)) R.string.reader_calculating_pages
                 else R.string.search_page_out_of_range)
         }
