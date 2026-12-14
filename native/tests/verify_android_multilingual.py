@@ -2178,6 +2178,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    reflowable_note_retry_only=False,
                    reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
                    inline_selection_note_only=False, vertical_inline_note_only=False, vertical_authored_scroll_note_only=False,
+                   vertical_finish_only=False,
                    pdf_selection_note_only=False, fixed_epub_geometry_note_only=False, fixed_epub_selection_note_only=False,
                    fixed_epub_fragments_only=False, fixed_epub_rotation_only=False,
                    fixed_svg_viewport_only=False, fixed_svg_selection_note_only=False, fixed_svg_vertical_decoration_only=False,
@@ -2211,6 +2212,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
                     short_ui_test or
                     ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only or vertical_inline_note_only
+                      or vertical_finish_only
                       or vertical_authored_scroll_note_only or fixed_epub_geometry_note_only or fixed_epub_selection_note_only
                       or fixed_epub_fragments_only
                       or fixed_svg_viewport_only or fixed_svg_selection_note_only or fixed_svg_vertical_decoration_only
@@ -2413,6 +2415,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     pids.append(pid[1])
                 if pids[0] == pids[1]:
                     raise RuntimeError(f"{key} reused the PDF note reader process")
+                return
+            if vertical_finish_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "vertical-finish")
+                if "PASS: vertical EPUB finish" not in output or any(
+                        mode not in output for mode in ("manual vertical-rl", "scrolled-continuous vertical-lr", "scrolled-doc vertical-rl")):
+                    raise RuntimeError(f"{key} did not verify all vertical EPUB finish boundaries")
                 return
             if vertical_inline_note_only or vertical_authored_scroll_note_only:
                 mode = "vertical-authored-scroll-note" if vertical_authored_scroll_note_only else "vertical-inline-note"
@@ -2925,6 +2933,8 @@ def main():
                        help="Verify horizontal TXT and EPUB notes open from the original text in paged and continuous reading")
     modes.add_argument("--vertical-inline-note-only", action="store_true",
                        help="Verify original vertical EPUB note taps, exact note edits and authored link precedence")
+    modes.add_argument("--vertical-finish-only", action="store_true",
+                       help="Verify native finish controls at the visible end of joined and chapter-scrolled EPUB columns")
     modes.add_argument("--vertical-authored-scroll-note-only", action="store_true",
                        help="Verify original vertical EPUB notes in the book's authored scrolling layout")
     modes.add_argument("--pdf-selection-note-only", action="store_true",
@@ -3183,6 +3193,7 @@ def main():
                            direct_selection_note_only=args.direct_selection_note_only,
                            inline_selection_note_only=args.inline_selection_note_only,
                            vertical_inline_note_only=args.vertical_inline_note_only,
+                           vertical_finish_only=args.vertical_finish_only,
                            vertical_authored_scroll_note_only=args.vertical_authored_scroll_note_only,
                            pdf_selection_note_only=args.pdf_selection_note_only,
                            fixed_epub_geometry_note_only=args.fixed_epub_geometry_note_only,

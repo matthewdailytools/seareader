@@ -714,6 +714,7 @@ internal fun verticalRestoreAuthoredAnchorScript(rightToLeft: Boolean) = """
             scroller.scrollLeft = ${if (rightToLeft) "scroller.scrollWidth" else "0"};
         }
         function reportColumnScroll() {
+            if (!scroller.clientWidth || !scroller.clientHeight) return;
             const left = scroller.scrollLeft;
             const maximum = scroller.scrollWidth - scroller.clientWidth;
             SeaReaderColumnScroll.didScroll(left > 1, left + 1 < maximum);
@@ -722,6 +723,19 @@ internal fun verticalRestoreAuthoredAnchorScript(rightToLeft: Boolean) = """
         scroller.addEventListener('load', reportColumnScroll, true);
         window.addEventListener('resize', reportColumnScroll);
         reportColumnScroll();
+    })()
+""".trimIndent()
+
+// A fling may have moved the columns after the last bridge callback. Reject stale taps,
+// and take the pending leading-column sample in the same layout pass as the edge check.
+internal fun verticalConfirmEndScript(rightToLeft: Boolean, sampleAnchor: Boolean) = """
+    (() => {
+        const host = document.querySelector('.vertical-scroll');
+        if (!host || !host.clientWidth || !host.clientHeight) return null;
+        const remaining = ${if (rightToLeft) "host.scrollLeft" else "host.scrollWidth - host.clientWidth - host.scrollLeft"};
+        if (remaining > 1) return null;
+        const leading = ${if (sampleAnchor) verticalVisibleOffsetScript else "null"};
+        return Number.isInteger(leading) ? leading : -1;
     })()
 """.trimIndent()
 

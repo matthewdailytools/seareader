@@ -4216,6 +4216,14 @@ class MainActivity : Activity() {
         val scrollRun = authoredScroll?.let { epub ->
             epub.scrollRun(page) { effectiveEpubFlow(epub, it) ?: EpubReadingFlow.AUTO }
         }
+        val columnRun = scrollRun?.takeIf {
+            authoredScroll != null && authoredScroll.writing(page) != EpubWriting.HORIZONTAL && hasReaderWebView
+        }
+        // The source anchor is the leading visible column, which may still be in the preceding chapter.
+        fun lastColumnView(): VerticalPublicationWebView? {
+            if (columnRun?.last != doc.pageCount - 1) return null
+            return (body.getChildAt(0) as? VerticalPublicationWebView)?.takeIf { it.atColumnEnd }
+        }
         val measured = usesMeasuredText(doc, layout)
         if (doc is Epub && doc.writing(page) != EpubWriting.HORIZONTAL && !hasReaderWebView && !warnedUnavailableVerticalEngine) {
             warnedUnavailableVerticalEngine = true
@@ -4253,7 +4261,21 @@ class MainActivity : Activity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             if (compactChrome) setPadding(dp(3), 0, dp(3), 0)
         }
-        val nextAction: () -> Unit = { performReaderTurn(doc, layout, forward = true, finishWhileScrolling = true) }
+        val nextAction: () -> Unit = {
+            val endView = lastColumnView()
+            val book = current
+            if (endView != null && book != null) {
+                endView.confirmColumnEnd {
+                    if (document === doc && readerBody === body && current?.id == book.id &&
+                        books.firstOrNull { it.id == book.id }?.eligibleForResume == true) {
+                        library.markFinished(book.id)
+                        reload()
+                        // Rebuilding the WebView would recenter the leading column away from the end.
+                        endView.onColumnEndChanged?.invoke()
+                    }
+                }
+            } else performReaderTurn(doc, layout, forward = true, finishWhileScrolling = columnRun == null)
+        }
         val nextPageLabel = if (authoredScroll == null) R.string.next_page else R.string.next_chapter
         val nextLabel = getString(nextPageLabel)
         val next = if (compactChrome) readerIcon(nextLabel, R.drawable.ic_reader_next, nextAction)
@@ -4323,7 +4345,8 @@ class MainActivity : Activity() {
             folio.contentDescription = listOfNotNull(pageDescription, original, section).joinToString("，")
             previous.isEnabled = !visible.isEmpty() && (authoredScroll?.readingChapter(page)?.first ?: visible.first) > 0
             val item = current
-            val finalLeaf = !pending && visible.last == count - 1 && item != null
+            val finalLeaf = !pending && item != null &&
+                (if (columnRun != null) lastColumnView() != null else visible.last == count - 1)
             val record = item?.let { book -> books.firstOrNull { it.id == book.id } }
             val completed = record?.eligibleForResume == false
             val nextActionLabel = when {
@@ -4342,7 +4365,7 @@ class MainActivity : Activity() {
             }
             val canQueue = measured && pending && (doc as? Epub)?.hasVerticalScreenText == true
             val hasNext = (authoredScroll?.readingChapter(page)?.last ?: visible.last) < count - 1
-            next.isEnabled = (!visible.isEmpty() && (hasNext || canQueue)) || (finalLeaf && !completed)
+            next.isEnabled = if (finalLeaf) !completed else !visible.isEmpty() && (hasNext || canQueue)
             updateReaderFindControls()
         }
         updateFolio()
@@ -4358,8 +4381,8 @@ class MainActivity : Activity() {
             else -> null
         }
         continuousTextAnchor = scrollTextOffset
-        if (authoredScroll != null && scrollRun != null && authoredScroll.writing(page) != EpubWriting.HORIZONTAL && hasReaderWebView) {
-            body.addView(authoredVerticalScroll(authoredScroll, scrollRun, ::updateFolio), FrameLayout.LayoutParams(-1, -1))
+        if (authoredScroll != null && columnRun != null) {
+            body.addView(authoredVerticalScroll(authoredScroll, columnRun, ::updateFolio), FrameLayout.LayoutParams(-1, -1))
         } else if (layout == ReaderLayout.CONTINUOUS) {
             val list = ScrollReaderList(this, scrollRun ?: (0 until doc.pageCount), bodyWidth, readerTextLayoutKey()).apply {
                 dividerHeight = dp(1)
@@ -5386,14 +5409,34 @@ class MainActivity : Activity() {
         private data class ColumnPanning(val left: Boolean, val right: Boolean)
 
         private var authoredColumnPanning: ColumnPanning? = null
+        var onColumnEndChanged: (() -> Unit)? = null
+        val atColumnEnd: Boolean
+            get() = authoredScroll && readyForPageTurn && !canPanColumns(if (rightToLeft) -1 else 1)
+
+        fun confirmColumnEnd(confirmed: () -> Unit) {
+            val revision = scrollRevision
+            val sampleAnchor = userPanned && sampledScrollRevision != revision
+            evaluateJavascript(verticalConfirmEndScript(rightToLeft, sampleAnchor)) { value ->
+                val offset = value?.toIntOrNull() ?: return@evaluateJavascript
+                if (!isAttachedToWindow || !atColumnEnd || scrollRevision != revision) return@evaluateJavascript
+                if (offset >= 0) {
+                    removeCallbacks(captureOffset)
+                    sampledScrollRevision = revision
+                    onSourceOffset?.invoke(offset)
+                }
+                confirmed()
+            }
+        }
 
         private class ColumnScrollEvents(private val view: VerticalPublicationWebView) {
             @JavascriptInterface
             fun didScroll(canPanLeft: Boolean, canPanRight: Boolean) {
                 view.post {
                     if (view.isAttachedToWindow) {
+                        val wasAtEnd = view.atColumnEnd
                         view.authoredColumnPanning = ColumnPanning(canPanLeft, canPanRight)
                         view.queueVisibleSourceSample()
+                        if (wasAtEnd != view.atColumnEnd) view.onColumnEndChanged?.invoke()
                     }
                 }
             }
@@ -5637,6 +5680,7 @@ class MainActivity : Activity() {
             fun ready() {
                 if (isAttachedToWindow && isCurrent()) {
                     readyForPageTurn = true
+                    if (atColumnEnd) onColumnEndChanged?.invoke()
                     onReady()
                 }
             }
@@ -5976,6 +6020,9 @@ class MainActivity : Activity() {
             if (paged) measuredBinding = VerticalMeasuredBinding(book, start until end, style, rebind?.generation ?: 0)
             isHorizontalScrollBarEnabled = !paged
             setBackgroundColor(palette.paper)
+            if (!paged && end == source.length) onColumnEndChanged = {
+                if (document === book && parent === readerBody) onOffsetChanged()
+            }
             if (!paged) onSourceOffset = saveOffset@ { local ->
                 if (document !== book || (readerBody as? FrameLayout)?.getChildAt(0) !== this ||
                     local !in content.text.indices) return@saveOffset

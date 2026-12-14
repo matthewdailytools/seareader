@@ -343,6 +343,7 @@ class LibraryTestRunner : Instrumentation() {
                     "vertical-inline-note" -> verifyVerticalInlineNote(cold = false)
                     "vertical-inline-note-cold" -> verifyVerticalInlineNote(cold = true)
                     "vertical-inline-note-accessibility" -> verifyVerticalInlineNote(cold = true, verifyAccessibility = true)
+                    "vertical-finish" -> verifyVerticalFinish()
                     "vertical-authored-scroll-note" -> verifyVerticalInlineNote(cold = false, authoredScroll = true)
                     "vertical-authored-scroll-note-cold" -> verifyVerticalInlineNote(cold = true, authoredScroll = true)
                     "pdf-selection-note" -> verifyPdfSelectionNote(cold = false)
@@ -8315,6 +8316,133 @@ class LibraryTestRunner : Instrumentation() {
             clickMultilingualControl(activity, R.string.previous_chapter)
             manualColumnView(activity, EpubWriting.LEFT, includesSecondChapter = false)
         }
+    }
+
+    private fun verifyVerticalFinish(): String {
+        val results = mutableListOf<String>()
+        for (flow in listOf("manual", "scrolled-continuous", "scrolled-doc")) {
+            val rtl = flow != "scrolled-continuous"
+            val reread = flow == "scrolled-continuous"
+            val finishLabel = if (reread) R.string.finished_reread else R.string.mark_finished
+            val finalText = when (flow) {
+                "manual" -> "<p>終章。</p>"
+                // Many short columns fit in one source block but not one viewport.
+                "scrolled-continuous" -> (1..135).joinToString("") { "<p>灯台$it</p>" }
+                // The short final block never reaches the leading edge of a full viewport.
+                else -> "<p>${"港".repeat(2610)}</p><p>終章。</p>"
+            }
+            val fixture = uniqueEpubFixture("multilingual/ja-vertical.epub") { name, bytes ->
+                val text = bytes.decodeToString()
+                when (name) {
+                    "EPUB/package.opf" -> if (flow == "manual") bytes else text.replace("</metadata>",
+                        "<meta property=\"rendition:flow\">$flow</meta></metadata>").encodeToByteArray()
+                    "EPUB/chapter-2.xhtml" -> (text.substringBefore("</h1>") + "</h1>$finalText</body></html>").encodeToByteArray()
+                    "EPUB/layout.css" -> if (rtl) bytes else text.replace("vertical-rl", "vertical-lr").encodeToByteArray()
+                    else -> bytes
+                }
+            }
+            lateinit var library: Library
+            lateinit var id: String
+            withResumedTestBook("$flow columns.epub", fixture, "OFF", prepare = { store, book ->
+                library = store
+                id = book.id
+                store.setReadingLayout(id, if (flow == "manual") ReaderLayout.CONTINUOUS else ReaderLayout.AUTO)
+                if (reread) {
+                    store.markFinished(id)
+                    check(store.startReread(id))
+                }
+            }) { original ->
+                var activity = original
+                fun stored() = library.books().single { it.id == id }
+                fun position() = stored().let { it.page to it.sourceOffset }
+                val last = (NativeDocument.open(library.file(stored()), stored()) as Epub).use { epub ->
+                    check(epub.hasAuthoredReadingFlow == (flow != "manual"))
+                    if (flow == "scrolled-continuous") check(epub.readingChapter(epub.pageCount - 1).count() == 1)
+                    epub.pageCount - 1
+                }
+                fun web() = committedVerticalReader(activity, "/vertical-scroll/")
+                fun geometry(view: android.webkit.WebView): JSONArray = JSONArray(evaluateNoteJavascript(view, """
+                    (() => {
+                        const host = document.querySelector('.vertical-scroll');
+                        const max = host.scrollWidth - host.clientWidth;
+                        return [max, ${if (rtl) "host.scrollLeft" else "max - host.scrollLeft"},
+                            getComputedStyle(document.querySelector('.vertical-book')).writingMode];
+                    })()
+                """.trimIndent(), timeoutSeconds = 8))
+                fun control(label: Int, enabled: Boolean) {
+                    val title = activity.getString(label)
+                    waitForReaderView(activity, "$flow control $title enabled=$enabled at ${position()}") { v ->
+                        v.takeIf { v.isClickable && v.isEnabled == enabled &&
+                            ((v as? TextView)?.text?.toString() == title || v.contentDescription?.toString() == title) }
+                    }
+                }
+                fun reachEnd(view: android.webkit.WebView) {
+                    val start = geometry(view)
+                    check(start.getString(2) == if (rtl) "vertical-rl" else "vertical-lr")
+                    check(start.getDouble(1) > 1) { "$flow must start before the last column: $start" }
+                    repeat(32) {
+                        swipeMixedPage(activity, rightward = rtl, vertical = true)
+                        SystemClock.sleep(450)
+                        if (geometry(view).getDouble(1) <= 1) {
+                            SystemClock.sleep(400)
+                            check(web() === view)
+                            return
+                        }
+                    }
+                    error("$flow did not reach the end: ${geometry(view)}")
+                }
+                try {
+                    val opening = web()
+                    control(R.string.next_chapter, true)
+                    if (flow == "scrolled-doc") {
+                        reachEnd(opening)
+                        control(R.string.next_chapter, true)
+                    }
+                    if (flow != "manual") {
+                        clickMultilingualControl(activity, R.string.next_chapter)
+                        web()
+                        control(R.string.previous_chapter, true)
+                        control(R.string.next_chapter, false)
+                        if (flow == "scrolled-continuous") {
+                            check(stored().page == last)
+                            val before = position()
+                            activity = rotateReader(activity,
+                                activity.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE)
+                            web()
+                            check(position() == before)
+                            control(R.string.next_chapter, false)
+                        }
+                    }
+                    val columns = web()
+                    reachEnd(columns)
+                    val first = position()
+                    if (flow != "scrolled-continuous") check(first.first < last && first.second != null) {
+                        "Expected the leading column before the final source block $last, got $first"
+                    }
+                    control(finishLabel, true)
+                    swipeMixedPage(activity, rightward = !rtl, vertical = true)
+                    SystemClock.sleep(650)
+                    check(geometry(columns).getDouble(1) > 1)
+                    control(R.string.next_chapter, flow == "manual" || stored().page < last && flow == "scrolled-continuous")
+                    check(stored().eligibleForResume && stored().isRereading == reread)
+                    reachEnd(columns)
+                    control(finishLabel, true)
+                    val anchor = position()
+                    clickMultilingualControl(activity, finishLabel)
+                    control(R.string.finished, false)
+                    check(stored().finished != null && !stored().eligibleForResume && position() == anchor)
+                    check(stored().completedRereads == if (reread) 1 else 0)
+                    check(web() === columns && geometry(columns).getDouble(1) <= 1)
+                    results += "$flow ${if (rtl) "vertical-rl" else "vertical-lr"} anchor=$anchor last=$last rereads=${stored().completedRereads}"
+                } finally {
+                    if (activity !== original) {
+                        runOnMainSync { activity.finish() }
+                        waitForIdleSync()
+                    }
+                }
+            }
+        }
+        return "PASS: vertical EPUB finish " + results.joinToString("; ")
     }
 
     private fun verifyVerticalInlineNote(
