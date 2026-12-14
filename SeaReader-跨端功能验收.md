@@ -124,7 +124,7 @@ Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩
 
 **签名前交接复核（2026-12-14）。** 读取当前本地文件，上表四份归档及两份真机样书包的 SHA-256 和 ZIP 完整性均通过。两份样书包分别按包内清单核对了 12 项和 17 项内容哈希。Apple 双归档的 20 个应用文件逐一匹配，主应用与分享扩展均为 arm64 iOS 设备目标，最低系统为 18.0，均支持 iPhone 和 iPad。两者没有包签名和嵌入描述文件。Android APK 通过 16 KB ZIP 对齐。当前机器未枚举到移动实体设备，Apple 有效签名身份为零。归档复核仅在临时目录提取可执行文件，退出后已清理。
 
-可用模拟器证据包括 [iPadOS 18.1 覆盖安装](#ipad18-current-upgrade)、[iOS 26.4 覆盖安装](#iphone26-current-upgrade)及[当前 AAB 在 16 KB 环境覆盖安装](#android-original-account-aab-16kb)。真机交接时仍需执行上方四项验收，记录候选签名、实体触控和读屏、设备网络能力、真实 WorkOS 与跨端同步。
+可用模拟器证据包括 [当前 iPadOS 18.1 覆盖安装](#ipad-original-account-upgrade)、[iOS 26.4 覆盖安装](#iphone26-current-upgrade)及[当前 AAB 在 16 KB 环境覆盖安装](#android-original-account-aab-16kb)。真机交接时仍需执行上方四项验收，记录候选签名、实体触控和读屏、设备网络能力、真实 WorkOS 与跨端同步。
 
 | 真机验收项 | 每台设备需记录的证据 |
 | --- | --- |
@@ -7391,3 +7391,7 @@ iPad Pro 11 英寸（M4）的 iPadOS 18.1 隔离模拟器运行同一 Release，
 **原书账号归属候选的 16 KB 分包升级。** Android 15 Pixel 6 隔离模拟器确认运行时页大小为 16,384 字节。从前一候选 APK `03b59409158c761509cfd6d47c039601f42a61d87d22eec218e685ec0a031df8` 升级至当前 AAB `863a9f4ee34c59c97f49cad5e1462a4e84e6665977b5287cd4461a8f7c358fba`。使用同一临时证书，核对三个分包的签名、16 KB ZIP 对齐和实际安装哈希。繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT 保持第 15／15、14／14、18／18 页及原末句，三条旧书签各跳到第 1 页，标注和测试设备会话也通过恢复断言。
 
 本轮用本机缓存的 Bundletool 1.17.2 和对应运行依赖复跑 `--device phone16k --cold-only --verify-upgrade-session --verify-upgrade-annotations --verify-upgrade-bookmarks --upgrade-from <上一 APK> --bundle <当前 AAB> --bundletool <可执行文件>`，退出码为 0。直接下载工具超时，首次本地启动缺少运行依赖，补齐后通过。临时镜像、工具包装、签名、分包、构建及模拟器均已清理。
+
+<a id="ipad-original-account-upgrade"></a>
+
+**含原书账号归属提示的 iPadOS 18.1 覆盖安装。** iPad Pro 11 英寸（M4）隔离模拟器先安装 `caf0f302` Release，将繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 通过系统文档打开路径导入，逐本核对原件哈希、保存末页和书签。覆盖安装当前 Release 后，实装可执行文件 SHA-256 为 `4e8bbb5baf920b07cf2bde6dcef9e96271d96607075da03762c43faa7b78c193`。入库原件、保存的原文锚点和三条书签记录逐项匹配。实测重开后三本分别恢复到第 9–10／10、7–8／8、9–10／10 页，日文仍为原书第 23 页，三本均读回末页原句。用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --replace-from-ref caf0f302` 复跑，退出码为 0。临时工程、构建、样书和模拟器已清理。
