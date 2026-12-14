@@ -53,6 +53,7 @@ struct MobileSourceView: View {
     @SceneStorage("mobileDownloadPreview") private var savedPreview = ""
     @AppStorage(MobilePreviewResume.storageKey) private var lastDownloadPreview = ""
     @SceneStorage("mobileDownloadReturnJob") private var returnJobID: String?
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("downloadOnlyNoncellular") private var noncellularOnly = false
     @FocusState private var isSubscriptionAddressFocused: Bool
     @State private var address = ""
@@ -302,6 +303,10 @@ struct MobileSourceView: View {
         .refreshable { await refreshCatalogs() }
     }
 
+    private var isQueueVisible: Bool {
+        isSelected && section == .downloads && scenePhase == .active && preview == nil && !isBookOpen
+    }
+
     private var downloadQueue: some View {
         ScrollViewReader { scroll in
             List {
@@ -345,6 +350,7 @@ struct MobileSourceView: View {
                                         .accessibilityFocused($queueFocus, equals: QueueTarget(jobID: job.id, action: .preview))
                                     if let imported {
                                         Button("打开书籍") {
+                                            guard availableDownload(job.id) != nil else { return }
                                             returnJobID = job.id.uuidString
                                             openImportedBook(imported)
                                         }
@@ -370,6 +376,9 @@ struct MobileSourceView: View {
                         }.id(job.id)
                     }
                 }
+            }
+            .task(id: isQueueVisible) {
+                if isQueueVisible { sources.checkDownloadedFiles() }
             }
             .task(id: returningToQueue) {
                 guard let target = returningToQueue else { return }
@@ -408,12 +417,17 @@ struct MobileSourceView: View {
         }
     }
 
-    private func showPreview(_ id: UUID, position: MobilePreviewPosition?) {
+    private func availableDownload(_ id: UUID) -> QueuedBook? {
         guard let job = sources.previewJob(id) else {
             clearPreviewCheckpoint(unavailable: id)
             message = String(localized: "该下载已不可用。")
-            return
+            return nil
         }
+        return job
+    }
+
+    private func showPreview(_ id: UUID, position: MobilePreviewPosition?) {
+        guard let job = availableDownload(id) else { return }
         section = .downloads
         savePreviewCheckpoint(id, position: position)
         preview = Preview(job: job, position: position)
@@ -441,6 +455,7 @@ struct MobileSourceView: View {
     }
 
     private func importJob(_ job: QueuedBook) {
+        guard availableDownload(job.id) != nil else { return }
         importing = job.id
         Task {
             defer { importing = nil }

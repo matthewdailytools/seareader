@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 
 struct MobilePreviewResume: Codable, Equatable {
@@ -34,6 +35,7 @@ final class MobileSources: ObservableObject {
     private let session: URLSession
     private let maximumDownloadBytes: Int64
     private var running: [UUID: Task<Void, Never>] = [:]
+    private static let unavailableMessage = "该下载已不可用。"
     private var cancellationRequests: Set<UUID> = []
     private var pendingRemovals: Set<UUID> = []
     private var indexError: Error?
@@ -80,7 +82,7 @@ final class MobileSources: ObservableObject {
                         job.error = "下载中断，请重试。"
                     case .downloaded where !hasDownloadedFile(job):
                         job.state = .failed
-                        job.error = "该下载已不可用。"
+                        job.error = Self.unavailableMessage
                     default:
                         break
                     }
@@ -146,9 +148,17 @@ final class MobileSources: ObservableObject {
     }
 
     func addDownload(_ link: CatalogLink, allowCellular: Bool) throws {
-        guard !jobs.contains(where: {
-            $0.link.url == link.url && [.waiting, .running, .downloaded].contains($0.state)
-        }) else { return }
+        for job in jobs where job.link.url == link.url {
+            if job.state == .waiting || job.state == .running { return }
+            if job.state == .downloaded, previewJob(job.id) != nil { return }
+        }
+        if let missing = jobs.last(where: {
+            $0.link.url == link.url && $0.link.fileExtension == link.fileExtension &&
+                $0.state == .failed && $0.error == Self.unavailableMessage
+        }) {
+            start(missing.id, allowCellular: allowCellular)
+            return
+        }
         let ext = link.fileExtension ?? "book"
         let candidate = link.bookTitle ?? link.url.deletingPathExtension().lastPathComponent
         let filename = String(candidate.replacingOccurrences(of: "/", with: "_").prefix(150))
@@ -176,6 +186,14 @@ final class MobileSources: ObservableObject {
                 request.allowsCellularAccess = allowCellular
                 try await Self.download(request, session: session, staging: staging, temporary: temporary,
                                         fileExtension: job.link.fileExtension, maximumBytes: maximumDownloadBytes)
+                if let previous = importedBooks[id], try await Self.bookID(at: temporary) != previous {
+                    try Task.checkCancellation()
+                    // A restart can recover the final file from a running job. Detach the old
+                    // edition before publishing new bytes, without touching the library copy.
+                    var links = importedBooks
+                    links.removeValue(forKey: id)
+                    try save(catalogs: catalogs, jobs: jobs, imported: links)
+                }
                 try Task.checkCancellation()
                 let file = file(for: job)
                 if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
@@ -188,6 +206,19 @@ final class MobileSources: ObservableObject {
                        message: Task.isCancelled ? nil : error.localizedDescription)
             }
         }
+    }
+
+    // MobileLibrary identifies books by SHA-256. Hash the whole staged file, including
+    // any resumed prefix, off the main actor and only for previously imported jobs.
+    nonisolated private static func bookID(at url: URL) async throws -> String {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var hash = SHA256()
+        while let block = try file.read(upToCount: 256 * 1024), !block.isEmpty {
+            try Task.checkCancellation()
+            hash.update(data: block)
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     nonisolated private static func download(_ initialRequest: URLRequest, session: URLSession,
@@ -326,9 +357,18 @@ final class MobileSources: ObservableObject {
         } catch { self.error = error.localizedDescription }
     }
 
+    func checkDownloadedFiles() {
+        for job in jobs where job.state == .downloaded && !hasDownloadedFile(job) {
+            update(job.id, state: .failed, message: Self.unavailableMessage)
+        }
+    }
+
     func previewJob(_ id: UUID) -> QueuedBook? {
-        guard let job = jobs.first(where: { $0.id == id && $0.state == .downloaded }),
-              hasDownloadedFile(job) else { return nil }
+        guard let job = jobs.first(where: { $0.id == id && $0.state == .downloaded }) else { return nil }
+        guard hasDownloadedFile(job) else {
+            update(id, state: .failed, message: Self.unavailableMessage)
+            return nil
+        }
         return job
     }
 
@@ -363,7 +403,7 @@ final class MobileSources: ObservableObject {
     }
 
     func recordImport(_ id: UUID, bookID: String) {
-        guard jobs.contains(where: { $0.id == id }) else { return }
+        guard previewJob(id) != nil else { return }
         var updated = importedBooks
         updated[id] = bookID
         do { try save(catalogs: catalogs, jobs: jobs, imported: updated) }

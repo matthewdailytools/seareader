@@ -696,6 +696,102 @@ final class MobileSourceTests: XCTestCase {
         XCTAssertNil(restored.previewJob(interrupted.id))
     }
 
+    private func importFirstEdition(in sources: MobileSources, library: MobileLibrary) async throws -> (QueuedBook, MobileBook) {
+        let url = try XCTUnwrap(URL(string: "https://reader.invalid/editions/story.txt"))
+        let link = CatalogLink(url: url, title: "Editions", action: .download, fileExtension: "txt")
+        try sources.addDownload(link, allowCellular: true)
+        let id = try XCTUnwrap(sources.jobs.first?.id)
+        try await waitForDownload(id, state: .downloaded, in: sources)
+        let job = try XCTUnwrap(sources.previewJob(id))
+        let book = try await library.importFile(sources.file(for: job))
+        sources.recordImport(id, bookID: book.id)
+        XCTAssertEqual(sources.importedBooks[id], book.id)
+        let document = try await MobileReadingItem.book(book).load(in: library)
+        let page = try XCTUnwrap(MobilePages(document).entries.first)
+        let text = document.chapters[page.chapter].text
+        let selection = (text as NSString).range(of: "Edition A")
+        let mark = try XCTUnwrap(MobileTextHighlight(page: page, selection: selection, text: text))
+        try library.saveTextNote(mark, note: "Original note", bookID: book.id)
+        return (job, book)
+    }
+
+    func testMissingImportedDownloadAfterRestartCanImportChangedEditionWithoutMovingNotes() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let downloads = directory.appendingPathComponent("downloads")
+        let books = directory.appendingPathComponent("library")
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureCatalogProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let sources = MobileSources(directory: downloads, session: session)
+        let library = MobileLibrary(directory: books)
+        let (job, first) = try await importFirstEdition(in: sources, library: library)
+        try FileManager.default.removeItem(at: sources.file(for: job))
+
+        let restored = MobileSources(directory: downloads, session: session)
+        XCTAssertEqual(restored.jobs.first?.state, .failed)
+        restored.start(job.id, allowCellular: false)
+        try await waitForDownload(job.id, state: .downloaded, in: restored)
+        XCTAssertNil(restored.importedBooks[job.id])
+        let reopened = MobileSources(directory: downloads)
+        XCTAssertNil(reopened.importedBooks[job.id])
+        let changed = try XCTUnwrap(reopened.previewJob(job.id))
+        let file = reopened.file(for: changed)
+        let preview = try await MobileReadingItem.preview(title: changed.name, file: file).load(in: library)
+        XCTAssertTrue(preview.chapters.contains { $0.text.contains("Edition B") })
+        let second = try await library.importFile(file)
+        XCTAssertNotEqual(first.id, second.id)
+        reopened.recordImport(job.id, bookID: second.id)
+        XCTAssertEqual(MobileSources(directory: downloads).importedBooks[job.id], second.id)
+        let saved = MobileLibrary(directory: books)
+        XCTAssertEqual(saved.books.count, 2)
+        let original = try XCTUnwrap(saved.bookForRestoration(first.id))
+        XCTAssertEqual(original.highlights?.first?.note, "Original note")
+        XCTAssertEqual(try Data(contentsOf: saved.url(for: original)), Data("Edition A".utf8))
+        let replacement = try XCTUnwrap(saved.bookForRestoration(second.id))
+        XCTAssertTrue(replacement.highlights?.isEmpty ?? true)
+        XCTAssertEqual(try Data(contentsOf: saved.url(for: replacement)), Data("Edition B".utf8))
+    }
+
+    func testLiveDownloadLossAllowsRetryAndReaddingURLWithTheSameImportedBook() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let downloads = directory.appendingPathComponent("downloads")
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureCatalogProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let sources = MobileSources(directory: downloads, session: session)
+        let library = MobileLibrary(directory: directory.appendingPathComponent("library"))
+        let (job, first) = try await importFirstEdition(in: sources, library: library)
+        let file = sources.file(for: job)
+
+        try FileManager.default.removeItem(at: file)
+        XCTAssertNil(sources.previewJob(job.id))
+        XCTAssertEqual(sources.jobs.first?.state, .failed)
+        sources.start(job.id)
+        try await waitForDownload(job.id, state: .downloaded, in: sources)
+        XCTAssertEqual(sources.importedBooks[job.id], first.id)
+
+        try Data().write(to: file)
+        sources.checkDownloadedFiles()
+        XCTAssertEqual(sources.jobs.first?.state, .failed)
+        try sources.addDownload(job.link, allowCellular: true)
+        try await waitForDownload(job.id, state: .downloaded, in: sources)
+        XCTAssertEqual(MobileSources(directory: downloads).importedBooks[job.id], first.id)
+        XCTAssertEqual(library.books.count, 1)
+        XCTAssertEqual(library.books.first?.highlights?.first?.note, "Original note")
+
+        // A new request can also be the first operation after the file disappears.
+        try FileManager.default.removeItem(at: file)
+        try sources.addDownload(job.link, allowCellular: false)
+        try await waitForDownload(job.id, state: .downloaded, in: sources)
+        XCTAssertEqual(sources.jobs.map(\.id), [job.id])
+        XCTAssertNil(sources.importedBooks[job.id])
+        XCTAssertEqual(try Data(contentsOf: file), Data("Edition B".utf8))
+    }
+
     func testRetryWaitsForQueueIndexToBeWritable() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let index = directory.appendingPathComponent("sources.json")
@@ -871,6 +967,11 @@ private final class FixtureCatalogProtocol: URLProtocol {
                 }
                 headers = ["Content-Type": "application/epub+zip"]
                 if status == 200 { headers["Content-Length"] = String(data.count) }
+            } else if url.path == "/editions/story.txt" {
+                // Simulate two same-length editions at one address without shared mutable fixture state.
+                data = Data((request.allowsCellularAccess ? "Edition A" : "Edition B").utf8)
+                status = 200
+                headers = ["Content-Type": "text/plain", "Content-Length": String(data.count)]
             } else if url.path == "/policy/harbor-notes.epub" {
                 let fixture = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
                     .appendingPathComponent("Fixtures/harbor-notes.epub")
