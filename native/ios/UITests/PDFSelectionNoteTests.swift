@@ -29,6 +29,43 @@ final class PDFSelectionNoteTests: XCTestCase {
         let books: [Book]
     }
 
+    func testClosingPageOCRPreservesReadingPosition() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
+        app.launch()
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), app.debugDescription, file: file, line: line)
+            element.tap()
+        }
+
+        tap(app.buttons["Library"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                             "reader-copy-fixed", "PDF")).firstMatch)
+        let progress = app.buttons["Reading Progress"].firstMatch
+        tap(progress)
+        let slider = app.sliders["reader-page-scrubber"].firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 12))
+        slider.adjust(toNormalizedSliderPosition: 1)
+        tap(app.buttons["Go"].firstMatch)
+
+        let secondPage = NSPredicate { _, _ in
+            (progress.value as? String)?.contains("Page 2 of 2") == true
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: secondPage, object: nil)],
+                                       timeout: 15), .completed)
+        let ocr = app.buttons["OCR"].firstMatch
+        if !ocr.isHittable { tap(app.buttons["Reading Tools"].firstMatch) }
+        tap(ocr)
+        let panel = app.navigationBars["OCR"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 15))
+        tap(panel.buttons["Close"].firstMatch)
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 10))
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: secondPage, object: nil)],
+                                       timeout: 15), .completed)
+    }
+
     func testPDFSelectionNoteWithoutHighlightAndColdReopen() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

@@ -7313,3 +7313,5 @@ iPad Pro 11 英寸 M4 隔离模拟器使用 Release `ee8f4eae7a0011a0125413e1e33
 从 SeaReader「设置 → 图片文字识别」打开系统「文件」，依次选择有字 PNG、空白 PNG 和损坏 PNG。iPhone 16 Pro 首轮通过。修订后，iPhone SE（第三代）和 iPad Pro 11 英寸（M4）也各通过三项。测试从系统剪贴板核对原文 `SILVER LIGHTHOUSE`，并分别核对空白和损坏提示。iPad 初次复跑点击文件缩略图上缘后，选择器仍打开。改用系统文件单元格点击，并确认选择器关闭后再核对 OCR 结果。剪贴板验证独立于 XCTest 暴露的编辑器值。
 
 使用 `python3 -B native/tests/verify_apple_ocr_files.py --device ipad` 或替换为对应 iPhone 机型复跑。该项覆盖设置入口和系统文件选择，阅读中取消后恢复原文位置另待实测。
+
+**关闭阅读器 OCR 后保留页码。** iPad Pro 11 英寸（M4）的 iPadOS 18.1 隔离模拟器从原生书库打开两页 PDF，使用阅读进度跳到第 2 页，再从阅读工具打开 OCR。关闭 OCR 面板后再次读到「第 2／2 页」对应的无障碍值。用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --pdf-selection-note-only` 复跑。
