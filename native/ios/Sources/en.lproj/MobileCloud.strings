@@ -66,3 +66,4 @@
 "第 %lld 章，章内位置 %lld" = "Chapter %lld, position %lld";
 "第 %lld 页" = "Page %lld";
 "确认位置" = "Confirm Position";
+"书签已变化，本次选择未生效。请重新核对。" = "The bookmark changed. Your choice was not applied. Review the latest version.";

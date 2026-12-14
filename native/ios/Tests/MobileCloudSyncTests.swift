@@ -990,6 +990,83 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertFalse(mobile.busy)
     }
 
+    func testCloudEditsAndDeletesMustNotDiscardLocalNoteBeyondBookmarkLabel() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let source = folder.appendingPathComponent("Harbor.txt")
+        try Data("T000000\nT000001\nT000002".utf8).write(to: source)
+        let library = MobileLibrary(directory: folder.appendingPathComponent("Library"))
+        let book = try await library.importFile(source)
+        let bookID = try XCTUnwrap(book.cloudID)
+        let prefix = String(repeating: "潮🌊", count: 80)
+        let marks = [0, 8].map { MobileMark(chapter: 0, offset: $0, note: prefix + " local tail \($0)") }
+        let keys = marks.map { SeaReaderCloudAnchor.txt(offset: $0.offset, encoding: "utf-8").bookmarkID(bookId: bookID) }
+        library.update(book.id) { $0.marks = marks }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        await mobile.synchronize()
+        let snapshot = await relay.snapshot
+        XCTAssertEqual(snapshot.bookmarks.map(\.label), [prefix, prefix])
+        XCTAssertEqual(library.books.first?.marks, marks)
+
+        try await relay.changeBookmark(keys[0], label: nil)
+        try await relay.changeBookmark(keys[1], label: "Changed on desktop")
+        await mobile.synchronize()
+        XCTAssertEqual(library.books.first?.marks, marks, "A cloud label cannot recover the rest of a local note")
+        XCTAssertEqual(Set(mobile.bookmarkReviews.map(\.id)), Set(keys))
+        var loadsBeforeEdit: Int?
+        let editedAgain = prefix + " edited while applying"
+        let reopened = MobileCloudSync(library: library, client: client, loadDocument: { url, encoding in
+            if let remaining = loadsBeforeEdit {
+                loadsBeforeEdit = remaining - 1
+                if remaining == 1 { library.update(book.id) { $0.marks?[0].note = editedAgain } }
+            }
+            return try DocumentLoader.load(url: url, textEncoding: encoding)
+        })
+        await reopened.prepare()
+        let deletion = try XCTUnwrap(reopened.bookmarkReviews.first { $0.id == keys[0] })
+        XCTAssertEqual(deletion.anchor, .txt(offset: 0, encoding: "utf-8"))
+        XCTAssertEqual(deletion.fullLocalNote, marks[0].note)
+        XCTAssertEqual(deletion.localLabel, prefix)
+        let ledger = library.directory.appendingPathComponent("CloudReading")
+            .appendingPathComponent(try XCTUnwrap(reopened.identity).accountId + "-v1.json")
+        XCTAssertFalse(String(decoding: try Data(contentsOf: ledger), as: UTF8.self).contains("local tail"))
+        let edited = prefix + " revised after opening the prompt"
+        library.update(book.id) { $0.marks?[0].note = edited }
+        await reopened.resolveBookmark(deletion, keepCloud: true)
+        XCTAssertEqual(reopened.message, .bookmarkChanged)
+        XCTAssertEqual(library.books.first?.marks?.first?.note, edited)
+        XCTAssertEqual(reopened.bookmarkReviews.count, 2)
+        let current = try XCTUnwrap(reopened.bookmarkReviews.first { $0.id == keys[0] })
+        XCTAssertNotEqual(current, deletion)
+        loadsBeforeEdit = 2 // after capture, during the second document load just before applying
+        await reopened.resolveBookmark(current, keepCloud: true)
+        XCTAssertEqual(loadsBeforeEdit, 0)
+        loadsBeforeEdit = nil
+        XCTAssertEqual(reopened.message, .bookmarkChanged)
+        XCTAssertEqual(library.books.first?.marks?.first?.note, editedAgain)
+        let latest = try XCTUnwrap(reopened.bookmarkReviews.first { $0.id == keys[0] })
+        XCTAssertEqual(latest.fullLocalNote, editedAgain)
+        await reopened.resolveBookmark(latest, keepCloud: true)
+        XCTAssertEqual(library.books.first?.marks, [marks[1]])
+        let rename = try XCTUnwrap(reopened.bookmarkReviews.first { $0.id == keys[1] })
+        await reopened.resolveBookmark(rename, keepCloud: false)
+        await reopened.synchronize()
+        XCTAssertTrue(reopened.bookmarkReviews.isEmpty)
+        XCTAssertEqual(library.books.first?.marks, [marks[1]])
+        let saved = await relay.snapshot
+        XCTAssertEqual(saved.bookmarks.map(\.label), [prefix])
+    }
+
     func testBookmarkConflictsRequireAChoiceAndRevalidateBothVersions() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -1087,6 +1164,8 @@ final class MobileCloudSyncTests: XCTestCase {
 
         let staleDelete = try review(3)
         XCTAssertNil(staleDelete.localLabel)
+        XCTAssertEqual(staleDelete.anchor, .txt(offset: 39, encoding: "utf-8"))
+        XCTAssertNil(staleDelete.fullLocalNote)
         let readded = MobileMark(chapter: 0, offset: marks[3].offset, note: "Restored while reading the book")
         let pushesBeforeStaleDelete = await relay.bookmarkPushes.count
         bookmarkToRestoreDuringCapture = readded

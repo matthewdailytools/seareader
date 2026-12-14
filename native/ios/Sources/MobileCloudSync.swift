@@ -208,7 +208,7 @@ final class MobileCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
         case browserUnavailable, signInRetrying, originalTooLarge, originalMismatch, originalOtherAccount, storage, deviceRevoked
-        case originalUploaded, originalDownloaded, originalChanged, progressChanged
+        case originalUploaded, originalDownloaded, originalChanged, progressChanged, bookmarkChanged
         case signOutUnconfirmed, signOutStorageFailed
 
         var title: String {
@@ -232,6 +232,7 @@ final class MobileCloudSync: ObservableObject {
             case .originalDownloaded: String(localized: "原书已下载。", table: "MobileCloud")
             case .originalChanged: String(localized: "云端书目已更新，请先轻点「立即同步」。", table: "MobileCloud")
             case .progressChanged: String(localized: "阅读位置已变化，本次选择未生效。请重新核对。", table: "MobileCloud")
+            case .bookmarkChanged: String(localized: "书签已变化，本次选择未生效。请重新核对。", table: "MobileCloud")
             case .storage: String(localized: "无法保存同步状态，请检查书库和磁盘空间。", table: "MobileCloud")
             case .deviceRevoked: String(localized: "已撤销设备登录。", table: "MobileCloud")
             }
@@ -268,15 +269,25 @@ final class MobileCloudSync: ObservableObject {
 
     struct BookmarkReview: Identifiable, Equatable {
         let id: String
+        let accountID: String
         let bookID: String
         let title: String
+        let format: SeaReaderCloudFormat
+        let anchor: SeaReaderCloudAnchor
         fileprivate let restoredAtRev: Int64?
         fileprivate let local: MobileCloudObserved.Bookmark?
+        // Keep the full local version in memory only. Two notes can have the same 240-unit cloud label.
+        fileprivate let localMark: MobileMark?
         fileprivate let cloud: SeaReaderCloudBookmark?
         let cloudWasDeleted: Bool
 
         var localLabel: String? { local?.label }
         var cloudLabel: String? { cloud?.label }
+        var fullLocalNote: String? {
+            guard let localMark, localMark.note != localLabel else { return nil }
+            return localMark.note
+        }
+        var cloudAnchor: SeaReaderCloudAnchor? { cloud?.anchor }
         var canKeepCloud: Bool { cloud != nil || cloudWasDeleted }
         var canKeepLocal: Bool { !cloudWasDeleted && (cloud != nil || local != nil) }
     }
@@ -489,8 +500,12 @@ final class MobileCloudSync: ObservableObject {
     }
 
     func resolveBookmark(_ review: BookmarkReview, keepCloud: Bool) async {
-        guard let account = identity?.accountId, bookmarkReviews.contains(review),
+        guard let account = identity?.accountId, review.accountID == account,
               keepCloud ? review.canKeepCloud : review.canKeepLocal else { return }
+        guard bookmarkReviews.contains(review) else {
+            message = .bookmarkChanged
+            return
+        }
         await perform {
             try await synchronize(account: account, resolving: nil, reviewing: .init(review: review, keepCloud: keepCloud))
         }
@@ -662,13 +677,25 @@ final class MobileCloudSync: ObservableObject {
 
     private func reviews(_ declined: Set<String>, remote: MobileCloudRemote?,
                          local: [String: MobileCloudObserved]) -> [BookmarkReview] {
-        guard let remote else { return [] }
+        guard let remote, let account = identity?.accountId, !declined.isEmpty else { return [] }
+        let originals = Dictionary(uniqueKeysWithValues: library.books.compactMap { book -> (String, MobileBook)? in
+            guard let id = book.cloudID, ownership.contains(book, account: account) else { return nil }
+            return (id, book)
+        })
         return declined.sorted().compactMap { id in
             let cloud = remote.bookmarks[id]
             guard let bookID = cloud?.bookId ?? local.first(where: { $0.value.bookmarks[id] != nil })?.key,
-                  let book = remote.books[bookID], let observed = local[bookID] else { return nil }
-            return BookmarkReview(id: id, bookID: bookID, title: book.title, restoredAtRev: book.restoredAtRev,
-                                  local: observed.bookmarks[id], cloud: cloud,
+                  let book = remote.books[bookID], let observed = local[bookID],
+                  let anchor = observed.bookmarks[id]?.anchor ?? cloud?.anchor else { return nil }
+            let local = observed.bookmarks[id]
+            let mark = local.flatMap { saved in
+                originals[bookID]?.marks?.first {
+                    $0.id == saved.id && (ownership.bookmarks[$0.id].map { $0 == account } ?? true)
+                }
+            }
+            return BookmarkReview(id: id, accountID: account, bookID: bookID, title: book.title,
+                                  format: book.format, anchor: anchor, restoredAtRev: book.restoredAtRev,
+                                  local: local, localMark: mark, cloud: cloud,
                                   cloudWasDeleted: remote.removedBookmarks.contains(id))
         }
     }
@@ -862,17 +889,20 @@ final class MobileCloudSync: ObservableObject {
                                     value: .init(candidateId: resolution.candidateID, candidateCount: review.candidates.count),
                                     restoredAtRev: review.book.restoredAtRev))
         }
+        var acceptedCloud: BookmarkReview?
+        var bookmarkChanged = false
         if let bookmark {
             let reviewed = bookmark.review
             if let capture = captures[reviewed.bookID], !capture.unavailable,
                let source = books[reviewed.bookID], let current = library.books.first(where: { $0.id == source.id }),
                current.marks == source.marks, current.textEncodingOverride == source.textEncodingOverride,
+               reviewed.localMark == current.marks?.first(where: { $0.id == reviewed.local?.id }),
                let book = remote.books[reviewed.bookID], book.restoredAtRev == reviewed.restoredAtRev,
                ledger.declinedBookmarks.contains(reviewed.id),
                capture.local.bookmarks[reviewed.id] == reviewed.local, remote.bookmarks[reviewed.id] == reviewed.cloud,
                remote.removedBookmarks.contains(reviewed.id) == reviewed.cloudWasDeleted {
                 if bookmark.keepCloud {
-                    ledger.declinedBookmarks.remove(reviewed.id)
+                    acceptedCloud = reviewed
                 } else {
                     if let local = reviewed.local {
                         operations.append(.init(type: .bookmarkUpsert, id: reviewed.id, baseRev: reviewed.cloud?.rev ?? 0,
@@ -885,7 +915,7 @@ final class MobileCloudSync: ObservableObject {
                     ledger.declinedBookmarks.remove(reviewed.id)
                 }
             } else {
-                attention = true
+                bookmarkChanged = true
             }
         }
         for id in captures.keys.sorted() {
@@ -934,8 +964,30 @@ final class MobileCloudSync: ObservableObject {
 
         for id in captures.keys.sorted() {
             guard let capture = captures[id], let book = books[id], remote.books[id] != nil else { continue }
+            // A remote rename or deletion cannot be undone from a shortened cloud label.
+            // Recheck after pushing as another device may have changed the bookmark during that request.
+            if let marks = book.marks, !marks.isEmpty {
+                let localNotes = Dictionary(marks.map { ($0.id, $0.note) }, uniquingKeysWith: { first, _ in first })
+                for (key, saved) in capture.local.bookmarks {
+                    guard let note = localNotes[saved.id], note != saved.label else { continue }
+                    if remote.removedBookmarks.contains(key) || remote.bookmarks[key].map({ $0.label != saved.label }) == true {
+                        ledger.declinedBookmarks.insert(key)
+                    }
+                }
+            }
+            // Keep the decision pending on disk until we actually update this mark. Loading the
+            // document can yield to an editor even after both snapshots passed the initial check.
+            var approvedID: String?
+            var declined = ledger.declinedBookmarks
+            if let approved = acceptedCloud, approved.bookID == id,
+               remote.bookmarks[approved.id] == approved.cloud,
+               remote.removedBookmarks.contains(approved.id) == approved.cloudWasDeleted {
+                approvedID = declined.remove(approved.id)
+            }
             let applied = try await apply(remote, to: book, id: id, account: account, expected: capture.local,
-                                          declined: ledger.declinedBookmarks, skipProgress: report.changedChoices.contains(id))
+                                          declined: declined, skipProgress: report.changedChoices.contains(id),
+                                          reviewedID: approvedID)
+            if let approvedID, applied.reviewApplied { ledger.declinedBookmarks.remove(approvedID) }
             if applied.unavailable { unavailableIDs.insert(id) }
             if applied.deferred { attention = true }
             if !capture.unavailable { ledger.observed[id] = applied.observed }
@@ -952,28 +1004,33 @@ final class MobileCloudSync: ObservableObject {
             message = .progressChanged
             return
         }
+        if bookmarkChanged || bookmark.map({ ledger.declinedBookmarks.contains($0.review.id) }) == true {
+            message = .bookmarkChanged
+            return
+        }
         message = attention || report.attention || !unavailable.isEmpty || !conflicts.isEmpty || !ledger.declinedBookmarks.isEmpty
             ? .attention : .complete
     }
 
     private func apply(_ remote: MobileCloudRemote, to original: MobileBook, id: String, account: String,
-                       expected: MobileCloudObserved, declined: Set<String>, skipProgress: Bool = false)
-        async throws -> (observed: MobileCloudObserved, deferred: Bool, unavailable: Bool) {
+                       expected: MobileCloudObserved, declined: Set<String>, skipProgress: Bool = false,
+                       reviewedID: String? = nil)
+        async throws -> (observed: MobileCloudObserved, deferred: Bool, unavailable: Bool, reviewApplied: Bool) {
         let canApplyProgress = !skipProgress && (ownership.progress[original.id].map { $0 == account } ?? true) &&
             !remote.conflicts.values.contains { $0.bookId == id }
         let progress = canApplyProgress ? remote.progress[id] : nil
         let bookmarks = remote.bookmarks.values.filter { $0.bookId == id && !declined.contains($0.id) }
             .sorted { $0.id < $1.id }
         let deleted = expected.bookmarks.keys.filter { remote.removedBookmarks.contains($0) && !declined.contains($0) }
-        guard progress != nil || !bookmarks.isEmpty || !deleted.isEmpty else { return (expected, false, false) }
+        guard progress != nil || !bookmarks.isEmpty || !deleted.isEmpty else { return (expected, false, false, false) }
         let source: ReaderDocument
         do { source = try await document(for: original) }
         catch is CancellationError { throw CancellationError() }
-        catch { return (expected, false, true) }
+        catch { return (expected, false, true, false) }
         try Task.checkCancellation()
         guard let current = library.books.first(where: { $0.id == original.id }),
               current.textEncodingOverride == original.textEncodingOverride,
-              ownership.contains(current, account: account) else { return (expected, true, false) }
+              ownership.contains(current, account: account) else { return (expected, true, false, false) }
         var updated = current
         var observed = expected
         var owners = ownership
@@ -1013,6 +1070,7 @@ final class MobileCloudSync: ObservableObject {
         }
 
         var marks = updated.marks ?? []
+        var reviewApplied = false
         let originalMarks = Dictionary((original.marks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for key in deleted {
             guard let saved = expected.bookmarks[key], let index = marks.firstIndex(where: { $0.id == saved.id }),
@@ -1020,6 +1078,7 @@ final class MobileCloudSync: ObservableObject {
             owners.bookmarks.removeValue(forKey: marks[index].id)
             marks.remove(at: index)
             observed.bookmarks.removeValue(forKey: key)
+            if key == reviewedID { reviewApplied = true }
         }
         for remoteMark in bookmarks {
             guard let target = MobileCloudReading.resolve(remoteMark.anchor, document: source) else {
@@ -1058,6 +1117,7 @@ final class MobileCloudSync: ObservableObject {
             }
             let normalized = MobileCloudReading.anchor(target, document: source) ?? remoteMark.anchor
             observed.bookmarks[remoteMark.id] = .init(id: id, anchor: normalized, label: remoteMark.label)
+            if remoteMark.id == reviewedID { reviewApplied = true }
         }
         if marks != (current.marks ?? []) { updated.marks = marks }
         if updated != current {
@@ -1068,6 +1128,6 @@ final class MobileCloudSync: ObservableObject {
                 throw CocoaError(.fileWriteUnknown)
             }
         }
-        return (observed, deferred, unavailable)
+        return (observed, deferred, unavailable, reviewApplied)
     }
 }
