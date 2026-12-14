@@ -10,8 +10,12 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from shutil import rmtree
+
+
+REMOVING = b"seareader-scratch-removing-v1\n"
 
 
 def scratch_roots(checkout, temp_root, publish_root):
@@ -29,8 +33,41 @@ def scratch_roots(checkout, temp_root, publish_root):
     return sorted(roots)
 
 
+def clear_payload(folder):
+    """Keep the locked lease until all potentially expensive removals have finished."""
+    for entry in folder.iterdir():
+        if entry.name == ".lease":
+            continue
+        if not entry.is_symlink() and entry.is_dir():
+            rmtree(entry)
+        else:
+            entry.unlink()
+
+
+@contextmanager
+def run_lease(folder):
+    with (folder / ".lease").open("xb") as lease:
+        if os.name != "posix":
+            yield {}
+            return
+        import fcntl
+
+        fcntl.flock(lease, fcntl.LOCK_EX)
+        try:
+            yield {"pass_fds": (lease.fileno(),)}
+        finally:
+            # TemporaryDirectory can unlink .lease first. Empty large trees while
+            # the lease is locked, leaving permission retries to TemporaryDirectory.
+            with suppress(OSError):
+                lease.write(REMOVING)
+                lease.flush()
+            with suppress(OSError):
+                if not folder.is_symlink() and os.path.samestat(os.fstat(lease.fileno()), (folder / ".lease").lstat()):
+                    clear_payload(folder)
+
+
 def reap_abandoned_runs(parent, prefix, *, apply=True, report=False):
-    """Reclaim old, unlocked directories created by this checkout's wrapper."""
+    """Reclaim unlocked runs after seven days or finish an interrupted removal."""
     import fcntl
 
     cutoff = time.time() - 7 * 24 * 60 * 60
@@ -43,14 +80,18 @@ def reap_abandoned_runs(parent, prefix, *, apply=True, report=False):
             fd = os.open(folder / ".lease", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(fd, "rb") as lease:
                 info = os.fstat(lease.fileno())
-                if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mtime > cutoff:
+                if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
                     continue
                 fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if info.st_mtime > cutoff and lease.read(len(REMOVING) + 1) != REMOVING:
+                    continue
                 # A different sweep may have removed this lease while we opened it.
                 if not os.path.samestat(info, (folder / ".lease").lstat()):
                     continue
                 if apply:
-                    rmtree(folder)
+                    clear_payload(folder)
+                    (folder / ".lease").unlink()
+                    folder.rmdir()
                 reclaimed += 1
                 if report:
                     print(f"{'Removed' if apply else 'Would remove'} scratch directory: {folder}")
@@ -145,13 +186,7 @@ def main(command):
     with tempfile.TemporaryDirectory(prefix=prefix, dir=parent) as scratch:
         env = dict(os.environ, SEAREADER_SCRATCH=scratch, TMPDIR=scratch,
                    TEMP=scratch, TMP=scratch, PYTHONDONTWRITEBYTECODE="1")
-        with (Path(scratch) / ".lease").open("xb") as lease:
-            options = {}
-            if os.name == "posix":
-                import fcntl
-
-                fcntl.flock(lease, fcntl.LOCK_EX)
-                options["pass_fds"] = (lease.fileno(),)
+        with run_lease(Path(scratch)) as options:
             try:
                 child = subprocess.Popen(command, env=env, start_new_session=own_group, **options)
             except FileNotFoundError:

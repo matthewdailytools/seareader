@@ -1,0 +1,69 @@
+"""Exercise cleanup against synthetic leases inside a private temporary directory."""
+
+import importlib.util
+import os
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+
+spec = importlib.util.spec_from_file_location("scratch", Path(__file__).with_name("with-scratch.py"))
+scratch = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(scratch)
+
+
+@unittest.skipUnless(os.name == "posix", "POSIX lease recovery")
+class ScratchCleanupTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.prefix = "seareader-scratch-test."
+
+    def run_folder(self, suffix):
+        folder = self.root / (self.prefix + suffix)
+        folder.mkdir()
+        return folder
+
+    def test_interrupted_cleanup_can_resume_as_soon_as_the_lease_unlocks(self):
+        folder = self.run_folder("12345678")
+        outside = self.root / "kept"
+        outside.mkdir()
+        (outside / "proof").write_text("untouched")
+        (folder / "work").mkdir()
+
+        def interrupt(_):
+            # A second sweep must leave this run alone while removal is active.
+            self.assertEqual((folder / ".lease").read_bytes(), scratch.REMOVING)
+            self.assertEqual(scratch.reap_abandoned_runs(self.root, self.prefix), 0)
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt), patch.object(scratch, "rmtree", interrupt):
+            with scratch.run_lease(folder):
+                pass
+        (folder / "link").symlink_to(outside, target_is_directory=True)
+        self.assertEqual(scratch.reap_abandoned_runs(self.root, self.prefix, apply=False), 1)
+        self.assertTrue((folder / "work").is_dir())
+        self.assertEqual(scratch.reap_abandoned_runs(self.root, self.prefix), 1)
+        self.assertFalse(folder.exists())
+        self.assertEqual((outside / "proof").read_text(), "untouched")
+
+    def test_only_exact_cleanup_state_can_bypass_age_check(self):
+        unknown = self.run_folder("unknown1")
+        fresh = self.run_folder("fresh123")
+        partial = self.run_folder("partial1")
+        old = self.run_folder("expired1")
+        (fresh / ".lease").touch()
+        (partial / ".lease").write_bytes(scratch.REMOVING[:-1])
+        (old / ".lease").touch()
+        past = time.time() - 8 * 86400
+        os.utime(old / ".lease", (past, past))
+        self.assertEqual(scratch.reap_abandoned_runs(self.root, self.prefix), 1)
+        self.assertFalse(old.exists())
+        self.assertTrue(all(folder.is_dir() for folder in (unknown, fresh, partial)))
+
+
+if __name__ == "__main__":
+    unittest.main()
