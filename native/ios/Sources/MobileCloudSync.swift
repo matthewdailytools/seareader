@@ -147,7 +147,7 @@ private struct MobileCloudLedger: Codable {
     var observed: [String: MobileCloudObserved] = [:]
     var pending: [SeaReaderCloudOperation] = []
     // Only one progress choice can be submitted at a time. This snapshot stays on this device.
-    var pendingChoicePosition: MobileCloudLocalPosition?
+    var pendingChoice: MobileCloudSync.ProgressReview?
     var declinedBookmarks: Set<String> = []
     var deletedBooks: Set<String> = []
 }
@@ -238,7 +238,7 @@ final class MobileCloudSync: ObservableObject {
         }
     }
 
-    struct ProgressReview: Identifiable, Equatable {
+    struct ProgressReview: Identifiable, Codable, Equatable {
         let accountID: String
         let book: SeaReaderCloudBook
         let local: MobileCloudLocalPosition?
@@ -678,19 +678,26 @@ final class MobileCloudSync: ObservableObject {
         var changedChoices: Set<String> = []
     }
 
-    private func sendPending(_ ledger: inout MobileCloudLedger, account: String, report: inout PushReport) async throws {
-        // A pre-upgrade choice has no candidate count. Replaying it could clear positions the user never saw.
-        let expectedPosition = ledger.pendingChoicePosition
+    private func sendPending(_ ledger: inout MobileCloudLedger, account: String, report: inout PushReport,
+                             verifiedRemote: MobileCloudRemote? = nil) async throws {
+        // A retry after going offline must review the latest candidates even on older servers.
+        let choice = ledger.pendingChoice
+        var remote = verifiedRemote
+        if remote == nil, choice != nil, ledger.pending.contains(where: { $0.type == .progressResolve }) {
+            remote = try await refresh(ledger.remote)
+        }
         let previousCount = ledger.pending.count
         ledger.pending.removeAll { operation in
-            guard operation.type == .progressResolve,
-                  (operation.value?.candidateCount ?? 0) < 1 ||
-                  expectedPosition != localProgress(operation.id, account: account) else { return false }
+            guard operation.type == .progressResolve else { return false }
+            if let choice, choice.id == operation.id, choice.accountID == account,
+               choice.current.rev == operation.baseRev, choice.book.restoredAtRev == operation.restoredAtRev,
+               operation.value?.candidateCount == choice.candidates.count,
+               progressReviews(remote).contains(choice) { return false }
             report.changedChoices.insert(operation.id)
             return true
         }
         if ledger.pending.count != previousCount {
-            ledger.pendingChoicePosition = nil
+            ledger.pendingChoice = nil
             try files.save(ledger, account: account)
         }
         while !ledger.pending.isEmpty {
@@ -699,7 +706,7 @@ final class MobileCloudSync: ObservableObject {
             var completed = Set<String>()
             for (operation, receipt) in zip(batch, receipts) where receipt.code != "retry_later" {
                 completed.insert(operation.opId)
-                if operation.type == .progressResolve { ledger.pendingChoicePosition = nil }
+                if operation.type == .progressResolve { ledger.pendingChoice = nil }
                 guard receipt.status == .rejected || receipt.status == .conflict else { continue }
                 if operation.type == .progressResolve { report.changedChoices.insert(operation.id) }
                 if receipt.code != "progress_conflict" { report.attention = true }
@@ -824,7 +831,7 @@ final class MobileCloudSync: ObservableObject {
                 message = .progressChanged
                 return
             }
-            ledger.pendingChoicePosition = review.local
+            ledger.pendingChoice = review
             operations.append(.init(type: .progressResolve, id: review.id, baseRev: review.current.rev,
                                     value: .init(candidateId: resolution.candidateID, candidateCount: review.candidates.count),
                                     restoredAtRev: review.book.restoredAtRev))
@@ -896,7 +903,7 @@ final class MobileCloudSync: ObservableObject {
         for (id, capture) in captures where !capture.unavailable { ledger.observed[id] = capture.local }
         ledger.pending = operations
         try files.save(ledger, account: account)
-        try await sendPending(&ledger, account: account, report: &report)
+        try await sendPending(&ledger, account: account, report: &report, verifiedRemote: remote)
         if !operations.isEmpty { remote = try await refresh(ledger.remote) }
 
         for id in captures.keys.sorted() {

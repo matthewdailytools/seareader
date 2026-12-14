@@ -64,6 +64,57 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertTrue(mobile.conflicts.isEmpty)
     }
 
+    func testOfflineProgressRetryRechecksCloudBeforeSendingTheSavedChoice() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let library = MobileLibrary(directory: directory)
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        await relay.seedOriginal(Data("Reading positions submitted while offline.".utf8))
+        let initial = await relay.snapshot
+        let id = try XCTUnwrap(initial.books.first?.id)
+        await relay.setProgress(bookID: id, anchor: .txt(offset: 3, encoding: "utf-8"))
+        await relay.addCandidate(bookID: id, key: "first", offset: 6)
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        await mobile.synchronize()
+        let first = try XCTUnwrap(mobile.conflicts.first)
+        await relay.disconnectNextChoice()
+        await mobile.synchronize(resolving: .init(review: first, candidateID: nil))
+        XCTAssertEqual(mobile.message, .retry)
+        await relay.addCandidate(bookID: id, key: "late", offset: 12)
+
+        let reopened = MobileCloudSync(library: MobileLibrary(directory: directory), client: client)
+        await reopened.prepare()
+        await reopened.synchronize()
+        let attempts = await relay.choices
+        XCTAssertTrue(attempts.isEmpty, "The stale choice must not reach the server, including a pre-upgrade Worker")
+        XCTAssertEqual(reopened.message, .progressChanged)
+        let second = try XCTUnwrap(reopened.conflicts.first)
+        XCTAssertEqual(second.candidates.map(\.id), ["late", "first"])
+
+        await relay.disconnectNextChoice()
+        await reopened.synchronize(resolving: .init(review: second, candidateID: "late"))
+        XCTAssertEqual(reopened.message, .retry)
+        let file = directory.appendingPathComponent("CloudReading/\(second.accountID.lowercased())-v1.json")
+        let state = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let pending = try XCTUnwrap(state["pending"] as? [[String: Any]])
+        let savedID = try XCTUnwrap(pending.first?["opId"] as? String)
+        await reopened.synchronize()
+        let submitted = await relay.choices
+        XCTAssertEqual(submitted.map(\.opId), [savedID])
+        let updated = await relay.snapshot
+        XCTAssertEqual(updated.progress.first?.anchor, .txt(offset: 12, encoding: "utf-8"))
+        XCTAssertEqual(reopened.message, .complete)
+        XCTAssertTrue(reopened.conflicts.isEmpty)
+    }
+
     func testChangedLocalProgressAndLateCandidatesRequireANewChoice() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
