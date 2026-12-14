@@ -7303,3 +7303,5 @@ iPad Pro 11 英寸 M4 隔离模拟器使用 Release `ee8f4eae7a0011a0125413e1e33
 另外在临时用例中加入 XCTest 注入 Escape 的断言，实测 iPadOS 18.1 普通键盘模式下排版按钮仍可见，未确认 Escape 已收起阅读工具。该断言未进入通过用例。此前的全键盘控制焦点证据来自 iPadOS 26.4 虚拟硬件键盘，当前候选的 18.1 外接键盘 Escape 与焦点恢复仍待单独实测。[既有焦点专项](#ipad-reading-tools-full-keyboard-escape)
 
 通过项复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --hardware-keyboard-only`。两轮临时构建、样书、结果包和隔离模拟器均已清理。
+
+**Escape 诊断复跑。** 使用 `SEAREADER_PROBE_READER_ESCAPE=1 python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --hardware-keyboard-only` 可单独复现。当前实现的 Release 可执行文件 `3af38716bbac06e6f446a52651d074e3ecd904164a7f5071967d1bd61de1fee1` 仍在 XCTest 注入 Escape 后报告工具栏未关闭，诊断按实退出 1。试验去除 UIKit 按钮外层的 SwiftUI 快捷键，以及在 Escape 可用性变化时刷新第一响应者，均未使探针通过，已撤回这两处产品改动。已清理各轮临时构建、样书、测试报告及隔离模拟器。普通查找回归与 Escape 诊断可独立执行，虚拟键盘注入和实体键盘的结果仍需分别核对。

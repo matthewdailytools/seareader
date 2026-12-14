@@ -1149,6 +1149,11 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     for format_name in ("TXT", "EPUB", "VerticalEPUB"):
         command.append(f"-{'only' if mode == 'direct-selection-note' else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/test{format_name}DirectSelectionNote")
+    if mode == "hardware-keyboard" and os.environ.get("SEAREADER_PROBE_READER_ESCAPE") == "1":
+        plan_index = command.index("-xctestrun") + 1
+        command[plan_index] = str(test_plan_with_environment(Path(command[plan_index]), device + "-escape", {
+            "SEAREADER_PROBE_READER_ESCAPE": "1",
+        }))
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()

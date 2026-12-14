@@ -1758,6 +1758,13 @@ final class MultilingualReadingTests: XCTestCase {
         tap(app.buttons["上一页"].firstMatch)
         let returned = NSPredicate { _, _ in progress.value as? String == opening }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: returned, object: nil)], timeout: 8), .completed)
+        if ProcessInfo.processInfo.environment["SEAREADER_PROBE_READER_ESCAPE"] == "1" {
+            let layout = app.buttons["排版"].firstMatch
+            XCTAssertTrue(layout.exists)
+            app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
+            XCTAssertTrue(layout.waitForNonExistence(timeout: 8), "Escape did not close the reader tools")
+            XCTAssertEqual(progress.value as? String, opening)
+        }
         app.typeKey("f", modifierFlags: .command)
         XCTAssertTrue(search.waitForExistence(timeout: 8), "Command-F stopped working after turning pages")
         print("APPLE_MULTILINGUAL_HARDWARE_KEYBOARD_PASS")
