@@ -201,7 +201,7 @@ def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False
             raise RuntimeError(f"Prepared fixture bytes differ for {source.name}")
         details = metadata.get(source.stem, {})
         if source.suffix == ".epub" and not details:
-            # The two generated Find books use their own titles, outside the six-language manifest.
+            # Generated Find books use their own titles, outside the six-language manifest.
             with ZipFile(source) as archive:
                 package = ElementTree.fromstring(archive.read("EPUB/package.opf"))
             dc = "{http://purl.org/dc/elements/1.1/}"
@@ -1053,7 +1053,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         prepare_series_overview(device, label, app, samples[0])
     elif geometry_mode or mode in ("home-resume", "progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
-                 "pdf-find-step", "epub-find-step",
+                 "pdf-find-step", "epub-find-step", "epub-printed-find",
                  "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry",
                                home_resume=mode == "home-resume")
@@ -1108,7 +1108,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if geometry_mode or mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
                  "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility",
-                 "fixed-epub-selection", "epub-find-step", "pdf-find-step", "fixed-epub-preview-search"):
+                 "fixed-epub-selection", "epub-find-step", "pdf-find-step", "epub-printed-find", "fixed-epub-preview-search"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -1127,6 +1127,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                    "SeaReaderMultilingualUITests/PDFSelectionNoteTests")
     command.append(f"-{'only' if mode == 'pdf-find-step' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/PDFFindStepTests")
+    command.append(f"-{'only' if mode == 'epub-printed-find' else 'skip'}-testing:"
+                   "SeaReaderMultilingualUITests/EPUBPrintedFindTests")
     command.append(f"-{'only' if mode == 'rich-footnote' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/RichFootnoteAcceptance")
     for specialty, test in (("fixed-epub-note", "testFixedPublicationSelectionNoteAtOriginalText"),
@@ -1315,6 +1317,20 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                 or book.get("pdfHighlights") or book.get("highlights")):
             raise RuntimeError(f"{label} changed the original PDF or turned temporary search results into notes")
         print(f"{label} verified both PDF result batches, rendered selections, history and original SHA-256", flush=True)
+        return
+    if mode == "epub-printed-find":
+        completed = re.findall(r"^APPLE_MULTILINGUAL_PRINTED_FIND_PASS (\S+)$", output, re.MULTILINE)
+        expected = ["selected-literal", "duplicate-chapters", "numeric-clear-body", "vertical-ncx", "fixed-fragments"]
+        if sorted(completed) != sorted(expected):
+            raise RuntimeError(f"{label} did not complete the EPUB printed-page jumps and returns: {completed}")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        books = json.loads((shelf / "library.json").read_text())["books"]
+        for sample in samples:
+            source = sample.read_bytes()
+            book, = (book for book in books if book["id"] == hashlib.sha256(source).hexdigest())
+            if (shelf / book["filename"]).read_bytes() != source or book.get("highlights") or book.get("fixedEPUBHighlights"):
+                raise RuntimeError(f"{label} changed {sample.name} or persisted temporary Find results as notes")
+        print(f"{label} verified EPUB printed labels, literal text, numeric jumps and both fixed fragments", flush=True)
         return
     if mode == "epub-find-step":
         expected = ["fixed-touch", "reflow-batches"]
@@ -1719,6 +1735,8 @@ def main():
                        help="Move to adjacent fixed and reflow EPUB matches from the native reader")
     modes.add_argument("--pdf-find-step-only", dest="mode", action="store_const", const="pdf-find-step",
                        help="Step through PDF text matches across native result batches and restore reader history")
+    modes.add_argument("--epub-printed-find-only", dest="mode", action="store_const", const="epub-printed-find",
+                       help="Find original EPUB page labels alongside page shortcuts and literal text matches")
     modes.add_argument("--fixed-epub-preview-search-only", dest="mode", action="store_const", const="fixed-epub-preview-search",
                        help="Download fixed EPUB and recover original search paint and Return through cold preview")
     modes.add_argument("--fixed-svg-note-only", dest="mode", action="store_const", const="fixed-svg-note",
@@ -1893,6 +1911,9 @@ def main():
             samples = [svg]
         if args.mode == "epub-find-step":
             samples = epub_find_step_fixtures(fixtures)
+        if args.mode == "epub-printed-find":
+            from FormatFeed.printed_find_fixtures import write_printed_find_fixtures
+            samples = write_printed_find_fixtures(fixtures)
         if args.mode in ("fixed-svg-note", "fixed-svg-accessibility"):
             samples = [fixed_svg_epub_fixture(fixtures)]
         if args.mode in ("rich-footnote", "fixed-epub-note"):

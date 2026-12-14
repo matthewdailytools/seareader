@@ -42,6 +42,8 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 Apple 和 Android 脚本均支持 `--system-theme-only`，可用日文竖排 EPUB 和阿拉伯文 TXT 复验系统深浅色实时切换、独立护眼纸色和恢复跟随书库。两端核对实际截图中的纸色和开篇正文。
 
+给任一多语言验收脚本加上 `--device both --epub-printed-find-only`，可用三本临时 EPUB 复验书内查找。手输数字时分别检查原书页码、当前排版页和正文结果，长按选中的数字只搜索正文。另检查日文竖排同章重号、固定版放大后的同页不同位置和逐次返回。Apple 用截图核对目标色块，Android 检查视口中心和屏幕可见范围。
+
 Apple 可用 `--rich-footnote-only` 复跑 EPUB 脚注。样书覆盖横排、竖排和固定版式，核对脚注的原书文字样式、剪贴板纯文本和关闭后的阅读位置。可加 `--maximum-text-size` 复验最大辅助字号。
 
 Android 可用 `--epub-footnote-styles-only` 复跑相同的 EPUB 脚注。脚本分别核对横排原生链接、日文竖排和固定版网页内的触摸链接、五种文字样式、纯文本复制、关闭后的原文位置及普通章节链接的返回历史。

@@ -1795,6 +1795,7 @@ struct MobileReader: View {
     @State private var hasVerticalSelection = false
     @State private var fixedPublicationSelection: FixedPublicationSelection?
     @State private var fixedPublicationSearchRequest: FixedPublicationSearchRequest?
+    @State private var fixedFragmentRequest: UUID?
     @State private var fixedPublicationSelectionRevision = 0
     @State private var fixedPublicationAnnotationFocus: UUID?
     @State private var verticalDataStore = WKWebsiteDataStore.nonPersistent()
@@ -3210,7 +3211,8 @@ struct MobileReader: View {
                let index = document.contents.firstIndex(where: { $0.chapter == position && $0.pdfPoint == point }) { return index }
         }
         return document.contents.firstIndex { section in
-            sourceAnchor == ReadingPosition(chapter: section.chapter, offset: section.offset)
+            sourceAnchor == ReadingPosition(chapter: section.chapter, offset: section.offset,
+                                            fixedFragment: section.fixedFragment)
                 && pages.index(chapter: section.chapter, offset: section.offset) == position
         } ?? pages.currentSection(at: position, in: document, anchor: sourceAnchor)
             .flatMap { document.contents.firstIndex(of: $0) }
@@ -3224,7 +3226,8 @@ struct MobileReader: View {
             let section = document.contents[index]
             if let page = pages.index(chapter: section.chapter, offset: section.offset) {
                 directoryRow(title: section.title, page: page, current: index == active, dismissPanel: dismissPanel,
-                             anchor: ReadingPosition(chapter: section.chapter, offset: section.offset),
+                             anchor: ReadingPosition(chapter: section.chapter, offset: section.offset,
+                                                     fixedFragment: section.fixedFragment),
                              pdfOutline: document.format.hasPDFPages ? (index, section.pdfPoint) : nil)
                     .padding(.leading, CGFloat(min(section.depth, 5)) * 8)
                     .directoryRowStyle(directoryStyle).id(row)
@@ -4022,10 +4025,7 @@ struct MobileReader: View {
                                 if !document.printedPages.isEmpty {
                                     NavigationLink("原书页码") {
                                         MobilePrintedPages(document: document) { original in
-                                            let anchor = ReadingPosition(chapter: original.chapter, offset: original.offset)
-                                            if let index = pages.index(chapter: anchor.chapter, offset: anchor.offset) {
-                                                dismissPanelAndJump(to: index, anchor: anchor)
-                                            }
+                                            openPrintedPage(original, document: document, pages: pages)
                                         }
                                     }
                                 }
@@ -4069,6 +4069,9 @@ struct MobileReader: View {
                             }
                         }
                         if value == .find {
+                            let printed = MobilePrintedPageChoice.search(in: document, query: findQuery.term,
+                                                                         fromSelection: findUsesSelectedText)
+                            printedFindRows(printed, document: document, pages: pages)
                             if !findUsesSelectedText, !hasAuthoredScrolling(document), let digits = numericPageInput(findQuery.term) {
                                 let number = Int(digits)
                                 if let number, number >= 1, number <= pages.entries.count,
@@ -4078,7 +4081,7 @@ struct MobileReader: View {
                                     } label: {
                                         Label("前往第 \(number) 页", systemImage: "arrow.right")
                                     }
-                                } else {
+                                } else if printed.isEmpty {
                                     Text(LocalizedStringKey(hasSettledPageNumbers(document) ? "页码超出范围"
                                         : verticalPaginationFailed ? "暂时无法分页" : "正在计算页数…"))
                                         .foregroundStyle(.secondary)
@@ -4089,7 +4092,7 @@ struct MobileReader: View {
                                                        selected: selectedFindResult, onSelect: openFindOccurrence)
                             } else if !findQuery.term.isEmpty {
                                 if let batch = findBatch, case .text(let result) = batch.matches {
-                                    if result.hits.isEmpty {
+                                    if result.hits.isEmpty && printed.isEmpty {
                                         Text("没有匹配结果").foregroundStyle(.secondary)
                                     }
                                     ForEach(Array(result.hits.enumerated()), id: \.element.id) { index, hit in
@@ -4162,6 +4165,28 @@ struct MobileReader: View {
                              (dynamicType.isAccessibilitySize && [.contents, .find, .ocr, .translate, .progress, .footnote].contains(value))
                              ? [.large] : [.medium, .large])
         .interactiveDismissDisabled(requestedEncoding != nil)
+    }
+
+    private func openPrintedPage(_ original: ReaderPrintedPage, document: ReaderDocument, pages: MobilePages) {
+        let anchor = original.anchor(in: document)
+        guard let index = pages.index(chapter: anchor.chapter, offset: anchor.offset) else { return }
+        dismissPanelAndJump(to: index, anchor: anchor)
+    }
+
+    private func printedFindRows(_ choices: [MobilePrintedPageChoice], document: ReaderDocument,
+                                 pages: MobilePages) -> some View {
+        ForEach(choices) { choice in
+            Button {
+                findSelection = FindSelection(request: findRequest, id: choice.findID)
+                tools = false
+                openPrintedPage(choice.page, document: document, pages: pages)
+            } label: {
+                MobileSearchHitLabel(excerpt: String(localized: "原书 \(choice.page.label)"), location: choice.location)
+            }
+            .accessibilityIdentifier(choice.findID)
+            .accessibilityAddTraits(selectedFindResult == choice.findID ? .isSelected : [])
+            .id(choice.findID)
+        }
     }
 
     private var findRequest: FindRequest {
@@ -4743,11 +4768,8 @@ struct MobileReader: View {
     private func fixedLeaf(_ chapter: Int, document: ReaderDocument, width: CGFloat, height: CGFloat?) -> some View {
         let sheet = document.fixedPages[chapter]
         let geometry = MobilePublicationGeometry(sheet: sheet, width: width, height: height)
-        let fragment = sourceAnchor.flatMap { anchor in
-            anchor.chapter == chapter && anchor.offset > 0
-                ? document.chapters[chapter].anchors.sorted { $0.key < $1.key }.first { $0.value == anchor.offset }?.key
-                : nil
-        }
+        let fragment = sourceAnchor?.chapter == chapter ? sourceAnchor?.fixedFragment : nil
+        let fragmentRequest = fragment == nil ? nil : fixedFragmentRequest
         let positions = publicationPositions
         let generation = positions.generation
         func isCurrentLeaf() -> Bool {
@@ -4801,6 +4823,14 @@ struct MobileReader: View {
                                      onZoomChanged: { fixedZoom = $0 },
                                      geometryAnnotations: fixedEPUBHighlights.filter { $0.page == chapter },
                                      focusedGeometryAnnotation: fixedPublicationAnnotationFocus,
+                                     fragmentRequest: fragmentRequest,
+                                     onFragmentPosition: { center in
+                                         guard let fragmentRequest, fixedFragmentRequest == fragmentRequest,
+                                               sourceAnchor?.fixedFragment == fragment, position == chapter,
+                                               positions.generation == generation, canObserveReaderViewport else { return }
+                                         fixedFragmentRequest = nil
+                                         focusFixedEPUBPage(chapter, index: position, at: center, document: document)
+                                     },
                                      annotations: annotations,
                                      onLink: openInlineLink)
             .frame(width: geometry.size.width, height: geometry.size.height)
@@ -5294,8 +5324,12 @@ struct MobileReader: View {
     }
 
     private func jumpWithHistory(_ index: Int, anchor: ReadingPosition? = nil, match: MobileTextSearchMatch? = nil) {
-        guard let pages, pages.entries.indices.contains(index),
-              index != position || (anchor != nil && anchor != sourceAnchor) || match != activeTextMatch else { return }
+        guard let pages, pages.entries.indices.contains(index) else { return }
+        guard index != position || (anchor != nil && anchor != sourceAnchor) || match != activeTextMatch else {
+            // A pan can move the target off screen without changing its source anchor.
+            if anchor?.fixedFragment != nil { fixedFragmentRequest = UUID() }
+            return
+        }
         if let sourceAnchor {
             let origin = isScrolling || document?.hasAuthoredReadingFlow == true ? sourceAnchor
                 : (textViewportNavigator.visiblePosition(in: pages.entries[position], retaining: sourceAnchor) ?? sourceAnchor)
@@ -5316,6 +5350,7 @@ struct MobileReader: View {
             textProgress = nil
         }
         jump(index, anchor: anchor, textProgress: textProgress, textMatch: match)
+        if anchor?.fixedFragment != nil { fixedFragmentRequest = UUID() }
     }
 
     private func clearPDFSelection() {
@@ -5406,6 +5441,12 @@ struct MobileReader: View {
         let pdfOccurrence = findResults.pdfOccurrence(at: origin.pdf?.searchRow, query: findQuery)
         if let occurrence = pdfOccurrence ?? findResults.textOccurrence(matching: origin.textMatch, query: findQuery) {
             selectFindRow(occurrence)
+        } else if let document, origin.textMatch == nil,
+                  let row = MobilePrintedPageChoice.search(in: document, query: findQuery.term,
+                                                            fromSelection: findUsesSelectedText).first(where: {
+                      $0.page.anchor(in: document) == origin.anchor
+                  }) {
+            findSelection = FindSelection(request: findRequest, id: row.findID)
         }
         if let zoom = origin.pdf?.relativeZoom, MobileFixedZoom.range.contains(zoom), zoom != fixedZoom {
             fixedZoom = zoom
@@ -5445,6 +5486,7 @@ struct MobileReader: View {
               position != index || anchor != nil || textMatch != activeTextMatch else { return }
         fixedPublicationAnnotationFocus = nil
         fixedPublicationSearchRequest = nil
+        fixedFragmentRequest = nil
         bodyFontCommit = nil
         bodyFontReflow = nil
         resizedScrollAnchor = nil
@@ -5792,6 +5834,8 @@ struct NativePublicationPage: UIViewRepresentable {
     var onZoomChanged: ((Double) -> Void)? = nil
     var geometryAnnotations: [MobilePageAnnotation] = []
     var focusedGeometryAnnotation: UUID? = nil
+    var fragmentRequest: UUID? = nil
+    var onFragmentPosition: ((CGPoint) -> Void)? = nil
     var annotations: MobileFixedPublicationAnnotations? = nil
     let onLink: (MobileInlineLink.Destination) -> Void
 
@@ -5856,7 +5900,12 @@ struct NativePublicationPage: UIViewRepresentable {
         coordinator.onDetach = onDetach
         coordinator.chapter = chapter
         if view.pageZoom != baseZoom { view.pageZoom = baseZoom }
-        guard let url = Self.resourceURL(document.chapters[chapter].id, fragment: fragment) else { return }
+        // The outer scroll view controls the viewport. Loading a URL hash here would
+        // independently scroll WebKit and can displace an already restored viewport.
+        guard let url = Self.resourceURL(document.chapters[chapter].id) else { return }
+        coordinator.fragment = fragment
+        coordinator.fragmentRequest = fragmentRequest
+        coordinator.onFragmentPosition = onFragmentPosition
         coordinator.annotations = annotations
         if coordinator.requested == url {
             coordinator.updateAnnotations(in: view)
@@ -5879,6 +5928,8 @@ struct NativePublicationPage: UIViewRepresentable {
     static func dismantleUIView(_ view: PublicationScrollView, coordinator: Coordinator) {
         if let center = view.logicalCenter { coordinator.onDetach?(center, view.zoomScale) }
         coordinator.requested = nil
+        coordinator.fragmentRequest = nil
+        coordinator.onFragmentPosition = nil
         coordinator.resetAnnotations()
         coordinator.annotations = nil
         coordinator.scrollView = nil
@@ -6253,6 +6304,10 @@ struct NativePublicationPage: UIViewRepresentable {
         var onLink: ((MobileInlineLink.Destination) -> Void)?
         var onDetach: ((CGPoint, Double) -> Void)?
         var annotations: MobileFixedPublicationAnnotations?
+        var fragment: String?
+        var fragmentRequest: UUID?
+        var onFragmentPosition: ((CGPoint) -> Void)?
+        private var lastFragmentRequest: UUID?
         weak var scrollView: PublicationScrollView?
         private var annotationToken: UUID?
         private var annotationsReady = false
@@ -6266,6 +6321,7 @@ struct NativePublicationPage: UIViewRepresentable {
                 Task { @MainActor in clear(token, nil) }
             }
             annotationToken = nil
+            lastFragmentRequest = nil
             annotationsReady = false
             lastAnnotations = nil
             reservedViewport = nil
@@ -6280,6 +6336,7 @@ struct NativePublicationPage: UIViewRepresentable {
             guard annotations != nil, NativePublicationPage.sameResource(view.url, requested), annotationToken == nil else { return }
             let token = UUID()
             annotationToken = token
+            focusFragment(in: view)
             view.callAsyncJavaScript("return seaReaderFixedAnnotations.start(source, token)",
                 arguments: ["source": document.chapters[chapter].text, "token": token.uuidString], in: nil,
                 in: MobileFixedPublicationAnnotations.world,
@@ -6291,7 +6348,28 @@ struct NativePublicationPage: UIViewRepresentable {
                 })
         }
 
+        private func focusFragment(in view: WKWebView) {
+            guard let token = annotationToken, let fragment, let request = fragmentRequest,
+                  lastFragmentRequest != request, NativePublicationPage.sameResource(view.url, requested) else { return }
+            lastFragmentRequest = request
+            // Empty positioned elements have geometry even when they project to no text.
+            view.callAsyncJavaScript("""
+                const node = document.getElementById(fragment) ?? document.getElementsByName(fragment)[0];
+                if (!node) return null;
+                const r = node.getBoundingClientRect(), v = window.visualViewport;
+                return [((r.left + r.right) / 2 - (v?.offsetLeft ?? 0)) / (v?.width ?? innerWidth),
+                        ((r.top + r.bottom) / 2 - (v?.offsetTop ?? 0)) / (v?.height ?? innerHeight)];
+                """, arguments: ["fragment": fragment], in: nil, in: MobileFixedPublicationAnnotations.world,
+                completionHandler: { [weak self] result in
+                    guard let self, annotationToken == token, fragmentRequest == request,
+                          case .success(let value) = result, let center = value as? [Double],
+                          center.count == 2, center.allSatisfy(\.isFinite) else { return }
+                    onFragmentPosition?(CGPoint(x: min(1, max(0, center[0])), y: min(1, max(0, center[1]))))
+                })
+        }
+
         func updateAnnotations(in view: WKWebView) {
+            focusFragment(in: view)
             guard let annotations, annotationsReady, let token = annotationToken,
                   lastAnnotations?.marks != annotations.marks || lastAnnotations?.search != annotations.searchRange ||
                   lastAnnotations?.request != annotations.searchRequestID ||
@@ -6419,7 +6497,7 @@ struct NativePublicationPage: UIViewRepresentable {
                 guard let matching = document.chapters[target].anchors[fragment] else { return }
                 offset = matching
             } else { offset = 0 }
-            onLink?(.location(ReadingPosition(chapter: target, offset: offset)))
+            onLink?(.location(ReadingPosition(chapter: target, offset: offset, fixedFragment: url.fragment(percentEncoded: false))))
         }
     }
 }
@@ -6444,8 +6522,9 @@ private struct MobilePrintedPages: View {
             if matches.isEmpty {
                 ContentUnavailableView.search(text: term)
             }
-            ForEach(matches, id: \.self) { index in
-                let page = document.printedPages[index]
+            ForEach(MobilePrintedPageChoice.choices(in: document, indices: matches)) { choice in
+                let index = choice.id
+                let page = choice.page
                 Button {
                     onSelect(page)
                 } label: {
@@ -6453,9 +6532,11 @@ private struct MobilePrintedPages: View {
                         let pageNumber = String(localized: "第 \(page.chapter + 1) 页")
                         Text(verbatim: "\(page.label) · \(pageNumber)")
                     } else {
-                        Text(verbatim: document.printedPageTitle(at: index))
+                        Text(verbatim: [document.printedPageTitle(at: index), choice.occurrenceLabel]
+                            .compactMap { $0 }.joined(separator: " · "))
                     }
                 }
+                .accessibilityIdentifier("printed-page-\(index + 1)")
             }
         }
         .scrollDismissesKeyboard(.interactively)
