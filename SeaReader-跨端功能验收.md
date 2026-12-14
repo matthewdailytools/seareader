@@ -111,8 +111,8 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `c5fd593149391fcfdbf17298cae487d9124639c1c1e5e4aadc345b6f1bfd8180` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `6b0700511e927cb93a7edd376ae389cf9e2967e51cbff7c5412988e48ca9d04e` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `ad68f49e276249b3412858912718587150244485de8a0f2727301f70dcea0445` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `0dff11b66f91e6a7d81d39171c762ccbafccf5f01de868fad3f42ae948052138` |
 | Android 直接安装候选 | `release/android/1c667ede075c-863a9f4ee34c/SeaReader-Android-unsigned.apk` | `1c667ede075cd34ec271d64b214983b799179b18e239026129451864817b5b8c` |
 | Android 分发候选 | `release/android/1c667ede075c-863a9f4ee34c/SeaReader-Android-unsigned.aab` | `863a9f4ee34c59c97f49cad5e1462a4e84e6665977b5287cd4461a8f7c358fba` |
 
@@ -7403,3 +7403,5 @@ iPad Pro 11 英寸（M4）的 iPadOS 18.1 隔离模拟器运行同一 Release，
 **iOS 原书限制在传输层复核。** 云书架提示与下载入口共用账号归属状态。若下载入口仍收到另一账号的原书请求，直接显示账号关联说明，且不发送请求。原件 ID 与 SHA-256 不一致仍单独按原书校验错误处理。iPhone 16 Pro 的 iOS 18.1 隔离模拟器通过 Release `MobileCloudSyncTests` **12／12**，核对被阻止的下载状态、测试服务请求次数和原件字节。测试使用隔离传输，临时构建与模拟器已清理。
 
 **iOS 原账号恢复缺失的原书。** iPad Pro 11 英寸（M4）的 iPadOS 18.1 隔离模拟器通过 Release `MobileCloudSyncTests` **12／12**。测试删除账号 A 下载的文件，保留设备书目、原文进度与书签。A 重新下载后，原件字节、书目 ID、UTF-16 位置及书签 UUID 均与恢复前一致。切换至也拥有相同哈希原书的账号 B 后，再次请求仍被本机拦截，服务端只收到来自 A 的首次下载与恢复请求。使用隔离测试传输，临时构建和模拟器已清理。
+
+**iOS 原书恢复修订的交接包。** 从 `121dc826` 运行 `bash native/ios/build-ios.sh`，更新真机交接表中的未签名 IPA 和应用 ZIP。两个归档的 20 个应用文件逐一匹配，主应用与分享扩展的 App Group、设备声明及三种界面语言通过。独立读包复核 SHA-256、ZIP 完整性及简中、英语、日语的账号归属提示。原书恢复专项使用同一生产源码的 iPad 模拟器 Release。当前未连接实体设备，Apple 签名身份为 0，交接包尚待签名及真机验收。
