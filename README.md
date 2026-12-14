@@ -143,6 +143,8 @@ adb shell am instrument -w \
 
 ### 书源故障样本
 
+在 Android 手机和平板模拟器复跑已订阅目录的离线恢复，使用 `python3 -B native/tests/verify_android_multilingual.py --device both --catalog-offline-only`。脚本自行启动临时 OPDS 服务，订阅后强制结束应用，依次注入 HTTP 503 和损坏内容，检查旧目录可读、重试后显示新卷及退订清除副本。只保存已订阅的目录，各页上限为 4 MiB。打开下级目录和下载书籍仍需联网。
+
 要复跑下载中断、重试及异常响应测试，启动带故障夹具的本地 RSS 服务。
 
 ```sh
@@ -163,6 +165,8 @@ native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES ARCHS="$(uname
 ```
 
 Android 模拟器运行上述仪器测试命令时，在运行器名称前加入 `-e queue_faults http://10.0.2.2:17831`。
+
+在上述服务运行期间，使用 `python3 -B native/tests/verify_android_multilingual.py --device both --download-faults-only --download-fixture-port 17831` 可单独复跑 Android 队列测试。测试覆盖中断、空文件、过大响应，以及已入库的下载副本丢失后，同一链接返回另一本 EPUB。模拟器和临时书库在脚本退出时清除。iOS 的 `MobileSourceTests` 同时覆盖同内容重新下载与等长 TXT 换版。
 
 保留上述服务运行时，可用 `python3 -B native/tests/verify_android_multilingual.py --device phone --download-faults-only --download-fixture-port 17831` 在隔离 Release 模拟器单独复跑中断恢复、空文件重试、网页误回和大小上限。使用 `--device api26` 可在最低支持版本复跑。
 

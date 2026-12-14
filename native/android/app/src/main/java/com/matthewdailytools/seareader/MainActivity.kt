@@ -124,7 +124,8 @@ class MainActivity : Activity() {
     private var books = emptyList<Book>()
     private var annotationExportBookId: String? = null
     private var tab = 0
-    private val sourceState by lazy { getSharedPreferences("book_sources", MODE_PRIVATE) }
+    private val catalogStore by lazy { CatalogStore(this) }
+    private val sourceState get() = catalogStore.subscriptions
     private val previewCheckpoint by lazy { getSharedPreferences("download_preview_checkpoint", MODE_PRIVATE) }
     private val downloads by lazy { SourceDownloads(this) }
     private var catalogPage: CatalogPage? = null
@@ -334,9 +335,11 @@ class MainActivity : Activity() {
         val catalog: Catalog,
         var scrollY: Int = 0,
         var viewport: CatalogViewport? = null,
-        var returnFocus: SourceFocusTarget? = null
+        var returnFocus: SourceFocusTarget? = null,
+        val offlineError: Exception? = null
     ) {
-        fun refreshed(resolvedAddress: String, updated: Catalog, currentScrollY: Int): CatalogPage {
+        fun refreshed(resolvedAddress: String, opened: CatalogStore.Opened, currentScrollY: Int): CatalogPage {
+            val updated = opened.catalog
             val restored = viewport?.let { position ->
                 val previous = catalog.entries.getOrNull(position.entryIndex)
                 val index = if (previous != null) {
@@ -352,7 +355,8 @@ class MainActivity : Activity() {
                 } else null
                 index?.let { position.copy(entryIndex = it) }
             }
-            return copy(address = resolvedAddress, catalog = updated, scrollY = currentScrollY, viewport = restored)
+            return copy(address = resolvedAddress, catalog = updated, scrollY = currentScrollY, viewport = restored,
+                offlineError = opened.offlineError)
         }
     }
 
@@ -380,7 +384,8 @@ class MainActivity : Activity() {
             returnFocus?.save()?.let { putBundle("returnFocus", it) }
         }
 
-        fun reopen(catalog: Catalog): CatalogPage {
+        fun reopen(opened: CatalogStore.Opened): CatalogPage {
+            val catalog = opened.catalog
             val restored = viewport?.let { position ->
                 if (anchorTitle == null || catalog.entries.getOrNull(position.entryIndex)?.title == anchorTitle) {
                     position
@@ -389,7 +394,7 @@ class MainActivity : Activity() {
                     position.copy(entryIndex = index.takeIf { it >= 0 } ?: position.entryIndex)
                 }
             }
-            return CatalogPage(address, catalog, scrollY, restored, returnFocus)
+            return CatalogPage(address, catalog, scrollY, restored, returnFocus, opened.offlineError)
         }
 
         companion object {
@@ -707,7 +712,7 @@ class MainActivity : Activity() {
             var failure: Throwable? = null
             for (checkpoint in checkpoints) {
                 if (Thread.currentThread().isInterrupted) return@execute
-                val result = runCatching { BookSources.load(BookSources.address(checkpoint.address)) }
+                val result = runCatching { catalogStore.open(BookSources.address(checkpoint.address)) }
                 val catalog = result.getOrNull()
                 if (catalog == null) {
                     failure = result.exceptionOrNull()
@@ -2504,12 +2509,18 @@ class MainActivity : Activity() {
             addAction(R.string.refresh, android.R.drawable.ic_popup_sync) { showShelf() }
             addAction(R.string.download_add, android.R.drawable.ic_input_add, action = ::addDirectDownload)
         } else {
-            addAction(R.string.refresh, android.R.drawable.ic_popup_sync, !sourcePending) {
+            val action = if (shownPage.offlineError == null) R.string.refresh else R.string.retry
+            addAction(action, android.R.drawable.ic_popup_sync, !sourcePending) {
                 catalogPage?.let { openCatalog(it.address, reload = true) }
             }
         }
         content.addView(header)
         if (stackedActions) content.addView(actions)
+        shownPage?.offlineError?.let { error ->
+            content.addView(label(getString(R.string.source_offline_catalog, sourceLoadError(error)), 14).apply {
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            })
+        }
         if (catalog == null) {
             val sections = row()
             val options = listOf(R.string.subscriptions to false, R.string.downloads to true).map { (label, selectedDownloads) ->
@@ -2805,15 +2816,12 @@ class MainActivity : Activity() {
             val refreshed = mutableMapOf<String, Result<String>>()
             for (address in saved.keys) {
                 if (Thread.currentThread().isInterrupted) break
-                refreshed[address] = runCatching { BookSources.load(BookSources.address(address), reload = true).title }
+                refreshed[address] = runCatching { catalogStore.load(BookSources.address(address), reload = true).title }
             }
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 sourcePending = false
                 val remaining = refreshed.filterKeys(sourceState::contains)
-                val updates = sourceState.edit()
-                remaining.forEach { (address, result) -> result.onSuccess { updates.putString(address, it) } }
-                updates.apply()
                 if (tab == 2 && sourceCatalog == null) {
                     showShelf(sourceY = sourceScroll?.scrollY ?: 0)
                     val failures = remaining.mapNotNull { (address, result) ->
@@ -2830,7 +2838,7 @@ class MainActivity : Activity() {
             .setMessage(R.string.source_remove_prompt)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.remove) { _, _ ->
-                sourceState.edit().remove(address).apply()
+                catalogStore.remove(address)
                 showShelf(sourceY = sourceScroll?.scrollY ?: 0)
             }
             .show()
@@ -2912,7 +2920,7 @@ class MainActivity : Activity() {
                 val url = runCatching { BookSources.address(address) }.getOrElse {
                     throw BookSources.InvalidAddress(it)
                 }
-                url to BookSources.load(url, reload = reload)
+                url to catalogStore.open(url, subscribe, reload)
             }
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
@@ -2920,11 +2928,8 @@ class MainActivity : Activity() {
                 var scrollY = sourceScroll?.scrollY ?: 0
                 val stillHere = tab == 2 && catalogPage === parent &&
                     (parent != null || !showingDownloads && (subscribe || sourceState.contains(address)))
-                result.onSuccess { (url, catalog) ->
+                result.onSuccess { (url, opened) ->
                     val resolvedAddress = url.toString()
-                    if (subscribe || (reload && sourceState.contains(resolvedAddress))) {
-                        sourceState.edit().putString(resolvedAddress, catalog.title).apply()
-                    }
                     if (stillHere) {
                         if (!reload) {
                             if (parent == null) {
@@ -2937,8 +2942,8 @@ class MainActivity : Activity() {
                             }
                             scrollY = 0
                         }
-                        catalogPage = if (reload && parent != null) parent.refreshed(resolvedAddress, catalog, scrollY)
-                        else CatalogPage(resolvedAddress, catalog, scrollY)
+                        catalogPage = if (reload && parent != null) parent.refreshed(resolvedAddress, opened, scrollY)
+                        else CatalogPage(resolvedAddress, opened.catalog, scrollY, offlineError = opened.offlineError)
                     }
                 }.onFailure { error ->
                     if (stillHere) alert(getString(R.string.sources), sourceLoadError(error))
@@ -2951,6 +2956,7 @@ class MainActivity : Activity() {
     private fun sourceLoadError(error: Throwable): String = when (error) {
         is BookSources.InvalidAddress -> getString(R.string.source_invalid_address)
         is BookSources.HttpFailure -> getString(R.string.source_http_failure, error.status)
+        is CatalogStore.SaveFailure -> getString(R.string.source_save_failed)
         else -> getString(R.string.source_load_failed)
     }
 
@@ -2967,7 +2973,10 @@ class MainActivity : Activity() {
                     reload()
                     if (tab == 2 && sourceCatalog == null && document == null && !opening) showShelf(sourceY = scroll)
                     alert(getString(R.string.library), getString(if (tracked) R.string.added_to_library else R.string.download_change_failed))
-                }.onFailure { alert(getString(R.string.import_failed), documentError(it)) }
+                }.onFailure {
+                    scheduleDownloadCheck()
+                    alert(getString(R.string.import_failed), documentError(it))
+                }
             }
         }
     }
@@ -3739,6 +3748,7 @@ class MainActivity : Activity() {
                     temporary?.delete()
                     resetUnopenedReader()
                     updateSystemBack()
+                    if (preview != null) scheduleDownloadCheck()
                     alert(getString(R.string.open_failed), documentError(it, title))
                 }
                 openIncomingBook()

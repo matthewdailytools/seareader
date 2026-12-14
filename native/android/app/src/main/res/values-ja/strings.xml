@@ -236,6 +236,8 @@
     <string name="source_add">書籍ソースを追加</string>
     <string name="source_invalid_address">ユーザー名やパスワードを含まない有効な HTTP または HTTPS アドレスを入力してください。</string>
     <string name="source_http_failure">書籍ソースが HTTP %1$d を返しました。</string>
+    <string name="source_offline_catalog">前回保存したオフラインの目録を表示しています。%1$s</string>
+    <string name="source_save_failed">書籍ソースを保存できません。端末の空き容量を確認して再試行してください。</string>
     <string name="source_load_failed">書籍ソースを読み込めません。アドレスとネットワークを確認して再試行してください。</string>
     <string name="source_web_failed">ウェブページを開けません。</string>
     <string name="download_settings_failed">ダウンロードのネットワーク設定を保存できません。</string>

@@ -303,6 +303,8 @@ class LibraryTestRunner : Instrumentation() {
                     "shelf-batch-actions" -> verifyShelfBatchActions()
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
                     "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
+                    "catalog-offline-seed", "catalog-offline-reopen" ->
+                        verifyCatalogOffline(checkNotNull(catalogRefreshFixture), multilingual == "catalog-offline-seed")
                     "reader-find-continuity" -> listOf(verifyReaderFindContinuity(), verifyReflowAdjacentFind()).joinToString("\n")
                     "mixed-files-import" -> {
                         val expected = checkNotNull(mixedImportSha256).split(",").sorted()
@@ -816,6 +818,106 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
+    private fun verifyCatalogOffline(address: String, seed: Boolean): String {
+        val store = CatalogStore(targetContext)
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val downloads = "source_show_downloads"
+        val resume = ShelfDisplaySettings.RESUME_KEY
+        val previousDownloads = settings.all[downloads] as? Boolean
+        val previousResume = settings.all[resume] as? Boolean
+        val original = "Harbor Offline Original"
+        val updated = "Harbor Offline Updated"
+        val first = "Harbor Volume One"
+        val second = "Harbor Volume Two"
+        val hash = MessageDigest.getInstance("SHA-256").digest(address.toByteArray()).joinToString("") { "%02x".format(it) }
+        val file = File(targetContext.noBackupFilesDir, "book-sources/$hash")
+        var activity: Activity? = null
+        var keepForReopen = false
+        try {
+            if (seed) store.remove(address)
+            check(settings.edit().putBoolean(downloads, false).putBoolean(resume, false).commit())
+            val owner = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            activity = owner
+            clickMultilingualControl(owner, R.string.sources)
+            fun heading(label: String) = waitForReaderView(owner, label) { view ->
+                (view as? TextView)?.takeIf { !it.isClickable && it.text.toString() == label }
+            }
+            fun subscription(label: String) = waitForReaderView(owner, label) { view ->
+                (view as? Button)?.takeIf { it.text.toString() == label && it.isEnabled }
+            }
+            fun openSubscription(label: String) {
+                val button = subscription(label)
+                runOnMainSync { check(button.performClick()) }
+            }
+            fun verifyPage(title: String, volume: String, offlineReason: String? = null) {
+                if (offlineReason != null) heading(owner.getString(R.string.source_offline_catalog, offlineReason))
+                heading(title)
+                heading(volume)
+                waitForReaderView(owner, "OPDS subcatalog link for $volume") { view ->
+                    (view as? Button)?.takeIf { it.contentDescription?.toString() == "$volume · Browse" }
+                }
+                val action = owner.getString(if (offlineReason == null) R.string.refresh else R.string.retry)
+                waitForReaderView(owner, action) { view ->
+                    view.takeIf { it.isEnabled && it.isClickable && ((it as? TextView)?.text?.toString() == action ||
+                        it.contentDescription?.toString() == action) }
+                }
+                check(store.subscriptions.getString(address, null) == title)
+                val saved = checkNotNull(store.saved(address))
+                check(saved.title == title && saved.entries.single().title == volume)
+                val link = saved.entries.single().links.single()
+                check(link.url == BookSources.address("/child", BookSources.address(address)) &&
+                    link.action == CatalogLink.Action.CATALOG)
+            }
+            if (seed) {
+                clickMultilingualControl(owner, R.string.add)
+                waitForAccessibilityNode(owner.getString(R.string.source_add)) { it.text != null }
+                val edit = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                check(edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, address)
+                }))
+                clickAccessibilityNode(owner.getString(R.string.add))
+                verifyPage(original, first)
+                check(file.isFile)
+                keepForReopen = true
+                return "PASS: OPDS offline seed subscribed through the native dialog and saved the first catalog"
+            }
+            val initial = file.readBytes()
+            openSubscription(original)
+            val unavailable = owner.getString(R.string.source_http_failure, 503)
+            verifyPage(original, first, unavailable)
+            clickMultilingualControl(owner, R.string.retry)
+            verifyPage(original, first, owner.getString(R.string.source_load_failed))
+            check(initial.contentEquals(file.readBytes())) { "A failed refresh changed the saved catalog" }
+            clickMultilingualControl(owner, R.string.retry)
+            verifyPage(updated, second)
+            clickMultilingualControl(owner, R.string.back)
+            openSubscription(updated)
+            verifyPage(updated, second, unavailable)
+            clickMultilingualControl(owner, R.string.back)
+            val target = subscription(updated)
+            val valid = file.readBytes()
+            file.writeBytes(valid.copyOf(valid.size - 1))
+            check(store.saved(address) == null) { "A truncated catalog was accepted" }
+            file.writeBytes(valid)
+            runOnMainSync { check(target.performLongClick()) }
+            waitForAccessibilityNode(owner.getString(R.string.source_remove_prompt)) { it.text != null }
+            clickAccessibilityNode(owner.getString(R.string.remove))
+            waitForReaderView(owner, "subscription and offline copy removed") { view ->
+                view.takeIf { owner.hasWindowFocus() && !store.subscriptions.contains(address) && !file.exists() }
+            }
+            return "PASS: OPDS offline reopen retained the catalog after HTTP 503 and invalid XML, retried, refreshed, rejected truncation and removed the saved copy"
+        } finally {
+            activity?.let { owner -> runOnMainSync { owner.finish() } }
+            waitForIdleSync()
+            if (!keepForReopen) store.remove(address)
+            settings.edit().apply {
+                if (previousDownloads == null) remove(downloads) else putBoolean(downloads, previousDownloads)
+                if (previousResume == null) remove(resume) else putBoolean(resume, previousResume)
+            }.commit()
+        }
+    }
+
     private fun verifyCatalogRefreshPosition(address: String): String {
         val sources = targetContext.getSharedPreferences("book_sources", Context.MODE_PRIVATE)
         val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
@@ -891,7 +993,7 @@ class LibraryTestRunner : Instrumentation() {
         } finally {
             activity?.let { owner -> runOnMainSync { owner.finish() } }
             waitForIdleSync()
-            sources.edit().remove(address).commit()
+            CatalogStore(targetContext).remove(address)
             val edit = settings.edit()
             if (previousDownloads == null) edit.remove(downloads) else edit.putBoolean(downloads, previousDownloads)
             edit.commit()
@@ -988,7 +1090,7 @@ class LibraryTestRunner : Instrumentation() {
             activity?.let { owner -> runOnMainSync { owner.finish() } }
             setInTouchMode(true)
             waitForIdleSync()
-            sources.edit().remove(address).commit()
+            CatalogStore(targetContext).remove(address)
             settings.edit().apply {
                 if (previousDownloads == null) remove(downloads) else putBoolean(downloads, previousDownloads)
                 if (previousResume == null) remove(resume) else putBoolean(resume, previousResume)
@@ -12917,6 +13019,9 @@ class LibraryTestRunner : Instrumentation() {
             val html = queue.enqueue(base.resolve("page.html"), "page.html").also(ids::add)
             awaitDownload(queue, html, DownloadManager.STATUS_SUCCESSFUL)
             check(queue.open(html).use { it.read() } == '<'.code)
+            verifyMissingDownloadRecovery(targetContext, fixture) { downloads, id ->
+                awaitDownload(downloads, id, DownloadManager.STATUS_SUCCESSFUL)
+            }
         } finally {
             ids.forEach(queue::remove)
             queue.wifiOnly = wifiOnly

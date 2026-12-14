@@ -954,6 +954,57 @@ def verify_catalog_return_focus(adb):
                 thread.join()
 
 
+def verify_catalog_offline(adb):
+    # Neither an HTTP error nor a broken feed may replace the last readable subscription.
+    responses = ["Original", 503, "broken", "Updated", 503]
+    requests = []
+
+    class CatalogHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            index = len(requests)
+            requests.append(self.path)
+            if self.path != "/catalog" or index >= len(responses):
+                self.send_error(404)
+                return
+            version = responses[index]
+            if version == 503:
+                self.send_error(503)
+                return
+            volume = "One" if version == "Original" else "Two"
+            data = b"Not a catalog" if version == "broken" else (
+                f'<feed xmlns="http://www.w3.org/2005/Atom"><title>Harbor Offline {version}</title>'
+                f'<entry><title>Harbor Volume {volume}</title>'
+                '<link title="Browse" type="application/atom+xml" href="/child"/></entry></feed>'
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/atom+xml")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), CatalogHandler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        port = f"tcp:{server.server_port}"
+        try:
+            run(*adb, "reverse", port, port)
+            address = f"http://127.0.0.1:{server.server_port}/catalog"
+            for phase, count in (("seed", 1), ("reopen", len(responses))):
+                if phase == "reopen":
+                    run(*adb, "shell", "am", "force-stop", APP)
+                output = instrument(adb, "-e", "multilingual_reader_mode", f"catalog-offline-{phase}",
+                                    "-e", "catalog_refresh_fixture", address)
+                if requests != ["/catalog"] * count or f"PASS: OPDS offline {phase}" not in output:
+                    raise RuntimeError(f"Unexpected offline catalog {phase} result: {requests}")
+        finally:
+            try:
+                subprocess.run([*adb, "reverse", "--remove", port], timeout=10, check=False)
+            finally:
+                server.shutdown()
+                thread.join()
+
+
 def verify_catalog_refresh_position(adb):
     requests = []
 
@@ -2053,7 +2104,7 @@ def enable_talkback(adb):
     raise RuntimeError("TalkBack did not bind with touch exploration enabled")
 
 
-def wait_for_account_test_launcher(ui):
+def wait_for_test_launcher(ui):
     # A freshly booted API 35 image may show a System UI ANR over the launcher.
     # Only handle that exact system dialog, before SeaReader has been launched.
     def focused_window():
@@ -2107,7 +2158,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    cold_failure_evidence=None, pending_reader_back_only=False, cloud_account_switch_only=False,
                    reading_goals_only=False,
                    cloud_offline_sign_out_only=False, cloud_browser_only=False,
-                   catalog_refresh_position_only=False,
+                   catalog_refresh_position_only=False, catalog_offline_only=False,
                    catalog_return_focus_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
                    reader_find_continuity_only=False, reader_bookmark_controls_only=False,
@@ -2142,9 +2193,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
         try:
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
-            account_or_goals = version == "android-35" and (reading_goals_only or cloud_account_switch_only)
+            short_ui_test = version == "android-35" and (
+                reading_goals_only or cloud_account_switch_only or catalog_offline_only or
+                catalog_refresh_position_only or catalog_return_focus_only or download_faults_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
-                    account_or_goals or
+                    short_ui_test or
                     ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only or vertical_inline_note_only
                       or vertical_authored_scroll_note_only or fixed_epub_geometry_note_only or fixed_epub_selection_note_only
                       or fixed_epub_fragments_only
@@ -2168,11 +2221,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if split_archive is not None and not upgrade_to_splits:
                 install_split_apks(work, sdk, key, adb, bundletool, split_archive)
             # Complete both installs before the first accessibility query in these short UI checks.
-            install_options = ["--no-incremental"] if account_or_goals else []
+            install_options = ["--no-incremental"] if short_ui_test else []
             for apk in signed:
                 run(*adb, "install", *install_options, str(apk))
-            if account_or_goals:
-                wait_for_account_test_launcher(ui)
+            if short_ui_test:
+                wait_for_test_launcher(ui)
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
@@ -2419,6 +2472,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if catalog_assets is not None:
                 verify_catalog_downloads(adb, work, catalog_assets)
+                return
+            if catalog_offline_only:
+                verify_catalog_offline(adb)
                 return
             if catalog_refresh_position_only:
                 verify_catalog_refresh_position(adb)
@@ -2747,6 +2803,8 @@ def main():
                        help="Verify RSS and OPDS catalog encodings, downloads and cold reopen")
     modes.add_argument("--catalog-refresh-position-only", action="store_true",
                        help="Verify refresh preserves the visible Android OPDS row after inserting new entries")
+    modes.add_argument("--catalog-offline-only", action="store_true",
+                       help="Verify offline cold reopen, refresh recovery and removal of an OPDS subscription")
     modes.add_argument("--catalog-return-focus-only", action="store_true",
                        help="Verify that OPDS Back restores the exact source control and scroll position")
     modes.add_argument("--mixed-files-import-only", action="store_true",
@@ -3034,6 +3092,7 @@ def main():
                            fixed_svg_vertical_decoration_only=args.fixed_svg_vertical_decoration_only,
                            talkback_fixed_note_actions_only=args.talkback_fixed_note_actions_only,
                            catalog_refresh_position_only=args.catalog_refresh_position_only,
+                           catalog_offline_only=args.catalog_offline_only,
                            catalog_return_focus_only=args.catalog_return_focus_only,
                            download_faults_only=args.download_faults_only,
                            series_overview_viewport_only=args.series_overview_viewport_only,

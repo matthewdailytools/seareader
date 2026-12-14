@@ -17,7 +17,10 @@ internal object BookSources {
     class InvalidAddress(cause: Throwable) : IllegalArgumentException(cause)
     class HttpFailure(val status: Int) : IllegalStateException("HTTP $status")
 
-    private const val CATALOG_LIMIT = 4 * 1024 * 1024
+    const val CATALOG_LIMIT = 4 * 1024 * 1024
+    class Document(val bytes: ByteArray, val base: URI, val encoding: String?) {
+        fun parse(): Catalog = BookSources.parse(bytes.inputStream(), base, encoding)
+    }
     private val mediaParameters = Regex(""";\s*([^=;\s]+)\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^";\s]+))""")
     private val quotedPair = Regex("""\\(.)""")
     private val xmlByteOrderMarks = listOf(
@@ -55,7 +58,7 @@ internal object BookSources {
         return URI(url.toString().substringBefore('#'))
     }
 
-    fun load(uri: URI, reload: Boolean = false): Catalog {
+    fun fetch(uri: URI, reload: Boolean = false): Document {
         val connection = address(uri.toString()).toURL().openConnection() as HttpURLConnection
         try {
             if (reload) connection.useCaches = false
@@ -75,7 +78,7 @@ internal object BookSources {
                     output.write(buffer, 0, count)
                 }
                 val bytes = output.toByteArray()
-                parse(bytes.inputStream(), address(connection.url.toString()), catalogEncoding(connection.contentType, bytes))
+                Document(bytes, address(connection.url.toString()), catalogEncoding(connection.contentType, bytes))
             }
         } finally { connection.disconnect() }
     }

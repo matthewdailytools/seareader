@@ -3,11 +3,21 @@ package com.matthewdailytools.seareader
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.system.ErrnoException
+import android.system.OsConstants
 import org.json.JSONObject
-import java.net.URI
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 
-internal class SourceDownloads(context: Context) {
+internal class SourceDownloads(
+    context: Context,
+    private val openFile: (DownloadManager, Long) -> ParcelFileDescriptor? = DownloadManager::openDownloadedFile
+) {
     data class Download(
         val id: Long, val url: URI, val name: String, val status: Int,
         val libraryBookId: String? = null, val queueOrder: Long = id,
@@ -30,6 +40,8 @@ internal class SourceDownloads(context: Context) {
     private val entries = context.getSharedPreferences("source_downloads", Context.MODE_PRIVATE)
     private val settings = context.getSharedPreferences("source_download_settings", Context.MODE_PRIVATE)
     private val enqueueJournal = context.getSharedPreferences("source_download_enqueue", Context.MODE_PRIVATE)
+    private val missingCopies = ConcurrentHashMap.newKeySet<Long>()
+    private var polling = false
 
     var wifiOnly: Boolean
         get() = settings.getBoolean("wifi_only", false)
@@ -93,7 +105,13 @@ internal class SourceDownloads(context: Context) {
         check(enqueueJournal.edit().remove(KNOWN_DOWNLOADS).commit()) { "无法保存下载记录" }
     }
 
-    fun records(): List<Download> = synchronized(entries) {
+    fun records(): List<Download> = systemRecords().map(::displayState)
+
+    private fun displayState(job: Download): Download =
+        if (job.status == DownloadManager.STATUS_SUCCESSFUL && job.id in missingCopies)
+            job.copy(status = DownloadManager.STATUS_FAILED) else job
+
+    private fun systemRecords(): List<Download> = synchronized(entries) {
         runCatching(::recoverInterruptedEnqueue)
         entries.all
     }.mapNotNull { (key, value) ->
@@ -113,14 +131,31 @@ internal class SourceDownloads(context: Context) {
 
     data class Snapshot(val records: List<Download>, val needsMonitoring: Boolean)
 
-    fun snapshot(): Snapshot = synchronized(entries) {
-        val records = records()
-        val pending = records.any { it.isActive || it.needsCleanup } ||
-            enqueueJournal.contains(KNOWN_DOWNLOADS) || entries.all.values.any { value ->
-                val cleanup = runCatching { JSONObject(value as String).optString(CLEANUP) }.getOrNull()
-                cleanup == KEEP_RECORD || cleanup == REMOVE_RECORD
+    fun snapshot(): Snapshot {
+        val snapshot = synchronized(entries) {
+            val records = systemRecords()
+            val pending = records.any { it.isActive || it.needsCleanup } ||
+                enqueueJournal.contains(KNOWN_DOWNLOADS) || entries.all.values.any { value ->
+                    val cleanup = runCatching { JSONObject(value as String).optString(CLEANUP) }.getOrNull()
+                    cleanup == KEEP_RECORD || cleanup == REMOVE_RECORD
+                }
+            Snapshot(records, pending)
+        }
+        // Check completed attachments outside the queue lock, on resume and when transfers
+        // settle. Avoid reopening the entire queue on every 750 ms transfer update.
+        if (Looper.myLooper() !== Looper.getMainLooper()) {
+            if (!polling || !snapshot.needsMonitoring) {
+                snapshot.records.filter { it.status == DownloadManager.STATUS_SUCCESSFUL }.forEach { job ->
+                    try {
+                        openCopy(job.id).close()
+                    } catch (_: Exception) {
+                        // openCopy tracks confirmed loss. A provider outage must not invalidate a download.
+                    }
+                }
             }
-        Snapshot(records, pending)
+            polling = snapshot.needsMonitoring
+        }
+        return Snapshot(snapshot.records.map(::displayState), snapshot.needsMonitoring)
     }
 
     private fun recordedRejection(record: JSONObject): Rejection? =
@@ -184,13 +219,30 @@ internal class SourceDownloads(context: Context) {
         }
     }
 
-    fun open(id: Long): android.os.ParcelFileDescriptor.AutoCloseInputStream {
+    private fun openCopy(id: Long): ParcelFileDescriptor {
+        try {
+            val descriptor = openFile(manager, id) ?: throw IOException("该下载暂时不可用。")
+            missingCopies.remove(id)
+            return descriptor
+        } catch (error: FileNotFoundException) {
+            // ParcelFileDescriptor.open can flatten the errno into a message across Binder.
+            // EACCES and temporary provider failures also surface as FileNotFoundException.
+            val errno = error.cause as? ErrnoException
+            if (errno?.errno == OsConstants.ENOENT ||
+                (errno == null && error.message?.contains("failed: ENOENT") == true)) {
+                missingCopies.add(id)
+            }
+            throw error
+        }
+    }
+
+    fun open(id: Long): ParcelFileDescriptor.AutoCloseInputStream {
         val record = entries.getString(id.toString(), null)?.let(::JSONObject)
         if (record == null || record.optString(CLEANUP) == REMOVE_RECORD ||
             downloadStatus(id, record).status != DownloadManager.STATUS_SUCCESSFUL) {
-            throw java.io.IOException("该下载已不可用。")
+            throw IOException("该下载已不可用。")
         }
-        return android.os.ParcelFileDescriptor.AutoCloseInputStream(manager.openDownloadedFile(id))
+        return ParcelFileDescriptor.AutoCloseInputStream(openCopy(id))
     }
 
     fun copyPreview(id: Long, cache: File): File {
@@ -257,7 +309,10 @@ internal class SourceDownloads(context: Context) {
             retained.remove(CLEANUP)
             change.putString(key, retained.toString())
         }
-        if (change.commit()) return true
+        if (change.commit()) {
+            missingCopies.remove(id)
+            return true
+        }
         entries.edit().putString(key, pending.toString()).apply()
         return false
     }

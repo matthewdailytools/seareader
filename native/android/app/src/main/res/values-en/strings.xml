@@ -236,6 +236,8 @@
     <string name="source_add">Add Source</string>
     <string name="source_invalid_address">Enter a valid HTTP or HTTPS address without a username or password.</string>
     <string name="source_http_failure">The source returned HTTP %1$d.</string>
+    <string name="source_offline_catalog">Showing the last saved offline catalog. %1$s</string>
+    <string name="source_save_failed">Could not save this source. Check available storage and try again.</string>
     <string name="source_load_failed">Could not load the source. Check the address and your connection, then try again.</string>
     <string name="source_web_failed">Could not open the webpage.</string>
     <string name="download_settings_failed">Could not save the download network preference.</string>

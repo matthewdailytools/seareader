@@ -11,7 +11,7 @@ from urllib.parse import quote, urlsplit
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile, ZipInfo
 
-from fixtures import generate
+from fixtures import generate, rich_footnote_epub
 
 
 HOST = "127.0.0.1"
@@ -159,6 +159,11 @@ def handler_for(feed, downloads, download_faults=False):
                 return True
             if kind in ("page.html", "page.epub"):
                 self.send_resource(b"<html><body>Sample HTML page</body></html>", "text/html", head_only)
+                return True
+            if kind == "swap.epub":
+                sample = downloads["/books/harbor-notes.epub"]
+                body = rich_footnote_epub() if token in recovered else sample.body
+                self.send_resource(body, sample.media_type, head_only)
                 return True
             if kind == "empty.epub":
                 sample = downloads["/books/harbor-notes.epub"]
