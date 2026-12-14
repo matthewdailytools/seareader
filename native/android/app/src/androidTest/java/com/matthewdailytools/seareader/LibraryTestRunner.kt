@@ -13941,6 +13941,9 @@ class LibraryTestRunner : Instrumentation() {
             val goals = ReadingGoals(prefs)
             goals.daily = 10
             goals.applyExchange(listOf(
+                ReadingGoals.Day(today.minusDays(95), 8_000, 15),
+                ReadingGoals.Day(today.minusDays(7), 900_000, 15),
+                ReadingGoals.Day(today.minusDays(6), 120_000, 12),
                 ReadingGoals.Day(today.minusDays(1), 300_000, 5),
                 ReadingGoals.Day(today, 7_000, 1),
                 ReadingGoals.Day(today.plusDays(1), 120_000, 1)
@@ -13957,12 +13960,33 @@ class LibraryTestRunner : Instrumentation() {
                 check(daily.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "35")
                 }))
+                val dates = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                    .withLocale(activity.resources.configuration.locales[0])
+                fun earlierLine(offset: Long, duration: Int, target: Int, reached: Boolean, seconds: Boolean = false): String {
+                    val line = activity.getString(if (seconds) R.string.goal_day_seconds else R.string.goal_day_time,
+                        dates.format(today.minusDays(offset)), duration, target)
+                    return activity.getString(if (reached) R.string.goal_reached else R.string.goal_not_reached, line)
+                }
+                chooseVisibleReaderOption(activity.getString(R.string.goal_earlier_history))
+                val recent = expect(earlierLine(7, 15, 15, true))
+                val distant = expect(earlierLine(95, 8, 15, false, seconds = true))
+                check(Rect().also(recent::getBoundsInScreen).top < Rect().also(distant::getBoundsInScreen).top)
+                val boundary = earlierLine(6, 2, 12, false)
+                check(uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(boundary).isNullOrEmpty())
                 // Simulate only the app process moving forward one calendar day without changing the device clock.
                 val receiver = MainActivity::class.java.getDeclaredField("shelfClockChanges")
                     .apply { isAccessible = true }.get(activity) as android.content.BroadcastReceiver
                 runOnMainSync {
                     java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("GMT+12:00"))
                     receiver.onReceive(activity, Intent(Intent.ACTION_TIMEZONE_CHANGED))
+                }
+                expect(boundary)
+                clickAccessibilityNode(activity.getString(R.string.close))
+                val parent = waitForAccessibilityNode(activity.getString(R.string.goal_earlier_history)) { it.isClickable }
+                val scroll = generateSequence(parent.parent) { it.parent }.firstOrNull { it.isScrollable }
+                for (step in 0 until 8) {
+                    if (scroll == null || !scroll.refresh() || !scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) break
+                    SystemClock.sleep(400)
                 }
                 expect(streak(0))
                 check(editableAccessibilityNode(uiAutomation.rootInActiveWindow)?.text.toString() == "35")
@@ -13977,7 +14001,7 @@ class LibraryTestRunner : Instrumentation() {
             java.util.TimeZone.setDefault(previousZone)
             deleteTestPreferences("reading_goals")
         }
-        return "PASS: seven calendar days, current and best streaks, annual cutoff, DST, exchange and live time-zone change with an unsaved goal"
+        return "PASS: seven calendar days, current and best streaks, annual cutoff, DST, exchange and sparse history across a time-zone change with an unsaved goal"
     }
 
     private fun verifyReadingGoals(name: String, folder: File) {
@@ -14022,8 +14046,12 @@ class LibraryTestRunner : Instrumentation() {
             val goals = ReadingGoals(prefs)
             goals.daily = 20
             check(goals.history(today).week == (6L downTo 0L).map { ReadingGoals.Day(today.minusDays(it), 0, 20) })
+            check(goals.history(today).earlier.isEmpty())
             val days = buildList {
                 for (offset in 14L downTo 11L) add(ReadingGoals.Day(today.minusDays(offset), 60_000, 1))
+                add(ReadingGoals.Day(today.minusDays(8), 0, 2))
+                add(ReadingGoals.Day(today.minusDays(7), 5_000, 3))
+                add(ReadingGoals.Day(today.minusDays(6), 8_000, 4))
                 add(ReadingGoals.Day(today.minusDays(5), 59_999, 1))
                 add(ReadingGoals.Day(today.minusDays(2), 600_000, 10))
                 add(ReadingGoals.Day(today.minusDays(1), 900_000, 15))
@@ -14033,7 +14061,9 @@ class LibraryTestRunner : Instrumentation() {
             goals.applyExchange(days.reversed(), null)
             val summary = ReadingGoals(prefs).history(today)
             check(summary.week.map { it.date } == (6L downTo 0L).map { today.minusDays(it) })
-            check(summary.week.map { it.targetMinutes } == listOf(20, 1, 20, 20, 10, 15, 20))
+            check(summary.week.map { it.targetMinutes } == listOf(4, 1, 20, 20, 10, 15, 20))
+            check(summary.earlier == (days.take(4) + ReadingGoals.Day(today.minusDays(7), 5_000, 3)).reversed())
+            check(goals.history(today.plusDays(1)).earlier.first() == ReadingGoals.Day(today.minusDays(6), 8_000, 4))
             check(summary.week.filter { it.reached }.map { it.date } == listOf(today.minusDays(2), today.minusDays(1)))
             check(summary.streak == 2 && summary.bestStreak == 4)
             check(goals.history(today.minusDays(3)).streak == 0)

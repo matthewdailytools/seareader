@@ -9118,6 +9118,43 @@ class MainActivity : Activity() {
             .withLocale(resources.configuration.locales[0])
         var showingAll = false
 
+        fun summary(day: ReadingGoals.Day): String {
+            val date = dateFormat.format(day.date)
+            return if (day.millis in 1_000L until 60_000L) {
+                getString(R.string.goal_day_seconds, date, day.millis / 1_000, day.targetMinutes)
+            } else getString(R.string.goal_day_time, date, day.millis / 60_000, day.targetMinutes)
+        }
+        fun status(day: ReadingGoals.Day, text: String) =
+            getString(if (day.reached) R.string.goal_reached else R.string.goal_not_reached, text)
+
+        var earlierDialog: AlertDialog? = null
+        val earlier = object : BaseAdapter() {
+            var days = emptyList<ReadingGoals.Day>()
+            override fun getCount() = days.size
+            override fun getItem(position: Int) = days[position]
+            override fun getItemId(position: Int) = getItem(position).date.toEpochDay()
+            override fun hasStableIds() = true
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val day = getItem(position)
+                return (convertView as? TextView ?: label("", 16).apply {
+                    setPadding(dp(18), dp(14), dp(18), dp(14))
+                }).apply { text = status(day, summary(day)) }
+            }
+        }
+        fun showEarlierHistory() {
+            // Virtualize sparse records in a separate list, keeping the goal editor and its scroll position.
+            val list = ListView(this).apply {
+                setBackgroundColor(palette.paper)
+                adapter = earlier
+            }
+            earlierDialog = AlertDialog.Builder(this).setTitle(R.string.goal_earlier_history)
+                .setView(list).setNegativeButton(R.string.close, null)
+                .setOnDismissListener {
+                    list.adapter = null
+                    if (earlierDialog === it) earlierDialog = null
+                }.show()
+        }
+
         fun renderAnnualBooks(period: ReadingGoals.Period) {
             val finished = period.completedBooks(books).sortedByDescending { it.finished }
             annualBooks.removeAllViews()
@@ -9152,17 +9189,18 @@ class MainActivity : Activity() {
             history.addView(label(resources.getQuantityString(R.plurals.goal_streak, stats.streak, stats.streak), 14))
             history.addView(label(resources.getQuantityString(R.plurals.goal_best_streak, stats.bestStreak, stats.bestStreak), 14))
             for (day in stats.week.asReversed()) {
-                val date = dateFormat.format(day.date)
-                val summary = if (day.millis in 1_000L until 60_000L) {
-                    getString(R.string.goal_day_seconds, date, day.millis / 1_000, day.targetMinutes)
-                } else getString(R.string.goal_day_time, date, day.millis / 60_000, day.targetMinutes)
-                history.addView(label(summary, 14).apply {
-                    contentDescription = getString(if (day.reached) R.string.goal_reached else R.string.goal_not_reached, summary)
+                val line = summary(day)
+                history.addView(label(line, 14).apply {
+                    contentDescription = status(day, line)
                 })
                 val limit = day.targetMinutes * 60_000
                 history.addView(goalProgressBar(day.millis.coerceIn(0, limit.toLong()).toInt(), limit),
                     LinearLayout.LayoutParams(-1, dp(12)))
             }
+            earlier.days = stats.earlier
+            earlier.notifyDataSetChanged()
+            if (stats.earlier.isEmpty()) earlierDialog?.dismiss()
+            else history.addView(button(getString(R.string.goal_earlier_history), ::showEarlierHistory))
             renderAnnualBooks(period)
         }
         renderDetails()
@@ -9182,7 +9220,10 @@ class MainActivity : Activity() {
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         // Leave the editable fields and any validation feedback intact when the local date changes.
         refreshGoalDetails = ::renderDetails
-        dialog.setOnDismissListener { refreshGoalDetails = null }
+        dialog.setOnDismissListener {
+            refreshGoalDetails = null
+            earlierDialog?.dismiss()
+        }
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val minutes = daily.text.toString().toIntOrNull()

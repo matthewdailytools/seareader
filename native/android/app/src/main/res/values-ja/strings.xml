@@ -330,6 +330,7 @@
     <string name="goal_daily">1 日の目標（分）</string>
     <string name="goal_annual">年間目標（冊）</string>
     <string name="goal_recent_time">直近 7 日間の読書時間</string>
+    <string name="goal_earlier_history">以前の読書記録</string>
     <plurals name="goal_streak">
         <item quantity="other">現在の連続達成日数 · %1$d 日</item>
     </plurals>

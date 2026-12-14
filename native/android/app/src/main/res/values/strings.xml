@@ -330,6 +330,7 @@
     <string name="goal_daily">每日目标（分钟）</string>
     <string name="goal_annual">年度目标（本）</string>
     <string name="goal_recent_time">近七天阅读时长</string>
+    <string name="goal_earlier_history">更早的阅读记录</string>
     <plurals name="goal_streak">
         <item quantity="other">当前连续达标 %1$d 天</item>
     </plurals>

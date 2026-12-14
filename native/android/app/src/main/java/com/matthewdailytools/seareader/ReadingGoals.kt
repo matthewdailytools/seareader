@@ -10,7 +10,7 @@ internal class ReadingGoals(private val settings: SharedPreferences) {
     data class Day(val date: LocalDate, val millis: Long, val targetMinutes: Int) {
         val reached get() = millis >= targetMinutes * 60_000L
     }
-    data class History(val week: List<Day>, val streak: Int, val bestStreak: Int)
+    data class History(val week: List<Day>, val earlier: List<Day>, val streak: Int, val bestStreak: Int)
     data class Period(val today: LocalDate, val zone: ZoneId) {
         constructor(now: ZonedDateTime = ZonedDateTime.now()) : this(now.toLocalDate(), now.zone)
 
@@ -83,6 +83,7 @@ internal class ReadingGoals(private val settings: SharedPreferences) {
         val target = daily
         val start = today.minusDays(6)
         val week = MutableList(7) { Day(start.plusDays(it.toLong()), 0, target) }
+        val earlier = mutableListOf<Day>()
         var streak = 0
         var best = 0
         var last: LocalDate? = null
@@ -91,6 +92,7 @@ internal class ReadingGoals(private val settings: SharedPreferences) {
             // A transferred record may use another device's target. Keep the source data intact.
             val day = if (record.date == today) record.copy(targetMinutes = target) else record
             if (day.date >= start) week[(day.date.toEpochDay() - start.toEpochDay()).toInt()] = day
+            else if (day.millis > 0) earlier.add(day)
             if (!day.reached) continue
             streak = if (last == day.date.minusDays(1)) streak + 1 else 1
             best = maxOf(best, streak)
@@ -98,7 +100,7 @@ internal class ReadingGoals(private val settings: SharedPreferences) {
         }
         // The reader can still extend yesterday's streak until today's local midnight.
         if (last != null && last < today.minusDays(1)) streak = 0
-        return History(week, streak, best)
+        return History(week, earlier.asReversed(), streak, best)
     }
 
     @Synchronized fun applyExchange(days: List<Day>, incoming: Settings?) {
