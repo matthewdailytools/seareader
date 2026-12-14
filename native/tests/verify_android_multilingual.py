@@ -174,7 +174,9 @@ def emulator_port():
 
 
 def wait_for_boot(emulator, adb, name):
-    deadline = time.monotonic() + 180
+    # First boot of a fresh system image can exceed three minutes on a busy build host.
+    # Still require the assigned AVD and sys.boot_completed before installing anything.
+    deadline = time.monotonic() + 420
     while time.monotonic() < deadline and emulator.poll() is None:
         try:
             avd = subprocess.run([*adb, "emu", "avd", "name"], text=True, capture_output=True, timeout=5)
@@ -2112,7 +2114,7 @@ def wait_for_test_launcher(ui):
 
     system_dialog = "Application Not Responding: com.android.systemui}"
     ready_since = None
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         focused = focused_window()
         if re.search(r"com\.(?:google\.android\.apps\.nexuslauncher|android\.launcher3)/", focused):
@@ -2126,10 +2128,16 @@ def wait_for_test_launcher(ui):
             if system_dialog in focused:
                 # The dialog may already have gone away while the hierarchy was loading.
                 # Return False on the first usable dump so we check window focus again.
-                wait = ui.wait_for_match(lambda nodes: next((node for node in nodes
-                    if node.get("package") == "android" and
-                    (node.get("resource-id") == "android:id/aerr_wait" or
-                     node.get("text", "").casefold() in {"wait", "等待"})), False))
+                try:
+                    wait = ui.wait_for_match(lambda nodes: next((node for node in nodes
+                        if node.get("package") == "android" and
+                        (node.get("resource-id") == "android:id/aerr_wait" or
+                         node.get("text", "").casefold() in {"wait", "等待"})), False))
+                except RuntimeError:
+                    # System UI can recover while the first accessibility dump still times out.
+                    # Check focus again. An unresponsive launcher still fails at the deadline.
+                    time.sleep(2)
+                    continue
                 if wait is not False and system_dialog in focused_window():
                     print("Waiting for the emulator's System UI to respond", flush=True)
                     ui.tap(wait)
@@ -2161,7 +2169,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    catalog_refresh_position_only=False, catalog_offline_only=False,
                    catalog_return_focus_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
-                   reader_find_continuity_only=False, pdf_find_step_only=False, reader_bookmark_controls_only=False,
+                   reader_find_continuity_only=False, pdf_find_step_only=False, epub_printed_find_only=False,
+                   reader_bookmark_controls_only=False,
                    reader_interactions=False,
                    selected_text_find_only=False, selection_copy_with_source_only=False,
                    ocr_find_invalidation_only=False,
@@ -2196,7 +2205,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             short_ui_test = version == "android-35" and (
                 reading_goals_only or cloud_account_switch_only or catalog_offline_only or
                 catalog_refresh_position_only or catalog_return_focus_only or download_faults_only or
-                series_overview_viewport_only or pdf_find_step_only)
+                series_overview_viewport_only or pdf_find_step_only or epub_printed_find_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
                     short_ui_test or
                     ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only or vertical_inline_note_only
@@ -2272,6 +2281,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if home_resume_cards_only:
                 instrument(adb, "-e", "home_resume_cards_only", "true")
+                return
+            if epub_printed_find_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "epub-printed-find")
+                if "PASS: Android EPUB printed Find" not in output:
+                    raise RuntimeError(f"{key} did not verify printed labels and their EPUB destinations")
                 return
             if pdf_find_step_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "pdf-find-step")
@@ -2853,6 +2867,8 @@ def main():
                        help="Verify Find, bookmarks, selected-text Find and copy with source in one build")
     modes.add_argument("--reader-find-continuity-only", action="store_true",
                        help="Verify in-book query and selected result batch survive reopening Find")
+    modes.add_argument("--epub-printed-find-only", action="store_true",
+                       help="Check EPUB printed labels, text, numeric page suggestions and return history")
     modes.add_argument("--pdf-find-step-only", action="store_true",
                        help="Check native PDF match rectangles, batch navigation, OCR pages and return history")
     modes.add_argument("--reader-bookmark-controls-only", action="store_true",
@@ -2994,6 +3010,9 @@ def main():
         env = dict(os.environ, ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk),
                    ANDROID_AVD_HOME=str(avds), ANDROID_EMULATOR_HOME=str(emulator_home))
         android, samples = prepare_project(work, direction_variants=args.direction_only)
+        if args.epub_printed_find_only:
+            from FormatFeed.printed_find_fixtures import write_printed_find_fixtures
+            write_printed_find_fixtures(android / "app/src/androidTest/assets/multilingual")
         if len(samples) != (16 if args.direction_only else 12):
             raise RuntimeError("Unexpected number of multilingual sample files")
         if args.direction_only:
@@ -3113,6 +3132,7 @@ def main():
                            reader_interactions=args.reader_interactions_only,
                            reader_find_continuity_only=args.reader_find_continuity_only,
                            pdf_find_step_only=args.pdf_find_step_only,
+                           epub_printed_find_only=args.epub_printed_find_only,
                            reader_bookmark_controls_only=args.reader_bookmark_controls_only,
                            selected_text_find_only=args.selected_text_find_only,
                            selection_copy_with_source_only=args.selection_copy_with_source_only,

@@ -63,7 +63,7 @@ internal data class EpubInlineLink(val start: Int, val end: Int, val target: Int
 
 internal data class EpubPrintedPage(
     val label: String, val page: Int, val chapter: Int, val chapterTitle: String, val targetOffset: Int? = null,
-    val fixedFragment: String? = null
+    val fixedFragment: String? = null, val occurrence: Int? = null
 )
 
 internal data class EpubFixedSheet(val path: String, val width: Double, val height: Double,
@@ -316,6 +316,16 @@ internal class Epub private constructor(
         return matches.sortedBy { !it.label.equals(term, ignoreCase = true) }
     }
 
+    // Find suggests a whole label. The dedicated page list still supports partial filtering.
+    fun printedPageFindMatches(query: String): List<EpubPrintedPage> {
+        if (printedPages.isEmpty()) return emptyList()
+        val label = normalizedPageLabel(query)
+        if (label.isEmpty()) return emptyList()
+        return printedPages.filter { it.label == label }.ifEmpty {
+            printedPages.filter { it.label.equals(label, ignoreCase = true) }
+        }
+    }
+
     fun pageAtChapterStart(chapter: Int): Int? = chapterStarts[chapter]
 
     internal fun chapterAtPage(page: Int): Map.Entry<Int, Int>? = chapterStarts.entries.lastOrNull { it.value <= page }
@@ -391,6 +401,23 @@ internal class Epub private constructor(
     }
 
     companion object {
+        private val labelSpace = Regex("[\\s\\p{Z}]+")
+        private fun normalizedPageLabel(text: String) = text.trim().replace(labelSpace, " ")
+
+        private fun distinguishRepeatedPages(pages: List<EpubPrintedPage>): List<EpubPrintedPage> {
+            val counts = pages.groupingBy { it.chapter to it.label }.eachCount()
+            if (counts.size == pages.size) return pages
+            val seen = mutableMapOf<Pair<Int, String>, Int>()
+            return pages.map { page ->
+                val key = page.chapter to page.label
+                if (counts.getValue(key) == 1) page else {
+                    val ordinal = seen.getOrDefault(key, 0) + 1
+                    seen[key] = ordinal
+                    page.copy(occurrence = ordinal)
+                }
+            }
+        }
+
         private fun packageName(zip: ZipFile): String {
             val container = xml(zip.readEntry("META-INF/container.xml", 128 * 1024))
             var packagePath: String? = null
@@ -670,7 +697,7 @@ internal class Epub private constructor(
                 }
             }
             val outline = contents(navPath, false).ifEmpty { contents(ncxResources[ncxID], true) }
-            val originalPages = printed(navPath, false).ifEmpty { printed(ncxResources[ncxID], true) }
+            val originalPages = distinguishRepeatedPages(printed(navPath, false).ifEmpty { printed(ncxResources[ncxID], true) })
             val targets = if (fixed) buildMap<Pair<String, String?>, EpubInlineLink> {
                 for ((path, target) in starts) put(path to null, EpubInlineLink(0, 0, target))
                 for ((path, anchors) in destinations) for ((fragment, target) in anchors) {
@@ -825,7 +852,7 @@ internal class Epub private constructor(
                     XmlPullParser.TEXT -> if (itemDepth != 0 && name.length < 256) name.append(parser.text.take(256 - name.length))
                     XmlPullParser.END_TAG -> {
                         if (itemDepth != 0 && parser.depth == itemDepth) {
-                            val label = name.toString().trim().replace(Regex("\\s+"), " ").ifEmpty { fallback.trim().take(256) }
+                            val label = normalizedPageLabel(name.toString()).ifEmpty { normalizedPageLabel(fallback.take(256)) }
                             val target = href
                             if (target != null && label.isNotEmpty()) entries.add(label to target)
                             itemDepth = 0

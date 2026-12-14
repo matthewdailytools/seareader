@@ -307,6 +307,7 @@ class LibraryTestRunner : Instrumentation() {
                         verifyCatalogOffline(checkNotNull(catalogRefreshFixture), multilingual == "catalog-offline-seed")
                     "reader-find-continuity" -> listOf(verifyReaderFindContinuity(), verifyReflowAdjacentFind()).joinToString("\n")
                     "pdf-find-step" -> verifyPdfAdjacentFind()
+                    "epub-printed-find" -> verifyEpubPrintedFind()
                     "mixed-files-import" -> {
                         val expected = checkNotNull(mixedImportSha256).split(",").sorted()
                         Library(targetContext).use { library ->
@@ -4793,7 +4794,7 @@ class LibraryTestRunner : Instrumentation() {
             var y = 0f
             runOnMainSync {
                 val layout = checkNotNull(field.layout)
-                val at = field.text.indexOf(marker) + 2
+                val at = field.text.indexOf(marker) + marker.lastIndex.coerceIn(0, 2)
                 val line = layout.getLineForOffset(at)
                 val origin = IntArray(2).also(field::getLocationOnScreen)
                 x = origin[0] + field.totalPaddingLeft - field.scrollX +
@@ -5652,6 +5653,220 @@ class LibraryTestRunner : Instrumentation() {
             }
         }
         return "PASS: Android PDF adjacent matches 250↔251, F3/Shift+F3 1↔2, 255↔OCR, exact paint, recreation, drafts, clear and new query history"
+    }
+
+    private inner class PrintedFindUi(val activity: Activity, val epub: Epub) {
+        private fun label(id: Int, vararg args: Any) = activity.getString(id, *args)
+
+        fun readerFocus() = waitForReaderView(activity, "EPUB reader focus") { activity.takeIf { it.hasWindowFocus() } }
+
+        fun enter(term: String): Int {
+            readerFocus()
+            val field = openMultilingualSearch(activity)
+            check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, term)
+            }))
+            return field.windowId
+        }
+
+        // A dismissed dialog can still appear in rootInActiveWindow, especially on API 26.
+        // Address buttons in the editor's own window and wait for each new dialog's title.
+        fun control(window: Int, resource: Int, vararg args: Any): AccessibilityNodeInfo {
+            val text = label(resource, *args)
+            return waitForAccessibilityNode(text) {
+                it.windowId == window && it.isVisibleToUser && it.isEnabled && it.isClickable &&
+                    (it.text?.toString()?.equals(text, ignoreCase = true) == true || it.contentDescription?.toString() == text)
+            }
+        }
+
+        fun dialog(resource: Int): Int {
+            val title = label(resource)
+            return waitForAccessibilityNode(title) {
+                it.isVisibleToUser && !it.isClickable && it.text?.toString() == title
+            }.windowId
+        }
+
+        fun choose(term: String, entries: List<EpubPrintedPage>, index: Int) {
+            check(epub.printedPageFindMatches(term) == entries) { "Unexpected original page candidates for '$term'" }
+            val editor = enter(term)
+            control(editor, R.string.find)
+            if (term == "2") control(editor, R.string.search_go_to_page, 2)
+            check(control(editor, R.string.find_printed_pages, entries.first().label, entries.size)
+                .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            val picker = dialog(R.string.original_pages)
+            val rows = entries.mapIndexed { position, entry ->
+                val text = listOfNotNull(entry.label, label(R.string.chapter_number, entry.chapter + 1),
+                    entry.chapterTitle.takeIf(String::isNotBlank), entry.occurrence?.let { label(R.string.printed_page_occurrence, it) }
+                ).joinToString(" · ")
+                val caption = waitForAccessibilityNode(text) {
+                    it.windowId == picker && it.isVisibleToUser && it.text?.toString() == text
+                }
+                val row = generateSequence(caption) { it.parent }.first { it.isClickable }
+                row.collectionItemInfo?.let { check(it.rowIndex == position) { "Wrong order for $text" } }
+                row
+            }
+            check(rows[index].refresh() && rows[index].performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            readerFocus()
+        }
+
+        fun back() {
+            clickMultilingualControl(activity, R.string.return_to_origin)
+            readerFocus()
+        }
+    }
+
+    private fun verifyEpubPrintedFind(): String {
+        fun edition(asset: String, title: String, verify: PrintedFindUi.(Library, Book) -> Unit) {
+            val fixture = uniqueEpubFixture("multilingual/$asset.epub")
+            var id: String? = null
+            try {
+                withResumedTestBook("$title.epub", fixture, "OFF", ReaderLayout.SINGLE,
+                    prepare = { _, book -> id = book.id }) { activity ->
+                    Library(targetContext).use { library ->
+                        val book = library.books().single { it.id == id }
+                        check(book.title == title)
+                        NativeDocument.open(library.file(book), book).use { document ->
+                            val reader = PrintedFindUi(activity, document as Epub)
+                            reader.readerFocus()
+                            reader.verify(library, book)
+                        }
+                        check(library.file(book).readBytes().contentEquals(fixture))
+                        check(library.highlights(book.id).isEmpty() && library.pdfHighlights(book.id).isEmpty())
+                    }
+                }
+            } finally {
+                id?.let { targetContext.getSharedPreferences("measured_folios", Context.MODE_PRIVATE).edit().remove(it).commit() }
+            }
+        }
+        fun Library.exact(book: Book, target: EpubPrintedPage? = null) {
+            val saved = books().single { it.id == book.id }
+            check(saved.page == (target?.page ?: 0) && (saved.sourceOffset ?: 0) == (target?.targetOffset ?: 0)) {
+                "Expected ${book.title} at $target, got ${saved.page}:${saved.sourceOffset}"
+            }
+        }
+        edition("printed-find", "Printed Tide Ledger") { library, book ->
+            val pages = epub.printedPages
+            check(pages.map { it.label } == listOf("2", "12", "2", "i", "I", "Plate A")) { pages }
+            val twos = pages.filter { it.label == "2" }
+            check(twos.map { it.chapter } == listOf(1, 2) && twos.all { it.chapterTitle == "Tide Log" && it.occurrence == null })
+            check(pages.drop(3).map { it.chapter } == listOf(1, 2, 2))
+            check(epub.printedPageFindMatches("Plate").isEmpty() && epub.printedPageFindMatches(" ").isEmpty())
+            val opening = "Harbor opening."
+            fun original() {
+                multilingualText(activity, opening)
+                multilingualFolio(activity, 1)
+                library.exact(book)
+            }
+            original()
+            check(multilingualFolio(activity).second > 2)
+            // A selection is a literal text search even when its entire contents are a page label.
+            activateNativeTextAction(activity, "2", R.string.find_in_book)
+            val selectedResults = dialog(R.string.search_results)
+            waitForAccessibilityNode(opening) {
+                it.windowId == selectedResults && it.isVisibleToUser && it.text?.contains(opening) == true
+            }
+            check(control(selectedResults, R.string.close).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            readerFocus()
+            original()
+            for ((index, marker) in listOf(1 to "South pier.", 0 to "North pier.")) {
+                val target = twos[index]
+                check(epub.text(target.page).startsWith(marker, checkNotNull(target.targetOffset)))
+                choose("2", twos, index)
+                multilingualText(activity, marker)
+                library.exact(book, target)
+                back()
+                original()
+            }
+            val numeric = enter("2")
+            check(control(numeric, R.string.search_go_to_page, 2).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            readerFocus()
+            multilingualFolio(activity, 2)
+            back()
+            original()
+            for ((term, target) in listOf("12" to pages[1], "i" to pages[3], "I" to pages[4], "pLaTe  a" to pages[5])) {
+                choose(term, listOf(target), 0)
+                library.exact(book, target)
+                back()
+                original()
+            }
+            val editor = enter("2")
+            control(editor, R.string.find_printed_pages, "2", 2)
+            check(control(editor, R.string.find).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            val results = dialog(R.string.search_results)
+            val caption = activity.getString(R.string.search_match, 1)
+            val hit = waitForAccessibilityNode(caption) {
+                it.windowId == results && it.isVisibleToUser && it.text?.endsWith(" · $caption") == true
+            }
+            check(generateSequence(hit) { it.parent }.first { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            readerFocus()
+            waitForReaderView(activity, "underlined numeric text in the opening chapter") { view ->
+                val text = (view as? TextView)?.text as? android.text.Spanned ?: return@waitForReaderView null
+                val start = text.indexOf('2')
+                Unit.takeIf { start >= 0 && text.getSpans(start, start + 1, UnderlineSpan::class.java)
+                    .any { text.getSpanStart(it) == start && text.getSpanEnd(it) == start + 1 } }
+            }
+            readerMatchButton(activity, -1, enabled = false)
+            readerMatchButton(activity, 1, enabled = false)
+            val field = openMultilingualSearch(activity)
+            check(field.text?.toString() == "2")
+            control(field.windowId, R.string.search_results)
+            check(control(field.windowId, R.string.clear_search).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            check(field.refresh() && (field.isShowingHintText || field.text.isNullOrEmpty()))
+            val root = checkNotNull(uiAutomation.rootInActiveWindow)
+            check(root.windowId == field.windowId && listOf(activity.getString(R.string.find_printed_pages, "2", 2),
+                activity.getString(R.string.search_go_to_page, 2), activity.getString(R.string.search_results)).none { label ->
+                root.findAccessibilityNodeInfosByText(label).any { it.isVisibleToUser && it.isClickable }
+            })
+            check(control(field.windowId, R.string.cancel).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            readerFocus()
+            original()
+        }
+        edition("printed-find-vertical", "Vertical Tide Ledger") { library, book ->
+            val entries = epub.printedPages
+            check(entries.map { it.occurrence } == listOf(1, 2) && entries.all { it.label == "ix" && it.chapter == 1 })
+            fun checkAnchor(index: Int) {
+                val marker = if (index == 0) "北の灯台。" else "南の灯台。"
+                multilingualVertical(activity, marker, verifyAnnotations = false)
+                library.exact(book, entries[index])
+            }
+            choose("ix", entries, 1)
+            checkAnchor(1)
+            choose("ix", entries, 0)
+            checkAnchor(0)
+            back()
+            checkAnchor(1)
+            back()
+            library.exact(book)
+        }
+        edition("printed-find-fixed", "Fixed Tide Ledger") { library, book ->
+            val entries = epub.printedPages
+            check(entries.map { it.fixedFragment } == listOf("upper", "lower"))
+            check(entries.map { it.occurrence } == listOf(1, 2) && entries.all { it.label == "ix" && it.page == 1 })
+            applyAccessibleReaderZoom(activity)
+            fun fixedCenter(y: Float) {
+                waitForReaderView(activity, "zoomed fixed page centered on fragment at $y") { view ->
+                    if (view !is FixedPublicationView || !activity.hasWindowFocus() || view.originalPage != 1)
+                        return@waitForReaderView null
+                    val center = view.captureCenter() ?: return@waitForReaderView null
+                    val web = (0 until view.childCount).map(view::getChildAt).filterIsInstance<FixedPublicationWebView>().single()
+                    val targetY = web.y + web.pivotY + (web.height * y - web.pivotY) * web.scaleY
+                    val visible = Rect()
+                    Unit.takeIf { kotlin.math.abs(center.y - y) < .04f && web.scaleY > 2f &&
+                        view.getLocalVisibleRect(visible) && targetY.roundToInt() in visible.top until visible.bottom }
+                }
+            }
+            choose("ix", entries, 1)
+            fixedCenter(.8f)
+            choose("ix", entries, 0)
+            fixedCenter(.2f)
+            back()
+            fixedCenter(.8f)
+            back()
+            multilingualFolio(activity, 1)
+            library.exact(book)
+        }
+        return "PASS: Android EPUB printed Find distinguishes original labels, screen pages and text, exact case and whitespace, " +
+            "repeat titles, vertical NCX and zoomed fixed fragments with return history"
     }
 
     private fun verifyReflowAdjacentFind(): String {

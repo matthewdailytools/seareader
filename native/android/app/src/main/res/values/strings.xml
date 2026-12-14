@@ -108,6 +108,8 @@
     <string name="page_number">页码</string>
     <string name="reader_page_scrubber">快速跳页</string>
     <string name="go">前往</string>
+    <string name="find_printed_pages">原书页码 %1$s（%2$d 处）</string>
+    <string name="printed_page_occurrence">第 %1$d 处</string>
     <string name="original_pages">原书页码</string>
     <string name="page_thumbnails">页面缩略图</string>
     <string name="search_term">关键词或页码</string>

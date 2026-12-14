@@ -7276,15 +7276,16 @@ class MainActivity : Activity() {
     private data class PrintedPageChoice(val title: String, val page: Int, val offset: Int? = null,
                                          val fixedFragment: String? = null)
 
+    private fun printedPageChoice(entry: EpubPrintedPage): PrintedPageChoice {
+        val title = listOfNotNull(entry.label, getString(R.string.chapter_number, entry.chapter + 1),
+            entry.chapterTitle.takeIf(String::isNotBlank),
+            entry.occurrence?.let { getString(R.string.printed_page_occurrence, it) }).joinToString(" · ")
+        return PrintedPageChoice(title, entry.page, entry.targetOffset, entry.fixedFragment)
+    }
+
     private fun showPrintedPages(doc: NativeDocument) {
         fun choices(query: String): List<PrintedPageChoice> {
-            if (doc is Epub) {
-                return doc.printedPageMatches(query).map {
-                    val title = listOf(it.label, getString(R.string.chapter_number, it.chapter + 1), it.chapterTitle)
-                        .filter(String::isNotBlank).joinToString(" · ")
-                    PrintedPageChoice(title, it.page, it.targetOffset, it.fixedFragment)
-                }
-            }
+            if (doc is Epub) return doc.printedPageMatches(query).map(::printedPageChoice)
             val term = query.trim()
             return doc.pdfPageLabels.mapNotNull { (index, label) ->
                 if (!label.contains(term, ignoreCase = true)) null
@@ -8482,9 +8483,10 @@ class MainActivity : Activity() {
             input.text.clear()
         }.apply { visibility = View.GONE }
         val pageAction = button("") {}.apply { visibility = View.GONE }
+        val printedAction = button("") {}.apply { visibility = View.GONE }
         val previousResults = button(getString(R.string.search_results)) {}.apply { visibility = View.GONE }
         val dialog = AlertDialog.Builder(this).setTitle(R.string.find_in_book)
-            .setView(column().apply {
+            .setView(ScrollView(this).apply { addView(column().apply {
                 setPadding(dp(24), 0, dp(24), 0)
                 addView(row().apply {
                     setPadding(0, 0, 0, 0)
@@ -8492,9 +8494,10 @@ class MainActivity : Activity() {
                     addView(clear, LinearLayout.LayoutParams(dp(48), dp(48)))
                 }, LinearLayout.LayoutParams(-1, -2))
                 addView(previousResults, LinearLayout.LayoutParams(-1, -2))
+                addView(printedAction, LinearLayout.LayoutParams(-1, -2))
                 addView(pageAction, LinearLayout.LayoutParams(-1, -2))
                 addView(rangeMessage)
-            })
+            }, -1, -2) })
             .setNegativeButton(getString(R.string.cancel), null)
             .setPositiveButton(getString(R.string.find), null)
             .create()
@@ -8514,9 +8517,28 @@ class MainActivity : Activity() {
             dialog.dismiss()
             jumpToPresentedPage(doc, target - 1)
         }
+        var printed = emptyList<EpubPrintedPage>()
+        printedAction.setOnClickListener {
+            if (document !== doc || printed.isEmpty()) return@setOnClickListener
+            val choices = printed.map(::printedPageChoice)
+            getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                ?.hideSoftInputFromWindow(input.windowToken, 0)
+            AlertDialog.Builder(this).setTitle(R.string.original_pages)
+                .setItems(choices.map(PrintedPageChoice::title).toTypedArray()) { _, index ->
+                    if (document === doc && dialog.isShowing) {
+                        val target = choices[index]
+                        dialog.dismiss()
+                        jumpToText(target.page, target.offset, fixedFragment = target.fixedFragment)
+                    }
+                }
+                .setNegativeButton(R.string.cancel, null).show()
+        }
         fun refreshPageSuggestion() {
             clear.visibility = if (input.text.isEmpty()) View.GONE else View.VISIBLE
             previousResults.visibility = if (availableResults() == null) View.GONE else View.VISIBLE
+            printed = (doc as? Epub)?.printedPageFindMatches(input.text.toString()).orEmpty()
+            printedAction.visibility = if (printed.isEmpty()) View.GONE else View.VISIBLE
+            printed.firstOrNull()?.let { printedAction.text = getString(R.string.find_printed_pages, it.label, printed.size) }
             val numeric = pageNumber()
             val target = numeric?.toIntOrNull()?.takeIf { it in 1..presentedPageCount(doc) }
             pageAction.visibility = if (target == null) View.GONE else View.VISIBLE

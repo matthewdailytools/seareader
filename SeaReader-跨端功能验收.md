@@ -7687,3 +7687,10 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4，系统 18.1，模拟器 arm64 Release 
 - 解析优先使用 EPUB 3 导航中可解析的页标，缺少可用目标时回退到 NCX。保留固定版元素 ID，区分同一页中文字偏移相同的空白色块。查找按完整页标匹配，优先保留大小写，不换行空格和连续空白按一个空格处理。单独的原书页码列表继续支持部分匹配。
 - 在 iPad Pro 11 英寸 M4、iPadOS 18.1 临时模拟器用 `native/ios/check.sh` 运行 [MobileLayoutTests](native/ios/Tests/MobileLayoutTests.swift) 的 8 项 Release 测试，8／8 通过。含两个新增原书页码查找用例、既有重号页、固定版视口与有效搜索范围、横排 UTF-16 锚点、跳转历史、PDF 重号实体页。退出后已删除测试设备。
 - `native/macos/Tests/smoke.sh` 共 182 条 PASS，退出码 0，覆盖原书页码、固定版几何、阅读器查找和账户同步模型。本节点只记录模型及共用解析回归。
+
+### Android 原书页码、排版页与正文查找（2026-12-14）
+
+- Pixel 6（Android 15）与 Pixel Tablet（Android 14）临时模拟器使用同一份非调试 Release 应用，签名前 SHA-256 为 `488632b999b4871338dd448a8cf95ff6d5748c52e543a09588e1c1c6d663dd05`。两台设备均为 `INSTRUMENTATION_CODE: -1`，两轮合计六本次全部通过。
+- 在横排书长按数字 2 查正文，手输 2 分别选择两个同名章节、排版第 2 页以及唯一匹配的数字正文。核对命中下划线、草稿、清除、原位置和落盘偏移。原书页码不混入 12，单独输入 12、i、I 和大小写混合且带重复空格的 Plate A 均跳到对应位置。
+- 竖排只依据 NCX 的两个 ix，检查南北灯台两段日文、竖排方向与逐次返回。固定版在 230% 放大后从下方切到上方，核对画面中心与可见范围，逐次返回下方和首页。三本均复核原件字节，查找不写入批注。
+- 首两次在测试应用运行前分别遇到系统桌面无响应、冷启动超过 180 秒。延长临时设备开机等待，并在系统无响应弹窗消失后重新校验桌面焦点。复用原 APK 与测试包通过两种设备，退出后已删除模拟器及临时截图。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --epub-printed-find-only`。
