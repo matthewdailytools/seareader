@@ -1483,6 +1483,8 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
+    private var transferHostLibrary: Library? = null
+
     private fun exerciseSingleOriginalTransfer(storage: Context, library: Library, api: CloudApiClient,
                                                title: String, download: Boolean) {
         val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
@@ -1490,6 +1492,13 @@ class LibraryTestRunner : Instrumentation() {
         var refreshed = false
         val panel = CloudAccountPanel(activity, library, api, storage) { refreshed = true }
         try {
+            val hostLibrary = MainActivity::class.java.getDeclaredField("library")
+                .apply { isAccessible = true }.get(activity) as Library
+            check(hostLibrary !== library)
+            check(transferHostLibrary == null || transferHostLibrary === hostLibrary) {
+                "Recreating a transfer host opened another default database helper"
+            }
+            transferHostLibrary = hostLibrary
             runOnMainSync(panel::show)
             clickAccessibilityNode(activity.getString(R.string.cloud_originals))
             val label = activity.getString(if (download) R.string.cloud_download_title else R.string.cloud_upload_title, title)

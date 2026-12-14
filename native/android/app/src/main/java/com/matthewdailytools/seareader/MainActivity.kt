@@ -558,7 +558,7 @@ class MainActivity : Activity() {
         appliedHighContrast = usesHighContrast()
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(applicationContext)
         SourceDownloads.cleanPreviewCacheOnce(cacheDir)
-        library = Library(applicationContext)
+        library = defaultLibrary(applicationContext)
         annotationExportBookId = state?.getString("annotationExportBook")
         tab = state?.getInt("tab") ?: 0
         showingDownloads = preferences.getBoolean("source_show_downloads", false)
@@ -9567,6 +9567,14 @@ class MainActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
 
     companion object {
+        // Imports and sync may outlive an Activity. Keep a single application-owned
+        // SQLite helper across recreations so a running task can finish.
+        private var appLibrary: Library? = null
+
+        @Synchronized
+        private fun defaultLibrary(context: Context): Library =
+            appLibrary ?: Library(context.applicationContext).also { appLibrary = it }
+
         private fun addCopyWithSourceAction(menu: Menu) {
             menu.add(Menu.NONE, COPY_SELECTION_WITH_SOURCE, Menu.NONE, R.string.copy_selection_with_source)
         }
