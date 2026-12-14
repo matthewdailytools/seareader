@@ -277,7 +277,8 @@ class MainActivity : Activity() {
     private val readerFontPinch by lazy { ReaderFontPinch(this) }
     private var readerFontRevision = 0
     private var inlineReaderActionActivated = false
-    private class ReaderOpenRequest(val bookId: String?) {
+    private var pageNoteEditor: PageNoteEditor? = null
+    private class ReaderOpenRequest(val bookId: String?, val pageNote: PageNoteDraft?) {
         @Volatile var cancelled = false
     }
     private var readerOpenRequest: ReaderOpenRequest? = null
@@ -371,7 +372,7 @@ class MainActivity : Activity() {
     }
 
     private data class CatalogNavigation(val current: CatalogPage, val parents: List<CatalogPage>)
-    private class RetainedNavigation(val catalog: CatalogNavigation?, var pdf: RetainedPdfFind?)
+    private class RetainedNavigation(val catalog: CatalogNavigation?, var pdf: RetainedPdfFind?, var note: PageNoteDraft?)
 
     private data class CatalogCheckpoint(
         val address: String,
@@ -588,6 +589,8 @@ class MainActivity : Activity() {
         }
         val pdfFind = navigation?.pdf
         navigation?.pdf = null
+        val pageNote = navigation?.note
+        navigation?.note = null
         query = state?.getString("shelfQuery").orEmpty()
         favorites = state?.getBoolean("shelfFavorites") == true
         seriesMode = state?.getBoolean("seriesMode") == true
@@ -700,7 +703,8 @@ class MainActivity : Activity() {
         if (book != null) {
             openReader(book.title, book, viewport, restoredTools, restoredFixedViewport = fixedViewport,
                 restoredPdfMatch = pdfMatch, restoredTextMatch = textMatch, restoredContinuousFraction = continuousFraction,
-                restoredContinuousViewport = continuousViewport, restoredFind = pdfFind) { library.file(book) }
+                restoredContinuousViewport = continuousViewport, restoredFind = pdfFind,
+                restoredNote = pageNote?.takeIf { it.bookId == book.id }) { library.file(book) }
         } else if (job != null && preview != null) {
             openReader(job.name, null, restoreTools = restoredTools, preview = preview, restoredFixedViewport = fixedViewport,
                 restoredPdfMatch = pdfMatch, restoredTextMatch = textMatch, restoredContinuousFraction = continuousFraction,
@@ -762,7 +766,8 @@ class MainActivity : Activity() {
 
     @Deprecated("Used by Activity to retain navigation across configuration changes")
     override fun onRetainNonConfigurationInstance(): Any? =
-        RetainedNavigation(catalogPage?.let { CatalogNavigation(it, catalogBack.toList()) }, retainPdfFind())
+        RetainedNavigation(catalogPage?.let { CatalogNavigation(it, catalogBack.toList()) }, retainPdfFind(),
+            pageNoteEditor?.snapshot() ?: readerOpenRequest?.pageNote)
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         val nightModeChanged = (readerUiMode and Configuration.UI_MODE_NIGHT_MASK) !=
@@ -998,6 +1003,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        pageNoteEditor?.dismiss()
         if (cloudAccountPanel.isInitialized()) cloudAccountPanel.value.close()
         readerOpenRequest?.cancelled = true
         cancelReaderFindStep()
@@ -3763,9 +3769,10 @@ class MainActivity : Activity() {
                            restoredContinuousViewport: ReaderOrigin? = null, migrateVerticalPagination: Boolean = false,
                            restoreResumeFocus: ResumeFocus? = null,
                            restoredFind: RetainedPdfFind? = null,
+                           restoredNote: PageNoteDraft? = null,
                            source: () -> File) {
         if (opening || document != null) return
-        val request = ReaderOpenRequest(book?.id)
+        val request = ReaderOpenRequest(book?.id, restoredNote)
         tools = restoreTools
         readerOpenRequest = request
         previewResume = preview
@@ -3884,6 +3891,7 @@ class MainActivity : Activity() {
                     showReader(continuousOffset = continuousOffset, fixedViewport = viewport,
                         continuousFraction = fraction, continuousTextOffset = savedTextViewport?.continuousTextOffset,
                         pagedViewport = savedTextViewport)
+                    request.pageNote?.let(::editPageNote)
                     sampleReading()
                     if (opened.textPaginationPending) worker.execute {
                         val publish = opened.finishTextPagination()
@@ -4120,6 +4128,7 @@ class MainActivity : Activity() {
         }
 
     private fun leaveReader() {
+        pageNoteEditor?.dismiss()
         stopReadingDisplay()
         cancelReaderFontPinch()
         saveLibraryReaderViewport()
@@ -8280,24 +8289,14 @@ class MainActivity : Activity() {
     }
 
     private fun editMark(book: Book, target: Int, mark: PageMark?, bookmarkOffset: Int? = null, newSlot: Int = 0) {
-        val field = EditText(this).apply {
-            setHint(R.string.annotation_page_note)
-            setText(mark?.note.orEmpty())
-        }
-        AlertDialog.Builder(this).setTitle(if (mark == null) R.string.annotation_add_bookmark else R.string.annotation_edit_note).setView(field)
-            .setNegativeButton(getString(R.string.cancel), null)
-            .setPositiveButton(getString(R.string.save)) { _, _ ->
-                try {
-                    val note = field.text.toString().trim()
-                    if (mark != null && !mark.bookmarked && note.isEmpty()) library.deleteMark(book.id, mark.page, mark.slot)
-                    else library.saveMark(book.id, target, note,
-                        if (mark != null) mark.sourceOffset else bookmarkOffset,
-                        mark?.slot ?: newSlot, bookmarked = mark?.bookmarked ?: true)
-                    showMarks()
-                } catch (error: Exception) {
-                    alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
-                }
-            }.show()
+        editPageNote(PageNoteDraft(book.id, mark ?: PageMark(target, "", bookmarkOffset, newSlot), creating = mark == null))
+    }
+
+    private fun editPageNote(draft: PageNoteDraft) {
+        if (draft.bookId != current?.id) return
+        val editor = PageNoteEditor(this, draft)
+        pageNoteEditor = editor
+        editor.show(library, onClosed = { if (pageNoteEditor === editor) pageNoteEditor = null }) { showMarks() }
     }
 
     private fun showTranslation(original: String, pageText: (() -> String?)? = null) {

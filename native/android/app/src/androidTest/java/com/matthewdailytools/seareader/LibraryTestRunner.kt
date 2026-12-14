@@ -5598,7 +5598,124 @@ class LibraryTestRunner : Instrumentation() {
                 }
             }
         }
+        verifyPageNoteDraftRecovery()
         return "PASS: native keyboard and touch bookmarks preserve reading positions and page notes"
+    }
+
+    private fun verifyPageNoteDraftRecovery() {
+        for (scenario in listOf("retry", "recreate", "stale")) {
+            val bytes = ("Page note $scenario ${UUID.randomUUID()}\n" +
+                (1..340).joinToString("\n") { "Harbor entry $it. The lantern is lit." }).toByteArray()
+            lateinit var book: Book
+            withResumedTestBook("Page note $scenario.txt", bytes, "OFF", ReaderLayout.SINGLE,
+                prepare = { _, imported -> book = imported }) { original ->
+                var activity = original
+                try {
+                    Library(targetContext).use { library ->
+                        fun position() = library.books().single { it.id == book.id }.let { it.page to it.sourceOffset }
+                        multilingualFolio(activity, 1)
+                        clickMultilingualControl(activity, R.string.next_page)
+                        val folio = multilingualFolio(activity, 2)
+                        val anchor = position()
+                        val offset = checkNotNull(anchor.second)
+                        val pageStart = NativeDocument.open(library.file(book), book).use { doc ->
+                            val start = checkNotNull(doc.sourceOffset(anchor.first))
+                            val adjacent = if (offset == start) start + 1 else start
+                            check(doc.pageAtOffset(adjacent) == anchor.first)
+                            library.saveMark(book.id, anchor.first, "Adjacent note", adjacent, bookmarked = false)
+                            val other = if (anchor.first == 0) 1 else 0
+                            library.saveMark(book.id, other, "Other note", checkNotNull(doc.sourceOffset(other)), bookmarked = false)
+                            start
+                        }
+                        val owner = "fixture-account"
+                        val before = "Original note $scenario"
+                        val target = checkNotNull(library.addCloudBookmark(book.id,
+                            PageMark(anchor.first, before, offset, bookmarkLabel = "燈臺 · الدفتر"), pageStart, owner))
+                        check(target.slot == 1 && target.cloudBookmarkOwner == owner)
+                        val rows = library.marks(book.id)
+                        check(rows.size == 3 && target in rows)
+                        fun expectRows(expected: PageMark) {
+                            check(library.marks(book.id) == rows.map { if (it == target) expected else it }) {
+                                "$scenario changed an unexpected page note, bookmark label, owner or anchor"
+                            }
+                        }
+                        fun click(resource: Int) = clickAccessibilityNode(activity.getString(resource))
+                        fun field(note: String) = waitForAccessibilityNode(note.take(15)) {
+                            it.isVisibleToUser && it.isEditable && it.text?.toString() == note
+                        }
+                        val draft = "Changed $scenario draft\n" + "看海🌊 舊書籤 العربية. ".repeat(16) + "\nEnd of $scenario"
+                        fun reject(message: Int) {
+                            click(R.string.save)
+                            val error = activity.getString(message)
+                            waitForAccessibilityNode(error) { it.isVisibleToUser && it.text?.toString() == error }
+                            click(R.string.ok)
+                            field(draft)
+                        }
+
+                        sendReaderBookmarkShortcut(activity, shift = true)
+                        val row = waitForAccessibilityNode(before) { it.isVisibleToUser && it.text?.contains(before) == true }
+                        val button = generateSequence(row) { it.parent }.first { it.isClickable }
+                        check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                        click(R.string.annotation_edit_note)
+                        check(field(before).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, draft)
+                        }))
+                        field(draft)
+                        var expected = target.copy(note = draft)
+                        when (scenario) {
+                            "retry" -> {
+                                check(book.id.matches(Regex("[0-9a-f]{64}")))
+                                val db = library.writableDatabase
+                                db.execSQL("""
+                                    CREATE TRIGGER reject_page_note_retry BEFORE INSERT ON page_marks
+                                    WHEN NEW.book_id = '${book.id}' AND NEW.page = ${target.page} AND NEW.slot = ${target.slot}
+                                    BEGIN SELECT RAISE(ABORT, 'reject page note until retry'); END
+                                """.trimIndent())
+                                try {
+                                    reject(R.string.annotation_save_failed)
+                                    expectRows(target)
+                                } finally {
+                                    db.execSQL("DROP TRIGGER IF EXISTS reject_page_note_retry")
+                                }
+                            }
+                            "recreate" -> {
+                                val monitor = addMonitor(MainActivity::class.java.name, null, false)
+                                try {
+                                    runOnMainSync { original.recreate() }
+                                    activity = checkNotNull(monitor.waitForActivityWithTimeout(20_000))
+                                    check(activity !== original)
+                                } finally {
+                                    removeMonitor(monitor)
+                                }
+                                field(draft)
+                                expectRows(target)
+                            }
+                            "stale" -> {
+                                expected = checkNotNull(library.updateCloudBookmarkLabel(book.id, target, "Renamed remotely", owner))
+                                reject(R.string.annotation_page_note_changed)
+                                expectRows(expected)
+                            }
+                        }
+                        if (scenario == "stale") click(R.string.cancel) else {
+                            click(R.string.save)
+                            click(R.string.close)
+                        }
+                        waitForReaderView(activity, "reading window after page note $scenario") { activity.takeIf { it.hasWindowFocus() } }
+                        expectRows(expected)
+                        check(multilingualFolio(activity, 2) == folio && position() == anchor)
+                        check(library.file(book).readBytes().contentEquals(bytes))
+                        sendStatus(1, Bundle().apply {
+                            putString("stream", "\nPAGE NOTE PASS $scenario folio=2 sourcePage=${target.page + 1} slot=${target.slot} offset=$offset\n")
+                        })
+                    }
+                } finally {
+                    if (activity !== original) {
+                        runOnMainSync { activity.finish() }
+                        waitForIdleSync()
+                    }
+                }
+            }
+        }
     }
 
     private fun verifyBookmarkMigration() {

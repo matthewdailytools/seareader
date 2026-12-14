@@ -1,0 +1,65 @@
+package com.matthewdailytools.seareader
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.widget.EditText
+
+// Retain only values across a configuration change. Neither the old window nor the note
+// text belongs in the activity's saved-state bundle.
+internal data class PageNoteDraft(
+    val bookId: String,
+    val target: PageMark,
+    val creating: Boolean,
+    val text: String = target.note,
+    val start: Int = -1,
+    val end: Int = -1
+)
+
+internal class PageNoteEditor(
+    private val activity: Activity,
+    private val draft: PageNoteDraft
+) {
+    private val field = EditText(activity).apply {
+        setHint(R.string.annotation_page_note)
+        setText(draft.text)
+        if (draft.start in 0..length() && draft.end in 0..length()) setSelection(draft.start, draft.end)
+    }
+    private val dialog = AlertDialog.Builder(activity)
+        .setTitle(if (draft.creating) R.string.annotation_add_bookmark else R.string.annotation_edit_note)
+        .setView(field)
+        .setNegativeButton(R.string.cancel, null)
+        .setPositiveButton(R.string.save, null)
+        .create()
+    private var failure: AlertDialog? = null
+
+    fun snapshot(): PageNoteDraft? = if (dialog.isShowing) {
+        draft.copy(text = field.text.toString(), start = field.selectionStart, end = field.selectionEnd)
+    } else null
+
+    fun show(library: Library, onClosed: () -> Unit, onSaved: () -> Unit) {
+        dialog.setOnDismissListener { onClosed() }
+        dialog.show()
+        // A default positive listener always dismisses the dialog, even when SQLite rejects the edit.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val error = try {
+                if (library.savePageNote(draft.bookId, draft.target, draft.creating, field.text.toString().trim())) {
+                    null
+                } else R.string.annotation_page_note_changed
+            } catch (_: Exception) {
+                R.string.annotation_save_failed
+            }
+            if (error == null) {
+                dialog.dismiss()
+                onSaved()
+            } else {
+                failure = AlertDialog.Builder(activity).setTitle(R.string.annotations)
+                    .setMessage(error).setPositiveButton(R.string.ok, null).show()
+            }
+        }
+    }
+
+    fun dismiss() {
+        failure?.dismiss()
+        dialog.dismiss()
+    }
+}

@@ -2337,6 +2337,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 completed = set(re.findall(r"^READER BOOKMARK PASS (\S+) ", output, re.MULTILINE))
                 if completed != {"TXT", "EPUB", "PDF", "v29"}:
                     raise RuntimeError(f"{key} did not verify bookmarks in all three reader formats and v29 migration")
+                drafts = set(re.findall(r"^PAGE NOTE PASS (\S+) ", output, re.MULTILINE))
+                if drafts != {"retry", "recreate", "stale"}:
+                    raise RuntimeError(f"{key} did not verify page note retry, recreation and stale edits: {drafts}")
                 if not reader_interactions:
                     return
                 run(*adb, "shell", "pm", "clear", APP)
@@ -2926,7 +2929,7 @@ def main():
     modes.add_argument("--directory-scroll-only", action="store_true",
                        help="Verify current and browsed chapters in a long compact or docked native directory")
     modes.add_argument("--reader-bookmark-controls-only", action="store_true",
-                       help="Verify keyboard and touch bookmarks keep reading positions and page notes")
+                       help="Verify native bookmarks and page-note drafts across write failure, recreation and concurrent changes")
     modes.add_argument("--selected-text-find-only", action="store_true",
                        help="Verify literal native selected-text Find and exact return for text, EPUB and PDF")
     modes.add_argument("--selection-copy-with-source-only", action="store_true",

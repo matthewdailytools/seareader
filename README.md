@@ -46,6 +46,8 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 两个多语言脚本都支持 `--device both --directory-scroll-only`。用 52 章 TXT 验证目录能显示当前章节、再次打开时恢复上次浏览的章节，滚动目录不改变正文位置。Android 平板还会在停靠目录和窄窗弹窗之间切换。
 
+用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only` 检查键盘、触摸书签和页笔记。测试在临时书库拒绝一次写入，核对草稿、重试结果及相邻笔记。另测系统重建页面及保存前云端名称发生变化。
+
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --direction-only` 复验日文左起、右起竖排和混排章节的翻页方向。两册竖排书还会查找末句、旋转屏幕、跳回首页并两次返回，逐步核对原文偏移和屏幕内的高亮。
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --vertical-find-rotation-only` 在 iPhone、iPad 复验两种日文竖排的相邻匹配、旋转、返回和清除。随后手选连续滚动，从第二章横滑回第一章。样书直接放入临时书库，前后校验文件字节及批注。

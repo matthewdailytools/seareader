@@ -930,6 +930,18 @@ class Library(
             SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    internal fun savePageNote(id: String, target: PageMark, creating: Boolean, note: String): Boolean = bookTransaction {
+        // A sync or re-import can replace a slot while the editor is open. Compare and write atomically.
+        val current = pageMarks(this, id, target.page).firstOrNull { it.slot == target.slot }
+        if (current != target.takeUnless { creating }) return@bookTransaction false
+        if (!target.bookmarked && note.isEmpty()) {
+            delete("page_marks", "book_id = ? AND page = ? AND slot = ?", markKey(id, target)) == 1
+        } else {
+            insertMark(this, id, target.copy(note = note), SQLiteDatabase.CONFLICT_REPLACE)
+            true
+        }
+    }
+
     fun bookmarkAt(id: String, page: Int, offset: Int?, pageStart: Int?): Boolean =
         pageMarks(readableDatabase, id, page).any { it.bookmarked && sameMarkOffset(it, offset, pageStart) }
 
