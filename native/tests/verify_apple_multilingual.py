@@ -1051,7 +1051,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         prepare_shelf_drop_files(device, app, samples)
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
-    elif geometry_mode or mode in ("home-resume", "shelf-arrival-expiry", "chapter-reading-order",
+    elif geometry_mode or mode in ("home-resume", "shelf-arrival-expiry", "continuous-source-sync", "chapter-reading-order",
                  "progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "pdf-find-step", "epub-find-step", "epub-printed-find",
@@ -1092,10 +1092,21 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book, = index["books"]
         book["epubReadingLayout"] = "连续滚动"
         index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
+    if mode == "continuous-source-sync":
+        root = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
+        index = root / "Library/Application Support/SeaReader/library.json"
+        library = json.loads(index.read_text())
+        for book in library["books"]:
+            # As after a remote change, there is no device-specific viewport. Both
+            # targets are in the middle of a line, well below the start of a block.
+            txt = book["format"] == "TXT"
+            book.update(location=1 if txt else 2,
+                        sourcePosition=dict(chapter=0 if txt else 2, offset=1963 if txt else 563))
+        index.write_text(json.dumps(library, ensure_ascii=False))
     shelf_exchange = None
     if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note", "authored-vertical-note",
                 "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note", "fixed-svg-note",
-                "fixed-svg-accessibility", "fixed-epub-selection", "shelf-arrival-expiry"):
+                "fixed-svg-accessibility", "fixed-epub-selection", "shelf-arrival-expiry", "continuous-source-sync"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -1106,7 +1117,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
-    if geometry_mode or mode in ("directory-scroll", "shelf-drop", "shelf-arrival-expiry",
+    if geometry_mode or mode in ("directory-scroll", "shelf-drop", "shelf-arrival-expiry", "continuous-source-sync",
                  "chapter-reading-order", "series-overview", "selection-note-retry",
                  "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility",
@@ -1160,6 +1171,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "series-overview": "testSeriesOverviewRestoresViewportThroughVolumeAndColdReturn",
         "home-resume": "testHomeResumeCardsAndReturn",
         "shelf-arrival-expiry": "testHomeArrivalExpiryAcrossColdLaunches",
+        "continuous-source-sync": "testContinuousSourceSync",
         "chapter-reading-order": "testChapterReadingOrder",
         "big5": "testBig5ManualEncodingSurvivesColdReopen",
         "direction": "testReadingPageEdges",
@@ -1427,6 +1439,20 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book, = json.loads((shelf / "library.json").read_text())["books"]
         if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
             raise RuntimeError(f"{label} changed the original EPUB during chapter traversal")
+        return
+    if mode == "continuous-source-sync":
+        saved = re.findall(r"^APPLE_MULTILINGUAL_CONTINUOUS_SYNC (TXT|EPUB) (\d+) (\d+)", output, re.MULTILINE)
+        if len(saved) != 2 or {row[0] for row in saved} != {"TXT", "EPUB"}:
+            raise RuntimeError(f"{label} did not verify both continuous anchors: {saved}")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        books = json.loads((shelf / "library.json").read_text())["books"]
+        for sample in samples:
+            fmt = sample.suffix[1:].upper()
+            book, = (row for row in books if row["format"] == fmt)
+            _, chapter, offset = next(row for row in saved if row[0] == fmt)
+            if (book["sourcePosition"] != dict(chapter=int(chapter), offset=int(offset)) or
+                    (shelf / book["filename"]).read_bytes() != sample.read_bytes()):
+                raise RuntimeError(f"{label} changed the {fmt} anchor or original on cold resume")
         return
     if mode == "shelf-arrival-expiry":
         stages = re.findall(r"^APPLE_MULTILINGUAL_ARRIVAL_PASS (\S+)", output, re.MULTILINE)
@@ -1765,6 +1791,8 @@ def main():
                        help="Step through PDF text matches across native result batches and restore reader history")
     modes.add_argument("--chapter-reading-order-only", dest="mode", action="store_const", const="chapter-reading-order",
                        help="Check numbered EPUB lines across a short middle chapter in paged and continuous layouts")
+    modes.add_argument("--continuous-source-sync-only", dest="mode", action="store_const", const="continuous-source-sync",
+                       help="Verify continuous TXT and EPUB source anchors after remote restore, scrolling and cold launch")
     modes.add_argument("--epub-printed-find-only", dest="mode", action="store_const", const="epub-printed-find",
                        help="Find original EPUB page labels alongside page shortcuts and literal text matches")
     modes.add_argument("--fixed-epub-preview-search-only", dest="mode", action="store_const", const="fixed-epub-preview-search",
@@ -1945,9 +1973,11 @@ def main():
             samples = [svg]
         if args.mode == "epub-find-step":
             samples = epub_find_step_fixtures(fixtures)
-        if args.mode == "chapter-reading-order":
+        if args.mode in ("continuous-source-sync", "chapter-reading-order"):
             from FormatFeed.printed_find_fixtures import write_continuous_source_fixtures
-            samples = write_continuous_source_fixtures(fixtures)[1:]
+            samples = write_continuous_source_fixtures(fixtures)
+            if args.mode == "chapter-reading-order":
+                samples = samples[1:]
         if args.mode == "epub-printed-find":
             from FormatFeed.printed_find_fixtures import write_printed_find_fixtures
             samples = write_printed_find_fixtures(fixtures)

@@ -196,7 +196,7 @@ final class MultilingualReadingTests: XCTestCase {
         print("APPLE_MULTILINGUAL_FILES_BATCH_SELECTED \(files.count)")
     }
 
-    private func requestShelfDirectory(_ key: String) throws -> URL {
+    func requestShelfDirectory(_ key: String) throws -> URL {
         let exchangePath = try XCTUnwrap(ProcessInfo.processInfo.environment["SEAREADER_TEST_SHELF_EXCHANGE"])
         let exchange = URL(fileURLWithPath: exchangePath, isDirectory: true)
         let response = exchange.appendingPathComponent("\(key).txt")

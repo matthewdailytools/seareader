@@ -1818,6 +1818,7 @@ struct MobileReader: View {
     @State private var pagedRestorePending = false
     @State private var continuousPhase = ScrollPhase.idle
     @State private var textScrollInteracted = false
+    @State private var pendingScrollSave: Task<Void, Never>?
     @State private var continuousOffset: CGFloat = 0
     @State private var continuousRenderedWidth: CGFloat = 0
     @State private var continuousRow: ContinuousRow?
@@ -2254,6 +2255,7 @@ struct MobileReader: View {
         }
         .onDisappear {
             MobileReadingDisplay.shared.release(readingDisplayID)
+            pendingScrollSave?.cancel()
             cancelBodyFontPinch()
             bodyFontCommit = nil
             if !closingReader, item.book != nil { saveReaderPosition() }
@@ -3037,6 +3039,7 @@ struct MobileReader: View {
 
     private func installReader(_ loaded: ReaderDocument, pages index: MobilePages, returningTo: MobileBook? = nil) {
         let book = returningTo ?? item.book
+        pendingScrollSave?.cancel()
         textScrollInteracted = false
         if let preview = initialPreviewPosition, book == nil {
             position = preview.index(in: index)
@@ -4470,7 +4473,12 @@ struct MobileReader: View {
                                     guard atTop else { return }
                                     if panel == nil {
                                         let origin = ContinuousOrigin(page: index, fraction: min(1, max(0, -frame.minY / frame.height)))
-                                        if continuousOrigin != origin { continuousOrigin = origin }
+                                        if continuousOrigin != origin {
+                                            continuousOrigin = origin
+                                            if textScrollInteracted && continuousPhase == .idle {
+                                                scheduleScrollSave()
+                                            }
+                                        }
                                     }
                                     guard !blocksPinchCompanions, index != position, scope == nil || panel == nil,
                                           continuousPhase == .interacting || continuousPhase == .decelerating else { return }
@@ -4532,6 +4540,8 @@ struct MobileReader: View {
                         $0.page == position && $0.anchor == sourceAnchor ? $0 : nil
                     }
                     guard widthDependent || text != nil else { return }
+                    textScrollInteracted = false
+                    pendingScrollSave?.cancel()
                     let fraction = text?.fraction ?? (origin?.page == position ? origin?.fraction ?? 0 : 0)
                     continuousReturn = ContinuousOrigin(page: position, fraction: fraction, textProgress: text)
                     continuousRow = nil
@@ -4641,14 +4651,31 @@ struct MobileReader: View {
 
     private func recordTextScrollPhase(_ phase: ScrollPhase, document: ReaderDocument, scrollingPane: Bool) {
         guard isScrolling == scrollingPane else { return }
+        pendingScrollSave?.cancel()
         if phase == .interacting, panel == nil, !blocksPinchCompanions,
            document.hasAuthoredReadingFlow || (scrollingPane && supportsMeasuredText(document)) {
             textScrollInteracted = true
             retainedTextPosition = nil
             if scrollingPane { continuousReturn = nil }
         } else if phase == .idle {
+            if scrollingPane && textScrollInteracted && supportsMeasuredText(document) {
+                // The embedded iPad reader can report idle before TextKit has the
+                // final coordinates. Keep the gesture until the last row settles.
+                scheduleScrollSave()
+                return
+            }
             saveReaderPosition()
             textScrollInteracted = false
+        }
+    }
+
+    private func scheduleScrollSave() {
+        pendingScrollSave?.cancel()
+        pendingScrollSave = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+            guard !Task.isCancelled, textScrollInteracted, canObserveReaderViewport,
+                  continuousReturn == nil, isScrolling, panel == nil else { return }
+            saveReaderPosition()
         }
     }
 
@@ -5498,7 +5525,10 @@ struct MobileReader: View {
         let scrolling = document.map { isScrolling($0, at: entry.chapter) } ?? false
         let oldScrollState = document.flatMap { document in sourceAnchor.flatMap { flow(for: document).scrollChapters(at: $0.chapter) } }
         let newScrollState = document.flatMap { flow(for: $0).scrollChapters(at: entry.chapter) }
-        if userScrolledPage != index { textScrollInteracted = false }
+        if userScrolledPage != index {
+            pendingScrollSave?.cancel()
+            textScrollInteracted = false
+        }
         if oldScrollState != newScrollState || !scrolling {
             continuousOrigin = nil
             continuousRow = nil
@@ -5614,6 +5644,9 @@ struct MobileReader: View {
            let document, let pages, pages.entries.indices.contains(position), let progress = textProgress {
             let entry = pages.entries[position]
             if document.chapters[entry.chapter].writingMode == .horizontal {
+                // A temporarily detached text view cannot supply a line. Keep
+                // the prior checkpoint intact until the next measurement.
+                guard progress.visibleText != nil else { return }
                 let updated = progress.recordingUserScroll(in: entry)
                 sourceAnchor = updated.anchor
                 textProgress = updated

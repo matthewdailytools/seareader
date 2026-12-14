@@ -40,6 +40,10 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --shelf-arrival-expiry-only` 或 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-arrival-expiry-only` 复验「今日上架」。测试只调整临时书库的首次入库时间。手机和平板分别检查冷启动、首页保持在前台跨过入库后第 24 小时的到期点时标签与置前同时取消，以及再次启动后的顺序。
 
+两个多语言验收脚本均可加 `--device both --continuous-source-sync-only` 复验 TXT 与横排 EPUB 的段内续读。测试从一行中间的原文位置开始，滚动后清除本机视口，再按原文位置重开。使用隔离书库，无需 WorkOS 账号。
+
+使用 `--device both --chapter-reading-order-only` 可复验三章 EPUB。单页、双页分别按屏核对 208 个正文标记，翻回时逐屏比对。连续滚动检查只有一行的中间章和前后两章能否双向衔接。
+
 复验阅读位置冲突时，Apple 运行 `python3 -B native/tests/verify_apple_workos.py --progress-review`，Android 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only`。两者使用隔离会话和模拟同步服务。真实 WorkOS 注册登录及回调配置见[官网联调说明](website/README.md#本地-workos-登录)。
 
 Apple 在处理冲突后保持账户页打开，从系统分享面板导入云端书架正在等待的 EPUB，检查回到原页后是否出现「上传原书」，且未自动上传。Android 在下载单本原书或接收进度后检查首页书卡与续读操作，并模拟原书已入库而进度写入失败的情况。
