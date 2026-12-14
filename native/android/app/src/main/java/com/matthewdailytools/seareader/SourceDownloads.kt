@@ -50,9 +50,11 @@ internal class SourceDownloads(
             check(settings.edit().putBoolean("wifi_only", value).commit()) { "无法保存下载网络偏好" }
         }
 
-    fun enqueue(url: URI, name: String): Long = synchronized(entries) {
-        records().firstOrNull { it.url == url && (it.isActive || it.status == DownloadManager.STATUS_SUCCESSFUL) }?.id
-            ?: enqueue(url, name, replacing = null)
+    fun enqueue(url: URI, name: String, reuseFailed: Boolean = false): Long = synchronized(entries) {
+        // Explicit HTML downloads and books must never reuse one another's validation.
+        val matches = records().filter { it.url == url && isHtmlBook(it.name) == isHtmlBook(name) }
+        matches.firstOrNull { it.isActive || it.status == DownloadManager.STATUS_SUCCESSFUL }?.id
+            ?: enqueue(url, name, replacing = if (reuseFailed) matches.firstOrNull()?.id else null)
     }
 
     fun retry(job: Download): Long = synchronized(entries) {

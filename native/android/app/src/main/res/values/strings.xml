@@ -247,6 +247,11 @@
     <string name="download_change_failed">无法更新下载队列。请重试。</string>
     <string name="download_enqueued">已加入下载队列。</string>
     <string name="source_download_action">下载</string>
+    <string name="source_download_options">下载选项，%1$s，%2$s</string>
+    <string name="source_download_cancel">取消下载，%1$s</string>
+    <string name="source_download_preview">下载并预览</string>
+    <string name="source_download_import">下载并导入</string>
+    <string name="source_download_failed">下载失败，请检查链接后重试。</string>
     <string name="source_catalog_action">打开目录</string>
     <string name="source_web_action">打开网页</string>
     <string name="library_empty">暂无书籍</string>

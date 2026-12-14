@@ -247,6 +247,11 @@
     <string name="download_change_failed">Could not update the download queue. Try again.</string>
     <string name="download_enqueued">Added to the download queue.</string>
     <string name="source_download_action">Download</string>
+    <string name="source_download_options">Download options for %1$s, %2$s</string>
+    <string name="source_download_cancel">Cancel download of %1$s</string>
+    <string name="source_download_preview">Download and Preview</string>
+    <string name="source_download_import">Download and Import</string>
+    <string name="source_download_failed">Download failed. Check the link and retry.</string>
     <string name="source_catalog_action">Open Catalog</string>
     <string name="source_web_action">Open Webpage</string>
     <string name="library_empty">No books yet</string>

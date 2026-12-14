@@ -316,6 +316,8 @@ class LibraryTestRunner : Instrumentation() {
                     "shelf-arrival-seed", "shelf-arrival-expire", "shelf-arrival-reopen" ->
                         verifyShelfArrivalScreen(multilingual)
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
+                    "catalog-download-preview", "catalog-download-resume" ->
+                        verifyCatalogDownloads(checkNotNull(catalogRefreshFixture), multilingual == "catalog-download-resume")
                     "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
                     "catalog-offline-seed", "catalog-offline-reopen" ->
                         verifyCatalogOffline(checkNotNull(catalogRefreshFixture), multilingual == "catalog-offline-seed")
@@ -1016,6 +1018,11 @@ class LibraryTestRunner : Instrumentation() {
             runOnMainSync { check(subscription.performClick()) }
 
             val rowName = Regex("Download Volume \\d{2}")
+            fun downloadButton(row: View): Button? = when (row) {
+                is Button -> row
+                is ViewGroup -> row.getChildAt(0) as? Button
+                else -> null
+            }
             fun catalogScroll(label: String): ScrollView {
                 waitForReaderView(owner, label) { view ->
                     (view as? TextView)?.takeIf { it.text.toString() == label && !it.isClickable }
@@ -1024,7 +1031,7 @@ class LibraryTestRunner : Instrumentation() {
                     val scroll = view as? ScrollView ?: return@waitForReaderView null
                     val list = scroll.getChildAt(0) as? ViewGroup ?: return@waitForReaderView null
                     scroll.takeIf { it.height > 0 && (0 until list.childCount).any { index ->
-                        (list.getChildAt(index) as? Button)?.text?.let(rowName::matches) == true
+                        downloadButton(list.getChildAt(index))?.text?.let(rowName::matches) == true
                     } }
                 }
             }
@@ -1036,7 +1043,7 @@ class LibraryTestRunner : Instrumentation() {
                     val viewport = Rect()
                     check(scroll.getGlobalVisibleRect(viewport))
                     for (index in 0 until list.childCount) {
-                        val button = list.getChildAt(index) as? Button ?: continue
+                        val button = downloadButton(list.getChildAt(index)) ?: continue
                         val label = button.text.toString()
                         val bounds = Rect()
                         if (rowName.matches(label) && button.getGlobalVisibleRect(bounds) &&
@@ -1074,6 +1081,158 @@ class LibraryTestRunner : Instrumentation() {
             val edit = settings.edit()
             if (previousDownloads == null) edit.remove(downloads) else edit.putBoolean(downloads, previousDownloads)
             edit.commit()
+        }
+    }
+
+    private fun verifyCatalogDownloads(address: String, resume: Boolean): String {
+        val origin = BookSources.address(address)
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val checkpoint = targetContext.getSharedPreferences("download_preview_checkpoint", Context.MODE_PRIVATE)
+        val queue = SourceDownloads(targetContext)
+        val library = Library(targetContext)
+        if (!resume) {
+            check(settings.edit().putBoolean("source_show_downloads", false)
+                .putBoolean(ShelfDisplaySettings.RESUME_KEY, false).commit())
+            check(targetContext.getSharedPreferences("book_sources", Context.MODE_PRIVATE).edit()
+                .putString(address, "Harbor Subscription").commit())
+        }
+        val owner = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        fun visible(view: View): Int {
+            val rect = Rect()
+            check(view.getGlobalVisibleRect(rect)) { "Expected ${view.contentDescription} to be visible" }
+            return rect.top
+        }
+        fun find(label: String, scroll: Boolean = true): View {
+            val button = waitForReaderView(owner, label, attempts = 200) {
+                it.takeIf { view -> owner.hasWindowFocus() && view.isClickable && view.isEnabled &&
+                    (view.contentDescription?.toString() == label || (view as? Button)?.text?.toString() == label) }
+            }
+            if (scroll) {
+                runOnMainSync { button.requestRectangleOnScreen(Rect(0, 0, button.width, button.height), true) }
+                waitForIdleSync()
+            }
+            return button
+        }
+        fun click(label: String) {
+            val button = find(label)
+            runOnMainSync { visible(button); check(button.performClick()) }
+            waitForIdleSync()
+        }
+        fun options(book: String) = owner.getString(R.string.source_download_options, "Harbor $book", "TXT")
+        fun choose(book: String, action: Int) {
+            click(options(book))
+            chooseVisibleReaderOption(owner.getString(action))
+        }
+        fun pending(book: String) = owner.getString(R.string.source_download_cancel, "Harbor $book")
+        fun acknowledge(resource: Int) {
+            val label = owner.getString(resource)
+            waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.toString() == label }
+            clickAccessibilityNode(owner.getString(R.string.ok))
+            waitForIdleSync()
+        }
+        fun release(book: String) = origin.resolve("/release-$book").toURL().openStream().use { check(it.read() == 'O'.code) }
+        fun job(book: String) = queue.records().single { it.url == origin.resolve("/$book.txt") }
+        fun preview() {
+            waitForReaderView(owner, "ledger preview", attempts = 250) { view ->
+                (view as? TextView)?.takeIf { it.text.contains("blue lantern") && it.getGlobalVisibleRect(Rect()) }
+            }
+            check(library.books().isEmpty())
+            check(targetContext.cacheDir.listFiles().orEmpty().any { it.name.startsWith("seareader-preview-") })
+        }
+        fun returned(): Int {
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            val anchor = find(options("ledger"), scroll = false)
+            waitForIdleSync()
+            var top = 0
+            runOnMainSync { top = visible(anchor) }
+            check(targetContext.cacheDir.listFiles().orEmpty().none { it.name.startsWith("seareader-preview-") })
+            return top
+        }
+        try {
+            if (!resume) {
+                clickMultilingualControl(owner, R.string.sources)
+                click("Harbor Subscription")
+                click("Enter Annex")
+                click("Get ledger")
+                acknowledge(R.string.download_enqueued)
+                val started = job("ledger")
+                val item = find(options("ledger"))
+                var before = 0
+                runOnMainSync { before = visible(item) }
+                choose("ledger", R.string.source_download_preview)
+                find(pending("ledger"))
+                check(job("ledger").id == started.id && started.isActive)
+                release("ledger")
+                preview()
+                val warm = returned()
+                check(kotlin.math.abs(warm - before) <= 2) { "Catalog moved: $before -> $warm" }
+                choose("ledger", R.string.source_download_preview)
+                preview()
+                check(job("ledger").id == started.id)
+                runOnMainSync { check(owner.moveTaskToBack(true)) }
+                repeat(100) {
+                    if (checkpoint.getString("preview", null)?.contains("\"catalog\"") == true) {
+                        return "PASS: catalog download preview joined task ${started.id}, returned y=$before/$warm and saved route"
+                    }
+                    SystemClock.sleep(100)
+                }
+                error("No catalog checkpoint")
+            }
+            preview()
+            val cold = returned()
+            val shared = job("ledger")
+            repeat(2) {
+                choose("ledger", R.string.source_download_import)
+                acknowledge(R.string.added_to_library)
+                check(job("ledger").id == shared.id && job("ledger").libraryBookId == library.books().single().id)
+            }
+            click("Read RSS")
+            choose("direct", R.string.source_download_import)
+            acknowledge(R.string.added_to_library)
+            check(library.books().size == 2 && job("direct").libraryBookId != null)
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            choose("recover", R.string.source_download_import)
+            acknowledge(R.string.source_download_failed)
+            val failed = job("recover")
+            check(failed.status == DownloadManager.STATUS_FAILED)
+            release("recover")
+            click("Get recover")
+            acknowledge(R.string.download_enqueued)
+            val retried = job("recover")
+            check(retried.id != failed.id && retried.queueOrder == failed.queueOrder)
+            awaitDownload(queue, retried.id, DownloadManager.STATUS_SUCCESSFUL)
+            choose("cancel", R.string.source_download_preview)
+            click(pending("cancel"))
+            check(job("cancel").status == SourceDownloads.CANCELLED)
+            release("cancel")
+            choose("leave", R.string.source_download_import)
+            find(pending("leave"))
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            find("Enter Annex")
+            release("leave")
+            awaitDownload(queue, job("leave").id, DownloadManager.STATUS_SUCCESSFUL)
+            click("Enter Annex")
+            find(options("leave"))
+            SystemClock.sleep(1300)
+            check(library.books().size == 2 && job("leave").libraryBookId == null && job("recover").libraryBookId == null)
+            check(job("cancel").status == SourceDownloads.CANCELLED)
+            val url = origin.resolve("/same")
+            val html = queue.enqueue(url, "Web.html")
+            awaitDownload(queue, html, DownloadManager.STATUS_SUCCESSFUL)
+            val epub = queue.enqueue(url, "Book.epub", reuseFailed = true)
+            check(epub != html)
+            awaitDownload(queue, epub, DownloadManager.STATUS_FAILED)
+            check(queue.records().single { it.id == epub }.rejection == SourceDownloads.Rejection.UNEXPECTED_HTML)
+            check(queue.enqueue(url, "Page.xhtml") == html && queue.open(html).use { it.read() } == '<'.code)
+            return "PASS: catalog download resume at y=$cold, RSS/OPDS import, retry, cancel, leave and HTML isolation"
+        } finally {
+            library.close()
+            if (resume) {
+                runOnMainSync { owner.finish() }
+                queue.records().filter { it.url.authority == origin.authority }.forEach { queue.remove(it.id) }
+                CatalogStore(targetContext).remove(address)
+            }
         }
     }
 

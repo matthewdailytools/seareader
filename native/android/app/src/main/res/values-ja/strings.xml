@@ -247,6 +247,11 @@
     <string name="download_change_failed">ダウンロードキューを更新できません。再試行してください。</string>
     <string name="download_enqueued">ダウンロードキューに追加しました。</string>
     <string name="source_download_action">ダウンロード</string>
+    <string name="source_download_options">ダウンロードオプション、%1$s、%2$s</string>
+    <string name="source_download_cancel">ダウンロードをキャンセル、%1$s</string>
+    <string name="source_download_preview">ダウンロードしてプレビュー</string>
+    <string name="source_download_import">ダウンロードして読み込む</string>
+    <string name="source_download_failed">ダウンロードできませんでした。リンクを確認して再試行してください。</string>
     <string name="source_catalog_action">カタログを開く</string>
     <string name="source_web_action">ウェブページを開く</string>
     <string name="library_empty">本がありません</string>

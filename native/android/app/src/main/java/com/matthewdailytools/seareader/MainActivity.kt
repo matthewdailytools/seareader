@@ -135,6 +135,12 @@ class MainActivity : Activity() {
     private var downloadsScrollY = 0
     private var showingDownloads = false
     private var sourcePending = false
+    private enum class CatalogAction { PREVIEW, IMPORT }
+    private class CatalogDownload(val id: Long, val page: CatalogPage, val origin: SourceFocusTarget, val action: CatalogAction) {
+        var importing = false
+    }
+    @Volatile private var catalogDownload: CatalogDownload? = null
+    private val catalogDownloadRows = mutableListOf<(CatalogDownload?) -> Unit>()
     private enum class ReadingFilter(val titleResource: Int) {
         WANT_TO_READ(R.string.shelf_want_to_read), FINISHED(R.string.shelf_finished)
     }
@@ -626,10 +632,12 @@ class MainActivity : Activity() {
                 it.optInt("queueY").coerceAtLeast(0), TextEncoding.fromStored(it.optString("encoding")),
                 it.optBoolean("keepVerticalRuns"), it.optString("readingLayoutOverride").ifEmpty { null })
         }
+        val catalogPath = state?.getBundle("catalogNavigation") ?: checkpoint?.optJSONArray("catalog")?.let(::restorePreviewCatalog)
+        if (preview != null && catalogPath != null) showingDownloads = false
         downloadReturn = state?.getBundle("downloadReturn")?.let {
             DownloadViewport(it.getLong("jobId"), it.getInt("top"), it.getInt("scrollY"),
                 DownloadFocus.entries.firstOrNull { action -> action.name == it.getString("focus") })
-        } ?: checkpoint?.let {
+        } ?: checkpoint?.takeIf { catalogPath == null }?.let {
             DownloadViewport(it.getLong("id"), it.optInt("queueTop"), it.optInt("queueY"),
                 if (checkpointBook == null) DownloadFocus.PREVIEW else DownloadFocus.OPEN_BOOK)
         }
@@ -641,8 +649,8 @@ class MainActivity : Activity() {
         } else null
         val resumeViewport = resumeBook?.let(::restoreLibraryReaderShelf)
         showShelf(viewport, preview?.queueY, downloadReturn)
-        if (tab == 2 && catalogPage == null && preview == null && downloadReturn == null) {
-            state?.getBundle("catalogNavigation")?.let(::reopenCatalogNavigation)
+        if (tab == 2 && catalogPage == null && downloadReturn == null) {
+            catalogPath?.let(::reopenCatalogNavigation)
         }
         if (state == null && checkpoint == null) {
             if (resumeBook != null) {
@@ -752,11 +760,45 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun saveCatalogNavigation(): Bundle? {
+    private fun catalogPath(): List<CatalogCheckpoint> {
         val pages = catalogPage?.let { current -> catalogBack + current }
-        val checkpoints = if (pages.isNullOrEmpty()) restoringCatalog
+        return if (pages.isNullOrEmpty()) restoringCatalog
             else if (pages.size <= 16) pages.map(::CatalogCheckpoint)
             else (listOf(pages.first()) + pages.takeLast(15)).map(::CatalogCheckpoint)
+    }
+
+    // A restored preview keeps its navigation, never a pending automatic import.
+    private fun CatalogCheckpoint.previewCheckpoint() = JSONObject().apply {
+        put("address", address)
+        put("scrollY", scrollY)
+        put("anchorTitle", anchorTitle)
+        viewport?.let { put("entryIndex", it.entryIndex).put("top", it.top) }
+        returnFocus?.takeIf { it.control.entryTitle.orEmpty().length <= 512 }?.let {
+            put("focus", it.control.address).put("title", it.control.entryTitle)
+                .put("occurrence", it.control.occurrence).put("mode", it.mode.name)
+        }
+    }
+
+    private fun restorePreviewCatalog(pages: JSONArray): Bundle? {
+        if (pages.length() !in 1..16) return null
+        return Bundle().apply {
+            putInt("count", pages.length())
+            for (index in 0 until pages.length()) {
+                val page = pages.optJSONObject(index) ?: return null
+                val focus = SourceFocusMode.entries.firstOrNull { it.name == page.optString("mode") }
+                val viewport = page.optInt("entryIndex", -1).takeIf { it >= 0 }?.let { CatalogViewport(it, page.optInt("top")) }
+                val checkpoint = CatalogCheckpoint(page.optString("address"), page.optInt("scrollY"), viewport,
+                    page.optString("anchorTitle").ifEmpty { null }, focus?.let {
+                        SourceFocusTarget(SourceControl(page.optString("focus"), page.optString("title").ifEmpty { null },
+                            page.optInt("occurrence")), it)
+                    })
+                putBundle(index.toString(), checkpoint.save())
+            }
+        }
+    }
+
+    private fun saveCatalogNavigation(): Bundle? {
+        val checkpoints = catalogPath()
         if (checkpoints.isEmpty()) return null
         return Bundle().apply {
             putInt("count", checkpoints.size)
@@ -911,6 +953,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         if (cloudAccountPanel.isInitialized()) cloudAccountPanel.value.pause()
+        abandonCatalogDownload()
         foreground = false
         cancelReaderFindStep()
         stopReadingDisplay()
@@ -978,19 +1021,27 @@ class MainActivity : Activity() {
     private fun checkDownloads() {
         if (!foreground || downloadPollRunning) return
         downloadPollRunning = true
+        val request = catalogDownload
         worker.execute {
             val snapshot = runCatching { downloads.snapshot() }.getOrNull()
             runOnUiThread {
                 downloadPollRunning = false
-                if (!foreground || isDestroyed || isFinishing || snapshot == null) return@runOnUiThread
+                if (!foreground || isDestroyed || isFinishing) return@runOnUiThread
+                if (snapshot == null) {
+                    if (catalogDownload != null) scheduleDownloadCheck()
+                    return@runOnUiThread
+                }
                 val (checked, active) = snapshot
+                if (request != null && request === catalogDownload && !request.importing) {
+                    finishCatalogDownload(request, checked.firstOrNull { it.id == request.id })
+                }
                 if (tab == 2 && sourceCatalog == null && showingDownloads && document == null &&
                     !opening && checked != renderedDownloads) {
                     showShelf(sourceY = sourceScroll?.scrollY ?: 0)
                 }
                 if (resumeDownloadMonitor && active) DownloadMonitorService.start(this)
                 resumeDownloadMonitor = false
-                if (active) scheduleDownloadCheck()
+                if (active || catalogDownload != null) scheduleDownloadCheck()
             }
         }
     }
@@ -1297,6 +1348,7 @@ class MainActivity : Activity() {
             }
             document != null -> leaveReader()
             tab == 2 && catalogPage != null -> {
+                abandonCatalogDownload()
                 val parent = catalogBack.removeLastOrNull()
                 catalogPage = parent
                 val focus = if (parent == null) subscriptionReturnFocus.also { subscriptionReturnFocus = null }
@@ -1449,6 +1501,7 @@ class MainActivity : Activity() {
         shelfSelectionBar = null
         shelfSeriesKeys = emptyList()
         sourceScroll = null
+        catalogDownloadRows.clear()
         shelfSnapshotTime = null
         val railWidth = navigationRailWidth()
         shelfWindowWidth = resources.configuration.screenWidthDp
@@ -2423,6 +2476,7 @@ class MainActivity : Activity() {
             showShelf()
             return
         }
+        abandonCatalogDownload()
         cancelReaderOpen()
         if (tab in 0..1) {
             val viewport = captureShelf()
@@ -2546,7 +2600,7 @@ class MainActivity : Activity() {
     private fun showSources(content: LinearLayout, sourceY: Int, downloadViewport: DownloadViewport?, sourceFocus: SourceFocusTarget?) {
         var returnAnchor: View? = null
         var returnFocus: View? = null
-        var sourceReturnControl: Button? = null
+        var sourceReturnControl: View? = null
         val shownPage = catalogPage
         val catalog = shownPage?.catalog
         val catalogViewport = shownPage?.viewport
@@ -2798,12 +2852,21 @@ class MainActivity : Activity() {
                 catalogAnchors.add(heading)
                 list.addView(heading)
                 if (entry.links.isEmpty()) list.addView(label(getString(R.string.no_links), 14))
-                entry.links.forEach { link ->
+                entry.links.forEach linkRow@{ link ->
                     val title = link.title ?: getString(when (link.action) {
                         CatalogLink.Action.DOWNLOAD -> R.string.source_download_action
                         CatalogLink.Action.CATALOG -> R.string.source_catalog_action
                         CatalogLink.Action.WEB -> R.string.source_web_action
                     })
+                    if (link.action == CatalogLink.Action.DOWNLOAD) {
+                        val key = SourceControl(link.url.toString(), entry.title)
+                        val occurrence = occurrences.getOrDefault(key, 0)
+                        occurrences[key] = occurrence + 1
+                        val control = key.copy(occurrence = occurrence)
+                        val options = catalogDownloadRow(list, shownPage, link, title, control)
+                        if (sourceFocus?.control == control) sourceReturnControl = options
+                        return@linkRow
+                    }
                     list.addView(styledButton(title).apply {
                         when (link.action) {
                             CatalogLink.Action.CATALOG -> {
@@ -2817,14 +2880,7 @@ class MainActivity : Activity() {
                                 try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.url.toString()))) }
                                 catch (_: Exception) { alert(getString(R.string.sources), getString(R.string.source_web_failed)) }
                             }
-                            CatalogLink.Action.DOWNLOAD -> setOnClickListener {
-                                try {
-                                    downloads.enqueue(link.url, link.filename)
-                                    DownloadMonitorService.start(this@MainActivity)
-                                    scheduleDownloadCheck()
-                                    alert(getString(R.string.downloads), getString(R.string.download_enqueued))
-                                } catch (_: Exception) { alert(getString(R.string.downloads), getString(R.string.download_change_failed)) }
-                            }
+                            CatalogLink.Action.DOWNLOAD -> Unit
                         }
                     })
                 }
@@ -2891,6 +2947,111 @@ class MainActivity : Activity() {
                     target?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
                 }
             }
+        }
+    }
+
+    private fun catalogDownloadRow(list: LinearLayout, page: CatalogPage, link: CatalogLink, title: String,
+                                   control: SourceControl): ImageButton {
+        val format = link.filename.substringAfterLast('.').uppercase()
+        val label = getString(R.string.source_download_options, control.entryTitle, format)
+        val options = iconButton(label, R.drawable.ic_source_more)
+        val plain = button(title) { beginCatalogDownload(page, link, control, options, null) }
+        list.addView(row().apply {
+            setPadding(0, 0, 0, 0)
+            addView(plain, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(options, LinearLayout.LayoutParams(dp(48), dp(48)))
+        })
+        val update: (CatalogDownload?) -> Unit = { pending ->
+            val selected = pending?.origin?.control == control
+            val cancel = selected && pending?.importing == false
+            options.isEnabled = !sourcePending && (pending == null || cancel)
+            options.setImageResource(if (cancel) android.R.drawable.ic_menu_close_clear_cancel else R.drawable.ic_source_more)
+            options.contentDescription = if (cancel) getString(R.string.source_download_cancel, control.entryTitle) else label
+            options.tooltipText = options.contentDescription
+            plain.isEnabled = !selected
+            plain.text = if (cancel) getString(R.string.downloading) else title
+        }
+        catalogDownloadRows.add(update)
+        update(catalogDownload)
+        options.setOnClickListener {
+            val pending = catalogDownload
+            if (pending != null) {
+                if (pending.origin.control != control || pending.importing) return@setOnClickListener
+                abandonCatalogDownload()
+                try {
+                    if (downloads.records().any { it.id == pending.id && it.isActive }) downloads.cancel(pending.id)
+                } catch (_: Exception) { alert(getString(R.string.downloads), getString(R.string.download_change_failed)) }
+                scheduleDownloadCheck()
+                return@setOnClickListener
+            }
+            PopupMenu(this, options).apply {
+                menu.add(R.string.source_download_preview).setOnMenuItemClickListener {
+                    beginCatalogDownload(page, link, control, options, CatalogAction.PREVIEW)
+                    true
+                }
+                menu.add(R.string.source_download_import).setOnMenuItemClickListener {
+                    beginCatalogDownload(page, link, control, options, CatalogAction.IMPORT)
+                    true
+                }
+                show()
+            }
+        }
+        return options
+    }
+
+    private fun beginCatalogDownload(page: CatalogPage, link: CatalogLink, control: SourceControl,
+                                     button: ImageButton, action: CatalogAction?) {
+        if (!foreground || tab != 2 || catalogPage !== page || opening || document != null ||
+            (action != null && (catalogDownload != null || sourcePending))) return
+        try {
+            val id = downloads.enqueue(link.url, link.filename, reuseFailed = true)
+            if (action == null) {
+                alert(getString(R.string.downloads), getString(R.string.download_enqueued))
+            } else {
+                val mode = if (button.isAccessibilityFocused) SourceFocusMode.ACCESSIBILITY else SourceFocusMode.KEYBOARD
+                catalogDownload = CatalogDownload(id, page, SourceFocusTarget(control, mode), action)
+                catalogDownloadRows.forEach { it(catalogDownload) }
+            }
+            DownloadMonitorService.start(this)
+            scheduleDownloadCheck()
+        } catch (_: Exception) { alert(getString(R.string.downloads), getString(R.string.download_change_failed)) }
+    }
+
+    // The queue survives navigation. A one-shot action belongs only to its visible catalog.
+    private fun abandonCatalogDownload() {
+        if (catalogDownload == null) return
+        catalogDownload = null
+        catalogDownloadRows.forEach { it(null) }
+    }
+
+    private fun finishCatalogDownload(request: CatalogDownload, job: SourceDownloads.Download?) {
+        if (tab != 2 || catalogPage !== request.page || sourcePending || document != null || opening) {
+            abandonCatalogDownload()
+            return
+        }
+        if (job?.isActive == true) return
+        if (job == null || job.status != DownloadManager.STATUS_SUCCESSFUL) {
+            abandonCatalogDownload()
+            if (job?.status != SourceDownloads.CANCELLED) {
+                val message = when (job?.rejection) {
+                    SourceDownloads.Rejection.UNEXPECTED_HTML -> R.string.download_rejected_html
+                    SourceDownloads.Rejection.TOO_LARGE -> R.string.download_rejected_size
+                    SourceDownloads.Rejection.EMPTY -> R.string.download_rejected_empty
+                    null -> R.string.source_download_failed
+                }
+                alert(getString(R.string.downloads), getString(message))
+            }
+            return
+        }
+        if (request.action == CatalogAction.PREVIEW) {
+            abandonCatalogDownload()
+            request.page.returnFocus = request.origin
+            val preview = PreviewResume(job.id, 0, null, request.page.scrollY, keepVerticalRunsTogether = true)
+            openReader(job.name, null, preview = preview) { downloads.copyPreview(job.id, cacheDir) }
+        } else {
+            request.importing = true
+            catalogDownloadRows.forEach { it(request) }
+            importDownload(job, request)
         }
     }
 
@@ -3003,6 +3164,7 @@ class MainActivity : Activity() {
 
     private fun openCatalog(address: String, subscribe: Boolean = false, reload: Boolean = false, origin: SourceFocusTarget? = null) {
         if (sourcePending) return
+        abandonCatalogDownload()
         sourcePending = true
         val parent = catalogPage
         showShelf(sourceY = sourceScroll?.scrollY ?: 0)
@@ -3051,14 +3213,22 @@ class MainActivity : Activity() {
         else -> getString(R.string.source_load_failed)
     }
 
-    private fun importDownload(job: SourceDownloads.Download) {
+    private fun importDownload(job: SourceDownloads.Download, request: CatalogDownload? = null) {
         worker.execute {
+            if (request != null && request !== catalogDownload) return@execute
             val result = runCatching {
                 val book = downloads.open(job.id).use { library.importBook(job.name, it) }
                 runCatching { downloads.recordImport(job.id, book.id) }.isSuccess
             }
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
+                if (request != null) {
+                    if (request !== catalogDownload) {
+                        if (result.isSuccess) refreshTransferredBooks()
+                        return@runOnUiThread
+                    }
+                    abandonCatalogDownload()
+                }
                 result.onSuccess { tracked ->
                     refreshTransferredBooks()
                     val message = if (tracked) R.string.added_to_library else R.string.download_change_failed
@@ -3889,6 +4059,7 @@ class MainActivity : Activity() {
                     readerBook?.let(::saveLibraryReaderShelf)
                     shelfScroll = null
                     sourceScroll = null
+                    catalogDownloadRows.clear()
                     shelfItems = emptyList()
                     current = readerBook
                     if (book != null && encodingSwitch != null && encodingSwitches.remove(book.id, encodingSwitch)) {
@@ -4054,6 +4225,10 @@ class MainActivity : Activity() {
             .put("contents", dockedContents)
             .put("zoom", fixedZoom.toDouble())
             .put("history", JSONArray(jumpHistory.map { it.saveCheckpoint() }))
+        if (preview != null && queue == null) {
+            val path = catalogPath()
+            if (path.isNotEmpty()) checkpoint.put("catalog", JSONArray(path.map { it.previewCheckpoint() }))
+        }
         val viewport = captureFixedViewport()
         if (viewport != null) checkpoint.put("viewport", viewport.saveCheckpoint())
         else captureTextViewport()?.let { checkpoint.put("continuousViewport", it.saveCheckpoint()) }
@@ -4179,6 +4354,7 @@ class MainActivity : Activity() {
         cancelReaderFontPinch()
         saveLibraryReaderViewport()
         val sourceY = previewResume?.queueY
+        val catalogFocus = if (previewResume != null && downloadReturn == null) catalogPage?.returnFocus else null
         if (previewResume != null || downloadReturn != null) clearDownloadReaderCheckpoint()
         previewResume = null
         document?.close()
@@ -4215,7 +4391,7 @@ class MainActivity : Activity() {
         current = null
         sampleReading()
         reload()
-        showShelf(readerReturn, sourceY, downloadReturn, resumeFocus = resumeFocusOnReturn)
+        showShelf(readerReturn, sourceY, downloadReturn, resumeFocus = resumeFocusOnReturn, sourceFocus = catalogFocus)
         resumeFocusOnReturn = null
         downloadReturn = null
         readerReturn = null

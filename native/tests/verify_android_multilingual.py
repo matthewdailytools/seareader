@@ -909,6 +909,85 @@ def verify_image_ocr_files(adb, work):
         raise RuntimeError("Did not read back the clipboard populated by the OCR Copy button")
 
 
+def verify_catalog_download_actions(adb):
+    from threading import Event
+    held = {name: Event() for name in ("ledger", "cancel", "leave")}
+    requests = []
+
+    class CatalogHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            name = self.path[1:].split(".")[0]
+            if self.path.startswith("/release-") and self.path != "/release-recover":
+                held[self.path[len("/release-"):]].set()
+                body, mime = b"OK", "text/plain"
+            elif self.path == "/catalog":
+                body = (b'<feed xmlns="http://www.w3.org/2005/Atom"><title>Harbor Catalog</title>'
+                        b'<entry><title>Harbor Annex</title><link type="application/atom+xml" title="Enter Annex" '
+                        b'href="/annex"/></entry></feed>')
+                mime = "application/atom+xml"
+            elif self.path == "/annex":
+                entries = "".join(f"<entry><title>Dock {i}</title></entry>" for i in range(24))
+                for book in ("ledger", "recover", "cancel", "leave"):
+                    entries += (f'<entry><title>Harbor {book}</title><link rel="http://opds-spec.org/acquisition" '
+                                f'title="Get {book}" type="text/plain" href="/{book}.txt"/></entry>')
+                entries += ('<entry><title>RSS</title><link type="application/atom+xml" '
+                            'title="Read RSS" href="/rss"/></entry>')
+                body = f'<feed xmlns="http://www.w3.org/2005/Atom"><title>Harbor Annex</title>{entries}</feed>'.encode()
+                mime = "application/atom+xml"
+            elif self.path == "/rss":
+                body = (b'<rss version="2.0"><channel><title>Harbor RSS</title><item><title>Harbor direct</title>'
+                        b'<enclosure url="/direct.txt" type="text/plain"/></item></channel></rss>')
+                mime = "application/rss+xml"
+            elif self.path == "/same":
+                body, mime = b"<html><body>Harbor Web</body></html>", "application/octet-stream"
+            elif name in ("ledger", "recover", "cancel", "leave", "direct") and self.path.endswith(".txt"):
+                if name == "recover" and "/release-recover" not in requests:
+                    self.send_error(404)
+                    return
+                if name in held and not held[name].wait(90):
+                    self.send_error(504)
+                    return
+                body, mime = f"Harbor {name} by the blue lantern.\n".encode(), "text/plain"
+            elif self.path == "/release-recover":
+                body, mime = b"OK", "text/plain"
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                if name != "cancel":
+                    raise
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), CatalogHandler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        port = f"tcp:{server.server_port}"
+        try:
+            run(*adb, "reverse", port, port)
+            address = f"http://127.0.0.1:{server.server_port}/catalog"
+            for phase in ("preview", "resume"):
+                output = instrument(adb, "-e", "multilingual_reader_mode", "catalog-download-" + phase,
+                                    "-e", "catalog_refresh_fixture", address)
+                if f"PASS: catalog download {phase}" not in output:
+                    raise RuntimeError(f"Incomplete catalog download check: {phase}")
+                run(*adb, "shell", "am", "force-stop", APP)
+            if requests.count("/catalog") != 2 or requests.count("/annex") != 3 or "/rss" not in requests:
+                raise RuntimeError(f"Catalog navigation did not resume: {requests}")
+            print(f"Catalog download HTTP requests: {requests}", flush=True)
+        finally:
+            for event in held.values():
+                event.set()
+            subprocess.run([*adb, "reverse", "--remove", port], timeout=10, check=False)
+            server.shutdown()
+            thread.join()
+
+
 def verify_catalog_return_focus(adb):
     requests = []
 
@@ -2218,7 +2297,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    reading_goals_only=False,
                    cloud_offline_sign_out_only=False, cloud_browser_only=False,
                    catalog_refresh_position_only=False, catalog_offline_only=False,
-                   catalog_return_focus_only=False,
+                   catalog_return_focus_only=False, catalog_download_actions_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
                    reader_find_continuity_only=False, pdf_find_step_only=False, epub_printed_find_only=False,
                    shelf_arrival_expiry_only=False, continuous_source_sync_only=False, chapter_reading_order_only=False,
@@ -2258,7 +2337,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             short_ui_test = version == "android-35" and (
                 reading_goals_only or home_shortcuts_assets is not None or cloud_account_switch_only or catalog_offline_only or shelf_arrival_expiry_only or
                 continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or
-                catalog_refresh_position_only or catalog_return_focus_only or download_faults_only or
+                catalog_refresh_position_only or catalog_return_focus_only or catalog_download_actions_only or download_faults_only or
                 series_overview_viewport_only or pdf_find_step_only or epub_printed_find_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
                     short_ui_test or
@@ -2612,6 +2691,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if catalog_refresh_position_only:
                 verify_catalog_refresh_position(adb)
                 return
+            if catalog_download_actions_only:
+                verify_catalog_download_actions(adb)
+                return
             if catalog_return_focus_only:
                 verify_catalog_return_focus(adb)
                 return
@@ -2952,6 +3034,8 @@ def main():
                        help="Verify refresh preserves the visible Android OPDS row after inserting new entries")
     modes.add_argument("--catalog-offline-only", action="store_true",
                        help="Verify offline cold reopen, refresh recovery and removal of an OPDS subscription")
+    modes.add_argument("--catalog-download-actions-only", action="store_true",
+                       help="Verify OPDS and RSS download-and-preview/import, cancellation, cold return and retries")
     modes.add_argument("--catalog-return-focus-only", action="store_true",
                        help="Verify that OPDS Back restores the exact source control and scroll position")
     modes.add_argument("--mixed-files-import-only", action="store_true",
@@ -3271,6 +3355,7 @@ def main():
                            talkback_fixed_note_actions_only=args.talkback_fixed_note_actions_only,
                            catalog_refresh_position_only=args.catalog_refresh_position_only,
                            catalog_offline_only=args.catalog_offline_only,
+                           catalog_download_actions_only=args.catalog_download_actions_only,
                            catalog_return_focus_only=args.catalog_return_focus_only,
                            download_faults_only=args.download_faults_only,
                            series_overview_viewport_only=args.series_overview_viewport_only,

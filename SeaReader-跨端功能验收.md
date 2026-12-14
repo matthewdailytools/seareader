@@ -8143,3 +8143,10 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - OPDS 长目录 Open Volume 31 返回前后纵坐标分别为 591.5 → 591.5、1058.5 → 1058.5 pt，冷启动回到原条目，坐标分别为 393.5、751.0 pt。书目预览前后偏移不超过 1 pt，预览中冷启动能回到正文，再返回来源条目。首轮手机测试仅检查屏幕内行数，改为逐行滚动并按名称核验状态后，两台设备均完成全部断言。
 - `ledger.txt` 普通下载、传输中请求预览、完成后再预览和导入共一次 HTTP 请求。`direct.txt` 直接导入。验证 503 后普通重试不自动入库，主动取消和离开目录后也不会误导入。清理已完成任务并冷启动后仅两本入库且可读，SHA-256 分别为 `a12b3e1c8cda58c19ce38fd1311fef835623aca795f6182b9a2efa91b6258d01`、`f328bcbefa4ccc51a545e89ff527365d5eb9f53d0be8b679d40fece22b7b9999`。
 - 另在 UI 构建后限制任务复用条件为链接和文件格式均相符。iPhone 16 Pro 模拟器 iOS 18.1 重新构建，`MobileSourceTests` 27／27 通过，含同一网址不可把已下载 HTML 复用为 EPUB 的回归。
+
+### Android 原生目录下载、预览、导入及返回（2026-12-15）
+
+- 在普通下载按钮旁新增操作菜单。预览可回到原条目，离开目录或应用暂停时清除待执行的预览和导入，传输保留在系统队列中。相同网址的 HTML／XHTML 任务不会直接充当 EPUB。
+- API 35 arm64 模拟器 Pixel 6 与 Pixel Tablet 各使用同一对 Release 应用和仪器包，分别完成热返回和强制停止后冷开。普通返回位置差断言不超过 2 px，冷启动无需滚动即可找到原控件，实测两次返回与初始坐标一致，手机为 2043 px，平板为 2238 px。各设备本地服务 `ledger.txt` 和 RSS `direct.txt` 各一次，`recover.txt` 404 后普通重试 200，`same` 两次请求分别检查网页格式复用和 EPUB 拒收。复点已入库书目没有重复，取消和离开目录均无误导入。
+- 复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone --catalog-download-actions-only`，平板改为 `--device tablet35`。平板额外回归 `--catalog-refresh-position-only`，插入九条同名项前后第 25 至 38 行坐标不变。手机追加旧刷新测试时 ADB 已离线，未计入。平板启动时系统界面短暂未响应，等待恢复后通过。
+- 基于 `4b1b1279` 和目录补丁单独构建，未签名 APK SHA-256 `6e6578f2289d85832dccde80fbc82346ca6857bfd89515a697890f0991306f7b`，签名后 `cef3affa9584db02558a3ed29c6e08be24fd2e1810672a2c81fde04240ab663a`，仪器包 `53846f3d73a4c49a7d2720f96a01a8e85b2b9e70aacde092066a5539f6c8c73f`。临时 AVD、构建和测试数据已回收。
