@@ -6,19 +6,28 @@ import android.widget.EditText
 
 // Retain only values across a configuration change. Neither the old window nor the note
 // text belongs in the activity's saved-state bundle.
+internal sealed interface ReaderNoteDraft {
+    val bookId: String
+}
+
+internal interface ReaderNoteEditor {
+    fun snapshot(): ReaderNoteDraft?
+    fun dismiss()
+}
+
 internal data class PageNoteDraft(
-    val bookId: String,
+    override val bookId: String,
     val target: PageMark,
     val creating: Boolean,
     val text: String = target.note,
     val start: Int = -1,
     val end: Int = -1
-)
+) : ReaderNoteDraft
 
 internal class PageNoteEditor(
     private val activity: Activity,
     private val draft: PageNoteDraft
-) {
+) : ReaderNoteEditor {
     private val field = EditText(activity).apply {
         setHint(R.string.annotation_page_note)
         setText(draft.text)
@@ -32,7 +41,7 @@ internal class PageNoteEditor(
         .create()
     private var failure: AlertDialog? = null
 
-    fun snapshot(): PageNoteDraft? = if (dialog.isShowing) {
+    override fun snapshot(): PageNoteDraft? = if (dialog.isShowing) {
         draft.copy(text = field.text.toString(), start = field.selectionStart, end = field.selectionEnd)
     } else null
 
@@ -58,7 +67,7 @@ internal class PageNoteEditor(
         }
     }
 
-    fun dismiss() {
+    override fun dismiss() {
         failure?.dismiss()
         dialog.dismiss()
     }

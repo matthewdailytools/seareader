@@ -5679,14 +5679,7 @@ class LibraryTestRunner : Instrumentation() {
                                 }
                             }
                             "recreate" -> {
-                                val monitor = addMonitor(MainActivity::class.java.name, null, false)
-                                try {
-                                    runOnMainSync { original.recreate() }
-                                    activity = checkNotNull(monitor.waitForActivityWithTimeout(20_000))
-                                    check(activity !== original)
-                                } finally {
-                                    removeMonitor(monitor)
-                                }
+                                activity = recreateReader(original)
                                 field(draft)
                                 expectRows(target)
                             }
@@ -6590,6 +6583,51 @@ class LibraryTestRunner : Instrumentation() {
         check(result?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
     }
 
+    private fun recreateReader(original: Activity): Activity {
+        val monitor = addMonitor(MainActivity::class.java.name, null, false)
+        return try {
+            runOnMainSync { original.recreate() }
+            checkNotNull(monitor.waitForActivityWithTimeout(20_000)).also { check(it !== original) }
+        } finally {
+            removeMonitor(monitor)
+        }
+    }
+
+    private fun recreateAnnotationEditor(original: Activity, draft: String, style: Int): Activity {
+        fun field() = waitForAccessibilityNode(draft.take(15)) {
+            it.isVisibleToUser && it.isEditable && it.text?.toString() == draft
+        }
+        check(field().performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 1)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, 5)
+        }))
+        fun checkSelection() {
+            val input = field()
+            check(input.textSelectionStart == 1 && input.textSelectionEnd == 5) {
+                "Lost note selection: ${input.textSelectionStart}..${input.textSelectionEnd}"
+            }
+        }
+        checkSelection()
+        val replacement = recreateReader(original)
+        try {
+            checkSelection()
+            val label = replacement.getString(style)
+            waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.toString() == label }
+            return replacement
+        } catch (failure: Throwable) {
+            runOnMainSync { replacement.finish() }
+            throw failure
+        }
+    }
+
+    private fun chooseNoteStyle(activity: Activity, style: PdfMarkStyle) {
+        val spinner = waitForAccessibilityNode(activity.getString(R.string.annotation_style)) {
+            it.isVisibleToUser && it.className == "android.widget.Spinner"
+        }
+        check(spinner.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        chooseVisibleReaderOption(activity.getString(style.titleResource))
+    }
+
     private fun verifyReflowableNoteRetry(): String {
         val text = buildString {
             appendLine(UUID.randomUUID().toString())
@@ -6620,27 +6658,32 @@ class LibraryTestRunner : Instrumentation() {
                     library.saveHighlightNote(book.id, library.highlightEntries(book.id).single(), original)
                     entry = library.highlightEntries(book.id).single()
                     check(entry.segments == segments && entry.note == original)
-                }) { activity ->
-                Library(targetContext).use { library ->
+                }) { firstActivity ->
+                var activity = firstActivity
+                val library = Library(targetContext)
+                try {
                     fun click(resource: Int) = clickAccessibilityNode(activity.getString(resource))
                     fun locateNote(note: String): AccessibilityNodeInfo = waitForAccessibilityNode(note) {
-                        it.isVisibleToUser && it.text?.contains(note) == true
+                        it.isVisibleToUser && it.text?.endsWith(" · $note") == true
                     }
-                    fun editField(note: String): AccessibilityNodeInfo = waitForAccessibilityNode(note) {
+                    fun editField(note: String): AccessibilityNodeInfo = waitForAccessibilityNode(note.take(15)) {
                         it.isVisibleToUser && it.isEditable && it.text?.toString() == note
                     }
                     val start = multilingualFolio(activity, 1)
                     val position = library.books().single { it.id == book.id }.let { it.page to it.sourceOffset }
                     clickMultilingualControl(activity, R.string.reading_tools)
                     clickMultilingualControl(activity, R.string.annotations)
-                    var row: AccessibilityNodeInfo? = locateNote(original)
-                    while (row != null && !row.isClickable) row = row.parent
-                    check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
-                    click(R.string.annotation_edit_note)
-                    check(editField(original).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, draft)
-                    }))
-                    editField(draft)
+                    fun openNote(before: String, after: String) {
+                        val bounds = Rect().also(locateNote(before)::getBoundsInScreen)
+                        check(!bounds.isEmpty)
+                        tapReaderScreenPoint(bounds.centerX(), bounds.centerY())
+                        click(R.string.annotation_edit_note)
+                        check(editField(before).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, after)
+                        }))
+                        editField(after)
+                    }
+                    openNote(original, draft)
                     val segment = entry.start
                     val table = if (entry.groupId == null) "text_highlights" else "epub_highlight_segments"
                     check(book.id.matches(Regex("[0-9a-f]{64}")))
@@ -6661,13 +6704,35 @@ class LibraryTestRunner : Instrumentation() {
                     } finally {
                         db.execSQL("DROP TRIGGER reject_reflowable_note_save")
                     }
+                    activity = recreateAnnotationEditor(activity, draft, entry.style.titleResource)
                     click(R.string.save)
                     locateNote(draft)
-                    check(library.highlightEntries(book.id).single() == entry.copy(note = draft))
-                    click(R.string.close)
+                    val saved = entry.copy(note = draft)
+                    check(library.highlightEntries(book.id).single() == saved)
+                    val secondDraft = "Edited $format again\n" + "燈臺🌊 한국어 العربية ".repeat(20)
+                    openNote(draft, secondDraft)
+                    chooseNoteStyle(activity, PdfMarkStyle.LAVENDER)
+                    activity = recreateAnnotationEditor(activity, secondDraft, PdfMarkStyle.LAVENDER.titleResource)
+                    library.saveHighlightNote(book.id, saved, "Changed elsewhere")
+                    click(R.string.save)
+                    val changed = activity.getString(R.string.annotation_page_note_changed)
+                    waitForAccessibilityNode(changed) { it.isVisibleToUser && it.text?.toString() == changed }
+                    click(R.string.ok)
+                    editField(secondDraft)
+                    check(library.highlightEntries(book.id).single() == saved.copy(note = "Changed elsewhere"))
+                    click(R.string.cancel)
                     check(multilingualFolio(activity, start.first) == start)
                     check(library.books().single { it.id == book.id }.let { it.page to it.sourceOffset } == position)
                     check(library.file(book).readBytes().contentEquals(bytes))
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nANNOTATION DRAFT PASS $format existing retry stale segments=${entry.segments.size}\n")
+                    })
+                } finally {
+                    library.close()
+                    if (activity !== firstActivity) {
+                        runOnMainSync { activity.finish() }
+                        waitForIdleSync()
+                    }
                 }
             }
         }
@@ -8097,6 +8162,7 @@ class LibraryTestRunner : Instrumentation() {
                     } finally {
                         db.execSQL("DROP TRIGGER reject_pdf_selection_note")
                     }
+                    activity = recreateAnnotationEditor(activity, note, R.string.annotation_no_highlight)
                     click(R.string.save)
                     selectionRecord(note, noteOnly = true, color = PdfMarkStyle.AMBER)
                     check(pdfRegionPixels(activity, physicalPage, bounds.first()).contentEquals(baseline)) {
@@ -8135,11 +8201,8 @@ class LibraryTestRunner : Instrumentation() {
 
                     openDraft()
                     field(note)
-                    val spinner = waitForAccessibilityNode(activity.getString(R.string.annotation_style)) {
-                        it.isVisibleToUser && it.className == "android.widget.Spinner"
-                    }
-                    check(spinner.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                    chooseVisibleReaderOption(activity.getString(PdfMarkStyle.LAVENDER.titleResource))
+                    chooseNoteStyle(activity, PdfMarkStyle.LAVENDER)
+                    activity = recreateAnnotationEditor(activity, note, PdfMarkStyle.LAVENDER.titleResource)
                     click(R.string.save)
                     selectionRecord(note, noteOnly = false, color = PdfMarkStyle.LAVENDER)
                     val lavender = pdfRegionPixels(activity, physicalPage, bounds.first())
@@ -8157,12 +8220,30 @@ class LibraryTestRunner : Instrumentation() {
                     openDraft()
                     field(note)
                     type(revised)
+                    activity = recreateAnnotationEditor(activity, revised, PdfMarkStyle.MINT.titleResource)
                     click(R.string.save)
-                    selectionRecord(revised, noteOnly = false, color = PdfMarkStyle.MINT)
+                    val edited = selectionRecord(revised, noteOnly = false, color = PdfMarkStyle.MINT)
                     check(pdfRegionPixels(activity, physicalPage, bounds.first()).contentEquals(painted)) {
                         "Editing the PDF note changed its existing color"
                     }
 
+                    openDraft()
+                    field(revised)
+                    val staleDraft = "Another PDF draft"
+                    type(staleDraft)
+                    activity = recreateAnnotationEditor(activity, staleDraft, PdfMarkStyle.MINT.titleResource)
+                    library.editPdfHighlight(book.id, edited, revised, PdfMarkStyle.UNDERLINE)
+                    click(R.string.save)
+                    val changed = activity.getString(R.string.annotation_page_note_changed)
+                    waitForAccessibilityNode(changed) { it.isVisibleToUser && it.text?.toString() == changed }
+                    click(R.string.ok)
+                    field(staleDraft)
+                    selectionRecord(revised, noteOnly = false, color = PdfMarkStyle.UNDERLINE)
+                    click(R.string.cancel)
+                    check(library.books().single { it.id == book.id }.page == physicalPage)
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nANNOTATION DRAFT PASS PDF new retry existing style stale bounds=${bounds.size}\n")
+                    })
                     clickMultilingualControl(activity, R.string.reading_tools)
                     openMark()
                     click(R.string.annotation_clear_highlight)
@@ -8385,7 +8466,7 @@ class LibraryTestRunner : Instrumentation() {
                         if (start < 0) null else TextHighlight(index, start, start + quote.length, quote, noteOnly = true)
                     }.single()
                 }
-                val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                var activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 try {
                     multilingualFolio(activity, 1)
@@ -8500,6 +8581,7 @@ class LibraryTestRunner : Instrumentation() {
                         } finally {
                             db.execSQL("DROP TRIGGER reject_direct_selection_note")
                         }
+                        activity = recreateAnnotationEditor(activity, draft, R.string.annotation_no_highlight)
                         click(R.string.save)
                         check(library.books().single { it.id == book.id }.let { it.page to it.sourceOffset } == position)
                         if (inline) {
@@ -8507,9 +8589,13 @@ class LibraryTestRunner : Instrumentation() {
                             click(R.string.annotation_edit_note)
                             editField(draft)
                             changeDraft(savedNote)
+                            activity = recreateAnnotationEditor(activity, savedNote, R.string.annotation_no_highlight)
                             click(R.string.save)
                             check(library.books().single { it.id == book.id }.let { it.page to it.sourceOffset } == position)
                         }
+                        sendStatus(1, Bundle().apply {
+                            putString("stream", "\nANNOTATION DRAFT PASS $format new retry inline=$inline\n")
+                        })
                     }
                     val entry = library.highlightEntries(book.id).single()
                     check(entry.segments == listOf(expected) && entry.note == savedNote && library.highlights(book.id).isEmpty()) {

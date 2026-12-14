@@ -277,8 +277,8 @@ class MainActivity : Activity() {
     private val readerFontPinch by lazy { ReaderFontPinch(this) }
     private var readerFontRevision = 0
     private var inlineReaderActionActivated = false
-    private var pageNoteEditor: PageNoteEditor? = null
-    private class ReaderOpenRequest(val bookId: String?, val pageNote: PageNoteDraft?) {
+    private var noteEditor: ReaderNoteEditor? = null
+    private class ReaderOpenRequest(val bookId: String?, val note: ReaderNoteDraft?) {
         @Volatile var cancelled = false
     }
     private var readerOpenRequest: ReaderOpenRequest? = null
@@ -372,7 +372,7 @@ class MainActivity : Activity() {
     }
 
     private data class CatalogNavigation(val current: CatalogPage, val parents: List<CatalogPage>)
-    private class RetainedNavigation(val catalog: CatalogNavigation?, var pdf: RetainedPdfFind?, var note: PageNoteDraft?)
+    private class RetainedNavigation(val catalog: CatalogNavigation?, var pdf: RetainedPdfFind?, var note: ReaderNoteDraft?)
 
     private data class CatalogCheckpoint(
         val address: String,
@@ -589,7 +589,7 @@ class MainActivity : Activity() {
         }
         val pdfFind = navigation?.pdf
         navigation?.pdf = null
-        val pageNote = navigation?.note
+        val readerNote = navigation?.note
         navigation?.note = null
         query = state?.getString("shelfQuery").orEmpty()
         favorites = state?.getBoolean("shelfFavorites") == true
@@ -704,7 +704,7 @@ class MainActivity : Activity() {
             openReader(book.title, book, viewport, restoredTools, restoredFixedViewport = fixedViewport,
                 restoredPdfMatch = pdfMatch, restoredTextMatch = textMatch, restoredContinuousFraction = continuousFraction,
                 restoredContinuousViewport = continuousViewport, restoredFind = pdfFind,
-                restoredNote = pageNote?.takeIf { it.bookId == book.id }) { library.file(book) }
+                restoredNote = readerNote?.takeIf { it.bookId == book.id }) { library.file(book) }
         } else if (job != null && preview != null) {
             openReader(job.name, null, restoreTools = restoredTools, preview = preview, restoredFixedViewport = fixedViewport,
                 restoredPdfMatch = pdfMatch, restoredTextMatch = textMatch, restoredContinuousFraction = continuousFraction,
@@ -767,7 +767,7 @@ class MainActivity : Activity() {
     @Deprecated("Used by Activity to retain navigation across configuration changes")
     override fun onRetainNonConfigurationInstance(): Any? =
         RetainedNavigation(catalogPage?.let { CatalogNavigation(it, catalogBack.toList()) }, retainPdfFind(),
-            pageNoteEditor?.snapshot() ?: readerOpenRequest?.pageNote)
+            noteEditor?.snapshot() ?: readerOpenRequest?.note)
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         val nightModeChanged = (readerUiMode and Configuration.UI_MODE_NIGHT_MASK) !=
@@ -1003,7 +1003,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        pageNoteEditor?.dismiss()
+        noteEditor?.dismiss()
         if (cloudAccountPanel.isInitialized()) cloudAccountPanel.value.close()
         readerOpenRequest?.cancelled = true
         cancelReaderFindStep()
@@ -3769,7 +3769,7 @@ class MainActivity : Activity() {
                            restoredContinuousViewport: ReaderOrigin? = null, migrateVerticalPagination: Boolean = false,
                            restoreResumeFocus: ResumeFocus? = null,
                            restoredFind: RetainedPdfFind? = null,
-                           restoredNote: PageNoteDraft? = null,
+                           restoredNote: ReaderNoteDraft? = null,
                            source: () -> File) {
         if (opening || document != null) return
         val request = ReaderOpenRequest(book?.id, restoredNote)
@@ -3891,7 +3891,11 @@ class MainActivity : Activity() {
                     showReader(continuousOffset = continuousOffset, fixedViewport = viewport,
                         continuousFraction = fraction, continuousTextOffset = savedTextViewport?.continuousTextOffset,
                         pagedViewport = savedTextViewport)
-                    request.pageNote?.let(::editPageNote)
+                    when (val note = request.note) {
+                        is PageNoteDraft -> editPageNote(note)
+                        is SelectionNoteDraft -> editSelectionNote(note)
+                        null -> Unit
+                    }
                     sampleReading()
                     if (opened.textPaginationPending) worker.execute {
                         val publish = opened.finishTextPagination()
@@ -4128,7 +4132,7 @@ class MainActivity : Activity() {
         }
 
     private fun leaveReader() {
-        pageNoteEditor?.dismiss()
+        noteEditor?.dismiss()
         stopReadingDisplay()
         cancelReaderFontPinch()
         saveLibraryReaderViewport()
@@ -5284,7 +5288,7 @@ class MainActivity : Activity() {
                     web.onAddSelectionNote = note@ { selected ->
                         if (!active()) return@note
                         val existing = library.pdfHighlights(owner.id, index).firstOrNull { it.bounds == selected.bounds }
-                        editPdfMark(owner, existing ?: selected, freshSelection = existing == null, onSaved = ::refreshAnnotations)
+                        editSelectionNote(SelectionNoteDraft(owner, existing ?: selected, creating = existing == null), ::refreshAnnotations)
                     }
                     web.onHighlightSelection = highlight@ { selected ->
                         if (!active()) return@highlight
@@ -6620,14 +6624,8 @@ class MainActivity : Activity() {
                                 if (book != null) {
                                     dialog.setNeutralButton(R.string.mark_selection) { _, _ ->
                                         chooseAnnotationStyle(this@MainActivity) { style ->
-                                            val existing = library.pdfHighlights(book.id, index)
-                                                .firstOrNull { it.bounds == selected.bounds }
-                                            if (existing == null) {
-                                                library.savePdfHighlight(book.id,
-                                                    PdfHighlight(index, selected.text, selected.bounds, style = style))
-                                            } else {
-                                                library.editPdfHighlight(book.id, existing, existing.note, style)
-                                            }
+                                            library.savePdfSelectionHighlight(book.id,
+                                                PdfHighlight(index, selected.text, selected.bounds), style)
                                             highlights = library.pdfHighlights(book.id, index)
                                         }
                                     }
@@ -6646,7 +6644,7 @@ class MainActivity : Activity() {
                                         selectionDialog.dismiss()
                                         val existing = library.pdfHighlights(book.id, index).firstOrNull { it.bounds == selected.bounds }
                                         val mark = existing ?: PdfHighlight(index, selected.text, selected.bounds, noteOnly = true)
-                                        editPdfMark(book, mark, freshSelection = existing == null) {
+                                        editSelectionNote(SelectionNoteDraft(book, mark, creating = existing == null)) {
                                             if (this@readerPage.isAttachedToWindow && document === doc && current?.id == book.id) {
                                                 this@readerPage.highlights = library.pdfHighlights(book.id, index)
                                                 this@readerPage.showSearchMatch(pdfSearchHit?.takeIf { it.page == index }
@@ -7848,9 +7846,7 @@ class MainActivity : Activity() {
         showAnnotationDetails(book, entry.annotationExcerpt(), R.string.annotation_edit_note,
             onJump = if (inline) null else { { jumpToText(entry.start.page, entry.start.start) } },
             onEdit = {
-                editTextHighlightNote(book, entry, refreshNoteSourceOnSave = supportsNotes) {
-                    if (!inline) showMarks()
-                }
+                editSelectionNote(SelectionNoteDraft(book, entry, returnToList = !inline, refreshSource = supportsNotes))
             },
             onDelete = {
                 library.deleteHighlightEntry(book.id, entry)
@@ -7910,7 +7906,7 @@ class MainActivity : Activity() {
             onJump = if (refreshInline == null) {
                 { jumpToPageGeometryAnnotation(mark) }
             } else null,
-            onEdit = { editPdfMark(book, mark, onSaved = refreshAfterEdit) },
+            onEdit = { editSelectionNote(SelectionNoteDraft(book, mark, returnToList = refreshInline == null), refreshInline) },
             onDelete = {
                 library.deletePdfHighlight(book.id, mark)
                 clearPdfAnnotationHit(mark)
@@ -7936,48 +7932,30 @@ class MainActivity : Activity() {
         if (segments.none { it.quote.isNotBlank() }) return
         val existing = library.findTextSelection(book.id, segments)
         val entry = existing ?: HighlightEntry.fromSegments(segments.map { it.copy(noteOnly = true) }, "")
-        editTextHighlightNote(book, entry, freshSelection = existing == null, refreshNoteSourceOnSave = inlineSource, onSaved = {})
+        editSelectionNote(SelectionNoteDraft(book, entry, creating = existing == null, refreshSource = inlineSource))
     }
 
-    private fun editTextHighlightNote(book: Book, entry: HighlightEntry, freshSelection: Boolean = false,
-                                      refreshNoteSourceOnSave: Boolean = false, onSaved: () -> Unit) {
-        val title = if (freshSelection) R.string.annotation_add_selection_note else R.string.annotation_edit_note
-        val field = EditText(this).apply {
-            setHint(R.string.annotation_note)
-            setText(entry.note)
-            minLines = 3
-            gravity = Gravity.TOP or Gravity.START
-        }
-        val styleField = annotationStyleField(entry.style, noteOnly = entry.noteOnly)
-        val form = column().apply {
-            setPadding(dp(18), dp(8), dp(18), 0)
-            addView(label(entry.quote.take(240), 15))
-            addView(styleField, LinearLayout.LayoutParams(-1, -2))
-            addView(field)
-        }
-        val dialog = AlertDialog.Builder(this).setTitle(title)
-            .setView(ScrollView(this).apply { addView(form) })
-            .setNegativeButton(getString(R.string.cancel), null)
-            .setPositiveButton(R.string.save, null)
-            .show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val index = styleField.selectedItemPosition - if (entry.noteOnly) 1 else 0
-            val style = PdfMarkStyle.entries.getOrNull(index).takeUnless { !entry.noteOnly && it == entry.style }
-            val note = field.text.toString().trim()
-            if (freshSelection && note.isBlank()) {
-                dialog.dismiss()
-                return@setOnClickListener
+    private fun editSelectionNote(draft: SelectionNoteDraft, refreshInline: (() -> Unit)? = null) {
+        if (draft.bookId != current?.id) return
+        val target = draft.target
+        val styles = annotationStyleField(draft.style, target.noteOnly)
+        val editor = SelectionNoteEditor(this, draft, styles) { field ->
+            ScrollView(this).apply {
+                addView(column().apply {
+                    setPadding(dp(18), dp(8), dp(18), 0)
+                    addView(label(target.quote.take(240), 15))
+                    addView(styles, LinearLayout.LayoutParams(-1, -2))
+                    addView(field)
+                })
             }
-            try {
-                if (freshSelection) library.saveTextSelectionNote(book.id, entry.segments, note, style)
-                else library.saveHighlightNote(book.id, entry, note, style)
-            } catch (_: android.database.sqlite.SQLiteException) {
-                alert(getString(title), getString(R.string.annotation_save_failed))
-                return@setOnClickListener
-            }
-            dialog.dismiss()
-            if (style != null || refreshNoteSourceOnSave) refreshReaderLayout()
-            onSaved()
+        }
+        noteEditor = editor
+        editor.show(library, onClosed = { if (noteEditor === editor) noteEditor = null }) { note, style ->
+            if (target is PdfHighlight && target.noteOnly && note.isBlank() && style == null) clearPdfAnnotationHit(target)
+            // Inline views belong to the old window after recreation. Redraw the restored viewport instead.
+            if (refreshInline != null) refreshInline()
+            else if (draft.refreshSource || style != null) refreshReaderLayout()
+            if (draft.returnToList) showMarks()
         }
     }
 
@@ -8032,12 +8010,12 @@ class MainActivity : Activity() {
         return true
     }
 
-    private fun annotationStyleField(style: PdfMarkStyle, noteOnly: Boolean = false): Spinner = Spinner(this).apply {
+    private fun annotationStyleField(style: PdfMarkStyle?, noteOnly: Boolean): Spinner = Spinner(this).apply {
         val styles = PdfMarkStyle.entries.map { getString(it.titleResource) }
         val titles = if (noteOnly) listOf(getString(R.string.annotation_no_highlight)) + styles else styles
         contentDescription = getString(R.string.annotation_style)
         adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_list_item_1, titles)
-        setSelection(if (noteOnly) 0 else style.ordinal)
+        setSelection(style?.let { it.ordinal + if (noteOnly) 1 else 0 } ?: 0)
         minimumHeight = dp(48)
     }
 
@@ -8198,48 +8176,6 @@ class MainActivity : Activity() {
         if (pdfSearchHit?.let { it.annotation && it.page == mark.page && it.bounds == mark.bounds } == true) pdfSearchHit = null
     }
 
-    private fun editPdfMark(book: Book, mark: PdfHighlight, freshSelection: Boolean = false,
-                            onSaved: () -> Unit = { refreshReaderLayout(); showMarks() }) {
-        val title = if (freshSelection) R.string.annotation_add_selection_note else R.string.annotation_edit
-        val field = EditText(this).apply {
-            setHint(R.string.annotation_note)
-            setText(mark.note)
-            minLines = 3
-            gravity = Gravity.TOP or Gravity.START
-        }
-        val styleField = annotationStyleField(mark.style, noteOnly = mark.noteOnly)
-        val form = column().apply {
-            setPadding(dp(18), dp(8), dp(18), 0)
-            addView(label(mark.quote.take(240), 15))
-            addView(styleField, LinearLayout.LayoutParams(-1, -2))
-            addView(field)
-        }
-        val dialog = AlertDialog.Builder(this).setTitle(title)
-            .setView(ScrollView(this).apply { addView(form) })
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.save, null)
-            .show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val index = styleField.selectedItemPosition - if (mark.noteOnly) 1 else 0
-            val style = PdfMarkStyle.entries.getOrNull(index).takeUnless { !mark.noteOnly && it == mark.style }
-            val note = field.text.toString().trim()
-            if (freshSelection && note.isBlank()) {
-                dialog.dismiss()
-                return@setOnClickListener
-            }
-            try {
-                if (freshSelection) library.savePdfSelectionNote(book.id, mark, note, style)
-                else library.editPdfHighlight(book.id, mark, note, style)
-            } catch (_: android.database.sqlite.SQLiteException) {
-                alert(getString(title), getString(R.string.annotation_save_failed))
-                return@setOnClickListener
-            }
-            dialog.dismiss()
-            if (mark.noteOnly && note.isBlank() && style == null) clearPdfAnnotationHit(mark)
-            onSaved()
-        }
-    }
-
     private data class ReaderBookmarkLocation(val page: Int, val offset: Int?, val pageStart: Int?)
 
     private fun readerBookmarkLocation(): ReaderBookmarkLocation? {
@@ -8295,8 +8231,8 @@ class MainActivity : Activity() {
     private fun editPageNote(draft: PageNoteDraft) {
         if (draft.bookId != current?.id) return
         val editor = PageNoteEditor(this, draft)
-        pageNoteEditor = editor
-        editor.show(library, onClosed = { if (pageNoteEditor === editor) pageNoteEditor = null }) { showMarks() }
+        noteEditor = editor
+        editor.show(library, onClosed = { if (noteEditor === editor) noteEditor = null }) { showMarks() }
     }
 
     private fun showTranslation(original: String, pageText: (() -> String?)? = null) {

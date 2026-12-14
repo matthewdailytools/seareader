@@ -2175,7 +2175,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    reader_interactions=False,
                    selected_text_find_only=False, selection_copy_with_source_only=False,
                    ocr_find_invalidation_only=False,
-                   reflowable_note_retry_only=False,
+                   reflowable_note_retry_only=False, annotation_drafts_only=False,
                    reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
                    inline_selection_note_only=False, vertical_inline_note_only=False, vertical_authored_scroll_note_only=False,
                    vertical_finish_only=False,
@@ -2211,7 +2211,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 series_overview_viewport_only or pdf_find_step_only or epub_printed_find_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
                     short_ui_test or
-                    ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only or vertical_inline_note_only
+                    ((reader_bookmark_controls_only or pdf_selection_note_only or annotation_drafts_only or vertical_reflow_only or vertical_inline_note_only
                       or vertical_finish_only
                       or vertical_authored_scroll_note_only or fixed_epub_geometry_note_only or fixed_epub_selection_note_only
                       or fixed_epub_fragments_only
@@ -2365,9 +2365,14 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 if "PASS: OCR cancellation and unchanged save kept the cached hit" not in output:
                     raise RuntimeError(f"{key} did not verify the OCR search results after editing or clearing text")
                 return
-            if reflowable_note_retry_only:
-                instrument(adb, "-e", "multilingual_reader_mode", "reflowable-note-retry")
-                return
+            if reflowable_note_retry_only or annotation_drafts_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "reflowable-note-retry")
+                for kind, count in (("TXT", 2), ("EPUB", 1)):
+                    if f"ANNOTATION DRAFT PASS {kind} existing retry stale segments={count}" not in output:
+                        raise RuntimeError(f"{key} did not verify {kind} highlighting drafts after recreation")
+                if not annotation_drafts_only:
+                    return
+                run(*adb, "shell", "pm", "clear", APP)
             if selected_text_note_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "selected-text-note")
                 return
@@ -2406,7 +2411,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 run(*adb, "shell", "am", "force-stop", APP)
                 verify_fixed_epub_preview_translation(adb, work / "native/android/app/src/androidTest/assets/mobile-fixed-epub.epub")
                 return
-            if pdf_selection_note_only:
+            if pdf_selection_note_only or annotation_drafts_only:
                 pids = []
                 for phase, mode in (("live", "pdf-selection-note"), ("cold", "pdf-selection-note-cold")):
                     run(*adb, "shell", "am", "force-stop", APP)
@@ -2415,6 +2420,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                         raise RuntimeError(f"{key} did not verify the {phase} PDF note and its physical page")
                     if phase == "live" and "PDF SELECTION NOTE PASS legacy four styles" not in output:
                         raise RuntimeError(f"{key} did not verify legacy PDF styles")
+                    if phase == "live" and "ANNOTATION DRAFT PASS PDF new retry existing style stale bounds=" not in output:
+                        raise RuntimeError(f"{key} did not verify PDF annotation drafts after recreation")
                     expected_inline = (("text, margin badge, accessibility action and blank page edges",)
                                        if phase == "live" else
                                        ("cold reopen", "zoomed and panned viewport, virtual accessibility focus and Back",
@@ -2428,7 +2435,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     pids.append(pid[1])
                 if pids[0] == pids[1]:
                     raise RuntimeError(f"{key} reused the PDF note reader process")
-                return
+                if not annotation_drafts_only:
+                    return
+                run(*adb, "shell", "pm", "clear", APP)
             if vertical_finish_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "vertical-finish")
                 if "PASS: vertical EPUB finish" not in output or any(
@@ -2458,7 +2467,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     if "VERTICAL INLINE NOTE PASS accessibility" not in output:
                         raise RuntimeError(f"{key} did not verify accessibility for vertical source notes")
                 return
-            if direct_selection_note_only or inline_selection_note_only:
+            if direct_selection_note_only or inline_selection_note_only or annotation_drafts_only:
                 selection_mode = "inline-selection-note" if inline_selection_note_only else "direct-selection-note"
                 formats = {"TXT", "EPUB"} if inline_selection_note_only else {"TXT", "EPUB", "VERTICAL"}
                 pids = []
@@ -2468,6 +2477,10 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     completed = set(re.findall(rf"^DIRECT SELECTION NOTE PASS {phase} (\S+) ", output, re.MULTILINE))
                     if completed != formats:
                         raise RuntimeError(f"{key} did not verify all {phase} direct selection note formats")
+                    if phase == "live":
+                        restored = set(re.findall(r"^ANNOTATION DRAFT PASS (\S+) new retry inline=", output, re.MULTILINE))
+                        if restored != formats:
+                            raise RuntimeError(f"{key} did not verify all selection drafts after recreation: {restored}")
                     if inline_selection_note_only:
                         states = (phase, "continuous") if phase == "cold" else (phase,)
                         for state in states:
@@ -2938,6 +2951,8 @@ def main():
                        help="Verify clearing or replacing saved OCR invalidates cached results without losing the query")
     modes.add_argument("--reflowable-note-retry-only", action="store_true",
                        help="Verify a rejected TXT or EPUB annotation note save keeps its draft for retry")
+    modes.add_argument("--annotation-drafts-only", action="store_true",
+                       help="Verify TXT, EPUB and PDF selection and highlight drafts across activity recreation")
     modes.add_argument("--reflowable-annotation-styles-only", action="store_true",
                        help="Verify reflowable annotation styles, v28 migration, export, and cold reader reopening")
     modes.add_argument("--selected-text-note-only", action="store_true",
@@ -3043,6 +3058,8 @@ def main():
     default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
     sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or default_sdk).expanduser().resolve()
     selection = ("phone", "tablet") if args.device == "both" else [args.device]
+    if args.annotation_drafts_only and args.device == "both":
+        selection = ("phone", "tablet35")
     if args.fixed_svg_selection_note_only and args.device == "both":
         selection = ("tablet", "phone")
     if args.system_split_only and args.device == "both":
@@ -3208,6 +3225,7 @@ def main():
                            selection_copy_with_source_only=args.selection_copy_with_source_only,
                            ocr_find_invalidation_only=args.ocr_find_invalidation_only,
                            reflowable_note_retry_only=args.reflowable_note_retry_only,
+                           annotation_drafts_only=args.annotation_drafts_only,
                            reflowable_annotation_styles_only=args.reflowable_annotation_styles_only,
                            selected_text_note_only=args.selected_text_note_only,
                            direct_selection_note_only=args.direct_selection_note_only,

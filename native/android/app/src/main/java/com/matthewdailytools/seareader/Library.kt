@@ -84,12 +84,20 @@ internal fun List<TextHighlight>.matchesTextRanges(other: List<TextHighlight>): 
 
 internal data class TextNoteAnchor(val mark: TextHighlight, val groupId: String?)
 
-internal data class HighlightEntry(val segments: List<TextHighlight>, val groupId: String? = null, val note: String = "") {
+internal sealed interface SelectionAnnotation {
+    val quote: String
+    val note: String
+    val style: PdfMarkStyle
+    val noteOnly: Boolean
+}
+
+internal data class HighlightEntry(val segments: List<TextHighlight>, val groupId: String? = null,
+                                   override val note: String = "") : SelectionAnnotation {
     val start: TextHighlight get() = segments.first()
     val end: TextHighlight get() = segments.last()
-    val quote: String get() = segments.joinToString("") { it.quote }
-    val style: PdfMarkStyle get() = start.style
-    val noteOnly: Boolean get() = start.noteOnly
+    override val quote: String get() = segments.joinToString("") { it.quote }
+    override val style: PdfMarkStyle get() = start.style
+    override val noteOnly: Boolean get() = start.noteOnly
 
     companion object {
         fun fromSegments(segments: List<TextHighlight>, note: String): HighlightEntry {
@@ -195,9 +203,9 @@ enum class PdfMarkStyle(val exchangeName: String, val titleResource: Int) {
 }
 
 internal data class PdfHighlight(
-    val page: Int, val quote: String, val bounds: List<RectF>, val note: String = "",
-    val style: PdfMarkStyle = PdfMarkStyle.AMBER, val noteOnly: Boolean = false
-) {
+    val page: Int, override val quote: String, val bounds: List<RectF>, override val note: String = "",
+    override val style: PdfMarkStyle = PdfMarkStyle.AMBER, override val noteOnly: Boolean = false
+) : SelectionAnnotation {
     val exchangeStyle: String get() = if (noteOnly) "none" else style.exchangeName
 
     fun encodedBounds() = JSONArray().apply {
@@ -804,11 +812,73 @@ class Library(
         if (existing != null) {
             updateHighlightNote(this, id, existing, note, style)
         } else {
-            val entry = HighlightEntry.fromSegments(segments.map {
-                it.copy(style = style ?: PdfMarkStyle.AMBER, noteOnly = style == null)
-            }, note)
-            if (entry.groupId == null) insertHighlight(this, id, entry.start, note)
-            else insertHighlightGroup(this, id, entry)
+            insertTextNote(this, id, segments, note, style)
+        }
+    }
+
+    private fun insertTextNote(db: SQLiteDatabase, id: String, segments: List<TextHighlight>, note: String, style: PdfMarkStyle?) {
+        val entry = HighlightEntry.fromSegments(segments.map {
+            it.copy(style = style ?: PdfMarkStyle.AMBER, noteOnly = style == null)
+        }, note)
+        if (entry.groupId == null) insertHighlight(db, id, entry.start, note)
+        else insertHighlightGroup(db, id, entry)
+    }
+
+    // A restored editor still owns the original version. Check the actual primary key, including
+    // all segments of a group, before an edit, deletion or first insert at a formerly empty range.
+    internal fun saveSelectionDraft(book: Book, target: SelectionAnnotation, creating: Boolean,
+                                    note: String, style: PdfMarkStyle?): Boolean = bookTransaction {
+        val id = book.id
+        if (!rawQuery("SELECT imported, text_encoding_override, keep_vertical_runs FROM books WHERE id = ?",
+                arrayOf(id)).use { it.moveToFirst() && it.getLong(0) == book.imported &&
+                    it.getString(1) == book.textEncodingOverride && (it.getInt(2) != 0) == book.keepVerticalRunsTogether }
+        ) return@bookTransaction false
+        val remove = target.noteOnly && note.isBlank() && style == null
+        when (target) {
+            is HighlightEntry -> {
+                if (!matchesTextDraft(id, target, creating)) return@bookTransaction false
+                when {
+                    creating -> insertTextNote(this, id, target.segments, note, style)
+                    remove -> deleteHighlightEntry(id, target)
+                    else -> updateHighlightNote(this, id, target, note, style)
+                }
+            }
+            is PdfHighlight -> {
+                val same = rawQuery("""SELECT quote, note, style FROM pdf_highlights
+                    WHERE book_id = ? AND page = ? AND bounds = ?""", pdfHighlightKey(id, target)).use {
+                    if (!it.moveToFirst()) creating else !creating && it.getString(0) == target.quote &&
+                        it.getString(1) == target.note && it.getString(2) == target.exchangeStyle
+                }
+                if (!same) return@bookTransaction false
+                when {
+                    creating -> insertPdfHighlight(this, id, target.copy(note = note, style = style ?: PdfMarkStyle.AMBER,
+                        noteOnly = style == null))
+                    remove -> deletePdfHighlight(id, target)
+                    else -> updatePdfNote(this, id, target, note, style)
+                }
+            }
+        }
+        true
+    }
+
+    private fun SQLiteDatabase.matchesTextDraft(id: String, entry: HighlightEntry, creating: Boolean): Boolean {
+        val columns = "page, start_offset, end_offset, quote, note, style"
+        val mark = entry.start
+        val rows = if (entry.groupId == null) {
+            rawQuery("""SELECT $columns FROM text_highlights
+                WHERE book_id = ? AND page = ? AND start_offset = ? AND end_offset = ?""",
+                arrayOf(id, mark.page.toString(), mark.start.toString(), mark.end.toString()))
+        } else {
+            rawQuery("SELECT $columns FROM epub_highlight_segments WHERE book_id = ? AND group_id = ? ORDER BY page",
+                arrayOf(id, entry.groupId))
+        }
+        return rows.use {
+            if (creating) return@use it.count == 0
+            it.count == entry.segments.size && entry.segments.all { part ->
+                it.moveToNext() && it.getInt(0) == part.page && it.getInt(1) == part.start && it.getInt(2) == part.end &&
+                    it.getString(3) == part.quote && it.getString(4) == (if (it.isFirst) entry.note else "") &&
+                    it.getString(5) == part.exchangeStyle
+            }
         }
     }
 

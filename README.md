@@ -70,6 +70,8 @@ Apple 可用 `--rich-footnote-only` 复跑 EPUB 脚注。样书覆盖横排、�
 
 Android 可用 `--epub-footnote-styles-only` 复跑相同的 EPUB 脚注。脚本分别核对横排原生链接、日文竖排和固定版网页内的触摸链接、五种文字样式、纯文本复制、关闭后的原文位置及普通章节链接的返回历史。
 
+用 `python3 -B native/tests/verify_android_multilingual.py --device phone --annotation-drafts-only` 验证从 TXT、横排和竖排 EPUB、PDF 选区新增笔记，以及编辑已有的单段、跨段和 PDF 标注。改用 `--device tablet35` 复验平板。脚本在隔离书库中模拟拒写，重建阅读界面后检查正文、选区和样式，再验证重试、并发修改保护和冷启动回读。
+
 Android 可用 `--inline-selection-note-only` 复跑从 TXT 和横排 EPUB 原文打开已保存笔记。用例核对触摸与无障碍动作、冷启动、连续滚动、无高亮标记及 Windows v1 交换。
 
 Android 可用 `--vertical-inline-note-only` 复跑日文竖排 EPUB 的原文笔记。对未声明阅读方式的书，手选连续滚动，横滑越过分块进入下一章，再冷启动核对原文位置。另检查竖横混排的分章显示、原文链接的跳转和返回，以及开启触摸探索后的系统无障碍动作。
