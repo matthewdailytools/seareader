@@ -97,7 +97,10 @@ enum MobileShelfSort: String, CaseIterable, Identifiable {
     func apply(_ books: [MobileBook]) -> [MobileBook] {
         books.sorted { lhs, rhs in
             switch self {
-            case .recent, .manual:
+            case .manual:
+                // Books without a saved rank stay in import order as the reader opens them.
+                return (lhs.imported, lhs.id) < (rhs.imported, rhs.id)
+            case .recent:
                 let left = max(lhs.opened ?? lhs.imported, lhs.imported)
                 let right = max(rhs.opened ?? rhs.imported, rhs.imported)
                 if left != right { return left > right }
@@ -274,13 +277,6 @@ private struct MobileShelf: View {
         MobileBook.homeResumeBooks(continuing: continuing, recent: sorted, isAvailable: library.isOriginalAvailable)
     }
 
-    private var nextArrivalChange: Date? {
-        library.books.lazy.compactMap { book -> Date? in
-            if book.imported > shelfDate { return book.imported }
-            return book.isNewArrival(at: shelfDate) ? book.arrivalExpires : nil
-        }.min()
-    }
-
     private var selectedCollection: MobileCollection? {
         guard case .collection(let id) = shelfFilter else { return nil }
         return library.collections.first { $0.id == id }
@@ -313,8 +309,7 @@ private struct MobileShelf: View {
         let matching = shelfBooks.filter { (format == nil || $0.format == format) && $0.matchesShelfSearch(search) }
         if shelfFilter == .series { return matching }
         let sort = activeShelfSort.wrappedValue
-        let sorted = sort.apply(matching)
-        return sort == .manual ? library.manuallyOrdered(sorted, shelf: orderKey) : sorted
+        return sort == .manual ? library.manuallyOrdered(matching, shelf: orderKey) : sort.apply(matching)
     }
 
     var body: some View {
@@ -534,7 +529,7 @@ private struct MobileShelf: View {
         }
         .task { importSharedBooks() }
         .task(id: shelfDate) {
-            guard let deadline = nextArrivalChange else { return }
+            guard let deadline = MobileBook.nextArrivalChange(in: library.books, at: shelfDate) else { return }
             do {
                 try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
                 shelfDate = .now
@@ -714,8 +709,7 @@ private struct MobileShelf: View {
         let sort = activeShelfSort.wrappedValue
         let openingCanReorder = selectedTab == 0
             ? !book.isNewArrival(at: shelfDate)
-            : shelfFilter != .series && (sort == .recent ||
-                (sort == .manual && library.manualOrder[orderKey]?.contains(book.id) != true))
+            : shelfFilter != .series && sort == .recent
         readerReturnBookID = MobileBook.returnAnchor(currentTop, opening: book.id, books: visible,
                                                      openingCanReorder: openingCanReorder)
         readerReturnFallbackID = MobileBook.returnAnchor(currentTop, opening: book.id, books: visible,
@@ -1189,7 +1183,7 @@ private struct MobileShelf: View {
                     }
                 }
                 Button("调整本书架顺序", systemImage: "arrow.up.arrow.down") {
-                    orderDraft = library.manuallyOrdered(MobileShelfSort.recent.apply(shelfBooks), shelf: orderKey)
+                    orderDraft = library.manuallyOrdered(shelfBooks, shelf: orderKey)
                     editingOrder = true
                 }.disabled(shelfBooks.count < 2)
             }

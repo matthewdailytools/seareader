@@ -1371,11 +1371,16 @@ final class MobileLibraryTests: XCTestCase {
         let source = scratch.appendingPathComponent("海岸.txt")
         let renamed = scratch.appendingPathComponent("副本.txt")
         try Data("第一章 港口\n潮水落下。\n第二章 灯塔\n灯亮了。".utf8).write(to: source)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_600_000_000)],
+                                              ofItemAtPath: source.path)
         try FileManager.default.copyItem(at: source, to: renamed)
         let root = scratch.appendingPathComponent("library")
         let store = MobileLibrary(directory: root)
+        let started = Date.now
         let ready = try await store.importFileForReading(source)
         let imported = ready.book
+        XCTAssertGreaterThanOrEqual(imported.imported, started)
+        XCTAssertTrue(imported.isNewArrival(at: .now))
         let document = try XCTUnwrap(ready.preparedText)
         XCTAssertEqual(document.url, store.url(for: imported))
         XCTAssertEqual(document.title, imported.title)
@@ -1389,6 +1394,7 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertNil(duplicate.preparedText)
         XCTAssertEqual(repeated.textEncodingOverride, .windows1252)
         XCTAssertEqual(repeated.id, imported.id)
+        XCTAssertEqual(repeated.imported, imported.imported)
         XCTAssertEqual(store.url(for: repeated), store.url(for: imported))
         XCTAssertEqual(store.books.count, 1)
         let book = try XCTUnwrap(store.books.first)
@@ -1403,6 +1409,8 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertEqual(reopened.books.first?.location, 1)
         XCTAssertEqual(reopened.books.first?.favorite, true)
         let reopenedBook = try XCTUnwrap(reopened.books.first)
+        XCTAssertEqual(reopenedBook.imported, imported.imported)
+        XCTAssertFalse(reopenedBook.isNewArrival(at: imported.arrivalExpires))
         let reopenedDocument = try await MobileReadingItem.book(reopenedBook).load(in: reopened)
         let pages = MobilePages(reopenedDocument)
         XCTAssertEqual(reopenedDocument.title, "海岸")
@@ -1502,6 +1510,58 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertFalse(future.isNewArrival(at: now))
         XCTAssertEqual(MobileBook.homeShelf(recent, at: now.addingTimeInterval(1)).map(\.id),
                        ["latest", "future", "older", "next"])
+    }
+
+    func testArrivalScheduleCrossesMidnightAndExpiresEachBookAtTheMillisecondBoundary() throws {
+        let midnight = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-15T00:00:00+08:00"))
+        let early = MobileBook(id: "early", filename: "early.txt", title: "Early", author: "", format: .txt,
+                               imported: midnight.addingTimeInterval(-1))
+        let late = MobileBook(id: "late", filename: "late.txt", title: "Late", author: "", format: .txt,
+                              imported: midnight.addingTimeInterval(1))
+        let read = MobileBook(id: "read", filename: "read.txt", title: "Read", author: "", format: .txt,
+                              imported: midnight.addingTimeInterval(-172_800), opened: midnight.addingTimeInterval(60))
+        let books = MobileShelfSort.recent.apply([early, late, read])
+        func check(_ date: Date, order: [String], next: Date?, line: UInt = #line) {
+            XCTAssertEqual(MobileBook.homeShelf(books, at: date).map(\.id), order, line: line)
+            XCTAssertEqual(MobileBook.nextArrivalChange(in: books, at: date), next, line: line)
+        }
+        let firstExpiry = early.imported.addingTimeInterval(86_400)
+        let lastExpiry = late.imported.addingTimeInterval(86_400)
+        check(midnight, order: ["early", "read", "late"], next: late.imported)
+        check(late.imported, order: ["late", "early", "read"], next: firstExpiry)
+        check(firstExpiry.addingTimeInterval(-0.001), order: ["late", "early", "read"], next: firstExpiry)
+        check(firstExpiry, order: ["late", "read", "early"], next: lastExpiry)
+        check(lastExpiry.addingTimeInterval(-0.001), order: ["late", "read", "early"], next: lastExpiry)
+        check(lastExpiry, order: ["read", "late", "early"], next: nil)
+    }
+
+    func testManualShelfAppendsUnrankedBooksByImportTimeThroughReadingFilteringAndRestart() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func book(_ id: String, _ seconds: TimeInterval) -> MobileBook {
+            MobileBook(id: id, filename: id + ".txt", title: id, author: "", format: .txt,
+                       imported: now.addingTimeInterval(seconds))
+        }
+        let books = [book("e", 3), book("a", 0), book("d", 3), book("b", 1), book("c", 2)]
+        try JSONEncoder().encode(books).write(to: folder.appendingPathComponent("library.json"))
+        let library = MobileLibrary(directory: folder)
+        try library.saveManualOrder(["b", "a"], shelf: "all")
+        let expected = ["b", "a", "c", "d", "e"]
+        XCTAssertEqual(library.manuallyOrdered(library.books, shelf: "all").map(\.id), expected)
+        library.update("e") { $0.opened = now.addingTimeInterval(60) }
+        let recent = MobileShelfSort.recent.apply(library.books)
+        XCTAssertEqual(recent.first?.id, "e")
+        XCTAssertEqual(library.manuallyOrdered(recent, shelf: "all").map(\.id), expected)
+        let subset = recent.filter { ["a", "e", "c"].contains($0.id) }
+        XCTAssertEqual(library.manuallyOrdered(subset, shelf: "all").map(\.id), ["a", "c", "e"])
+        XCTAssertEqual(library.manuallyOrdered(books, shelf: "favorites").map(\.id), ["a", "b", "c", "d", "e"])
+        let reopened = MobileLibrary(directory: folder)
+        XCTAssertEqual(reopened.manualOrder["all"], ["b", "a"])
+        XCTAssertEqual(reopened.manuallyOrdered(reopened.books, shelf: "all").map(\.id), expected)
+        XCTAssertEqual(MobileBook.nextArrivalChange(in: reopened.books, at: now.addingTimeInterval(86_400)),
+                       now.addingTimeInterval(86_401))
     }
 
     func testPageNotePersistsByOriginalAnchorAndCanBeRemoved() async throws {

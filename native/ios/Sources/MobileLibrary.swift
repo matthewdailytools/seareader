@@ -239,6 +239,13 @@ struct MobileBook: Codable, Identifiable, Hashable {
 
     func isNewArrival(at date: Date) -> Bool { imported <= date && date < arrivalExpires }
 
+    static func nextArrivalChange(in books: [Self], at date: Date) -> Date? {
+        books.lazy.compactMap { book -> Date? in
+            if book.imported > date { return book.imported }
+            return book.isNewArrival(at: date) ? book.arrivalExpires : nil
+        }.min()
+    }
+
     static func homeShelf(_ recent: [Self], at date: Date) -> [Self] {
         let arrivals = recent.filter { $0.isNewArrival(at: date) }
         return arrivals.sorted { ($0.imported, $0.id) > ($1.imported, $1.id) } +
@@ -981,10 +988,9 @@ final class MobileLibrary: ObservableObject {
     }
 
     func manuallyOrdered(_ candidates: [MobileBook], shelf: String) -> [MobileBook] {
-        let byID = Dictionary(uniqueKeysWithValues: candidates.map { ($0.id, $0) })
-        let ranking = manualOrder[shelf] ?? []
-        let ranked = Set(ranking)
-        return ranking.compactMap { byID[$0] } + candidates.filter { !ranked.contains($0.id) }
+        var unranked = Dictionary(uniqueKeysWithValues: candidates.map { ($0.id, $0) })
+        let ranked = (manualOrder[shelf] ?? []).compactMap { unranked.removeValue(forKey: $0) }
+        return ranked + MobileShelfSort.manual.apply(Array(unranked.values))
     }
 
     func saveManualOrder(_ bookIDs: [String], shelf: String) throws {

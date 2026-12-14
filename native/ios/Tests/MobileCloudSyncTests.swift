@@ -334,8 +334,12 @@ final class MobileCloudSyncTests: XCTestCase {
         await mobile.synchronize()
         let original = try XCTUnwrap(mobile.shelf.first)
         XCTAssertFalse(mobile.originalBelongsToAnotherAccount(original))
+        XCTAssertTrue(library.books.isEmpty)
+        let downloadStarted = Date.now
         await mobile.download(original)
         let downloaded = try XCTUnwrap(mobile.localBook(for: original))
+        XCTAssertGreaterThanOrEqual(downloaded.imported, downloadStarted)
+        XCTAssertTrue(downloaded.isNewArrival(at: .now))
         XCTAssertEqual(try Data(contentsOf: library.url(for: downloaded)), bytes)
 
         let bookmark = MobileMark(chapter: 0, offset: 8, note: "Original bookmark")
@@ -351,6 +355,8 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(mobile.message, .originalDownloaded)
         let restored = try XCTUnwrap(mobile.localBook(for: original))
         XCTAssertEqual(library.books.map(\.id), [downloaded.id])
+        XCTAssertEqual(restored.imported, downloaded.imported)
+        XCTAssertFalse(restored.isNewArrival(at: downloaded.arrivalExpires))
         XCTAssertEqual(restored.sourcePosition, ReadingPosition(offset: 5))
         XCTAssertEqual(restored.marks?.map(\.id), [bookmark.id])
         XCTAssertEqual(try Data(contentsOf: library.url(for: restored)), bytes)
