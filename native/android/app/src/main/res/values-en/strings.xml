@@ -507,8 +507,9 @@
     <string name="cloud_conflicts">Reading position conflicts</string>
     <string name="cloud_progress_review_changed">Your reading positions need review. Tap “Sync now” first, then check the latest positions.</string>
     <string name="cloud_conflict_scope">Alternative positions for this book: %1$d. Only the position you choose will be kept.</string>
-    <string name="cloud_conflict_for_device">%1$s · %2$s</string>
-    <string name="cloud_conflict_positions">Current cloud position: %1$s\nOther device position: %2$s</string>
+    <string name="cloud_conflict_for_device">%1$s\n%2$s · %3$s</string>
+    <string name="cloud_local_position">Your choice will replace the position on this device (%1$s).</string>
+    <string name="cloud_conflict_positions">Cloud · %1$s\n%2$s · %3$s</string>
     <string name="cloud_keep_position">Keep cloud position</string>
     <string name="cloud_use_candidate">Use other position</string>
     <string name="cloud_bookmark_conflicts">Bookmark conflicts</string>

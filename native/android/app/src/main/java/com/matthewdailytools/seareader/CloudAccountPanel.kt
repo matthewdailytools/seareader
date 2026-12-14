@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.io.IOException
+import java.text.NumberFormat
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import kotlin.math.roundToInt
@@ -36,8 +37,8 @@ internal class CloudAccountPanel(
     private var session: CloudSession? = null
     private var flow: CloudWorkOsFlow? = null
     private var task: Future<*>? = null
-    private var automation: CloudSyncResult? = null
-    private var bookmarkReviews = emptyList<CloudBookmarkReview>()
+    private var lastSync: CloudSyncResult? = null
+    private var reviews = CloudReviews()
     private var foreground = true
     private var busy = false
     private var waitingForBrowser = false
@@ -48,8 +49,8 @@ internal class CloudAccountPanel(
         if (dialog?.isShowing == true) return
         status = R.string.cloud_loading
         session = null
-        automation = null
-        bookmarkReviews = emptyList()
+        lastSync = null
+        reviews = CloudReviews()
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val padding = (24 * resources.displayMetrics.density).roundToInt()
@@ -92,8 +93,8 @@ internal class CloudAccountPanel(
         dialog = null
         body = null
         session = null
-        automation = null
-        bookmarkReviews = emptyList()
+        lastSync = null
+        reviews = CloudReviews()
     }
 
     private fun startWorkOs() {
@@ -178,21 +179,20 @@ internal class CloudAccountPanel(
                         runCatching { api.signOut(returned) }
                         throw failure
                     }
-                    returned to sync.savedBookmarkReviews(returned)
+                    returned to sync.savedReviews(returned)
                 }, accepted = ::showAccount)
             }
         }
     }
 
-    private fun loadAccount(): Pair<CloudSession?, List<CloudBookmarkReview>> {
+    private fun loadAccount(): Pair<CloudSession?, CloudReviews> {
         val saved = sessionStore.load()
-        return saved to saved?.let(sync::savedBookmarkReviews).orEmpty()
+        return saved to (saved?.let(sync::savedReviews) ?: CloudReviews())
     }
 
-    private fun showAccount(account: Pair<CloudSession?, List<CloudBookmarkReview>>) {
-        val (saved, reviews) = account
-        session = saved
-        bookmarkReviews = reviews
+    private fun showAccount(account: Pair<CloudSession?, CloudReviews>) {
+        session = account.first
+        reviews = account.second
         status = 0
         render()
     }
@@ -201,8 +201,8 @@ internal class CloudAccountPanel(
                         bookmark: CloudBookmarkResolution? = null) {
         status = R.string.cloud_sync_running
         runTask({ sync.synchronize(current, conflict, useCandidate, bookmark) }) { result ->
-            automation = result
-            bookmarkReviews = result.bookmarkReviews
+            lastSync = result
+            reviews = CloudReviews(result.conflicts, result.bookmarkReviews)
             status = when {
                 result.progressReviewChanged -> R.string.cloud_progress_review_changed
                 result.bookmarkReviewChanged -> R.string.cloud_bookmark_review_changed
@@ -215,15 +215,32 @@ internal class CloudAccountPanel(
 
     private fun showConflicts(current: CloudSession, candidates: List<CloudProgressConflict>) {
         val openedGeneration = generation
-        val labels = candidates.map { activity.getString(R.string.cloud_conflict_for_device, it.title, it.device) }
+        val percentFormat = NumberFormat.getPercentInstance(activity.resources.configuration.locales[0]).apply {
+            maximumFractionDigits = 1
+        }
+        fun position(anchor: CloudReadingAnchor, percent: Double?): String =
+            describe(anchor) + (percent?.let { " · " + percentFormat.format(it / 100) } ?: "")
+        val labels = candidates.map {
+            activity.getString(R.string.cloud_conflict_for_device, it.title, it.device, position(it.candidate, it.candidatePercent))
+        }
+        val rows = ArrayAdapter(activity, R.layout.cloud_progress_row, labels)
         AlertDialog.Builder(activity).setTitle(R.string.cloud_conflicts)
-            .setItems(labels.toTypedArray()) { _, index ->
+            .setAdapter(rows) { _, index ->
                 val row = candidates[index]
-                val message = activity.getString(R.string.cloud_conflict_positions, describe(row.current), describe(row.candidate)) +
-                    "\n\n" + activity.getString(R.string.cloud_conflict_scope, row.candidateIds.size)
+                val message = buildString {
+                    row.local?.let {
+                        val local = if (row.bookId.startsWith("txt:") && it.offset != null)
+                            activity.getString(R.string.cloud_text_offset, it.offset)
+                        else activity.getString(R.string.cloud_page_position, it.page + 1)
+                        append(activity.getString(R.string.cloud_local_position, local)).append("\n\n")
+                    }
+                    append(activity.getString(R.string.cloud_conflict_positions, position(row.current, row.currentPercent),
+                        row.device, position(row.candidate, row.candidatePercent)))
+                    append("\n\n").append(activity.getString(R.string.cloud_conflict_scope, row.candidateIds.size))
+                }
                 fun choose(useCandidate: Boolean) {
                     if (generation == openedGeneration && session == current && dialog?.isShowing == true &&
-                        !busy && automation?.conflicts?.contains(row) == true) syncNow(current, row, useCandidate)
+                        !busy && row in reviews.positions) syncNow(current, row, useCandidate)
                 }
                 AlertDialog.Builder(activity).setTitle(row.title).setMessage(message)
                     .setNegativeButton(R.string.cancel, null)
@@ -252,7 +269,7 @@ internal class CloudAccountPanel(
                     .setNegativeButton(R.string.cancel, null)
                 fun choose(keepCloud: Boolean) {
                     if (generation == openedGeneration && session == current && dialog?.isShowing == true &&
-                        !busy && review in bookmarkReviews) {
+                        !busy && review in this@CloudAccountPanel.reviews.bookmarks) {
                         syncNow(current, bookmark = CloudBookmarkResolution(review, keepCloud))
                     }
                 }
@@ -349,8 +366,8 @@ internal class CloudAccountPanel(
             }
             updatePanel {
                 session = null
-                automation = null
-                bookmarkReviews = emptyList()
+                lastSync = null
+                reviews = CloudReviews()
                 busy = false
                 if (retained == null) {
                     status = R.string.cloud_signed_out
@@ -460,8 +477,8 @@ internal class CloudAccountPanel(
         status = when {
             failure?.status == 401 || failure?.code == "session_changed" -> {
                 session = null
-                automation = null
-                bookmarkReviews = emptyList()
+                lastSync = null
+                reviews = CloudReviews()
                 R.string.cloud_session_ended
             }
             failure?.code == "session_storage_unavailable" -> R.string.cloud_storage_failed
@@ -487,9 +504,9 @@ internal class CloudAccountPanel(
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             })
         }
-        val result = automation
+        val result = lastSync
         if (result != null) content.addView(text(activity.getString(R.string.cloud_sync_result,
-            result.sent, result.received, result.conflicts.size + bookmarkReviews.size, result.pending, result.rejected, result.unavailable)))
+            result.sent, result.received, result.conflicts.size + result.bookmarkReviews.size, result.pending, result.rejected, result.unavailable)))
         val authorization = flow
         if (authorization != null) {
             content.addView(button(R.string.cloud_reopen_browser, true) { openWorkOsBrowser(authorization) })
@@ -498,11 +515,11 @@ internal class CloudAccountPanel(
             content.addView(button(R.string.cloud_sign_in, !busy, ::startWorkOs))
         } else {
             content.addView(button(R.string.cloud_sync_now, !busy) { syncNow(current) })
-            if (result != null && result.conflicts.isNotEmpty()) {
-                content.addView(button(R.string.cloud_conflicts, !busy) { showConflicts(current, result.conflicts) })
+            if (reviews.positions.isNotEmpty()) {
+                content.addView(button(R.string.cloud_conflicts, !busy) { showConflicts(current, reviews.positions) })
             }
-            if (bookmarkReviews.isNotEmpty()) {
-                content.addView(button(R.string.cloud_bookmark_conflicts, !busy) { showBookmarkReviews(current, bookmarkReviews) })
+            if (reviews.bookmarks.isNotEmpty()) {
+                content.addView(button(R.string.cloud_bookmark_conflicts, !busy) { showBookmarkReviews(current, reviews.bookmarks) })
             }
             content.addView(button(R.string.cloud_originals, !busy) { showOriginals(current) })
             content.addView(button(R.string.cloud_devices, !busy) { showDevices(current) })

@@ -507,8 +507,9 @@
     <string name="cloud_conflicts">阅读进度冲突</string>
     <string name="cloud_progress_review_changed">需要重新核对阅读位置。请先点按「立即同步」，再查看最新位置。</string>
     <string name="cloud_conflict_scope">这本书有 %1$d 个候选位置。选定后只保留所选位置。</string>
-    <string name="cloud_conflict_for_device">%1$s · %2$s</string>
-    <string name="cloud_conflict_positions">当前云端位置：%1$s\n另一设备的位置：%2$s</string>
+    <string name="cloud_conflict_for_device">%1$s\n%2$s · %3$s</string>
+    <string name="cloud_local_position">选定后将替换本机位置（%1$s）。</string>
+    <string name="cloud_conflict_positions">云端位置为%1$s。\n%2$s 的位置为%3$s。</string>
     <string name="cloud_keep_position">保留云端</string>
     <string name="cloud_use_candidate">使用另一位置</string>
     <string name="cloud_bookmark_conflicts">书签冲突</string>

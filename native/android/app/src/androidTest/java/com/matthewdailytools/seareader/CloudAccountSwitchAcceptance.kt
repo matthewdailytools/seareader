@@ -305,42 +305,53 @@ internal fun verifyScopedOriginalTransfers(context: Context,
     }
 }
 
-internal fun verifyCloudProgressChoices(context: Context): String {
+internal fun verifyCloudProgressChoices(context: Context,
+    choose: (Context, Library, CloudApiClient, Boolean, () -> Unit) -> Unit): String {
     val name = "cloud-positions-${UUID.randomUUID()}"
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
     val scratch = object : ContextWrapper(context) {
         override fun getNoBackupFilesDir(): File = directory
         override fun getCacheDir(): File = directory
     }
-    val expires = System.currentTimeMillis() + 120_000
+    val expires = System.currentTimeMillis() + 300_000
     val session = CloudSession(CloudIdentity("reader", "device", "a@example.test", null), "a".repeat(64), expires)
     val other = CloudSession(CloudIdentity("another", "peer", "b@example.test", null), "b".repeat(64), expires)
     val server = SwitchServer(session, other)
     val cloud = server.accountA
     val book = SwitchBook("Reading choices", "A book read on three devices. ".repeat(40))
+    val store = CloudSessionStore(scratch)
     try {
+        store.save(session)
         cloud.seed(book, original = true, progress = 3)
         cloud.addCandidate(book, "first", 6)
         Library(scratch, name, File(directory, "books")).use { library ->
-            val sync = CloudLibrarySync(scratch, library, CloudApiClient(server::connect))
+            val api = CloudApiClient(server::connect)
+            val sync = CloudLibrarySync(scratch, library, api)
             check(sync.transferOriginal(session, sync.originals(session).single()) == 0)
             check(cloud.writes.isEmpty() && library.books().single().opened == 0L)
             val displayed = sync.synchronize(session).conflicts.single()
             cloud.peerProgress(book, CloudReadingAnchor.Txt(9, "utf-8"))
             val changed = sync.synchronize(session, displayed, true)
             check(changed.progressReviewChanged && changed.conflicts.single().revision == 2L)
-            cloud.addCandidate(book, "second", 12)
+            cloud.addCandidate(book, "second", 12, 12.5)
             val more = sync.synchronize(session, changed.conflicts.single())
             check(more.progressReviewChanged && more.conflicts.size == 2 && cloud.writes.isEmpty())
-            val selected = more.conflicts.single { it.candidateId == "second" }
-            check(sync.synchronize(session, selected, true).conflicts.isEmpty())
+            check(sync.synchronize(session).conflicts == more.conflicts)
+            check(sync.savedReviews(other).positions.isEmpty())
+            val foreign = sync.synchronize(other, more.conflicts.last(), true)
+            check(foreign.progressReviewChanged && server.accountB.requestCount == 0)
+            val countBeforeChoice = cloud.requestCount
+            choose(scratch, library, api, true) { check(cloud.requestCount == countBeforeChoice) }
+            check(sync.savedReviews(session).positions.isEmpty())
             check(library.books().single().sourceOffset == 12)
             val firstWrite = cloud.writes.single()
             check(firstWrite.getLong("baseRev") == 2L && firstWrite.getJSONObject("value").getInt("candidateCount") == 2)
             cloud.addCandidate(book, "third", 15)
             val last = sync.synchronize(session).conflicts.single()
             check(last.current == CloudReadingAnchor.Txt(12, "utf-8"))
-            check(sync.synchronize(session, last).conflicts.isEmpty())
+            val countBeforeKeep = cloud.requestCount
+            choose(scratch, library, api, false) { check(cloud.requestCount == countBeforeKeep) }
+            check(sync.savedReviews(session).positions.isEmpty())
             check(library.books().single().sourceOffset == 12)
             check(cloud.writes.last().getJSONObject("value").let {
                 it.getInt("candidateCount") == 1 && it.has("candidateId") && it.isNull("candidateId")
@@ -382,9 +393,36 @@ internal fun verifyCloudProgressChoices(context: Context): String {
             check(library.books().single().sourceOffset == 24)
             val confirmed = sync.synchronize(session, concurrent.conflicts.single { it.candidateId == "concurrent" }, true)
             check(!confirmed.progressReviewChanged && confirmed.conflicts.isEmpty() && library.books().single().sourceOffset == 27)
+
+            // A failed connection leaves the operation in the outbox. Simulate reopening with a newer local page.
+            cloud.addCandidate(book, "offline", 30)
+            val offline = sync.synchronize(session).conflicts.single()
+            fun disconnect(row: CloudProgressConflict) {
+                cloud.beforeResolution = {
+                    cloud.beforeResolution = null
+                    throw java.io.IOException("Test network disconnected")
+                }
+                check(runCatching { sync.synchronize(session, row, true) }.exceptionOrNull() is java.io.IOException)
+                check(JSONObject(file.readText()).getJSONArray("pending").length() == 1)
+            }
+            disconnect(offline)
+            val interrupted = cloud.writes.last().getString("opId")
+            library.setPosition(book.sha256, 0, 33, reopened = true)
+            val resumed = CloudLibrarySync(scratch, library, api).synchronize(session)
+            check(resumed.progressReviewChanged && resumed.pending == 0 && resumed.conflicts.size == 1)
+            check(cloud.writes.count { it.getString("opId") == interrupted } == 1)
+            check(library.books().single().sourceOffset == 33)
+            // Without a page change the same operation ID must still reach the server on retry.
+            disconnect(resumed.conflicts.single())
+            val retry = cloud.writes.last().getString("opId")
+            val retried = CloudLibrarySync(scratch, library, api).synchronize(session)
+            check(!retried.progressReviewChanged && retried.pending == 0 && retried.conflicts.isEmpty())
+            check(cloud.writes.count { it.getString("opId") == retry } == 2)
+            check(library.books().single().sourceOffset == 30)
         }
-        return "PASS: Android stale, legacy, local and concurrent progress choices protected, reviewed and keep-cloud choices applied"
+        return "PASS: Android saved progress UI, same-name candidates, choose and keep cloud, account isolation, stale, legacy, offline and concurrent choices"
     } finally {
+        store.clear(session)
         scratch.deleteDatabase(name)
         directory.deleteRecursively()
     }
@@ -611,10 +649,10 @@ internal fun verifyCloudBookmarkConflicts(
             check(mark(7) == null && cloud.writes.size == sentBefore)
             // The page can be closed and re-opened without forgetting a conflict.
             sync = CloudLibrarySync(scratch, library, api)
-            check(sync.savedBookmarkReviews(first).single().cloud?.label == "Native cloud version")
+            check(sync.savedReviews(first).bookmarks.single().cloud?.label == "Native cloud version")
             exercisePanel(scratch, library, api, R.string.cloud_bookmark_keep_cloud, "Native cloud version")
             check(mark(7)?.let { it.bookmarkLabel == "Native cloud version" && it.cloudBookmarkOwner == owner } == true)
-            check(sync.savedBookmarkReviews(first).isEmpty())
+            check(sync.savedReviews(first).bookmarks.isEmpty())
 
             remove(17)
             cloud.renameBookmark(book, 17, "Cloud version to remove")
@@ -638,7 +676,7 @@ internal fun verifyCloudBookmarkConflicts(
             store.save(second)
             val foreignReview = staleLocal.bookmarkReviews.single()
             val other = sync.synchronize(second, bookmark = CloudBookmarkResolution(foreignReview, false))
-            check(other.bookmarkReviewChanged && other.bookmarkReviews.isEmpty() && sync.savedBookmarkReviews(second).isEmpty())
+            check(other.bookmarkReviewChanged && other.bookmarkReviews.isEmpty() && sync.savedReviews(second).bookmarks.isEmpty())
             check(server.accountB.requestCount == 0 && server.accountB.writes.isEmpty() &&
                 server.accountB.bookmarkLabel(book, 27) == "Private B label")
             check(mark(27)?.bookmarkLabel == "Changed local label")
@@ -798,8 +836,8 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
             }
         }
 
-        fun addCandidate(book: SwitchBook, id: String, offset: Int) {
-            val row = position(id, book.id, offset).put("deviceName", "Other phone")
+        fun addCandidate(book: SwitchBook, id: String, offset: Int, percent: Double? = null) {
+            val row = position(id, book.id, offset).put("deviceName", "Other phone").put("percent", percent)
             candidates[id] = row
             changes.add(JSONObject().put("kind", "conflict").put("id", id).put("entity", row))
         }

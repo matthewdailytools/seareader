@@ -290,7 +290,7 @@ class LibraryTestRunner : Instrumentation() {
                     "cloud-account-switch" -> listOf(
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
                         verifyScopedOriginalTransfers(targetContext, ::exerciseSingleOriginalTransfer),
-                        verifyCloudProgressChoices(targetContext),
+                        verifyCloudProgressChoices(targetContext, ::exerciseProgressReviewPanel),
                         verifyCloudBookmarkConflicts(targetContext, ::exerciseBookmarkReviewPanel)
                     ).joinToString("\n")
                     "cloud-offline-sign-out" -> listOf(verifyCloudAccountRecovery(), verifyCloudOfflineSignOut(),
@@ -1503,6 +1503,45 @@ class LibraryTestRunner : Instrumentation() {
             }
             waitForAccessibilityNode(activity.getString(R.string.cloud_transfer_complete)) { it.isVisibleToUser }
             runOnMainSync { check(refreshed == download) }
+        } finally {
+            runOnMainSync { panel.close(); activity.finish() }
+            waitForIdleSync()
+        }
+    }
+
+    private fun exerciseProgressReviewPanel(storage: Context, library: Library, api: CloudApiClient,
+                                           useCandidate: Boolean, beforeChoice: () -> Unit) {
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        var refreshed = false
+        val panel = CloudAccountPanel(activity, library, api, storage) { refreshed = true }
+        try {
+            runOnMainSync(panel::show)
+            clickAccessibilityNode(activity.getString(R.string.cloud_conflicts))
+            fun offset(value: Int) = activity.getString(R.string.cloud_text_offset, value)
+            fun row(position: String) = activity.getString(R.string.cloud_conflict_for_device,
+                "Reading choices", "Other phone", position)
+            val percent = java.text.NumberFormat.getPercentInstance(activity.resources.configuration.locales[0])
+                .apply { maximumFractionDigits = 1 }.format(0.125)
+            val candidate = if (useCandidate) offset(12) + " · " + percent else offset(15)
+            if (useCandidate) {
+                waitForAccessibilityNode(offset(6)) { it.isVisibleToUser && it.text?.toString() == row(offset(6)) }
+            }
+            var choice: AccessibilityNodeInfo? = waitForAccessibilityNode(candidate) {
+                it.isVisibleToUser && it.text?.toString() == row(candidate)
+            }
+            while (choice != null && !choice.isClickable) choice = choice.parent
+            check(choice?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+            val current = offset(if (useCandidate) 9 else 12)
+            val positions = activity.getString(R.string.cloud_conflict_positions, current, "Other phone", candidate)
+            val scope = activity.getString(R.string.cloud_conflict_scope, if (useCandidate) 2 else 1)
+            val local = if (useCandidate) "" else activity.getString(R.string.cloud_local_position, current) + "\n\n"
+            waitForAccessibilityNode(candidate) { it.isVisibleToUser && it.text?.toString() == local + positions + "\n\n" + scope }
+            beforeChoice()
+            clickAccessibilityNode(activity.getString(if (useCandidate) R.string.cloud_use_candidate else R.string.cloud_keep_position))
+            val done = activity.getString(R.string.cloud_sync_result, 1, if (useCandidate) 1 else 0, 0, 0, 0, 0)
+            waitForAccessibilityNode(done) { it.isVisibleToUser && it.text?.toString() == done }
+            runOnMainSync { check(refreshed == useCandidate) }
         } finally {
             runOnMainSync { panel.close(); activity.finish() }
             waitForIdleSync()
