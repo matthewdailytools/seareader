@@ -274,6 +274,8 @@ class MainActivity : Activity() {
     private val opening: Boolean get() = readerOpenRequest != null
     private var incomingBook: Book? = null
     private val goals by lazy { ReadingGoals(getSharedPreferences("reading_goals", MODE_PRIVATE)) }
+    private var homeGoalPeriod: ReadingGoals.Period? = null
+    private var refreshGoalDetails: (() -> Unit)? = null
     private val readingClock = ReadingTimeSampler()
     private data class ShelfViewport(val row: Int, val top: Int, val anchorId: String?, val focusBookId: String? = null) {
         fun save() = Bundle().apply {
@@ -412,7 +414,7 @@ class MainActivity : Activity() {
     private var foreground = false
     private val shelfClockChanges = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_TIME_CHANGED) refreshShelfArrivals()
+            refreshShelfArrivals()
         }
     }
     private var downloadPollRunning = false
@@ -855,7 +857,10 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (cloudAccountPanel.isInitialized()) cloudAccountPanel.value.resume()
-        val clockChanges = IntentFilter(Intent.ACTION_TIME_CHANGED)
+        val clockChanges = IntentFilter(Intent.ACTION_TIME_CHANGED).apply {
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(shelfClockChanges, clockChanges, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -1290,8 +1295,10 @@ class MainActivity : Activity() {
         if (document != null || tab == 2 || !foreground) return
         val previous = shelfSnapshotTime ?: return
         val now = System.currentTimeMillis()
-        if (books.any { ShelfArrivals.isNew(it, previous) != ShelfArrivals.isNew(it, now) }) {
+        val periodChanged = tab == 0 && homeGoalPeriod != ReadingGoals.Period()
+        if (periodChanged || books.any { ShelfArrivals.isNew(it, previous) != ShelfArrivals.isNew(it, now) }) {
             showShelf(captureShelf())
+            if (periodChanged) refreshGoalDetails?.invoke()
         } else {
             scheduleShelfArrivalChange(now)
         }
@@ -1300,7 +1307,8 @@ class MainActivity : Activity() {
     private fun scheduleShelfArrivalChange(now: Long) {
         readingHandler.removeCallbacks(shelfExpiry)
         if (!foreground || tab == 2) return
-        ShelfArrivals.nextChange(books, now)?.let { deadline ->
+        val midnight = if (tab == 0) homeGoalPeriod?.nextMidnightMillis else null
+        listOfNotNull(ShelfArrivals.nextChange(books, now), midnight).minOrNull()?.let { deadline ->
             readingHandler.postDelayed(shelfExpiry, (deadline - now).coerceAtLeast(1))
         }
     }
@@ -1973,9 +1981,11 @@ class MainActivity : Activity() {
                 resumePanel.addView(strip, LinearLayout.LayoutParams(-1, -2))
             }
         }
-        val elapsed = goals.elapsed()
+        val period = ReadingGoals.Period()
+        homeGoalPeriod = period
+        val elapsed = goals.elapsed(period.today)
         val dailyTarget = goals.daily * 60_000
-        val completed = goals.completed(books)
+        val completed = period.completedBooks(books).size
         val expanded = resources.configuration.screenWidthDp >= 720
         val goalPanel = column().apply {
             setPadding(dp(14), dp(4), dp(14), dp(12))
@@ -1984,7 +1994,10 @@ class MainActivity : Activity() {
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 setPadding(0, paddingTop, paddingRight, paddingBottom)
             })
-            addView(label(getString(R.string.goal_today_progress, elapsed / 60_000, goals.daily), 14))
+            val today = if (elapsed in 1_000L until 60_000L) {
+                getString(R.string.goal_today_seconds, elapsed / 1_000, goals.daily)
+            } else getString(R.string.goal_today_progress, elapsed / 60_000, goals.daily)
+            addView(label(today, 14))
             addView(goalProgressBar(elapsed.coerceIn(0, dailyTarget.toLong()).toInt(), dailyTarget),
                 LinearLayout.LayoutParams(-1, dp(16)))
             addView(label(getString(R.string.goal_annual_progress, completed, goals.annual), 14))
@@ -9099,15 +9112,14 @@ class MainActivity : Activity() {
             visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        val history = column()
         val annualBooks = column()
-        val zone = java.time.ZoneId.systemDefault()
-        val today = java.time.LocalDate.now(zone)
         val dateFormat = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
             .withLocale(resources.configuration.locales[0])
         var showingAll = false
 
-        fun renderAnnualBooks() {
-            val finished = goals.completedBooks(books, today.year, zone).sortedByDescending { it.finished }
+        fun renderAnnualBooks(period: ReadingGoals.Period) {
+            val finished = period.completedBooks(books).sortedByDescending { it.finished }
             annualBooks.removeAllViews()
             annualBooks.addView(label(getString(R.string.goal_finished_this_year), 16, bold = true))
             val summary = getString(R.string.goal_annual_progress, finished.size, goals.annual)
@@ -9117,22 +9129,43 @@ class MainActivity : Activity() {
             val visible = if (showingAll) finished else finished.take(5)
             for (book in visible) {
                 val date = book.finished ?: continue
-                val day = java.time.Instant.ofEpochMilli(date).atZone(zone).toLocalDate()
+                val day = java.time.Instant.ofEpochMilli(date).atZone(period.zone).toLocalDate()
                 annualBooks.addView(button("${book.title} · ${dateFormat.format(day)}") {
                     chooseFinishedDate(book) {
                         showShelf()
-                        renderAnnualBooks()
+                        renderAnnualBooks(ReadingGoals.Period())
                     }
                 })
             }
             if (finished.size > 5) {
                 annualBooks.addView(button(getString(if (showingAll) R.string.goal_show_fewer_books else R.string.goal_show_all_books)) {
                     showingAll = !showingAll
-                    renderAnnualBooks()
+                    renderAnnualBooks(ReadingGoals.Period())
                 })
             }
         }
-        renderAnnualBooks()
+        fun renderDetails() {
+            val period = ReadingGoals.Period()
+            val stats = goals.history(period.today)
+            history.removeAllViews()
+            history.addView(label(getString(R.string.goal_recent_time), 16, bold = true))
+            history.addView(label(resources.getQuantityString(R.plurals.goal_streak, stats.streak, stats.streak), 14))
+            history.addView(label(resources.getQuantityString(R.plurals.goal_best_streak, stats.bestStreak, stats.bestStreak), 14))
+            for (day in stats.week.asReversed()) {
+                val date = dateFormat.format(day.date)
+                val summary = if (day.millis in 1_000L until 60_000L) {
+                    getString(R.string.goal_day_seconds, date, day.millis / 1_000, day.targetMinutes)
+                } else getString(R.string.goal_day_time, date, day.millis / 60_000, day.targetMinutes)
+                history.addView(label(summary, 14).apply {
+                    contentDescription = getString(if (day.reached) R.string.goal_reached else R.string.goal_not_reached, summary)
+                })
+                val limit = day.targetMinutes * 60_000
+                history.addView(goalProgressBar(day.millis.coerceIn(0, limit.toLong()).toInt(), limit),
+                    LinearLayout.LayoutParams(-1, dp(12)))
+            }
+            renderAnnualBooks(period)
+        }
+        renderDetails()
         val dialog = AlertDialog.Builder(this).setTitle(getString(R.string.reading_goals))
             .setView(ScrollView(this).apply { addView(column().apply {
                 setPadding(dp(18), dp(12), dp(18), dp(12))
@@ -9143,15 +9176,13 @@ class MainActivity : Activity() {
                 addView(validation)
                 addView(enabled)
                 addView(pdf)
-                addView(label(getString(R.string.goal_recent_time), 16, bold = true))
-                for (offset in 0L..6L) {
-                    val day = today.minusDays(offset)
-                    addView(label(getString(R.string.goal_day_time, dateFormat.format(day),
-                        goals.elapsed(day) / 60_000, goals.target(day)), 14))
-                }
-                addView(annualBooks)
+                addView(history, LinearLayout.LayoutParams(-1, -2))
+                addView(annualBooks, LinearLayout.LayoutParams(-1, -2))
             }) }).setNegativeButton(getString(R.string.close), null).setPositiveButton(getString(R.string.save), null).create()
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        // Leave the editable fields and any validation feedback intact when the local date changes.
+        refreshGoalDetails = ::renderDetails
+        dialog.setOnDismissListener { refreshGoalDetails = null }
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val minutes = daily.text.toString().toIntOrNull()

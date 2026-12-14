@@ -329,7 +329,17 @@
     <string name="goal_include_pdf">计入 PDF 阅读</string>
     <string name="goal_daily">每日目标（分钟）</string>
     <string name="goal_annual">年度目标（本）</string>
-    <string name="goal_recent_time">最近阅读时长</string>
+    <string name="goal_recent_time">近七天阅读时长</string>
+    <plurals name="goal_streak">
+        <item quantity="other">当前连续达标 %1$d 天</item>
+    </plurals>
+    <plurals name="goal_best_streak">
+        <item quantity="other">最长连续达标 %1$d 天</item>
+    </plurals>
+    <string name="goal_reached">%1$s，已达标</string>
+    <string name="goal_not_reached">%1$s，未达标</string>
+    <string name="goal_today_seconds">今日 %1$d 秒／%2$d 分钟</string>
+    <string name="goal_day_seconds">%1$s · %2$d 秒／%3$d 分钟</string>
     <string name="goal_day_time">%1$s · %2$d／%3$d 分钟</string>
     <string name="goal_invalid_daily">请输入 1–1440 分钟。</string>
     <string name="goal_invalid_annual">请输入 1–9999 本。</string>

@@ -7475,3 +7475,13 @@ Android 15 Pixel 6 模拟器使用隔离服务和原生账户页，Release APK S
 - iPhone SE 第三代使用辅助字号，iPad Pro 11 英寸 M4 使用默认字号。从「设置」打开账户，两个同名设备的选项分别读出 340 和 230。点第二个位置再取消，冷启动后不点同步即可找回列表。候选按钮可点区域至少 44 pt 高。
 - 首次确认时由服务插入偏移 450 的第三个候选并拒绝旧确认。两端都有明确提示并显示新候选。iPhone 重新选 230，iPad 保留云端的 75。每端仅收到两次提交，候选数依次为 2 和 3，操作 ID 不同，保留云端时发送空候选值。本机 TXT 正文偏移与同步账本一致，无遗留冲突或待发操作。
 - 首轮 iPhone 界面步骤成功，核验脚本仍读取 XCTest 重装前的旧容器。改为测试后重新查询应用数据路径，复用同一构建在两个新模拟器复跑，均通过。临时设备和测试文件已清理。验证了读屏标签和控件值，未验证真人使用 VoiceOver 的听觉体验。
+
+<a id="android-local-reading-goals-dec14"></a>
+### LIB-03d Android 阅读目标按本地日期统计（2026-12-14）
+
+对照 [Windows](native/SeaReader.Native/LibraryStore.ReadingGoals.cs) 与 [macOS](native/macos/Sources/LibraryStore.swift) 的阅读目标。首页和明细统一使用当前时区的日期。明细列出含今天在内的七个自然日，缺记录显示 0。今天用当前目标，历史使用各日记录的目标，未来日期不计入达标和本年度完成数。昨天达标而今天仍在读时保留连续天数，隔一个未达标的完整自然日后归零。当前和最长连续达标天数均有中、英、日界面。
+
+Android 15 Pixel 6、Android 14 Pixel Tablet 隔离模拟器实装同一 Release APK 的临时签名副本，未签名 APK SHA-256 为 `d2441c81dabdc3e791ec2c06fe4506803c6e72b0acf42a2e95beb5d5fba62bfd`。两个原生用例组的退出标记均为 `INSTRUMENTATION_CODE: -1`。可用 `python3 -B native/tests/verify_android_multilingual.py --device both --reading-goals-only` 复验。该次构建还含同轮 Android 进度复核改动。
+
+- 覆盖稀疏日期、今日与历史目标不同、近期和历史最佳连续天数、年界、未来记录、阅读数据交换、上架 24 小时边界、纽约夏令时的 23 和 25 小时日期。
+- 在测试进程内从 GMT−12 切到 GMT+12，直接触发应用时区接收器。首页从 7 秒／10 分钟刷新为 2／10 分钟，目标页当前连续达标从 1 天变为 0 天。未保存的输入 35 保留，关闭后已保存目标仍为 10。没有调整设备系统时钟，此项未验证真实系统广播的投递时间。

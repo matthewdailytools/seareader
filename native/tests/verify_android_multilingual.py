@@ -2072,6 +2072,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False, epub_footnote_styles_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False, home_resume_cards_only=False,
                    cold_failure_evidence=None, pending_reader_back_only=False, cloud_account_switch_only=False,
+                   reading_goals_only=False,
                    cloud_offline_sign_out_only=False, cloud_browser_only=False,
                    catalog_refresh_position_only=False,
                    catalog_return_focus_only=False,
@@ -2138,6 +2139,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
             if pending_reader_back_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "pending-reader-back")
+                return
+            if reading_goals_only:
+                instrument(adb, "-e", "multilingual_reader_mode", "reading-goals")
                 return
             if cloud_account_switch_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "cloud-account-switch")
@@ -2677,6 +2681,8 @@ def main():
     modes.add_argument("--download-faults-only", action="store_true", help="Verify fault responses and retries with FormatFeed")
     modes.add_argument("--pending-reader-back-only", action="store_true",
                        help="Verify Back cancels async Home and Library opens on Android 8 and 15")
+    modes.add_argument("--reading-goals-only", action="store_true",
+                       help="Verify the native reading goals, calendar and streak display")
     modes.add_argument("--cloud-account-switch-only", action="store_true",
                        help="Verify account-owned originals, progress and bookmarks across a native Android account switch")
     modes.add_argument("--cloud-offline-sign-out-only", action="store_true",
@@ -2981,6 +2987,7 @@ def main():
                            cold_failure_evidence=args.cold_failure_evidence_dir,
                            pending_reader_back_only=args.pending_reader_back_only,
                            cloud_account_switch_only=args.cloud_account_switch_only,
+                           reading_goals_only=args.reading_goals_only,
                            cloud_offline_sign_out_only=args.cloud_offline_sign_out_only,
                            cloud_browser_only=args.cloud_browser_only,
                            fixed_svg_viewport_only=args.fixed_svg_viewport_only,

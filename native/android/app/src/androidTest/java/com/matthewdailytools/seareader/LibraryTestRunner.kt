@@ -276,6 +276,7 @@ class LibraryTestRunner : Instrumentation() {
             val result = runCatching {
                 when (multilingual) {
                     "probe-big5" -> probeMultilingualBig5()
+                    "reading-goals" -> verifyReadingGoalsScreen()
                     "pdf-outline-position" -> verifyPdfOutlinePositions()
                     "vertical-dock-early", "vertical-dock-late", "vertical-dock-continuous" ->
                         probeVerticalDockAccessibility(multilingual.substringAfterLast('-'))
@@ -13877,6 +13878,69 @@ class LibraryTestRunner : Instrumentation() {
         check(targetContext.deleteSharedPreferences(name)) { "Could not delete test preferences: $name" }
     }
 
+    private fun verifyReadingGoalsScreen(): String {
+        val name = "reading-goals-${UUID.randomUUID()}.db"
+        val folder = File(targetContext.cacheDir, name)
+        try {
+            Library(targetContext, name, folder).use {
+                it.importBook("January.txt", "A new year on the coast.".byteInputStream())
+            }
+            verifyReadingGoals(name, folder)
+            verifyGoalExchange(name, folder)
+            verifyShelfArrivals()
+        } finally {
+            targetContext.deleteDatabase(name)
+            folder.deleteRecursively()
+        }
+        // Use the disposable app's empty preferences. Never replace a reader's existing goals.
+        val prefs = targetContext.getSharedPreferences("reading_goals", Context.MODE_PRIVATE)
+        check(prefs.all.isEmpty()) { "Use a new emulator for the reading goals screen test" }
+        val previousZone = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("GMT-12:00"))
+            val today = java.time.LocalDate.now()
+            val goals = ReadingGoals(prefs)
+            goals.daily = 10
+            goals.applyExchange(listOf(
+                ReadingGoals.Day(today.minusDays(1), 300_000, 5),
+                ReadingGoals.Day(today, 7_000, 1),
+                ReadingGoals.Day(today.plusDays(1), 120_000, 1)
+            ), null)
+            val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                fun expect(text: String) = waitForAccessibilityNode(text) { it.text?.toString() == text }
+                fun streak(count: Int) = activity.resources.getQuantityString(R.plurals.goal_streak, count, count)
+                expect(activity.getString(R.string.goal_today_seconds, 7, 10))
+                clickAccessibilityNode(activity.getString(R.string.reading_goals))
+                expect(streak(1))
+                val daily = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                check(daily.text.toString() == "10")
+                check(daily.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "35")
+                }))
+                // Simulate only the app process moving forward one calendar day without changing the device clock.
+                val receiver = MainActivity::class.java.getDeclaredField("shelfClockChanges")
+                    .apply { isAccessible = true }.get(activity) as android.content.BroadcastReceiver
+                runOnMainSync {
+                    java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("GMT+12:00"))
+                    receiver.onReceive(activity, Intent(Intent.ACTION_TIMEZONE_CHANGED))
+                }
+                expect(streak(0))
+                check(editableAccessibilityNode(uiAutomation.rootInActiveWindow)?.text.toString() == "35")
+                clickAccessibilityNode(activity.getString(R.string.close))
+                expect(activity.getString(R.string.goal_today_progress, 2, 10))
+                check(goals.daily == 10)
+            } finally {
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+            }
+        } finally {
+            java.util.TimeZone.setDefault(previousZone)
+            deleteTestPreferences("reading_goals")
+        }
+        return "PASS: seven calendar days, current and best streaks, annual cutoff, DST, exchange and live time-zone change with an unsaved goal"
+    }
+
     private fun verifyReadingGoals(name: String, folder: File) {
         val prefs = targetContext.getSharedPreferences("goals-$name", android.content.Context.MODE_PRIVATE)
         try {
@@ -13899,13 +13963,61 @@ class LibraryTestRunner : Instrumentation() {
                 val finish = midnight.toInstant().toEpochMilli()
                 library.setFinished(book.id, finish)
                 library.setFinished(book.id, finish)
-                check(goals.completed(library.books(), 2026, midnight.zone) == 1)
-                check(goals.completed(library.books(), 2025, midnight.zone) == 0)
+                val period = ReadingGoals.Period(midnight)
+                check(period.completedBooks(library.books()).size == 1)
+                check(ReadingGoals.Period(midnight.minusYears(1)).completedBooks(library.books()).isEmpty())
                 library.setFinished(book.id, null)
-                check(goals.completed(library.books(), 2026, midnight.zone) == 0)
+                check(period.completedBooks(library.books()).isEmpty())
             }
+            verifyReadingCalendar(name)
         } finally {
             deleteTestPreferences("goals-$name")
+        }
+    }
+
+    private fun verifyReadingCalendar(name: String) {
+        val key = "goal-calendar-$name"
+        val prefs = targetContext.getSharedPreferences(key, Context.MODE_PRIVATE)
+        try {
+            val today = java.time.LocalDate.of(2025, 1, 2)
+            val goals = ReadingGoals(prefs)
+            goals.daily = 20
+            check(goals.history(today).week == (6L downTo 0L).map { ReadingGoals.Day(today.minusDays(it), 0, 20) })
+            val days = buildList {
+                for (offset in 14L downTo 11L) add(ReadingGoals.Day(today.minusDays(offset), 60_000, 1))
+                add(ReadingGoals.Day(today.minusDays(5), 59_999, 1))
+                add(ReadingGoals.Day(today.minusDays(2), 600_000, 10))
+                add(ReadingGoals.Day(today.minusDays(1), 900_000, 15))
+                add(ReadingGoals.Day(today, 600_000, 5))
+                for (offset in 1L..5L) add(ReadingGoals.Day(today.plusDays(offset), 1_800_000, 10))
+            }
+            goals.applyExchange(days.reversed(), null)
+            val summary = ReadingGoals(prefs).history(today)
+            check(summary.week.map { it.date } == (6L downTo 0L).map { today.minusDays(it) })
+            check(summary.week.map { it.targetMinutes } == listOf(20, 1, 20, 20, 10, 15, 20))
+            check(summary.week.filter { it.reached }.map { it.date } == listOf(today.minusDays(2), today.minusDays(1)))
+            check(summary.streak == 2 && summary.bestStreak == 4)
+            check(goals.history(today.minusDays(3)).streak == 0)
+            check(goals.exchangeSnapshot().first == days)
+            goals.daily = 10
+            check(goals.history(today).streak == 3)
+
+            val zone = java.time.ZoneId.of("America/New_York")
+            val period = ReadingGoals.Period(today, zone)
+            val start = today.withDayOfYear(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val end = period.nextMidnightMillis
+            val books = listOf(start - 1, start, end - 1, end, null).mapIndexed { index, at ->
+                Book("book-$index", "Book", "TXT", start, 0, 0, false, "", finished = at)
+            }
+            check(period.completedBooks(books) == books.slice(1..2))
+            check(ReadingGoals.Period(today, java.time.ZoneOffset.UTC).completedBooks(books) == books.take(2))
+            for ((day, hours) in listOf("2025-03-09" to 23, "2025-11-02" to 25)) {
+                val begin = java.time.LocalDate.parse(day).atStartOfDay(zone)
+                val after = ReadingGoals.Period(begin).nextMidnightMillis
+                check(after - begin.toInstant().toEpochMilli() == hours * 3_600_000L)
+            }
+        } finally {
+            deleteTestPreferences(key)
         }
     }
 
@@ -14029,7 +14141,7 @@ class LibraryTestRunner : Instrumentation() {
                 check(restored.finished == day.atStartOfDay(zone).toInstant().toEpochMilli())
                 check(restored.isRereading && restored.completedRereads == 1 && restored.sourceOffset == 1)
                 check(restored.favorite && !library.books().single { it.id == unrelated.id }.favorite)
-                check(reloaded.completed(listOf(restored), 2024, zone) == 1)
+                check(ReadingGoals.Period(day, zone).completedBooks(listOf(restored)) == listOf(restored))
                 val edited = day.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                 library.setFinished(book.id, edited)
                 library.applyExchange(plan.changes, plan.shelves, plan.manualOrder)

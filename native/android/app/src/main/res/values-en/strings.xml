@@ -333,7 +333,19 @@
     <string name="goal_include_pdf">Include PDF Reading</string>
     <string name="goal_daily">Daily Goal (Minutes)</string>
     <string name="goal_annual">Annual Goal (Books)</string>
-    <string name="goal_recent_time">Recent Reading Time</string>
+    <string name="goal_recent_time">Reading Time in the Last 7 Days</string>
+    <plurals name="goal_streak">
+        <item quantity="one">Current streak · %1$d day</item>
+        <item quantity="other">Current streak · %1$d days</item>
+    </plurals>
+    <plurals name="goal_best_streak">
+        <item quantity="one">Longest streak · %1$d day</item>
+        <item quantity="other">Longest streak · %1$d days</item>
+    </plurals>
+    <string name="goal_reached">%1$s, goal reached</string>
+    <string name="goal_not_reached">%1$s, goal not reached</string>
+    <string name="goal_today_seconds">Today %1$d sec / %2$d min</string>
+    <string name="goal_day_seconds">%1$s · %2$d sec / %3$d min</string>
     <string name="goal_day_time">%1$s · %2$d / %3$d min</string>
     <string name="goal_invalid_daily">Enter a daily goal from 1 to 1,440 minutes.</string>
     <string name="goal_invalid_annual">Enter an annual goal from 1 to 9,999 books.</string>
