@@ -5588,7 +5588,9 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun longPressSelectableText(activity: Activity, marker: String): TextView {
+    private fun longPressSelectableText(
+        activity: Activity, marker: String, actionReady: () -> Boolean = { true }
+    ): TextView {
         val attempted = mutableListOf<Pair<Float, Float>>()
         for (duration in listOf(700L, 900L, 1_100L)) {
             val field = waitForReaderView(activity, "focused reader with selectable '$marker'") { view ->
@@ -5620,7 +5622,9 @@ class LibraryTestRunner : Instrumentation() {
             val deadline = SystemClock.elapsedRealtime() + 1_500
             while (SystemClock.elapsedRealtime() < deadline) {
                 var selected = false
-                runOnMainSync { selected = field.isAttachedToWindow && field.hasSelection() }
+                runOnMainSync {
+                    selected = field.isAttachedToWindow && field.hasSelection() && actionReady()
+                }
                 if (selected) return field
                 SystemClock.sleep(80)
             }
@@ -5679,7 +5683,14 @@ class LibraryTestRunner : Instrumentation() {
         if (!findVisible) clickMultilingualControl(activity, R.string.reading_tools)
         clickMultilingualControl(activity, R.string.find)
         waitForAccessibilityNode(activity.getString(R.string.find_in_book)) { it.text != null }
-        return checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+        // The heading can be announced before the dialog's edit field is attached.
+        repeat(60) {
+            val field = editableAccessibilityNode(uiAutomation.rootInActiveWindow)
+            if (field != null && field.refresh() && field.packageName == activity.packageName &&
+                field.isEditable && field.isEnabled && field.isVisibleToUser) return field
+            SystemClock.sleep(100)
+        }
+        error("Find in Book did not expose an editable field")
     }
 
     private fun enterMultilingualSearch(activity: Activity, term: String) {
@@ -5913,6 +5924,7 @@ class LibraryTestRunner : Instrumentation() {
             }
             lateinit var book: Book
             var pdfPoint: PointF? = null
+            var epubDestination: Pair<Int, Int>? = null
             val extension = if (vertical) "epub" else format.lowercase()
             withResumedTestBook("Citation $format QA.$extension", bytes, "OFF", ReaderLayout.SINGLE,
                 prepare = { library, imported ->
@@ -5923,6 +5935,10 @@ class LibraryTestRunner : Instrumentation() {
                         val match = checkNotNull(AndroidPdfSearch.find(file, quote, emptyMap(), targetContext.cacheDir)).hits.single()
                         check(match.page == 1)
                         pdfPoint = match.bounds.first().let { PointF(it.centerX(), it.centerY()) }
+                    }
+                    if (vertical || format == "EPUB") NativeDocument.open(library.file(book), book).use { doc ->
+                        val page = (0 until doc.pageCount).single { doc.text(it)?.contains(quote) == true }
+                        epubDestination = page to checkNotNull(doc.text(page)).indexOf(quote)
                     }
                 }) { activity ->
                 Library(targetContext).use { library ->
@@ -5945,10 +5961,17 @@ class LibraryTestRunner : Instrumentation() {
                         while (result != null && !result.isClickable) result = result.parent
                         check(result?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
                         waitForReaderView(activity, "$format at the selected source location") {
-                            Unit.takeIf { activity.hasWindowFocus() && position().first > 0 }
+                            Unit.takeIf { activity.hasWindowFocus() &&
+                                (if (pdf) position().first == 1 else position() == epubDestination) }
                         }
                     }
                     if (pdf) multilingualFolio(activity, 2)
+                    // Find records the source anchor before the vertical WebView has
+                    // paginated chapter two. A chapter number is not a physical page.
+                    if (vertical) {
+                        committedVerticalReader(activity, "/vertical-screen/", attempts = 900)
+                        multilingualVertical(activity, quote, verifyAnnotations = false, verifySearchMark = true)
+                    }
                     val before = position()
                     fun copy(label: String) {
                         if (pdf) {
@@ -9379,8 +9402,8 @@ class LibraryTestRunner : Instrumentation() {
         return "PASS: $verification\nDIRECT SELECTION NOTE PID ${android.os.Process.myPid()}"
     }
 
-    private fun committedVerticalReader(activity: Activity, path: String): android.webkit.WebView =
-        waitForReaderView(activity, "committed $path vertical reader", attempts = 200) {
+    private fun committedVerticalReader(activity: Activity, path: String, attempts: Int = 200): android.webkit.WebView =
+        waitForReaderView(activity, "committed $path vertical reader", attempts = attempts) {
             val web = it as? android.webkit.WebView ?: return@waitForReaderView null
             if (!activity.hasWindowFocus() || !web.url.orEmpty().contains(path)) return@waitForReaderView null
             val ready = web.javaClass.getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }
@@ -10314,11 +10337,12 @@ class LibraryTestRunner : Instrumentation() {
                     as? android.view.ActionMode
             }) { web = longPressVerticalNoteText(activity, quote) }
         } else {
-            dispatchNativeSelectionAction(activity, label, selectionMode = {
-                MainActivity::class.java.getDeclaredField("readerTextSelection").apply { isAccessible = true }.get(activity)
-                    as? android.view.ActionMode
-            }) {
-                val field = longPressSelectableText(activity, quote)
+            val modeField = MainActivity::class.java.getDeclaredField("readerTextSelection").apply { isAccessible = true }
+            fun mode() = modeField.get(activity) as? android.view.ActionMode
+            dispatchNativeSelectionAction(activity, label, selectionMode = ::mode) {
+                // A TextView may retain the last range while the previous copy
+                // menu closes. A second long press must open a new action mode.
+                val field = longPressSelectableText(activity, quote) { mode() != null }
                 runOnMainSync {
                     val start = minOf(field.selectionStart, field.selectionEnd)
                     val end = maxOf(field.selectionStart, field.selectionEnd)
@@ -10444,7 +10468,7 @@ class LibraryTestRunner : Instrumentation() {
             // Some emulator builds omit the floating toolbar window from UiAutomation.
             var dispatched = false
             runOnMainSync {
-                val menu = checkNotNull(selectionMode()?.menu) { "No native selection ActionMode for $label" }
+                val menu = selectionMode()?.menu ?: return@runOnMainSync
                 val item = (0 until menu.size()).map(menu::getItem).singleOrNull {
                     it.title.toString() == label && it.isEnabled && it.isVisible
                 }
@@ -10492,13 +10516,21 @@ class LibraryTestRunner : Instrumentation() {
                 for (let node; (node = walker.nextNode());) {
                     const start = node.data.indexOf(quote);
                     if (start < 0) continue;
-                    range.setStart(node, start);
-                    range.setEnd(node, start + quote.length);
-                    const box = range.getBoundingClientRect();
-                    const x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
-                    if (box.width && box.height && node.parentElement.contains(document.elementFromPoint(x, y))) {
-                        return [(x - viewport.offsetLeft) / viewport.width, (y - viewport.offsetTop) / viewport.height];
+                    // A word can cross vertical columns. Its bounding box can
+                    // include empty space, so aim at individual visible glyphs.
+                    const glyphs = Array.from(quote), points = [];
+                    for (const fraction of [0.5, 0.25, 0.75]) {
+                        const index = Math.floor(glyphs.length * fraction);
+                        const at = start + glyphs.slice(0, index).join('').length;
+                        range.setStart(node, at);
+                        range.setEnd(node, at + glyphs[index].length);
+                        const box = range.getBoundingClientRect();
+                        const x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
+                        if (box.width && box.height && node.parentElement.contains(document.elementFromPoint(x, y))) {
+                            points.push([(x - viewport.offsetLeft) / viewport.width, (y - viewport.offsetTop) / viewport.height]);
+                        }
                     }
+                    if (points.length) return points;
                 }
                 return null;
             })()
@@ -10514,15 +10546,25 @@ class LibraryTestRunner : Instrumentation() {
             })
         }
         check(ready.await(5, TimeUnit.SECONDS)) { "Vertical page was not ready for touch" }
-        val (web, point) = waitForVerticalLeaf(activity, hitTest)
+        val (web, points) = waitForVerticalLeaf(activity, hitTest)
         check(web === leaf) { "Vertical page changed before the selection gesture" }
-        val origin = IntArray(2)
-        runOnMainSync { web.getLocationOnScreen(origin) }
-        val x = (origin[0] + web.width * point.getDouble(0)).toInt()
-        val y = (origin[1] + web.height * point.getDouble(1)).toInt()
-        val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 800")
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
-        waitForReaderView(activity, "native vertical selection at ($x, $y)") { it.takeIf { it === web && nativeVerticalSelectionActive(web) } }
+        val active = (0 until points.length()).any { index ->
+            val point = points.getJSONArray(index)
+            val origin = IntArray(2)
+            runOnMainSync { web.getLocationOnScreen(origin) }
+            val x = (origin[0] + web.width * point.getDouble(0)).toInt()
+            val y = (origin[1] + web.height * point.getDouble(1)).toInt()
+            val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y ${800 + 200 * index}")
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
+            repeat(40) {
+                var selected = false
+                runOnMainSync { selected = web.isShown && nativeVerticalSelectionActive(web) }
+                if (selected) return@any true
+                SystemClock.sleep(100)
+            }
+            false
+        }
+        check(active) { "No native vertical selection for '$quote' at $points" }
         val selected = JSONArray(evaluateNoteJavascript(web, "[window.getSelection().toString(), $verticalSelectionScript]"))
         check(selected.getString(0) == quote && selected.getJSONArray(1).let { it.getInt(1) - it.getInt(0) } == quote.length) {
             "Native vertical selection was $selected instead of '$quote'"

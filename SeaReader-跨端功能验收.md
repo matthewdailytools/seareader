@@ -8382,3 +8382,10 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 用 `scripts/with-scratch.sh node website/workflow.mjs preview` 加载本机未纳入 Git 的配置，应用四条临时数据库迁移。以 Miniflare 附带的证书校验本地 HTTPS，内测使用系统信任链。两个站点账户页均为 200，未登录 `/api/v1/me` 均为 401，均开放注册及 WorkOS 并关闭旧验证码入口。
 - 两处 `/api/v1/auth/workos/start` 返回相同的 SeaReader Client ID，均与本地一致。回调分别为 `https://localhost:8787/auth/callback` 和 `https://seareader-staging.onlinefreetools.org/auth/callback`，均使用 S256。第一次线上托管页面请求未取得 HTTP 响应，重新从两处发起授权，最终均抵达同一 AuthKit Staging 主机并返回 200。结束预览后确认临时目录已清理。
 - 本轮无法连接本机 Chrome 控制台，没有修改项目设置或提交登录表单。[此前的 SeaReader 控制台复核](#workos-seareader-dashboard-preview)和[同账号四端原生登录与同步](#workos-public-all-four-native)独立记录。
+
+### Android 手机和平板原生选文及已存摘录（2026-12-15 晚）
+
+- 复用已验收的非调试 Release APK，SHA-256 为 `35c4318c066cac69f2f19b8d3ea6e48430328980e5161427724d53528ec1afc7`，本轮仪器 APK 为 `b0aaaa4d7170c1a3ac19c46864e3d4738bf89f87bcb4d10cdbbf1fa67e8e30b1`。安装前复核签名与哈希。Android 15 Pixel 6、Android 14 Pixel Tablet 两个新建模拟器各通过 **9／9** 组。
+- 早先手机在日文竖排第二章查找到原文后，长按落点未可靠触发选文。测试改为先核对源块和字符偏移，等待实际分页完成和高亮可见，按字形定位。横排验证当前选文工具栏已生效。也处理了系统界面未就绪、查找输入框晚于标题出现的问题。
+- TXT、横排 EPUB、竖排 EPUB、PDF 均逐字核对普通复制和带出处复制，未创建标注或移动阅读器。清空临时应用数据后，简中 TXT 跨页、英文 EPUB、日文固定版式 EPUB、英文 PDF 和页笔记均从已保存列表检查剪贴板与来源。
+- 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --selection-copy-with-source-only`，另一次改用 `--saved-excerpt-copy-only`。本次串行使用同一对 APK，测试进程退出码 0，临时模拟器和 APK 副本已清理。

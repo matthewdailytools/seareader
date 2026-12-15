@@ -2544,7 +2544,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 catalog_offline_only or shelf_arrival_expiry_only or
                 continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or
                 catalog_refresh_position_only or catalog_return_focus_only or catalog_download_actions_only or download_faults_only or
-                series_overview_viewport_only or pdf_find_step_only or epub_printed_find_only)
+                series_overview_viewport_only or pdf_find_step_only or epub_printed_find_only or
+                selection_copy_with_source_only or saved_excerpt_copy_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
                     short_ui_test or
                     ((reader_bookmark_controls_only or pdf_selection_note_only or annotation_drafts_only or vertical_reflow_only or vertical_inline_note_only
@@ -2552,7 +2553,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                       or vertical_authored_scroll_note_only or fixed_epub_geometry_note_only or fixed_epub_selection_note_only
                       or fixed_epub_fragments_only
                       or fixed_svg_viewport_only or fixed_svg_selection_note_only or fixed_svg_vertical_decoration_only
-                      or talkback_fixed_note_actions_only or saved_excerpt_copy_only)
+                      or talkback_fixed_note_actions_only)
                      and version == "android-35")):
                 # Controller crashes can steal Files and Launcher focus on this headless image.
                 # Stop the guest from restarting the controller for background scans during this run.
