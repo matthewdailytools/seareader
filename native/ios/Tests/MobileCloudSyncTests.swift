@@ -620,6 +620,7 @@ final class MobileCloudSyncTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         let url = try XCTUnwrap(model.browserURL)
+        XCTAssertEqual(model.accountAction, .reopen)
         XCTAssertEqual(model.message, .browserUnavailable)
         XCTAssertTrue(model.signingIn)
         try await Task.sleep(for: .milliseconds(2200))
@@ -698,9 +699,11 @@ final class MobileCloudSyncTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         let url = try XCTUnwrap(model.browserURL)
+        XCTAssertEqual(model.accountAction, .reopen)
         let first = Task { await model.reopenBrowser() }
         while opened.count < 2 && ContinuousClock.now < deadline { await Task.yield() }
         XCTAssertTrue(model.reopeningBrowser)
+        XCTAssertEqual(model.accountAction, .cancel)
         await model.reopenBrowser()
         XCTAssertEqual(opened, [url, url])
         releasedThrough = 2
@@ -714,6 +717,7 @@ final class MobileCloudSyncTests: XCTestCase {
         let late = Task { await model.reopenBrowser() }
         while opened.count < 4 && ContinuousClock.now < deadline { await Task.yield() }
         XCTAssertTrue(model.reopeningBrowser)
+        XCTAssertEqual(model.accountAction, .cancel)
         model.cancelSignIn()
         await waitForSignIn(model)
         XCTAssertFalse(model.reopeningBrowser)
@@ -722,6 +726,7 @@ final class MobileCloudSyncTests: XCTestCase {
         await late.value
         XCTAssertEqual(model.message, afterCancel)
         XCTAssertNil(model.browserURL)
+        XCTAssertEqual(model.accountAction, .signIn)
         XCTAssertNil(try credentials.load())
     }
 
@@ -1104,6 +1109,7 @@ final class MobileCloudSyncTests: XCTestCase {
             })
             await model.prepare()
             XCTAssertTrue(model.canRecoverSession)
+            XCTAssertEqual(model.accountAction, .retry)
             XCTAssertEqual(model.message, .retry)
             XCTAssertNil(model.identity)
             XCTAssertNil(model.devices)
@@ -1207,6 +1213,7 @@ final class MobileCloudSyncTests: XCTestCase {
             XCTAssertNil(mobile.devices)
             XCTAssertTrue(mobile.shelf.isEmpty && mobile.conflicts.isEmpty && mobile.bookmarkReviews.isEmpty)
             XCTAssertEqual(mobile.sessionRecovery, .remove)
+            XCTAssertEqual(mobile.accountAction, .signOut)
             XCTAssertEqual(mobile.message, .signOutStorageFailed)
             XCTAssertEqual(try credentials.load(), stored)
             await mobile.prepare()
@@ -1216,6 +1223,7 @@ final class MobileCloudSyncTests: XCTestCase {
             await mobile.synchronize()
             await mobile.signOut()
             XCTAssertEqual(mobile.sessionRecovery, .remove)
+            XCTAssertEqual(mobile.accountAction, .signOut)
             XCTAssertEqual(mobile.message, .signOutStorageFailed)
             XCTAssertEqual(try credentials.load(), stored)
             let reopened = MobileCloudSync(library: library, client: client)
@@ -1723,6 +1731,7 @@ final class MobileCloudSyncTests: XCTestCase {
         try Data(#"{"originals":{},"progress":{},"bookmarks":[]}"#.utf8).write(to: ownership, options: .atomic)
         await mobile.prepare()
         XCTAssertEqual(mobile.identity, credential.identity)
+        XCTAssertEqual(mobile.accountAction, .sync)
         XCTAssertFalse(mobile.canRecoverSession)
         XCTAssertEqual(mobile.message, .signedIn)
         XCTAssertEqual(browserOpens, 1)

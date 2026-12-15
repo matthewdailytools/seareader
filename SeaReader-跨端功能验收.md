@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## iOS 账户页的 VoiceOver 焦点
+
+登录和恢复状态切换时，账户页向 VoiceOver 请求聚焦对应操作。等待浏览器启动时可取消，已有授权网址时可重开，取消后返回登录入口，登录成功后转至立即同步。保留设备凭据时优先重试恢复，凭据已被拒绝时提供退出操作。Safari 在前台期间延后请求，回到应用时重新核对当前状态。
+
+- iPhone 16 Pro 18.1 模拟器运行 `native/ios/check.sh -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=18.1' -only-testing:SeaReaderTests/MobileCloudSyncTests`，28 项通过。测试从模拟授权、取消、恢复成功和失败等状态核对六种目标选择。
+- `python3 -B native/tests/verify_apple_workos.py --session-recovery` 通过。iPhone SE 第三代模拟器覆盖持续不可用，iPad Pro 11 英寸 M4 模拟器覆盖重试恢复。两端通过原生账户页退出、重启并核对原书 SHA-256。使用回环服务，未发起真实注册。
+- 以上只验证状态对应的目标和原生操作流程。VoiceOver 实际落点、播报顺序及 Safari 返回时机待真机验收。
+
 ## Android 账户页的读屏焦点
 
 Android 15 Pixel 6 与 Pixel Tablet 模拟器分别运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-offline-sign-out-only` 和 `--device tablet35 --cloud-offline-sign-out-only`。两次 Release APK SHA-256 均为 `6fef50c77a6d750ae1fe04765b64e0feb03fc1b88d1b69c88e0922093563a591`。

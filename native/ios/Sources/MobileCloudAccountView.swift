@@ -1,6 +1,28 @@
 import SwiftUI
 
+extension MobileCloudSync {
+    enum AccountAction: Hashable {
+        case signIn, cancel, reopen, retry, signOut, sync
+    }
+
+    var accountAction: AccountAction {
+        if identity != nil { return .sync }
+        if signingIn { return browserURL == nil || reopeningBrowser ? .cancel : .reopen }
+        if sessionRecovery == .remove { return .signOut }
+        return canRecoverSession ? .retry : .signIn
+    }
+}
+
 struct MobileCloudAccountView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @AccessibilityFocusState(for: .voiceOver) private var focusedAction: MobileCloudSync.AccountAction?
+    @State private var pendingFocus: MobileCloudSync.AccountAction?
+
+    private var readyFocus: MobileCloudSync.AccountAction? {
+        guard scenePhase == .active, !cloud.busy || cloud.signingIn else { return nil }
+        return pendingFocus
+    }
+
     @EnvironmentObject private var cloud: MobileCloudSync
     @EnvironmentObject private var library: MobileLibrary
     @State private var prompt: Prompt?
@@ -50,6 +72,7 @@ struct MobileCloudAccountView: View {
         }
         .disabled(cloud.busy)
         .accessibilityIdentifier("cloud-sign-out")
+        .accessibilityFocused($focusedAction, equals: .signOut)
     }
 
     private var syncScope: some View {
@@ -90,10 +113,12 @@ struct MobileCloudAccountView: View {
                             Text("重新打开登录网页", tableName: "MobileCloud")
                         }
                         .disabled(cloud.reopeningBrowser)
+                        .accessibilityFocused($focusedAction, equals: .reopen)
                     }
                     Button(role: .cancel) { cloud.cancelSignIn() } label: {
                         Text("取消登录", tableName: "MobileCloud")
                     }
+                    .accessibilityFocused($focusedAction, equals: .cancel)
                 } else if cloud.sessionRecovery == .remove {
                     signOutButton
                 } else if cloud.canRecoverSession {
@@ -105,6 +130,7 @@ struct MobileCloudAccountView: View {
                     }
                     .disabled(cloud.busy)
                     .accessibilityIdentifier("cloud-retry-restore")
+                    .accessibilityFocused($focusedAction, equals: .retry)
                     signOutButton
                 } else {
                     Button {
@@ -119,6 +145,7 @@ struct MobileCloudAccountView: View {
                     }
                     .disabled(cloud.busy)
                     .accessibilityIdentifier("cloud-workos-sign-in")
+                    .accessibilityFocused($focusedAction, equals: .signIn)
                 }
             } header: {
                 Text("账户", tableName: "MobileCloud")
@@ -144,6 +171,7 @@ struct MobileCloudAccountView: View {
                         }
                     }
                     .disabled(cloud.busy)
+                    .accessibilityFocused($focusedAction, equals: .sync)
                 } header: {
                     Text("阅读数据", tableName: "MobileCloud")
                 } footer: {
@@ -173,6 +201,17 @@ struct MobileCloudAccountView: View {
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)
         .task { await cloud.prepare() }
+        .onChange(of: cloud.accountAction) { _, action in
+            pendingFocus = action
+        }
+        .task(id: readyFocus) {
+            // Safari may still be foreground when the session finishes.
+            guard let action = readyFocus else { return }
+            await Task.yield()
+            guard !Task.isCancelled, readyFocus == action, cloud.accountAction == action else { return }
+            focusedAction = action
+            pendingFocus = nil
+        }
         .alert(item: $prompt) { item in
             switch item {
             case .upload(let book, let account):
