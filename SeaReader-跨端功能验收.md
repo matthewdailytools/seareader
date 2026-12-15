@@ -8395,3 +8395,9 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 同一 iOS 18.1 模拟器 Release 可执行文件 SHA-256 `01348311c9893d8aa9aff4f5b84a0742ca68ed372cef94d49800ac740d430848`。iPad Pro 11 英寸 M4 的目录专项 1／1 通过，135.942 秒。两组反向的书架分类和阅读目录开关在重启后分别保留，长目录选中第 32 章，浏览到第 47 章再返回仍为第 1 章。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --directory-scroll-only`。
 - iPhone 16 Pro 上日文竖排 EPUB 的模拟器文件交接一度超时，正常重试后 3 份样书的 SHA-256 均一致。原文搜索专项 1／1 通过，259.100 秒，覆盖日文竖排 EPUB、阿拉伯文 RTL 的 TXT 与 EPUB，以及两份阿拉伯文样书的本地数字跳页。
 - 旋转前、横屏、回到竖屏和清除匹配后，查找标记像素数依次为日文 EPUB 34281／34281／34281／0，阿拉伯文 TXT 29780／29780／29780／0，阿拉伯文 EPUB 29780／29705／29780／0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --search-only`。
+
+### 官网设备会话和阅读同步复验（2026-12-15 晚）
+
+- `scripts/with-scratch.sh node website/workflow.mjs check` 的 28 项测试全部通过，无跳过或取消。覆盖模拟四端 WorkOS 登录和共用书库、失效授权、设备撤销及账号冲突。Wrangler 本地 HTTP 冒烟和内测部署预检通过，未部署或更改线上数据。
+- `scripts/with-scratch.sh node website/test/browser-flow.mjs` 退出码 0。独立的桌面和移动 Chrome 各检查三语 15 页。临时数据库中注入模拟设备会话，桌面导入原生 EPUB 阅读数据，移动页面自动收到书目和进度。下载的原书和样书逐字节相同，离线更新后重试，另一端读到新位置和书签备注。
+- 切换账号后的旧标签页无法写入或退出新会话。跨账号导入需要确认且不传原书，撤销的设备失去接口和网页访问权限，模拟再次验证后清理 D1 和 R2 测试数据。测试浏览器只对隔离的本地模拟站点接受开发证书，日志中出现自签证书握手告警，页面及同步断言均通过。未发送邮件，未使用真实用户会话。
