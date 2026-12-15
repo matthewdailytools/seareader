@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Apple 正文选区笔记触点修复
+
+iPhone 16 Pro iOS 26.4 模拟器冷启动后，繁体 TXT 的「第一」和阿拉伯文 TXT 的「الفصل」笔记已入库，原位点按却未打开。UIKit 按实际字符矩形的四分之一、中点、四分之三位置复现。直接使用 characterRange 在行首可能为空，也可能对应相邻字符。现从最近插入点两侧取完整组合字符，逐一核对实际矩形，原书链接优先。
+
+运行 `native/ios/check.sh` 指定隔离模拟器和 `SeaReaderTests/MobileLayoutTests` 中的 `testSavedNoteAcrossChineseAndArabicGlyphs`、`testSavedNoteRespectsOriginalTextAndAuthoredLink`。初次修正仍漏掉行首四处，最终两项通过，覆盖 27 个触点（含选区外相邻字符）、链接、空白、重叠笔记和活动选区。Release 手势操作另验。
+
 ## 2026-12-16 Apple 选区笔记升级与搜索键盘 6／6
 
 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref edffc3ab` 退出 0。iPhone 16 Pro 与 iPad Pro 11 M4 逐本验证 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT。旧版导入后停进程，在测试库中预置第二章无高亮选区笔记。旧版保存首页书签和页笔记、覆盖安装、新版完成跳转后均核对选区 ID、原文、笔记、位置与无高亮状态。未覆盖手势创建选区或真机升级。

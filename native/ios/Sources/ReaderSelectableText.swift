@@ -614,12 +614,21 @@ struct ReaderSelectableText: UIViewRepresentable {
 
         func note(at point: CGPoint, in view: UITextView) -> MobileTextNoteSpan? {
             guard !notes.isEmpty, onOpenNote != nil, (view as? ReaderTextView)?.hasActiveSelection != true,
-                  let glyph = view.characterRange(at: point) else { return nil }
-            let offset = view.offset(from: view.beginningOfDocument, to: glyph.start)
-            guard !links.contains(where: { NSLocationInRange(offset, $0.range) }),
-                  let note = MobileTextNoteSpan.at(offset, in: notes),
-                  view.selectionRects(for: glyph).contains(where: { $0.rect.contains(point) }) else { return nil }
-            return note
+                  let caret = view.closestPosition(to: point) else { return nil }
+            // characterRange(at:) can return nil at the start of a line or
+            // the adjacent character. Check both sides of the nearest caret.
+            let text = view.textStorage.string as NSString
+            let offset = view.offset(from: view.beginningOfDocument, to: caret)
+            for index in [offset, offset - 1] where index >= 0 && index < text.length {
+                let range = text.rangeOfComposedCharacterSequence(at: index)
+                guard let start = view.position(from: view.beginningOfDocument, offset: range.location),
+                      let end = view.position(from: start, offset: range.length),
+                      let candidate = view.textRange(from: start, to: end),
+                      view.selectionRects(for: candidate).contains(where: { $0.rect.contains(point) }) else { continue }
+                guard !links.contains(where: { NSIntersectionRange(range, $0.range).length > 0 }) else { return nil }
+                return MobileTextNoteSpan.at(range.location, in: notes)
+            }
+            return nil
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {

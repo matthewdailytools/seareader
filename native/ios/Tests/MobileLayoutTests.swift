@@ -823,6 +823,37 @@ final class MobileLayoutTests: XCTestCase {
         }
     }
 
+    func testSavedNoteAcrossChineseAndArabicGlyphs() throws {
+        for (source, quote) in [("第一章 晨霧", "第一"), ("الفصل الأول: ضباب الصباح", "الفصل")] {
+            let range = (source as NSString).range(of: quote)
+            let note = MobileTextNoteSpan(id: UUID(), range: range, quote: quote, isUnpainted: true)
+            let view = ReaderSelectableText.ReaderTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 100))
+            view.isEditable = false
+            view.isScrollEnabled = false
+            view.textContainerInset = .zero
+            view.textContainer.lineFragmentPadding = 0
+            view.attributedText = ReaderSelectableText(text: source, fontSize: 20,
+                typography: MobileTypographyPreset.classic.defaults, ink: .black, linkColor: .systemBlue,
+                highlights: [], notes: [note], links: [], onLink: { _ in }, onHighlight: nil,
+                onTranslate: { _ in }).attributedContent()
+            view.layoutIfNeeded()
+            let coordinator = ReaderSelectableText.Coordinator()
+            coordinator.onOpenNote = { _ in }
+            coordinator.updateNotes([note], in: view)
+            for offset in 0...range.length {
+                let start = try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: offset))
+                let end = try XCTUnwrap(view.position(from: start, offset: 1))
+                let glyph = try XCTUnwrap(view.textRange(from: start, to: end))
+                let rect = try XCTUnwrap(view.selectionRects(for: glyph).first { $0.rect.width > 0 }).rect
+                for fraction in [0.25, 0.5, 0.75] {
+                    let point = CGPoint(x: rect.minX + rect.width * fraction, y: rect.midY)
+                    XCTAssertEqual(coordinator.note(at: point, in: view)?.id, offset < range.length ? note.id : nil,
+                                   "\(source) offset \(offset) at \(point) in \(rect)")
+                }
+            }
+        }
+    }
+
     func testSavedNoteRespectsOriginalTextAndAuthoredLink() throws {
         let source = "葦👋 harbor link memo"
         let original = source as NSString
