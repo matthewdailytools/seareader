@@ -607,7 +607,7 @@ document.addEventListener('keydown', event => {
       '<div class="demo-actions">'+button('cloud-complete','模拟授权完成')+button('cloud-reset','取消登录')+'</div></section>';
     const signIn = platform==='ios' ? '使用 WorkOS 登录或注册' : '通过 WorkOS 登录或注册';
     if (phase==='signed-out') return '<section class="demo-card">'+button('cloud-start',signIn)+
-      '<p class="demo-status">原型使用示例账户。</p></section>';
+      '<p>同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可逐本上传或下载。</p><p class="demo-status">原型使用示例账户。</p></section>';
     const transfer = synced?'<section class="demo-card"><h3>'+(platform==='ios'?'云端书架':'原书传输')+'</h3>'+
       '<p>潮汐手记 · EPUB</p>'+(uploaded?'<p role="status">原书已上传</p>':button('cloud-confirm','上传原书','data-value="upload"'))+
       '<p>海港测绘 · PDF</p>'+(downloaded?'<p role="status">原书已下载</p>':button('cloud-confirm','下载原书','data-value="download"'))+
