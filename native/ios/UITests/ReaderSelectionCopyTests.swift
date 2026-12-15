@@ -48,6 +48,15 @@ final class ReaderSelectionCopyTests: XCTestCase {
             case .pdf: "Page 2"
             }
         }
+
+        var savedExcerpt: [String] {
+            switch self {
+            case .txt: ["Chapter 1 · Text Position 1", "Watch the light."]
+            case .epub: ["Chapter 2 · Text Position 1", "Chapter 2: The Lantern"]
+            case .vertical: ["Chapter 2 · Text Position 1", "第二章 夜の灯", "灯台の光"]
+            case .pdf: ["Page 1", "Starting signal on the shore.", "Harbor log"]
+            }
+        }
     }
 
     func testTXTCopyAndSourcePosition() throws { try verify(.txt) }
@@ -55,29 +64,46 @@ final class ReaderSelectionCopyTests: XCTestCase {
     func testVerticalEPUBCopyAndChapter() throws { try verify(.vertical) }
     func testPDFCopyAndPhysicalPage() throws { try verify(.pdf) }
 
-    private func verify(_ sample: Sample) throws {
+    func testFixedEPUBSavedExcerpt() throws {
+        let title = "Fixed Selection XHTML"
+        let app = openBook(title: title, format: "EPUB")
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+        let path = try response(kind: "SHELF", key: "selection-copy-fixed-xhtml")
+        let index = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("library.json")
+        try verifySavedExcerpt(in: app, key: "fixed-xhtml", index: index, title: title, author: "李 海",
+                               excerpt: ["Page 2", "HarborArchive", "From the desktop"])
+    }
+
+    private func openBook(title: String, format: String) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO",
                                "-mobileReaderLayout", "单页", "-readerTXTDefaultLayout", "单页"]
         app.launch()
 
-        func tap(_ item: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-            XCTAssertTrue(item.waitForExistence(timeout: 10), app.debugDescription, file: file, line: line)
-            if item.isHittable { item.tap() }
-            else { item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
-        }
+        tap(app.buttons["Library"].firstMatch, in: app)
+        let match = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, format)
+        tap(app.buttons.matching(match).firstMatch, in: app)
+        XCTAssertTrue(app.buttons["Reading Progress"].firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+        return app
+    }
+
+    private func tap(_ item: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(item.waitForExistence(timeout: 10), app.debugDescription, file: file, line: line)
+        if item.isHittable { item.tap() }
+        else { item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+    }
+
+    private func verify(_ sample: Sample) throws {
+        let app = openBook(title: sample.title, format: sample.format)
         let progress = app.buttons["Reading Progress"].firstMatch
-        tap(app.buttons["Library"].firstMatch)
-        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", sample.title, sample.format)).firstMatch)
-        XCTAssertTrue(progress.waitForExistence(timeout: 15), app.debugDescription)
 
         if sample == .pdf {
-            tap(progress)
+            tap(progress, in: app)
             let slider = app.sliders["reader-page-scrubber"].firstMatch
             XCTAssertTrue(slider.waitForExistence(timeout: 12), app.debugDescription)
             slider.adjust(toNormalizedSliderPosition: 1)
-            tap(app.buttons["Go"].firstMatch)
+            tap(app.buttons["Go"].firstMatch, in: app)
             let secondPage = NSPredicate { _, _ in (progress.value as? String)?.contains("Page 2 of 2") == true }
             XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: secondPage, object: nil)],
                                           timeout: 15), .completed, app.debugDescription)
@@ -130,7 +156,8 @@ final class ReaderSelectionCopyTests: XCTestCase {
         if sample == .pdf {
             print("APPLE_MULTILINGUAL_SELECTION_COPY_PDF_BEFORE_PLAIN \(sourced.exists)")
         }
-        tap(plain)
+        tap(plain, in: app)
+        XCTAssertTrue(plain.waitForNonExistence(timeout: 8), "Native copy menu stayed open")
         let plainText = try response(kind: "CLIPBOARD", key: "\(sample.rawValue)-plain")
         switch sample {
         case .txt: XCTAssertEqual(plainText, "SeaReader")
@@ -151,7 +178,7 @@ final class ReaderSelectionCopyTests: XCTestCase {
             XCTAssertNotNil(select(for: sourced, at: sample == .pdf ? [point] + points : [point]),
                             "\(sample.rawValue) native selection is missing Copy with Source. \(app.debugDescription)")
         }
-        tap(sourced)
+        tap(sourced, in: app)
         let citation = try response(kind: "CLIPBOARD", key: "\(sample.rawValue)-source")
         let expected = "\(sample.title)\nAuthor: \(sample.author)\nSource \(sample.source)\n\nExcerpt\n\(plainText)"
         XCTAssertEqual(Array(citation.utf16), Array(expected.utf16), citation)
@@ -159,6 +186,42 @@ final class ReaderSelectionCopyTests: XCTestCase {
         XCTAssertEqual(app.buttons["Return"].exists, couldReturn)
         XCTAssertEqual(try readingRecords(at: index, title: sample.title), originalBook)
         print("APPLE_MULTILINGUAL_SELECTION_COPY_PASS \(sample.rawValue)")
+        try verifySavedExcerpt(in: app, key: sample.rawValue, index: index, title: sample.title,
+                               author: sample.author, excerpt: sample.savedExcerpt)
+    }
+
+    private func verifySavedExcerpt(in app: XCUIApplication, key: String, index: URL, title: String,
+                                    author: String, excerpt: [String]) throws {
+        let progress = app.buttons["Reading Progress"].firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 15), app.debugDescription)
+        let before = progress.value as? String
+        let couldReturn = app.buttons["Return"].exists
+        let originalBook = try readingRecords(at: index, title: title)
+        let annotations = app.buttons["Annotations"].firstMatch
+        if !annotations.isHittable { tap(app.buttons["Reading Tools"].firstMatch, in: app) }
+        tap(annotations, in: app)
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", excerpt[1])).firstMatch
+        let export = app.buttons["Export Book Annotations"].firstMatch
+        XCTAssertTrue(export.waitForExistence(timeout: 10), app.debugDescription)
+        if !row.isHittable { export.swipeUp() }
+        XCTAssertTrue(row.isHittable, app.debugDescription)
+        row.press(forDuration: 1)
+        let copy = app.buttons["Copy Excerpt"].firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertTrue(app.buttons["Share Annotation"].exists, app.debugDescription)
+        copy.tap()
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 8), "Excerpt menu stayed open")
+        let pasted = try response(kind: "CLIPBOARD", key: "\(key)-excerpt")
+        let parts = [title, "Author: \(author)"] + excerpt
+        XCTAssertEqual(pasted, parts.joined(separator: "\n\n"))
+        XCTAssertTrue(row.isHittable, app.debugDescription)
+        let done = app.navigationBars.buttons["Done"].firstMatch
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 6), app.debugDescription)
+        XCTAssertEqual(progress.value as? String, before)
+        XCTAssertEqual(app.buttons["Return"].exists, couldReturn)
+        XCTAssertEqual(try readingRecords(at: index, title: title), originalBook)
+        print("APPLE_MULTILINGUAL_SAVED_EXCERPT_PASS \(key)")
     }
 
     private func response(kind: String, key: String) throws -> String {
@@ -177,7 +240,7 @@ final class ReaderSelectionCopyTests: XCTestCase {
         let shelf = try XCTUnwrap(decoded as? [String: Any])
         let books = try XCTUnwrap(shelf["books"] as? [[String: Any]])
         let book = try XCTUnwrap(books.first { ($0["title"] as? String) == title })
-        let keys = ["location", "sourcePosition", "marks", "highlights", "pdfHighlights"]
+        let keys = ["location", "sourcePosition", "marks", "highlights", "pdfHighlights", "fixedEPUBHighlights"]
         return try JSONSerialization.data(withJSONObject: book.filter { keys.contains($0.key) }, options: [.sortedKeys])
     }
 }

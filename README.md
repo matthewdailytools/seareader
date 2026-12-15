@@ -66,6 +66,8 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only` 检查键盘、触摸书签和页笔记。测试在临时书库拒绝一次写入，核对草稿、重试结果及相邻笔记。另测系统重建页面及保存前云端名称发生变化。
 
+用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --selection-copy-only` 实测 iOS 复制，平板改用 `--device ipad`。长按「标注」里的已保存记录，检查「复制摘录」与「共享标注」同时可用。逐字核对页笔记、横排及日文竖排 EPUB、PDF、固定版 EPUB 五份摘录，另核对四种即时选区的普通复制和附出处复制。测试从临时模拟器读取剪贴板，复查进度和标注记录。
+
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --saved-excerpt-copy-only` 核对 Android 已保存笔记和标注的「复制摘录」，旧系统用 `--device api26`。检查跨页 TXT、无作者 EPUB、固定版 EPUB、PDF、带笔记书签，逐字读取剪贴板。纯书签无复制或共享入口。即时选区的回归入口为 `--selection-copy-with-source-only`。
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --bookmark-previews-only` 检查 iPhone 和 iPad，另可选 `--device iphone-se` 复验小屏。TXT 和 EPUB 各放同页两条书签，搜索第二条后编辑笔记，临时阻断书库写入后重试，移除再添加书签。换字号并冷启动后，翻页只写一条笔记，分别按书签和笔记筛选，再跳回原位置。测试会核对原书、书签 ID、笔记正文和独立页注的归属。

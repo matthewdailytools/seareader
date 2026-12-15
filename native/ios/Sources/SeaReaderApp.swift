@@ -4007,7 +4007,7 @@ struct MobileReader: View {
                                         }
                                         .accessibilityValue(Text(LocalizedStringKey(mark.paintStyle?.title ?? "无高亮")))
                                         .contextMenu {
-                                            shareAnnotation(.highlight(mark, pages: pages))
+                                            annotationActions(.highlight(mark, pages: pages))
                                         }
                                         NavigationLink {
                                             textNoteEditor(mark)
@@ -4048,7 +4048,7 @@ struct MobileReader: View {
                                     }
                                     .accessibilityValue(Text(LocalizedStringKey(mark.paintStyle?.title ?? "无高亮")))
                                     .contextMenu {
-                                        shareAnnotation(annotationExcerpt(chapter: mark.page, quote: mark.quote, note: mark.note ?? ""))
+                                        annotationActions(annotationExcerpt(chapter: mark.page, quote: mark.quote, note: mark.note ?? ""))
                                     }
                                     NavigationLink {
                                         pageAnnotationEditor(mark)
@@ -5478,8 +5478,14 @@ struct MobileReader: View {
         return (notes + text + fixed).sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
     }
 
-    private func shareAnnotation(_ excerpt: MobileAnnotationExcerpt) -> some View {
-        ShareLink(item: excerpt.shareText(title: item.title, author: item.book?.author ?? "")) {
+    @ViewBuilder
+    private func annotationActions(_ excerpt: MobileAnnotationExcerpt) -> some View {
+        let text = excerpt.shareText(title: item.title, author: item.book?.author ?? "")
+        Button("复制摘录", systemImage: "doc.on.doc") {
+            UIPasteboard.general.string = text
+            AccessibilityNotification.Announcement(String(localized: "已复制摘录。")).post()
+        }
+        ShareLink(item: text) {
             Label("共享标注", systemImage: "square.and.arrow.up")
         }
     }
@@ -5582,7 +5588,7 @@ struct MobileReader: View {
         .accessibilityIdentifier("bookmark-row-\(mark.id)")
         .contextMenu {
             if !mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                shareAnnotation(annotationExcerpt(chapter: mark.chapter, offset: mark.offset, note: mark.note))
+                annotationActions(annotationExcerpt(chapter: mark.chapter, offset: mark.offset, note: mark.note))
             }
         }
         .swipeActions(allowsFullSwipe: false) {

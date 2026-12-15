@@ -38,7 +38,20 @@ def sim(*arguments):
     return subprocess.check_output(["xcrun", "simctl", *arguments], text=True).strip()
 
 
+def simulator_clipboard(device, previous):
+    # UIKit may return from a menu action before the simulator publishes its
+    # replacement pasteboard item. Preserve its bytes, including whitespace.
+    deadline = time.monotonic() + 15
+    while (remaining := deadline - time.monotonic()) > 0:
+        value = subprocess.check_output(["xcrun", "simctl", "pbpaste", device], timeout=remaining)
+        if value and value != previous:
+            return value
+        time.sleep(0.15)
+    raise RuntimeError("Simulator clipboard did not publish new text within 15 seconds")
+
+
 def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, shelf_exchange=None):
+    last_selection = None
     with log.open("w", buffering=1) as output:
         process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, text=True)
@@ -54,7 +67,7 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, 
                     if shelf_exchange and (request := re.fullmatch(
                         r"APPLE_MULTILINGUAL_REQUEST_SHELF "
                         r"(zh-Hans|en|ja|files|page-note-[TE]|selection-txt|selection-epub|selection-direct-(?:txt|epub|vertical|authored-vertical)"
-                        r"|selection-copy-(?:txt|epub|vertical|pdf)|selection-note-(?:pdf|fixed-epub))\s*", line
+                        r"|selection-copy-(?:txt|epub|vertical|pdf|fixed-xhtml)|selection-note-(?:pdf|fixed-epub))\s*", line
                     )):
                         device, directory = shelf_exchange
                         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
@@ -64,11 +77,15 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, 
                         pending.replace(response)
                     if shelf_exchange and (request := re.fullmatch(
                         r"APPLE_MULTILINGUAL_REQUEST_CLIPBOARD "
-                        r"((?:txt|epub|vertical|pdf|fixed-xhtml|fixed-svg)-(?:plain|source)"
+                        r"((?:txt|epub|vertical|pdf|fixed-xhtml|fixed-svg)-(?:plain|source|excerpt)"
                         r"|footnote-(?:horizontal|vertical|fixed)-plain)\s*", line
                     )):
                         device, directory = shelf_exchange
-                        value = subprocess.check_output(["xcrun", "simctl", "pbpaste", device], timeout=15)
+                        # Each plain / sourced / saved selection uses distinct text.
+                        selection = not request[1].startswith("footnote-")
+                        value = simulator_clipboard(device, last_selection if selection else None)
+                        if selection:
+                            last_selection = value
                         response = directory / f"{request[1]}.txt"
                         pending = response.with_suffix(".tmp")
                         pending.write_bytes(value)
@@ -185,7 +202,8 @@ def import_samples(device, app, samples):
     sim("terminate", device, BUNDLE_ID)
 
 
-def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False, home_resume=False):
+def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False, home_resume=False,
+                           saved_excerpts=False):
     # Keep tests of the loaded library independent of the simulator's file-delivery service.
     sim("install", device, str(app))
     shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
@@ -228,6 +246,24 @@ def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False
         if selection_notes:
             book["highlights"] = [{"id": str(uuid.uuid4()), "chapter": 0, "offset": 0, "quote": "Chapter",
                                    "note": f"Original {book['format']} note"}]
+        if saved_excerpts:
+            # Keep the saved records clear of the live selection exercised in the same test.
+            record = str(uuid.uuid4())
+            if source.suffix == ".txt":
+                book["marks"] = [dict(id=record, chapter=0, offset=0, note="Watch the light.", noteOnly=True)]
+            elif source.suffix == ".pdf":
+                book["pdfHighlights"] = [dict(id=record, page=0, quote="Starting signal on the shore.",
+                                              regions=[dict(x=54, y=665, width=163, height=16)], note="Harbor log")]
+            elif source.stem == "ja-vertical":
+                book["highlights"] = [dict(id=record, chapter=1, offset=0, quote="第二章 夜の灯",
+                                           note="灯台の光", noteOnly=True)]
+            elif source.stem == "fixed-selection-xhtml":
+                book["fixedEPUBHighlights"] = [dict(
+                    id=record, page=1, quote="HarborArchive", note="From the desktop",
+                    regions=[dict(x=0.07, y=0.29, width=0.42, height=0.05)],
+                    windowsPosition='{"page":2,"rects":[[0.07,0.29,0.42,0.05]]}')]
+            else:
+                book["highlights"] = [dict(id=record, chapter=1, offset=0, quote="Chapter 2: The Lantern")]
         books.append(book)
     with (shelf / "library.json").open("x", encoding="utf-8") as index:
         json.dump({"books": books, "collections": []}, index, ensure_ascii=False)
@@ -384,7 +420,7 @@ def selection_find_fixtures(samples):
     return [text, horizontal, vertical, pdf]
 
 
-def selection_copy_fixtures(samples):
+def selection_copy_fixtures(samples, *, include_fixed=True):
     from FormatFeed.fixtures import pdf_book
 
     directory = samples / "selection-copy"
@@ -405,7 +441,10 @@ def selection_copy_fixtures(samples):
         {"name": pdf.stem, "title": pdf.stem, "author": "Ivo Shore"},
     ]
     (directory / "manifest.json").write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
-    return [text, horizontal, vertical, pdf]
+    books = [text, horizontal, vertical, pdf]
+    if include_fixed:
+        books.append(fixed_epub_selection_fixtures(samples)[0])
+    return books
 
 
 def pdf_note_fallback_fixture(directory):
@@ -1184,7 +1223,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                  "pdf-find-step", "epub-find-step", "vertical-find-rotation", "vertical-finish", "epub-printed-find",
                  "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry",
-                               home_resume=mode == "home-resume")
+                               home_resume=mode == "home-resume", saved_excerpts=mode == "selection-copy")
     else:
         import_samples(device, app, samples)
         print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
@@ -1566,6 +1605,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         completed = re.findall(r"^APPLE_MULTILINGUAL_SELECTION_COPY_PASS (\S+)$", output, re.MULTILINE)
         if sorted(completed) != ["epub", "pdf", "txt", "vertical"]:
             raise RuntimeError(f"{label} did not verify native plain Copy and selection provenance in all four formats")
+        excerpts = re.findall(r"^APPLE_MULTILINGUAL_SAVED_EXCERPT_PASS (\S+)$", output, re.MULTILINE)
+        if sorted(excerpts) != ["epub", "fixed-xhtml", "pdf", "txt", "vertical"]:
+            raise RuntimeError(f"{label} did not verify the saved excerpt clipboard for all five samples")
         return
     if mode == "pdf-selection-note":
         for marker in ("PDF_SELECTION_NOTE_PASS", "PDF_SELECTION_NOTE_STYLE_PRESERVED"):
@@ -1996,7 +2038,7 @@ def main():
     modes.add_argument("--selection-find-only", dest="mode", action="store_const", const="selection-find",
                        help="Find literal native TXT, horizontal EPUB, vertical EPUB, and PDF selections and return")
     modes.add_argument("--selection-copy-only", dest="mode", action="store_const", const="selection-copy",
-                       help="Compare native Copy and Copy with Source for TXT, EPUB, and PDF selections")
+                       help="Check native selection copies and saved excerpts for TXT, reflowable and fixed EPUB, and PDF")
     modes.add_argument("--rich-footnote-only", dest="mode", action="store_const", const="rich-footnote",
                        help="Verify the shared EPUB footnote through horizontal, vertical, and fixed reader links")
     modes.add_argument("--fixed-epub-note-only", dest="mode", action="store_const", const="fixed-epub-note",
@@ -2125,9 +2167,10 @@ def main():
         if args.mode == "selection-find":
             samples = selection_find_fixtures(fixtures)
         if args.mode in ("selection-copy", "pdf-selection-note"):
-            copy_fixtures = selection_copy_fixtures(fixtures)
-            pdf = copy_fixtures[-1]
-            samples = [pdf, pdf_note_fallback_fixture(pdf.parent)] if args.mode == "pdf-selection-note" else copy_fixtures
+            samples = selection_copy_fixtures(fixtures, include_fixed=args.mode == "selection-copy")
+            if args.mode == "pdf-selection-note":
+                pdf = samples[-1]
+                samples = [pdf, pdf_note_fallback_fixture(pdf.parent)]
         if args.mode == "shelf-drop":
             samples = prepare_shelf_drop_sources(ios)
         if args.mode == "shelf-arrival-expiry":

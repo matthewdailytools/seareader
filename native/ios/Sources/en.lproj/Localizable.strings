@@ -335,6 +335,8 @@
 
 "导出本书标注" = "Export Book Annotations";
 "无法导出本书标注。" = "Could not export the annotations for this book.";
+"复制摘录" = "Copy Excerpt";
+"已复制摘录。" = "Excerpt copied.";
 "共享标注" = "Share Annotation";
 "阅读标注" = "Annotations";
 "摘录" = "Excerpt";
