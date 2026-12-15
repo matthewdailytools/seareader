@@ -62,8 +62,11 @@ internal static partial class ReaderStartupSpreadSmoke
 
             foreach (var status in new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Conflict })
             {
-                credentialsType.GetMethod("Save", Members)!.Invoke(credentials, [session]);
-                await VerifyRevokedSessionCleanup(library, store, profile, Read<string>(identity, "DeviceId"), token, status);
+                foreach (bool readOnly in new[] { false, true })
+                {
+                    credentialsType.GetMethod("Save", Members)!.Invoke(credentials, [session]);
+                    await VerifyRevokedSessionCleanup(library, store, profile, Read<string>(identity, "DeviceId"), token, status, readOnly);
+                }
             }
 
             foreach (bool offline in new[] { true, false })
@@ -138,7 +141,7 @@ internal static partial class ReaderStartupSpreadSmoke
     }
 
     private static async Task VerifyRevokedSessionCleanup(MainWindow library, LibraryStore store, string profile,
-        string deviceId, string token, HttpStatusCode rejection)
+        string deviceId, string token, HttpStatusCode rejection, bool readOnly)
     {
         var path = Path.Combine(profile, "cloud-session.dpapi");
         var attributes = File.GetAttributes(path);
@@ -150,11 +153,22 @@ internal static partial class ReaderStartupSpreadSmoke
             [library, store, client], null)!;
         try
         {
-            File.SetAttributes(path, attributes | FileAttributes.ReadOnly);
+            if (readOnly) File.SetAttributes(path, attributes | FileAttributes.ReadOnly);
             account.Show();
             var signOut = Named<Button>(account, "SignOut");
             var signIn = Named<Button>(account, "SignIn");
             var status = Named<TextBlock>(account, "StatusLabel");
+            if (!readOnly)
+            {
+                await Wait(() => signIn.IsVisible && signIn.IsEnabled && !signOut.IsVisible &&
+                    status.Text == "登录会话已结束，请重新登录。",
+                    "Session rejection normally clears the local credential without a manual retry.", 5);
+                Require(!File.Exists(path) && transport.LogoutAttempts == 0 &&
+                    Named<ListBox>(account, "Books").Items.Count == 0 && !Named<ScrollViewer>(account, "Records").IsVisible,
+                    "The rejected identity no longer has records or a reusable session.");
+                Console.WriteLine($"PASS Windows automatically clears a writable credential after {(int)rejection}.");
+                return;
+            }
             await Wait(() => signOut.IsVisible && signOut.IsEnabled &&
                 status.Text == "无法清除此设备的登录凭据，请重试退出登录。",
                 "The revoked session offers local cleanup after the file cannot be deleted.", 5);
