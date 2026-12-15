@@ -2549,22 +2549,42 @@ final class MultilingualReadingTests: XCTestCase {
                 folder.tap()
             }
 
-            func importDefaults(_ file: String, terminateAfterMerge: Bool = false) {
+            func importDefaults(_ file: String, terminateAfterMerge: Bool = false, cancelConflict: Bool = false) {
                 tap(app.buttons["导入阅读数据"].firstMatch)
                 let filename = NSPredicate(format: "label IN %@", [file, file + ".json"])
                 let document = app.cells.containing(.staticText, identifier: file + ".json").firstMatch
                 let text = app.staticTexts.matching(filename).firstMatch
                 if !text.waitForExistence(timeout: 3) { localFolder() }
                 XCTAssertTrue(text.waitForExistence(timeout: 10), app.debugDescription)
-                if document.exists {
-                    document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
-                } else {
-                    text.tap()
+                let confirm = app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch
+                // Some Files versions keep the selected item visible until Open is tapped.
+                for _ in 0..<3 {
+                    if document.exists {
+                        document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+                    } else {
+                        text.tap()
+                    }
+                    if text.waitForNonExistence(timeout: 2) { break }
+                    if confirm.exists && confirm.isEnabled && confirm.isHittable {
+                        confirm.tap()
+                        break
+                    }
                 }
+                XCTAssertTrue(text.waitForNonExistence(timeout: 10), app.debugDescription)
                 let merge = app.buttons["合并到本机"].firstMatch
                 XCTAssertTrue(merge.waitForExistence(timeout: 120), app.debugDescription)
                 let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in merge.isHittable }, object: nil)
                 XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, app.debugDescription)
+                if cancelConflict {
+                    let summary = "匹配 1 本，缺少原书 0 本，无法定位 0 条，文件含 0 天阅读统计。"
+                    let warning = "文件中同一位置有不同的页笔记。仅导入每处的第一条，跳过 1 条。已有本机笔记不会被覆盖。"
+                    XCTAssertTrue(app.staticTexts[summary].exists, app.debugDescription)
+                    XCTAssertTrue(app.staticTexts[warning].isHittable, app.debugDescription)
+                    tap(app.buttons["取消"].firstMatch)
+                    XCTAssertTrue(merge.waitForNonExistence(timeout: 15), app.debugDescription)
+                    print("APPLE_EPUB_CONFLICT_CANCELLED")
+                    return
+                }
                 let center = merge.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 center.tap()
                 if !merge.waitForNonExistence(timeout: 2), merge.isHittable { center.tap() }
@@ -2590,6 +2610,7 @@ final class MultilingualReadingTests: XCTestCase {
 
             openExchange()
             if exchange == .importThenExport {
+                importDefaults("QA-Conflict", cancelConflict: true)
                 importDefaults("QA-EPUB-Scroll", terminateAfterMerge: true)
                 importDefaults("QA-EPUB-Page")
             }

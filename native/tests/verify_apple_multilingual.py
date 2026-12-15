@@ -941,6 +941,14 @@ def build_exchange_fixture_provider(work, *, books=(), fixed_epub=None, epub_exc
     from_android = json.loads((ROOT / "native/tests/FormatFeed/epub-exchange/from-android.json").read_text())
     from_android["preferences"]["epub-reading-mode"] = "scroll"
     (app / "QA-Android-Reading.json").write_text(json.dumps(from_android), encoding="utf-8")
+    bookmark, = from_android["bookmarks"]
+    anchor = bookmark["position"]
+    from_android["annotations"] = [
+        dict(id=index, bookId=bookmark["bookId"], position=raw, quotation="", note=text, updatedAt=index, highlight="none")
+        for index, (raw, text) in enumerate(((anchor, "First harbor note"),
+                                            (anchor.replace("{", "{ ", 1), "Other harbor note")), 1)
+    ]
+    (app / "QA-Conflict.json").write_text(json.dumps(from_android), encoding="utf-8")
     if fixed_epub is not None:
         payload = json.loads((app / "QA-EPUB-Page.json").read_text())
         digest = hashlib.sha256(fixed_epub.read_bytes()).hexdigest()
@@ -1062,7 +1070,7 @@ int main(int argc, char **argv) {
     @autoreleasepool {
         NSFileManager *files = NSFileManager.defaultManager;
         NSURL *documents = [files URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
-        for (NSString *name in @[@"QA-EPUB-Scroll", @"QA-EPUB-Page", @"QA-Android-Reading", @"QA-Truncated",
+        for (NSString *name in @[@"QA-EPUB-Scroll", @"QA-EPUB-Page", @"QA-Android-Reading", @"QA-Conflict", @"QA-Truncated",
                                   @"QA-Fixed-EPUB-Windows"]) {
             NSURL *source = [NSBundle.mainBundle URLForResource:name withExtension:@"json"];
             if (!source) continue;
@@ -1242,6 +1250,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         documents = Path(sim("get_app_container", device, FIXTURE_BUNDLE_ID, "data")) / "Documents"
         deadline = time.monotonic() + 15
         exchange_files = ["QA-EPUB-Scroll.json", "QA-EPUB-Page.json"]
+        if mode == "epub-exchange":
+            exchange_files.append("QA-Conflict.json")
         if geometry_mode:
             exchange_files.append("QA-Fixed-EPUB-Windows.json")
         while not all((documents / name).is_file() for name in exchange_files):
@@ -1883,10 +1893,15 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             raise RuntimeError(f"{label} did not verify the native EPUB reading flow")
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         book, = json.loads((shelf / "library.json").read_text())["books"]
+        if mode == "epub-exchange" and "APPLE_EPUB_CONFLICT_CANCELLED" not in output:
+            raise RuntimeError(f"{label} did not verify conflict cancellation")
         if mode == "epub-roundtrip" and "APPLE_MULTILINGUAL_EXPORTED_EPUB_DEFAULT_REIMPORTED" not in output:
             raise RuntimeError(f"{label} did not reimport the JSON written by SeaReader")
         if mode in ("epub-exchange", "epub-export", "epub-roundtrip"):
             exported = json.loads((documents / "SeaReader-reading-data.json").read_text(encoding="utf-8"))
+            if mode == "epub-exchange" and any(
+                    item.get("note") in ("First harbor note", "Other harbor note") for item in exported["annotations"]):
+                raise RuntimeError(f"{label} exported cancelled notes")
             if (exported.get("schema"), exported.get("version"),
                     exported.get("preferences", {}).get("epub-reading-mode")) != ("seareader.windows.reading-data", 1, "scroll"):
                 raise RuntimeError(f"{label} did not export the continuous EPUB default as Windows v1")
@@ -2155,8 +2170,9 @@ def main():
         elif args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip",
                            "reading-display", "hardware-keyboard"):
             samples = [fixtures / "en.epub"]
-        if args.epub_exchange_input is not None:
+        if args.mode == "epub-exchange":
             samples = [ROOT / "native/tests/FormatFeed/epub-exchange/en.epub"]
+        if args.epub_exchange_input is not None:
             original, = json.loads(args.epub_exchange_input.read_bytes())["books"]
             if hashlib.sha256(samples[0].read_bytes()).hexdigest() != original["id"]:
                 parser.error("--epub-exchange-input does not match the shared original EPUB")

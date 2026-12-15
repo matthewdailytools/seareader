@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 iOS 同位置页笔记导入实测
+
+`python3 -B native/tests/verify_apple_multilingual.py --device iphone --epub-exchange-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 在 iPhone 16 Pro 模拟器通过。可执行文件 SHA-256 为 `ea0a7ee659f5bba0699a5aa64e6753612df1f5d8e400b6e0dbbdb805179209be`。前两轮系统文件选择器未关闭，测试增加对可用“打开”按钮的处理并确认文件条目消失。复跑验证原书哈希、匹配 1 本、无法定位 0 条、跳过 1 条和本机笔记保护提示。取消后继续导入布局、重启并导出，Windows v1 文件保留连续滚动且不含两条取消的笔记。滑动、重开与单页布局通过。此轮没有在 iOS 界面确认合并冲突笔记。
+
 ## 2026-12-16 Android 同位置页笔记导入实测
 
 `python3 -B native/tests/verify_android_multilingual.py --device phone --epub-system-exchange-only` 在手机模拟器通过。Release APK SHA-256 为 `db941acc7c7cb6fd459c5a5f24129a5387ed2dc4f9b5644c44dc5d6cd89540c8`。通过系统文件选择器导入两种 JSON 写法指向同一 EPUB 位置的不同笔记，预览显示无法定位 0 条、跳过 1 条。首轮跨阅读器重开比较含最近打开时间的记录失败，改为重开后先核对页码、偏移和书签，再以预览前的完整记录作比较。复跑确认取消未写入笔记，合并仅保留第一条，另一个文件未覆盖本机笔记。三次均核对 SQLite 和原书 SHA-256。
