@@ -319,6 +319,14 @@ document.addEventListener('keydown', event => {
 .mobile-demo .demo-rail { background:var(--rail); color:var(--rail-ink); margin:0; }
 .mobile-demo .demo-rail :is(button,.rail-group) { color:inherit; }
 .mobile-demo .demo-rail button[aria-pressed="true"] { background:var(--rail-selected); color:inherit; }
+.mobile-demo .tablet-library { display:grid; grid-template-columns:164px minmax(0,1fr); }
+.mobile-demo.ios .tablet-library .demo-rail { background:var(--paper); color:var(--ink); }
+.mobile-demo.ios .tablet-library .demo-rail button[aria-pressed="true"] { background:var(--selected); color:var(--accent); }
+.mobile-demo.android .tablet-frame { display:grid; grid-template-columns:84px minmax(0,1fr); }
+.mobile-demo.android .tablet-frame .demo-bottom { grid-template-columns:1fr; align-content:start; gap:14px; padding:18px 6px; border:0; }
+.mobile-demo .library-top .shelf-toggle { width:var(--tap,44px); padding:0; display:grid; place-items:center; color:var(--accent); }
+.mobile-demo.ios .library-top .shelf-toggle { background:transparent; }
+.mobile-demo .shelf-toggle + h2 { flex:1; }
 .mobile-demo .demo-subnav { flex-wrap:nowrap; }
 .mobile-demo .demo-subnav button[aria-pressed="true"],
 .mobile-demo .demo-actions button.primary,
@@ -399,6 +407,8 @@ document.addEventListener('keydown', event => {
   const cloudSession = () => ({phase:'signed-out', synced:false, uploaded:false, downloaded:false,
     otherDevice:true, confirmation:''});
   const cloudDemo = {ios:cloudSession(), android:cloudSession()};
+  const shelfOpen = {ios:true, android:true};
+  const directoryOpen = {ios:false, android:false};
   const cloudTitle = () => platform==='ios' ? '账户与云同步' : '阅读云同步';
   const cloudDevicesTitle = () => platform==='ios' ? '已登录设备' : '已登录的设备';
   const button = (action,text,attrs='') => '<button type="button" data-action="'+action+'" '+attrs+'>'+text+'</button>';
@@ -414,7 +424,7 @@ document.addEventListener('keydown', event => {
   const active = () => state.books.find(book => book.id === state.book);
   const canDock = () => platform==='mac' ? state.windowSize==='宽窗' && area.clientWidth>=710 :
     state.device==='平板' && area.clientWidth>=710;
-  const isDocked = () => state.panel && state.placement==='固定' && canDock();
+  const isDocked = () => canDock() && (platform==='mac' ? state.panel && state.placement==='固定' : directoryOpen[platform]);
   const pages = () => {
     const maxWidth = platform==='mac' ? (state.windowSize==='窄窗'?620:1120) : state.device==='平板'?850:420;
     const usable = Math.min(maxWidth,area.clientWidth)-(isDocked()?211:28);
@@ -428,6 +438,7 @@ document.addEventListener('keydown', event => {
     return book;
   }
   function open(book) {
+    directoryOpen.android=false;
     state.book=book.id; state.tools=false; state.panel=''; state.preview=null; state.zoom=100;
     state.full=false; state.history=[]; state.future=[]; state.opened=book.id; book.lastOpened=Date.now();
   }
@@ -625,14 +636,15 @@ document.addEventListener('keydown', event => {
     });
     return hits || (page===null?'<p>没有匹配结果</p>':'<p>页码超出范围</p>');
   }
-  function select(key,label,choices) {
-    return '<label>'+label+' <select data-setting="'+key+'">'+choices.map(choice=>'<option '+(state[key]===choice?'selected':'')+'>'+escape(choice)+'</option>').join('')+'</select></label>';
+  function select(key,label,choices,selected=state[key]) {
+    return '<label>'+label+' <select data-setting="'+key+'">'+choices.map(choice=>'<option '+(selected===choice?'selected':'')+'>'+escape(choice)+'</option>').join('')+'</select></label>';
   }
-  function panel(book, mobile) {
-    let body='', title=state.panel;
+  function panel(book, mobile, pinned=false) {
+    let body='', title=pinned?'目录':state.panel;
     if (title==='目录' || title==='页码' || title==='缩略图') {
       body='<div class="demo-actions">'+['目录','页码','缩略图'].map(x=>button('panel',x,'data-value="'+x+'"')).join('')+'</div>';
-      if (!mobile || canDock()) body+=select('placement','显示位置',mobile?['浮动','固定']:['浮动','固定','分离']);
+      if (!mobile) body+=select('placement','显示位置',['浮动','固定','分离']);
+      else if (canDock() && title==='目录') body+=select('directory','显示位置',['浮动','固定'],pinned?'固定':'浮动');
       body+=chapters.map((chapter,i)=>'<p>'+button('jump', title==='目录'?'第 '+(i+1)+' 章 · '+chapter:'第 '+(i+1)+' 页','data-id="'+(i+1)+'" aria-current="'+(book.page===i+1?'location':'false')+'"')+'</p>').join('');
     } else if (title==='排版') {
       body=(mobile?select('readerTheme','纸色',['跟随书库',...mobileThemes]):select('mode','背景',['浅色','护眼','深色']))+select('layout','布局',['自动','单页','双页'])+select('flow','阅读方式',['分页','滚动'])+
@@ -653,8 +665,8 @@ document.addEventListener('keydown', event => {
         button('want',book.want?'取消想读':'标为想读')+button('collect',book.collection?'移出收藏':'加入收藏')+
         button('finish',book.finished?'重读':'标为读完')+'</div>';
     }
-    return '<aside class="demo-panel '+(isDocked()?'':state.placement==='分离'&&!mobile?'detached':mobile?'sheet':'float')+
-      '" aria-label="'+title+'"><div class="demo-head"><strong>'+title+'</strong>'+button('close-panel','关闭')+'</div>'+body+'</aside>';
+    return '<aside class="demo-panel '+(pinned||!mobile&&isDocked()?'':state.placement==='分离'&&!mobile?'detached':mobile?'sheet':'float')+
+      '" aria-label="'+title+'"><div class="demo-head"><strong>'+title+'</strong>'+button(pinned?'close-directory':'close-panel','关闭')+'</div>'+body+'</aside>';
   }
   function reader(book,mobile) {
     const icon=(action,glyph,label,attrs='')=>button(action,'<span aria-hidden="true">'+glyph+'</span>',
@@ -673,12 +685,12 @@ document.addEventListener('keydown', event => {
         (compact?icon('back',platform==='ios'?'‹':'←','返回书库'):button('back',models[platform].back))+
         '<strong>'+escape(book.title)+'</strong>'+historyControls+
         (compact?icon('toggle-tools','⋯',toolLabel,expanded):button('toggle-tools',toolLabel,expanded))+'</div>'+
-        '<div class="demo-reading '+(dock?'docked':'')+'" data-theme="'+readerTheme+'">'+(dock?panel(book,true):'')+
+        '<div class="demo-reading '+(dock?'docked':'')+'" data-theme="'+readerTheme+'">'+(dock?panel(book,true,true):'')+
         '<div><div class="demo-pages '+(count===2?'spread':state.flow==='滚动'?'scroll':'')+'" data-pages>'+leaves+'</div>'+
         '<div class="demo-toolbar '+(state.tools?'':'quiet')+'">'+['目录','排版','查找','书签与标注','更多'].map(x=>
           button('panel',x==='书签与标注'?'书签':x,'data-value="'+x+'"')).join('')+
         '<div class="reader-progress"><input aria-label="阅读进度" type="range" min="1" max="'+chapters.length+'" value="'+book.page+'" data-setting="progress"></div></div>'+
-        (state.panel&&!dock?panel(book,true):'')+
+        (state.panel?panel(book,true):'')+
         '<div class="demo-folio">'+button('previous','‹ 上一页','aria-label="上一页" '+(book.page===1?'disabled':''))+
         button('panel',book.page+(count===2&&book.page<chapters.length?'–'+(book.page+1):'')+' / '+chapters.length,'data-value="页码" aria-label="跳转页码"')+
         '<small data-chapter hidden>章 '+book.page+' / '+chapters.length+'</small><small data-zoom hidden>'+state.zoom+'%</small>'+
@@ -708,12 +720,13 @@ document.addEventListener('keydown', event => {
   function render(focus=editorFocus(document.activeElement)) {
     if (platform==='windows') return;
     const mobile=platform!=='mac', book=active();
+    if (mobile && book && isDocked() && state.panel==='目录') state.panel='';
     spread=pages()+':'+Boolean(isDocked());
     area.dataset.mode=state.mode;
     const layout=mobile? (state.device==='手机'?'phone':'tablet'):'mac '+(state.windowSize==='窄窗'?'narrow':'');
-    const compact=mobile && state.device==='手机';
+    const compact=mobile && !canDock();
     const accessible=mobile && state.textSize==='辅助字号';
-    const menuNavigation=platform==='ios' && accessible;
+    const menuNavigation=mobile && (accessible || !compact && !shelfOpen[platform]);
     const navLabel = ['首页','全部书籍','订阅'];
     const labels = {'首页':'首页','全部书籍':'书库','订阅':'书源'};
     const glyph = {'首页':'⌂','全部书籍':'▥','订阅':'↓'};
@@ -726,8 +739,16 @@ document.addEventListener('keydown', event => {
     const parent=isDevices?'cloud-account':isCloud?'设置':(isSource||isLibrary||state.view==='首页')?'':'首页';
     const title=isDevices?cloudDevicesTitle():isCloud?cloudTitle():isSource?'书源':(labels[state.view]||state.view);
     const home=mobile && state.view==='首页';
+    const canToggle=mobile && !compact && !accessible && isLibrary;
+    const hasSidebar=canToggle && shelfOpen[platform];
+    const toggleLabel=(hasSidebar?'隐藏':'显示')+'书架侧栏';
+    const shelfToggle=canToggle ? button('toggle-shelf',
+      '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">'+
+      '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16"/>'+
+      (platform==='android'?'<path d="'+(hasSidebar?'M17 9l-3 3 3 3':'M14 9l3 3-3 3')+'"/>':'')+'</svg>',
+      'class="shelf-toggle" aria-expanded="'+hasSidebar+'" aria-label="'+toggleLabel+'" title="'+toggleLabel+'"') : '';
     const head='<header class="library-top'+(home?' home-head':'')+'">'+(parent?button('route','‹ '+(isDevices?cloudTitle():parent),'data-value="'+parent+'"'):'')+
-      '<h2>'+title+'</h2>'+
+      shelfToggle+'<h2>'+title+'</h2>'+
       (isLibrary?button('import',models[platform].import):home?homeTools():
         state.view==='首页'?button('route','设置','data-value="设置"'):'')+
       (isLibrary||home?'<input type="file" data-import multiple hidden accept="'+accept+'">':'')+'</header>';
@@ -736,12 +757,13 @@ document.addEventListener('keydown', event => {
     const categories=isLibrary&&(compact||menuNavigation)?
       '<nav class="demo-subnav" aria-label="馆藏分类">'+(menuNavigation?routeMenu('书架',libraryRoutes):libraryRoutes.map(navigate).join(''))+'</nav>':'';
     const sources=isSource?
-      '<nav class="demo-subnav source-sections" aria-label="书源与下载">'+(menuNavigation?routeMenu('书源分区',sourceRoutes):navigate('订阅')+
+      '<nav class="demo-subnav source-sections" aria-label="书源与下载">'+(platform==='ios'&&accessible?routeMenu('书源分区',sourceRoutes):navigate('订阅')+
         button('route','下载队列'+(state.jobs.length?' · '+state.jobs.length:''),
           'data-value="下载" aria-pressed="'+(state.view==='下载')+'"'))+'</nav>':'';
     const pane='<section class="demo-main" data-library-pane>'+head+categories+sources+library()+'</section>';
-    const libraryFrame=compact?pane+'<nav class="demo-bottom" aria-label="主要导航">'+navLabel.map(tab).join('')+'</nav>':
-      menuNavigation?'<nav class="demo-bottom demo-topnav" aria-label="主要导航">'+navLabel.map(tab).join('')+'</nav>'+pane:
+    const primary='<nav class="demo-bottom'+(!compact&&platform==='ios'?' demo-topnav':'')+'" aria-label="主要导航">'+navLabel.map(tab).join('')+'</nav>';
+    const tabletPane=hasSidebar?'<div class="tablet-library"><nav class="demo-rail" aria-label="书架侧栏">'+libraryRoutes.map(navigate).join('')+'</nav>'+pane+'</div>':pane;
+    const libraryFrame=compact?pane+primary:mobile?'<div class="tablet-frame">'+primary+tabletPane+'</div>':
       '<div class="demo-layout"><nav class="demo-rail" aria-label="书库侧栏"><strong class="rail-brand">SeaReader</strong>'+
       navigate('首页')+navigate('继续阅读')+navigate('阅读目标')+
       '<span class="rail-group">书库</span>'+libraryRoutes.map(navigate).join('')+
@@ -809,7 +831,12 @@ document.addEventListener('keydown', event => {
     }
   });
   new ResizeObserver(()=>{
-    if(platform==='windows'||!active())return;
+    if(platform==='windows')return;
+    if(!active()){
+      if (area.querySelector('.tablet [data-library-pane]') &&
+          !!area.querySelector('.tablet-frame')!==canDock()) { rememberShelfOffset(); render(); }
+      return;
+    }
     const next=pages()+':'+Boolean(isDocked());
     if(next!==spread){spread=next;render();}
   }).observe(area);
@@ -867,6 +894,7 @@ document.addEventListener('keydown', event => {
         break;
       case 'window': state.windowSize=value; break;
       case 'device': state.device=value; break;
+      case 'toggle-shelf': shelfOpen[platform]=!shelfOpen[platform]; break;
       case 'text-size': state.textSize=value; break;
       case 'clear-search': {
         const input=area.querySelector('[data-form="search"] input');
@@ -886,6 +914,7 @@ document.addEventListener('keydown', event => {
         break;
       case 'back':
         if (platform==='android' && state.panel) {state.panel='';break;}
+        if (platform==='android' && book && isDocked()) {directoryOpen.android=false;break;}
         if (platform==='android' && state.tools) {state.tools=false;break;}
         if(state.full){state.full=false;document.exitFullscreen?.().catch(()=>{});}
         state.book=null;state.preview=null;state.panel='';break;
@@ -893,7 +922,13 @@ document.addEventListener('keydown', event => {
       case 'toggle-tools': state.tools=!state.tools; if(!state.tools) state.panel=''; break;
       case 'previous': turn(book.page-pages());break;
       case 'next': turn(book.page+pages());break;
-      case 'panel': state.panel=value;state.tools=true;state.result='';break;
+      case 'panel':
+        if (platform!=='mac' && value==='目录' && canDock()) {
+          directoryOpen[platform]=!isDocked() || !!state.panel;
+          state.panel='';
+        } else state.panel=value;
+        state.tools=true;state.result='';break;
+      case 'close-directory': directoryOpen[platform]=false;break;
       case 'close-panel': state.panel='';break;
       case 'jump': turn(number,true);state.panel='';break;
       case 'return': revisit(false);break;
@@ -984,7 +1019,11 @@ document.addEventListener('keydown', event => {
     }
     const key=el.dataset.setting;
     if(!key||key==='note')return;
-    if(key==='progress')turn(Number(el.value),true);
+    if(key==='directory'){
+      directoryOpen[platform]=el.value==='固定';
+      state.panel=directoryOpen[platform]?'':'目录';
+    }
+    else if(key==='progress')turn(Number(el.value),true);
     else state[key]=el.type==='range'||el.type==='number'?Math.max(Number(el.min)||1,Number(el.value)):el.value;
     render();
   });
@@ -1049,7 +1088,7 @@ document.addEventListener('keydown', event => {
       return;
     }
     if(platform==='windows'||!active()||event.target.matches('input,select,textarea')||event.metaKey||event.ctrlKey)return;
-    if(event.key==='Escape'){if(state.panel)state.panel='';else state.tools=false;}
+    if(event.key==='Escape'){if(state.panel)state.panel='';else if(isDocked())directoryOpen[platform]=false;else state.tools=false;}
     else if(event.key.toLowerCase()==='f')state.tools=!state.tools;
     else if(event.key==='ArrowLeft')turn(active().page-pages());
     else if(event.key==='ArrowRight')turn(active().page+pages());
