@@ -8246,3 +8246,8 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 在独立 Pixel Tablet API 34 AVD 上，用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --mixed-files-import-only` 的系统文件选择流程复验。系统「最近」还收录了自动化产生的 XML。改为先进入「下载」，再全选并断言数量。两轮各选中预期的 5 份，看到 3 本及损坏文件提示。TXT 筛选和无结果搜索下取消或仅选损坏 EPUB，原筛选仍在。整批重选后显示全部格式，实存 3 本的 SHA-256 与原件一致。
 - 新增 `--device tablet --import-visibility-only`。先导入 11 份样书，切换手工排序列表，当前仅 8 行可见。启用 TXT 筛选后用系统文件选择器加入英文 EPUB，直接点末行进入第 1–2／14 页，读到英文开篇标记。返回后行边界仍为 (596,1304,2524,1436)，手工排序保留。六语种 TXT 和 EPUB 共 12／12 份原件 SHA-256 匹配。首次运行发现 adb 保留源文件时间，第 12 份被排在系统选择器屏外，修正临时副本的送达时间后复跑通过。
 - 两项使用 `1a4e9533` 的同一未签名 Release APK `58bb93683bcc199f0ed349f22714629954e7c6da3caa5b8dfe49ea9ab9f59720`。混合导入临签应用 `582bf0b2cb52cb5fe3a7c2e8e202222b1aa75b9447f9703a44c636a2da7af920`，长书架临签应用 `aad4be9db3b7e23c435a880bf7f764a656c4d9d20b51ead496bac742bcd7babd`。此次验证文件导入、定位和字节完整性，仅打开英文 EPUB 阅读。
+
+### Pixel Tablet 系统分享和 Big5 续读复验（2026-12-15）
+
+- 使用 `dfb7a8d4` 的验收代码和上节手工排序的同一套临签包，Pixel Tablet API 34 实测 `--device tablet --mixed-files-share-only`。仪器 SHA-256 `b31d4ccdf80ab0807fe1cf570de28533d873442b1cf14c2a850a483d028c7fa3`。两次通过系统 Files 全选 5 份并分享给 SeaReader，均看到 3 本和损坏的 `truncated.epub`。
+- 第一次分享后将 Big5 TXT 跳到末页，回书架设为 TXT 并搜索 `AbsentHarbor`。再次分享后恢复全部格式和三书可见。冷启动从书库重开仍能读到末段，页码 13–14／14。仪器查验 3 份唯一原件 SHA-256，均匹配。测试包、临时原书和 AVD 已回收。本轮仅复测平板。
