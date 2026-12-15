@@ -97,6 +97,7 @@ def verify_original_download(device, key, app, plan, sample, work):
 def verify_session_recovery(device, key, app, plan, sample, work):
     qa.prepare_shelf_fixtures(device, key, app, [sample])
     identity = dict(accountId=str(uuid.uuid4()), deviceId="simulator", email="reader@example.test")
+    peer = str(uuid.uuid4())
     online = key == "ipad"
     outcome = "restored" if online else "unavailable"
     requests = []
@@ -115,10 +116,19 @@ def verify_session_recovery(device, key, app, plan, sample, work):
             self.wfile.write(payload)
 
         def do_GET(self):
-            if online and requests:
+            if online and self.path == "/api/v1/devices":
+                self.reply(200, {"devices": [
+                    dict(id=identity["deviceId"], name="iPad QA", isCurrent=True, createdAt=1, lastSeenAt=1700000000000),
+                    dict(id=peer, name="Remote QA", isCurrent=False, createdAt=1, lastSeenAt=1680000000000),
+                    dict(id=str(uuid.uuid4()), name="Remote QA", isCurrent=False, createdAt=1, lastSeenAt=1690000000000),
+                ]})
+            elif online and requests:
                 self.reply(200, identity)
             else:
                 self.reply(503, {"error": "service_unavailable"})
+
+        def do_DELETE(self):
+            self.reply(200 if online and self.path == f"/api/v1/devices/{peer}" else 404, {})
 
         def do_POST(self):
             self.reply(200 if online else 503, {} if online else {"error": "service_unavailable"})
@@ -126,8 +136,11 @@ def verify_session_recovery(device, key, app, plan, sample, work):
     log = run_account_test(device, key, plan, work, Fixture, identity, "testColdStartSessionRecovery",
                            {"SEAREADER_RECOVERY_OUTCOME": outcome})
     final = 200 if online else 503
-    if requests != [("GET", "/api/v1/me", 503), ("GET", "/api/v1/me", final),
-                    ("POST", "/api/v1/auth/logout", final)] or f"APPLE_CLOUD_RECOVERY_PASS {outcome}" not in log.read_text():
+    expected = [("GET", "/api/v1/me", 503), ("GET", "/api/v1/me", final)]
+    if online:
+        expected.extend([("GET", "/api/v1/devices", 200), ("DELETE", f"/api/v1/devices/{peer}", 200)])
+    expected.append(("POST", "/api/v1/auth/logout", final))
+    if requests != expected or f"APPLE_CLOUD_RECOVERY_PASS {outcome}" not in log.read_text():
         raise RuntimeError(f"{key} unexpected session recovery: {requests}")
     shelf = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
     book, = json.loads((shelf / "library.json").read_text())["books"]

@@ -492,6 +492,11 @@ private struct MobileCloudDevicesView: View {
     @EnvironmentObject private var cloud: MobileCloudSync
     @State private var revocation: SeaReaderCloudDevice?
 
+    private func lastActive(_ device: SeaReaderCloudDevice) -> Text {
+        let date = Date(timeIntervalSince1970: Double(device.lastSeenAt) / 1000)
+        return Text("上次活动：\(date.formatted(date: .abbreviated, time: .shortened))", tableName: "MobileCloud")
+    }
+
     var body: some View {
         List {
             if let message = cloud.message {
@@ -501,8 +506,7 @@ private struct MobileCloudDevicesView: View {
                 ForEach(devices) { device in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(verbatim: device.name)
-                        let lastSeen = Date(timeIntervalSince1970: Double(device.lastSeenAt) / 1000)
-                        Text("上次活动：\(lastSeen.formatted(date: .abbreviated, time: .shortened))", tableName: "MobileCloud")
+                        lastActive(device)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                         if device.isCurrent || device.id == cloud.identity?.deviceId {
@@ -514,6 +518,7 @@ private struct MobileCloudDevicesView: View {
                                     .contentShape(Rectangle())
                             }
                             .accessibilityLabel(Text("撤销 \(device.name) 的登录", tableName: "MobileCloud"))
+                            .accessibilityValue(lastActive(device))
                             .buttonStyle(.borderless)
                             .disabled(cloud.busy)
                         }
@@ -535,9 +540,10 @@ private struct MobileCloudDevicesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await cloud.loadDevices() }
         .refreshable { await cloud.loadDevices() }
+        .onChange(of: cloud.identity) { _, _ in revocation = nil }
         .alert(item: $revocation) { device in
             Alert(title: Text("撤销登录", tableName: "MobileCloud"),
-                  message: Text("撤销后，\(device.name) 需要重新登录。", tableName: "MobileCloud"),
+                  message: Text("撤销后，\(device.name) 需要重新登录。", tableName: "MobileCloud") + Text("\n\n") + lastActive(device),
                   primaryButton: .destructive(Text("撤销登录", tableName: "MobileCloud")) {
                       Task { await cloud.revokeDevice(device) }
                   },

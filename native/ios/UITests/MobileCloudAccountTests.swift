@@ -327,6 +327,31 @@ final class MobileCloudAccountTests: XCTestCase {
             XCTAssertTrue(identity.waitForExistence(timeout: 15))
             XCTAssertTrue(devices.exists)
             XCTAssertFalse(retry.exists || login.exists)
+            devices.tap()
+            let peers = app.buttons.matching(identifier: "Remote QA のアクセスを取り消す")
+            XCTAssertTrue(peers.firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertEqual(peers.count, 2)
+            XCTAssertFalse(app.buttons["iPad QA のアクセスを取り消す"].exists)
+            let first = peers.element(boundBy: 0)
+            let active = try XCTUnwrap(first.value as? String)
+            let other = try XCTUnwrap(peers.element(boundBy: 1).value as? String)
+            XCTAssertTrue(active.hasPrefix("最終利用 ") && other.hasPrefix("最終利用 "))
+            XCTAssertNotEqual(active, other)
+            for action in ["キャンセル", "アクセスを取り消す"] {
+                first.tap()
+                let alert = app.alerts.firstMatch
+                XCTAssertTrue(alert.waitForExistence(timeout: 10))
+                XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", active)).firstMatch.exists,
+                              alert.debugDescription)
+                alert.buttons[action].tap()
+                XCTAssertTrue(alert.waitForNonExistence(timeout: 10))
+                if action == "キャンセル" { XCTAssertEqual(peers.count, 2) }
+            }
+            XCTAssertTrue(app.staticTexts["端末のアクセスを取り消しました。"].waitForExistence(timeout: 10))
+            XCTAssertEqual(peers.count, 1)
+            XCTAssertEqual(peers.firstMatch.value as? String, other)
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(signOut.waitForExistence(timeout: 10))
         } else {
             XCTAssertTrue(retry.isEnabled && signOut.isEnabled)
             XCTAssertFalse(identity.exists || devices.exists || login.exists)
