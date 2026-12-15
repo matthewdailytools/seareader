@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-15 移动端登录前的同步说明
+
+iOS 和 Android 原型在 375 × 667 的 Chrome 视口进入设置和账户页，在首次进入及取消模拟登录后核对同步说明与原书传输提示，均无横向溢出。
+
+Android 15 Pixel 6 模拟器运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-offline-sign-out-only` 通过。Release APK SHA-256 为 `875a3eba3c4583d48fd07525536509308ddff626dc14c85ac26aed858790d8b1`。原生面板在离线退出时恢复登录按钮及同步范围说明，设备凭据在远程请求前清除。另测恢复、撤销、登录页重开和取消。此组使用测试会话，未发起真实注册。
+
 ## 2026-12-15 iPad 阅读器书签快捷键
 
 运行 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --hardware-keyboard-only`。iPad Pro 11 英寸 M4 模拟器，iOS 18.1，Release 可执行文件 SHA-256 为 `c4714d8aac33436dafe673420d303a22fffc72dcda869e9fc4a17fac1bc87910`，导入样书与源文件摘要一致。

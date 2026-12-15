@@ -642,6 +642,7 @@ internal class CloudAccountPanel(
             content.addView(button(R.string.cloud_sign_out, !busy) { signOut(recovering.saved, recovering.rejected) })
         } else if (current == null) {
             content.addView(button(R.string.cloud_sign_in, !busy, ::startWorkOs))
+            content.addView(text(activity.getString(R.string.cloud_sync_scope)))
         } else {
             content.addView(button(R.string.cloud_sync_now, !busy) { syncNow(current) })
             if (reviews.positions.isNotEmpty()) {

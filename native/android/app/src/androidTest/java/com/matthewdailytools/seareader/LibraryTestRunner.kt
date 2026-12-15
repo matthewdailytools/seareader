@@ -2515,6 +2515,7 @@ class LibraryTestRunner : Instrumentation() {
                     check(clearedBeforeRemote) { "Expected encrypted credentials to be cleared before remote sign-out" }
                     waitForAccessibilityNode(activity.getString(R.string.cloud_signed_out)) { it.isVisibleToUser }
                     waitForAccessibilityNode(activity.getString(R.string.cloud_sign_in)) { it.isEnabled && it.isClickable }
+                    waitForAccessibilityNode(activity.getString(R.string.cloud_sync_scope)) { it.isVisibleToUser }
                     failRemote.countDown()
                     waitForAccessibilityNode(activity.getString(R.string.cloud_sign_out_unconfirmed)) { it.isVisibleToUser }
                     check(CloudSessionStore(targetContext).load() == null)
