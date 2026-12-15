@@ -1394,7 +1394,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
-    for test in ("testPrepareReadingForInPlaceUpdate", "testRestoreReadingAfterInPlaceUpdate", "testSystemFilesBatchImport"):
+    # File-picker scenarios install their own provider and use a different initial shelf.
+    for test in ("testPrepareReadingForInPlaceUpdate", "testRestoreReadingAfterInPlaceUpdate",
+                 "testSystemFilesBatchImport", "testFilteredLibraryImport"):
         command.append(f"-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
     for format_name in ("TXT", "EPUB"):
         command.append(f"-{'only' if mode == 'selection-note-retry' else 'skip'}-testing:"

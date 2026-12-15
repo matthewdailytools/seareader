@@ -47,13 +47,14 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章、末段和重开续读，另通过 Big5 编码恢复、日文竖排双向翻页、阿拉伯文 RTL 及两组本地数字跳页。 | `c7c9e6ea` Release 便携包。[最新 Windows 回归](#windows-dec15-current-multilingual) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `6d3a6efd` arm64 Release。[最新 macOS 回归](#macos-dec15-multilingual) · [排版方向复验](#macos-dec14-direction) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
+| iOS 18.1 iPhone 16 Pro 原生 Release 模拟器 | 12／12。导入时校验哈希，验证章节、末段及冷启动续读，另验两种高亮与筛选后的混合导入。 | 合并目录与复制摘录 `01348311…`。[最新 iPhone 回归](#iphone-dec15-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 实测 Release `f041c91b…`。[26.4 回归](#iphone26-dec13-complete-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。在最大辅助字号下通过系统分屏 4／4。 | 实测 Release `091f1599…`。[26.4 回归](#ipad26-dec14-complete-multilingual) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#ipad-current-split-dec13-language) · [18.1 实测](#apple-18-1-current-full-regression) · [18.1 最大辅助字号翻页](#ipad18-dec14-direction) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 实测 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种，横排段内语种专项通过。实测 AAB 在 16 KB 环境通过覆盖安装及十二份样书冷启动。实测 APK 在 Android 15 平板通过系统分屏 4／4。 | [实测 APK](#android-dec14-current-phone-and-tablet-multilingual) · [实测 AAB 覆盖安装](#android16kb-accessible-links-upgrade-dec14) · [实测 AAB 冷启动](#android16kb-accessible-links-cold-dec14) · [平板系统分屏](#android-tablet-split-accessible-epub-dec14) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 实测 APK 完整多语言 12／12、旧编码 5／5，日文竖排英文引文独立节点通过。此前候选冷启动 12／12、覆盖安装续读 3／3。 | [实测 APK](#android-api26-accessible-epub-links-dec14) · [此前最低系统复验](#android-epub-reading-language-api26) · [此前候选](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 合并书架和摘录的 APK 通过 12／12、旧编码 5／5、六份 EPUB 语种和 RTL 固定版旋转。 | [最新平板回归](#android-tablet-dec15-multilingual) · [此前 APK](#android-dec14-current-phone-and-tablet-multilingual) · [此前片段定位实测](#android-tablet-fragment-return) |
 
-表中结果按各次实测构建记录。下方[设备候选包](#mobile-sync-packages-dec14)此后更新了账号、同步和阅读目标，这一轮未重复执行四端十二份样书全量测试。
+12 月 15 日分别复验了 Windows、macOS、iPhone 和 Android 平板的 12 本样书，共 48 次原生阅读。表中逐项列出实测环境和构建。下方[设备候选包](#mobile-sync-packages-dec14)的签名、版本和设备验收单独记录。
 
 Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两种退出均清除了便携包解压目录、样书与测试数据。另一套完整冒烟连续两次在阅读器「更多」菜单的滚轮消息探针超时。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48306307060/job/148313567892)
 
@@ -8366,3 +8367,12 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 
 - 核对实际构建时发现，`db3a4220` 已将 `public.json` 加入 `project.yml`，仓库中的 `ShareExtension/Info.plist` 仍缺少这一项。现补齐共享扩展激活条件，避免重新生成工程时出现额外差异。
 - `plutil -lint` 通过，仓库和临时工程的扩展 plist 字节相同，两个文件和本轮合并版应用内 `SeaReaderShare.appex` 的激活规则一致，均包含 12 条类型条件。实际构建已包含 JSON，本项仅核对声明，未再次演练系统共享导入。
+
+<a id="iphone-dec15-multilingual"></a>
+
+### iPhone 合并目录与摘录后的十二本样书和独立文件导入（2026-12-15）
+
+- iPhone 16 Pro，iOS 18.1 模拟器，Release 可执行文件 SHA-256 `01348311c9893d8aa9aff4f5b84a0742ca68ed372cef94d49800ac740d430848`。日常阅读套件曾误跑需要专用文件提供器的筛选导入，在选择损坏书时失败。已拆开初始书库不同的两个场景，筛选导入由 `--import-visibility-only` 单独安装文件提供器及 11 本书。
+- 新建模拟器通过系统交接导入 12 份样书，哈希一致。阅读测试 1007.882 秒，逐本检查开篇、章节、末段及冷启动位置。12 本全部产生一次章节通过和一次续读通过记录，冷启动显示与关书前末段相同。简中、英文、韩文、繁中 Big5 和日文横排 TXT 均为 16／16 页，阿拉伯文 TXT 为 20／20 页。四本中英韩与繁中 EPUB 为 12／12 页，日文竖排 EPUB 为 14／14 页，阿拉伯文 EPUB 为 16／16 页。
+- 同轮英文界面 EPUB 下划线和 TXT 薄荷色高亮均通过选中、保存、重开、删除和再次重开。三个 XCTest 通过，依赖独立环境的 RSS、目录返回、插图与 OCR 六项跳过。本次复用了同一 Release 跳过书架主题组合测试，完整阅读入口为 `python3 -B native/tests/verify_apple_multilingual.py --device iphone`。
+- 另一台同规格的临时 iPhone 单独运行筛选导入，70.873 秒，1／1 通过。在收藏中筛选 TXT，取消和单独导入损坏书后保留筛选，再混选损坏书、正常书和改名重复书，核对提示、回到全部格式且新书可点。此处记录的是 XCTest 界面结果。
