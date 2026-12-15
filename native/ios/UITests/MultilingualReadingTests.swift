@@ -284,45 +284,15 @@ final class MultilingualReadingTests: XCTestCase {
             XCTAssertTrue(cancel.waitForNonExistence(timeout: 12), app.debugDescription)
             tap(importButton)
         }
-        let folder = app.cells.containing(.staticText, identifier: "Exchange Fixtures").firstMatch
-        if !folder.waitForExistence(timeout: 3) {
-            let browse = app.tabBars.buttons.matching(NSPredicate(format: "label IN %@", ["Browse", "浏览"])).firstMatch
-            if browse.exists && !browse.isSelected { browse.tap() }
-            let local = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@",
-                ["On My iPhone", "On My iPad", "我的iPhone", "我的iPad"])).firstMatch
-            if !folder.exists { tap(local) }
-        }
-        tap(folder)
-        tap(app.cells.containing(.staticText, identifier: "Multilingual Books").firstMatch)
-
         // Files may hide extensions, so the fixture provider gives EPUBs distinct basenames.
         let files = fromHome ? ["en-EPUB.epub", "ko-EPUB.epub"]
             : samples.map(\.name).sorted().flatMap { [$0 + ".txt", $0 + "-EPUB.epub"] }
         XCTAssertEqual(files.count, fromHome ? 2 : 12)
-        for name in files {
-            let stem = (name as NSString).deletingPathExtension
-            // Files can still be loading here. Keep both names in the live query while scrolling.
-            let choice = app.cells.containing(NSPredicate(format: "label IN %@", [name, stem])).firstMatch
-            for _ in 0..<3 where !choice.isHittable { app.swipeUp(velocity: .slow) }
-            XCTAssertTrue(choice.isHittable, "\(name) is unavailable in Files. \(app.debugDescription)")
-            let alreadySelected = choice.isSelected
-            // The first tap while Files is decelerating can just stop the scroll.
-            for _ in 0..<2 where !choice.isSelected {
-                choice.tap()
-                if choice.wait(for: \.isSelected, toEqual: true, timeout: 2) { break }
-            }
-            XCTAssertTrue(choice.isSelected, "Files did not select \(name)")
-            print("APPLE_MULTILINGUAL_FILES_CHOICE \(name) enabled=\(choice.isEnabled) before=\(alreadySelected) selected=\(choice.isSelected)")
-        }
-        let selected = app.cells.allElementsBoundByIndex.filter(\.isSelected).map(\.label)
-        print("APPLE_MULTILINGUAL_FILES_VISIBLE_SELECTION \(selected)")
-        tap(app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开", "Copy", "拷贝"])).firstMatch)
-        let firstBook = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", samples[0].title)).firstMatch
-        if fromHome {
-            XCTAssertTrue(app.staticTexts["已处理 2 份文件"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
-        } else {
-            XCTAssertTrue(firstBook.waitForExistence(timeout: 30), app.debugDescription)
-        }
+        selectBooksInFiles(app, files: files)
+        // After scrolling to the first imported book the first manifest title can be off screen.
+        let receipt = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "已处理 ")).firstMatch
+        XCTAssertTrue(receipt.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertEqual(receipt.label, "已处理 \(files.count) 份文件")
         let importComplete = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             importButton.exists && importButton.isEnabled
         }, object: nil)
