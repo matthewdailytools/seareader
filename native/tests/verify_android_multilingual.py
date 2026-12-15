@@ -443,6 +443,25 @@ class AndroidUI:
         self.button("Go", "前往")
 
 
+def reader_anr_main_thread(traces):
+    """Keep only SeaReader's main thread, excluding unrelated processes and headers."""
+    for process in re.split(r"^----- pid \d+ .*?$", traces, flags=re.MULTILINE):
+        if not re.search(rf"^Cmd line: {re.escape(APP)}$", process, re.MULTILINE):
+            continue
+        main = re.search(r'^"main".*?(?=\n(?:\n|"|-----)|\Z)', process, re.MULTILINE | re.DOTALL)
+        if main:
+            return main[0]
+    return None
+
+
+def check_reader_anr(adb):
+    events = subprocess.run([*adb, "logcat", "-b", "events", "-d", "-s", "am_anr:I"],
+                            capture_output=True, text=True, check=True, timeout=15)
+    for line in events.stdout.splitlines():
+        if re.search(rf"\bam_anr\s*:\s*\[\d+,\d+,{re.escape(APP)},", line):
+            raise RuntimeError(f"SeaReader stopped responding during the UI check: {line}")
+
+
 def verify_hosted_workos_browser(adb, *, use_system_browser=False):
     ui = AndroidUI(adb)
     browser = "com.android.chrome"
@@ -516,6 +535,7 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
             ui.launch()
         ui.wait_for_match(recovered)
     cancel_sign_in()
+    check_reader_anr(adb)
     print(f"HOSTED WORKOS BROWSER PASS: unavailable, opened in {browser}, reopened and cancelled", flush=True)
 
 
@@ -3214,6 +3234,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                              if APP in line and re.search(r"\bam_(?:anr|crash|kill|proc_died|proc_start)\b", line)]
                 if lifecycle:
                     print("\n".join(lifecycle[-12:]), file=sys.stderr)
+                if any("am_anr" in line for line in lifecycle) or cloud_browser_only:
+                    traces = subprocess.run([*adb, "shell", "dumpsys", "activity", "lastanr-traces"],
+                                            capture_output=True, text=True, errors="replace", timeout=15)
+                    main = reader_anr_main_thread(traces.stdout)
+                    if main:
+                        print(main, file=sys.stderr)
             except subprocess.TimeoutExpired:
                 pass
             print("\n".join(log.read_text().splitlines()[-15:]), file=sys.stderr)

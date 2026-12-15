@@ -12,6 +12,12 @@ iPad Pro 11 英寸 M4、iOS 18.1 模拟器运行 `python3 -B native/tests/verify
 
 Android 15 Pixel Tablet 隔离模拟器运行 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --cloud-browser-only`。第一轮系统界面无响应，第二轮点设置后仍停在首页。接入完整安装与桌面、字体服务稳定检查后，第三轮在并行运行 iPad 模拟器时出现 SeaReader 启动焦点事件超时（5263 ms）。第四轮独立运行通过。相同 Release APK SHA-256 为 `875a3eba3c4583d48fd07525536509308ddff626dc14c85ac26aed858790d8b1`。禁用 Chrome 后仍可重开，恢复 Chrome 后两次检查 AuthKit 域名及邮箱登录按钮，通过取消返回可用的登录入口，登录前后均核对原书传输说明。未提交账号。启动检查单测 4 项通过。并行负载下的启动无响应原因未确定，独立运行通过不能证明已消除该风险。
 
+**平板并行复验与无响应诊断。** Android 托管登录验收在通过前读取系统事件缓冲区，发现 SeaReader 的 am_anr 事件就失败，即使界面已恢复。失败时尝试从系统最近一次无响应报告中提取 SeaReader 主线程，其他进程的堆栈不写入测试输出。运行 `scripts/with-scratch.sh python3 -B native/tests/test_android_launcher.py`，6 项通过，含模拟事件与多进程堆栈筛选。
+
+- iPad 同时运行 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --cloud-account-only --maximum-text-size`。iOS 18.1、iPad Pro 11 英寸 M4 的英文、简体中文、日文原生账户页均通过，Release 可执行文件 SHA-256 为 `6d8f6410096bd149e17c5263f5569acce3fa6d0c0385d6e61415de6ed5c65772`。
+- 同时运行上述 Android 平板命令，启动前遇到系统界面无响应，恢复后成功进入账户页并验证浏览器不可用时保留授权，随后 Chrome 无响应，托管表单检查失败。主机一分钟平均负载一度超过 400。未取得上次 SeaReader 焦点超时的主线程堆栈，原因仍待定位。
+- 独立复跑同一 Android 命令，APK 摘要与上文相同，Chrome 两次显示表单，取消后恢复登录入口，事件检查通过。未提交账号。此结果只覆盖该次运行及保留在设备事件缓冲区的记录。
+
 ## 2026-12-15 移动端登录前的同步说明
 
 iOS 和 Android 原型在 375 × 667 的 Chrome 视口进入设置和账户页，在首次进入及取消模拟登录后核对同步说明与原书传输提示，均无横向溢出。

@@ -5,6 +5,36 @@ from unittest.mock import patch
 import verify_android_multilingual as qa
 
 
+class ReaderAnrTests(unittest.TestCase):
+    def test_reader_main_excludes_other_processes_and_worker_threads(self):
+        traces = f"""----- pid 101 at 2026-12-15 -----
+Cmd line: {qa.APP}:worker
+"main" tid=1
+  at Worker.run()
+
+----- pid 102 at 2026-12-15 -----
+Cmd line: {qa.APP}
+"main" tid=1
+  at Reader.start()
+  at Activity.onCreate()
+"binder" tid=2
+  at unrelated()
+"""
+        self.assertEqual(qa.reader_anr_main_thread(traces),
+                         '"main" tid=1\n  at Reader.start()\n  at Activity.onCreate()')
+        self.assertIsNone(qa.reader_anr_main_thread(traces.replace(qa.APP, "com.android.systemui")))
+        self.assertIsNone(qa.reader_anr_main_thread("No ANR has occurred."))
+
+    @patch.object(qa.subprocess, "run")
+    def test_recovered_reader_anr_still_fails(self, run):
+        event = "12-15 22:58:36.949   569  4466 I am_anr  : [0,4429,{},682114628,Input timeout]"
+        run.return_value.stdout = event.format("com.android.systemui")
+        qa.check_reader_anr(["adb"])
+        run.return_value.stdout += "\n" + event.format(qa.APP)
+        with self.assertRaisesRegex(RuntimeError, "SeaReader stopped responding"):
+            qa.check_reader_anr(["adb"])
+
+
 class LauncherTests(unittest.TestCase):
     def run_gate(self, provider=None, lost_focus=()):
         self.seconds = 0
