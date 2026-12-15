@@ -46,7 +46,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | 平台与实际环境 | 十二份样书结果 | 构建及证据 |
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章、末段和重开续读，另通过 Big5 编码恢复、日文竖排双向翻页、阿拉伯文 RTL 及两组本地数字跳页。 | `c7c9e6ea` Release 便携包。[最新 Windows 回归](#windows-dec15-current-multilingual) |
-| macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `37499c5a` arm64 Release。[最新 macOS 回归](#macos-dec14-multilingual-baseline) · [排版方向复验](#macos-dec14-direction) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
+| macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `6d3a6efd` arm64 Release。[最新 macOS 回归](#macos-dec15-multilingual) · [排版方向复验](#macos-dec14-direction) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 实测 Release `f041c91b…`。[26.4 回归](#iphone26-dec13-complete-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。在最大辅助字号下通过系统分屏 4／4。 | 实测 Release `091f1599…`。[26.4 回归](#ipad26-dec14-complete-multilingual) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#ipad-current-split-dec13-language) · [18.1 实测](#apple-18-1-current-full-regression) · [18.1 最大辅助字号翻页](#ipad18-dec14-direction) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 实测 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种，横排段内语种专项通过。实测 AAB 在 16 KB 环境通过覆盖安装及十二份样书冷启动。实测 APK 在 Android 15 平板通过系统分屏 4／4。 | [实测 APK](#android-dec14-current-phone-and-tablet-multilingual) · [实测 AAB 覆盖安装](#android16kb-accessible-links-upgrade-dec14) · [实测 AAB 冷启动](#android16kb-accessible-links-cold-dec14) · [平板系统分屏](#android-tablet-split-accessible-epub-dec14) |
@@ -8328,4 +8328,11 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 
 - 文字、固定版 EPUB、PDF 标注详情与带笔记书签的菜单均增加「复制摘录」。使用与共享相同的书名、可选作者、原书页码或范围、引文和笔记。没有笔记的普通书签不显示复制或共享。旧版系统使用提示消息，Android 13 起使用系统剪贴板提示。三语补齐失败提示。
 - `7a20cfce` 加摘录节点独立构建的 Release 通过 16 KB 对齐，未签名 SHA-256 `838621f27439b54f81d26244e2063e42ec55302b958f7eb0c117366407bd0e01`，临签 `ff12d6798bdf468997d61a4bcf07dab616e2010cd628ffc0a2e28a2dc3e6b9fb`，临签仪器包 `ab85a7fedb4decd0bb4d05da9021460d4b57cda7a4ce4e45bb33e6d445ff4ac4`。此包未合入平板分类开关。
-- 同一版本在 Android 15 Pixel 6、Android 14 Pixel Tablet、Android 8.0 Pixel 2 三个独立模拟器各 5／5，合计 15／15。中文界面跨第 1–2 原书页的 TXT 纯笔记含两行阿拉伯文、英文界面无作者 EPUB 高亮、日文界面固定版 EPUB 第 2 页笔记、英文界面 PDF 第 2 页高亮及同页两份书签逐项检查。原生剪贴板仅一项纯文本，逐字一致。复制后阅读位置和持久标注不变。复跑入口 `--device both --saved-excerpt-copy-only` 和 `--device api26 --saved-excerpt-copy-only`。未量测系统提示可见时长。
+- 同一版本在 Android 15 Pixel 6、Android 14 Pixel Tablet、Android 8.0 Pixel 2 三个独立模拟器各 5／5，合计 15／15。中文界面跨第 1–2 原书页的 TXT 纯笔记含中文、表情和换行后的阿拉伯文、英文界面无作者 EPUB 高亮、日文界面固定版 EPUB 第 2 页笔记、英文界面 PDF 第 2 页高亮及同页两份书签逐项检查。原生剪贴板仅一项纯文本，逐字一致。复制后阅读位置和持久标注不变。复跑入口 `--device both --saved-excerpt-copy-only` 和 `--device api26 --saved-excerpt-copy-only`。未量测系统提示可见时长。
+
+<a id="macos-dec15-multilingual"></a>
+
+### macOS 更新账号和文档读取后的十二份样书（2026-12-15）
+
+- 在 macOS 26.4.1 Apple Silicon 上从 `6d3a6efd` 的独立源码构建临时 arm64 Release，临时签名后可执行文件 SHA-256 `b6245fa4c6ad4810b838512882ab0a9a6d0eb4c8d13fce3803506cd121886d0c`。用 `native/macos/Tests/Window/reader_window.py` 的 `--case multilingual` 在独立书库检查每本书的开篇、下一页、上一页、第二章和末段。移走导入副本后从书库重开，12／12 均回到原末段。重新生成同一批样书，12 个原件哈希与验收输出再次逐个吻合。
+- 按简中、英文、韩文、繁中 Big5、日文、阿拉伯文排序，TXT 重开至 13／13、16／16、13／13、13／13、13／13、13／13 页。对应 EPUB 为 8／8、12／12、8／8、8／8、第二章内 7／7、8／8 页。旧编码测试用 Big5 TXT，日文竖排使用 EPUB。临时应用、编译文件、探针、AppKit 创建的空状态目录和测试书库已清理，发布目录未改。
