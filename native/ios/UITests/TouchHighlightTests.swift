@@ -35,6 +35,14 @@ final class TouchHighlightTests: XCTestCase {
         func openAnnotations() {
             tap(app.buttons[japanese ? "読書ツール" : "Reading Tools"].firstMatch)
             tap(app.buttons[japanese ? "注釈" : "Annotations"].firstMatch)
+            let actions = japanese ? ["しおりを追加", "メモを保存"] : ["Add Bookmark", "Save Note"]
+            for name in actions {
+                let action = app.buttons[name].firstMatch
+                XCTAssertTrue(action.waitForExistence(timeout: 10), app.debugDescription)
+                XCTAssertGreaterThanOrEqual(action.frame.height, 44)
+                XCTAssertLessThanOrEqual(action.frame.height, 60, "Unexpected vertical wrapping of \(name)")
+                XCTAssertGreaterThan(action.frame.width, action.frame.height)
+            }
         }
 
         openBook()

@@ -5612,8 +5612,9 @@ struct MobileReader: View {
                 .focused($pageNoteFocused)
             let bookmarked = bookmarkTarget?.original?.isBookmarked == true
             ViewThatFits(in: .horizontal) {
-                HStack { pageMarkActions(bookmarked) }
-                VStack(alignment: .leading) { pageMarkActions(bookmarked) }
+                HStack(spacing: 20) { pageMarkActions(bookmarked) }
+                    .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 8) { pageMarkActions(bookmarked) }
             }
             .buttonStyle(.borderless)
             if let pageMarkError {
@@ -5627,15 +5628,26 @@ struct MobileReader: View {
 
     @ViewBuilder
     private func pageMarkActions(_ bookmarked: Bool) -> some View {
-        Button(bookmarked ? "移除书签" : "添加书签", systemImage: bookmarked ? "bookmark.slash" : "bookmark") {
+        Button {
             commitCurrentMark(.bookmark(!bookmarked))
+        } label: {
+            HStack {
+                Image(systemName: bookmarked ? "bookmark.slash" : "bookmark")
+                Text(bookmarked ? "移除书签" : "添加书签")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .fixedSize(horizontal: true, vertical: false)
-        .frame(maxWidth: .infinity, minHeight: 44)
-        Button("保存笔记", systemImage: "note.text") { commitCurrentMark(.note(noteDraft)) }
-            .fixedSize(horizontal: true, vertical: false)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .disabled(!hasPageDraft)
+        Button { commitCurrentMark(.note(noteDraft)) } label: {
+            HStack {
+                Image(systemName: "note.text")
+                Text("保存笔记").fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .disabled(!hasPageDraft)
     }
 
     private func savedPageMark(_ mark: MobileMark, page: Int) -> some View {

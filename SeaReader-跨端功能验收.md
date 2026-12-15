@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 iOS 标注面板窄屏修复
+
+首轮 iOS 26.4 的 iPhone SE 第三代和 iPad Pro 11 英寸 M4 各通过 12 份多语言阅读及冷重开，但完整命令均因后续标注失败而非零退出。iPhone SE 英文 Add Bookmark 按钮挤成 40 × 240.5 点，Save Note 为 40 × 174.5 点，TXT 和 EPUB 首次打开标注均找不到引文。iPad 日文两项均在重开后因引文无可见区域无法左滑。原构建 SHA-256 分别为 `2fb9bb61ead3bc4fd3b9856d7c791382d5acce485ce09347c8da5f19d3257673` 和 `3f46c0f347565de2beab3d6cd312e4f12745d7b4b709c9054fe2b2dc2aca7779`。
+
+改用明确的图标和文字组合，按内容宽度决定并排或纵向排列，保留 44 点最小点击高度。标准字号回归在每次打开面板检查两个按钮高度为 44 至 60 点且宽大于高。分别运行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --highlights-only` 与同命令的 `--device ipad`。两端均通过 TXT 薄荷色、EPUB 下划线，验证长按选词、四个样式选项、保存、重开、左滑删除、再次重开。专项构建 SHA-256 分别为 `9e4167a993ec3a54d5ad83821b7ff798f6a7e732a9ee989ae07e7247f1bf7fdb` 和 `0a98470a777fecf3dfc19de1edf83e307cf0445f33ed811e24b3a9c015c70f1b`。
+
 ## 2026-12-16 Android 手机与平板强停续读 24／24
 
 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cold-only` 退出码 0，Release APK SHA-256 为 `7ddc2c30ef8231a818061790cbe9b7bb851457831c2800b0300e09b628356f5a`。Android 15 手机和 Android 14 平板模拟器分别由系统文件入口打开六种语言的 TXT 和 EPUB 各 12 份，逐本核对进程 ID 已改变、重开页与强停前一致、末句可读。系统自动化偶发空根节点，重试恢复后所有样书均通过。
