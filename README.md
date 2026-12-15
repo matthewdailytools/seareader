@@ -34,6 +34,8 @@ Android Release 仪器测试使用下文的验收脚本，或在 `scripts/with-s
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --import-visibility-only` 复验 iOS 书库导入，平板用 `--device ipad`。从手工排序的书库切到收藏并筛选 TXT，先取消选择，再只打开坏书，最后混选正常 EPUB、改名副本和坏书。检查筛选、成功和失败提示、新书位置、原件和临时副本。Android 可用 `python3 -B native/tests/verify_android_multilingual.py --device phone --mixed-files-import-only` 复验搜索无结果、TXT 筛选、混合导入和去重。系统分享另用 `--mixed-files-share-only`。
 
+用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --import-visibility-only` 复验长书架。在手工排序列表中从 11 本增至 12 本，检查 TXT 筛选下导入的英文 EPUB 是否立即可见，阅读返回后比较所在行的位置和全部原件的 SHA-256。
+
 用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --home-actions-only` 复验 iOS 首页。平板改用 `--device ipad`。测试从首页取消一次导入，重新打开选择器导入英文和韩文 EPUB，核对处理数量、书库外观、重启、跨分类搜索和阅读返回。用 `--home-resume-only` 另测续读卡与全部在读列表。
 
 Apple 可用 `--book-details-only` 复验简体中文、英语和日语界面的书目保存失败及重试。脚本只在新建的模拟器里暂时阻断书库索引写入，核对原表单里的书名和作者仍可编辑，恢复写入后用同一表单保存。
@@ -62,7 +64,9 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --direction-only` 复验日文左起、右起竖排和混排章节的翻页方向。两册竖排书还会查找末句、旋转屏幕、跳回首页并两次返回，逐步核对原文偏移和屏幕内的高亮。
 
-用 `python3 -B native/tests/verify_apple_multilingual.py --device both --vertical-find-rotation-only` 在 iPhone、iPad 复验两种日文竖排的相邻匹配、旋转、返回和清除。随后手选连续滚动，从第二章横滑回第一章。样书直接放入临时书库，前后校验文件字节及批注。
+两个多语言脚本均可用 `--reader-find-continuity-only` 检查 TXT 查找后的返回、前进及新跳转替换旧路径，用 `--pdf-find-step-only` 复验 PDF 跨批次往返和清空高亮。每次只选一种模式。Android 另用 `--epub-printed-find-only` 检查 EPUB 原书页码和固定版式的缩放位置。
+
+用 `python3 -B native/tests/verify_apple_multilingual.py --device both --vertical-find-rotation-only` 在 iPhone、iPad 复验两种日文竖排的相邻匹配、旋转、后退、前进和清除。随后手选连续滚动，从第二章横滑回第一章。样书直接放入临时书库，前后校验文件字节及批注。
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --vertical-finish-only` 检查 Android 竖排 EPUB 的书尾操作。手选连续滚动、原书指定连续滚动和逐章滚动都要到最后一列才显示完成按钮。回滑时检查按钮消失，点按后核对原文位置和重读记录。
 
@@ -71,6 +75,8 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 复验阅读位置冲突时，Apple 运行 `python3 -B native/tests/verify_apple_workos.py --progress-review`。另用 `python3 -B native/tests/verify_apple_workos.py --bookmark-review` 在 iPhone SE 和 iPad 上核对同名书签、取消、重启以及本机和云端两种删除。Android 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only` 覆盖位置与书签。上述用例使用隔离会话和模拟同步服务。真实 WorkOS 注册登录及回调配置见[官网联调说明](website/README.md#本地-workos-登录)。
 
 在隔离模拟器上复查 WorkOS 托管登录页，运行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --cloud-browser-only` 或 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only`。两者均从原生账号页打开真实表单，重开并取消，不提交账号。Apple 入口自动使用模拟器签名以访问钥匙串。Android 将最后一个参数改为 `--cloud-offline-sign-out-only` 可通过模拟响应复测授权查询期间的重开、取消、成功登录和离线退出。
+
+用 `python3 -B native/tests/verify_apple_workos.py --session-recovery` 从 iPhone SE 和 iPad 原生账户页复测冷启动恢复失败。回环服务分别模拟持续不可用和重试后恢复。两端退出并重启，核对请求次数、登录入口和原书字节。Android 的 `--cloud-offline-sign-out-only` 还覆盖同步日志损坏、会话被拒绝、清除凭据失败和切换账户后保护新会话。这些故障测试无需提供线上账号。
 
 Apple 在处理冲突后保持账户页打开，从系统分享面板导入云端书架正在等待的 EPUB，检查回到原页后是否出现「上传原书」，且未自动上传。Android 在下载单本原书或接收进度后检查首页书卡与续读操作，并模拟原书已入库而进度写入失败的情况。
 
