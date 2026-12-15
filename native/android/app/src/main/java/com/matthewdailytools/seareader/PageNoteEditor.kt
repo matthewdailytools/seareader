@@ -47,6 +47,7 @@ internal class PageNoteEditor(
 
     fun show(library: Library, onClosed: () -> Unit, onSaved: () -> Unit) {
         dialog.setOnDismissListener { onClosed() }
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.show()
         // A default positive listener always dismisses the dialog, even when SQLite rejects the edit.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {

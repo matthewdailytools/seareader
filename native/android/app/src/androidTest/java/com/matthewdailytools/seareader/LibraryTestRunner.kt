@@ -341,6 +341,8 @@ class LibraryTestRunner : Instrumentation() {
                         multilingualText(owner, marker)
                     }
                     "reader-bookmark-controls" -> verifyReaderBookmarkControls()
+                    "large-note-txt", "large-note-epub", "large-note-pdf" ->
+                        verifyColdPageNote(multilingual.substringAfterLast('-'), seed = true, large = true)
                     "seed-note-txt", "seed-note-epub", "seed-note-pdf" ->
                         verifyColdPageNote(multilingual.substringAfterLast('-'), seed = true)
                     "read-note-txt", "read-note-epub", "read-note-pdf" ->
@@ -6216,7 +6218,7 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     // The disposable emulator owns these fixtures across two instrumentation processes.
-    private fun verifyColdPageNote(format: String, seed: Boolean): String = Library(targetContext).use { library ->
+    private fun verifyColdPageNote(format: String, seed: Boolean, large: Boolean = false): String = Library(targetContext).use { library ->
         val note = "Lantern cold note $format"
         val prefs = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
         val key = "qa_cold_note_$format"
@@ -6237,6 +6239,31 @@ class LibraryTestRunner : Instrumentation() {
         val original = MessageDigest.getInstance("SHA-256").digest(library.file(book).readBytes())
             .joinToString("") { "%02x".format(it) }
         check(original == book.id)
+        fun revealRow(text: String): AccessibilityNodeInfo {
+            fun list(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+                if (node == null || node.className == "android.widget.ListView") return node
+                return (0 until node.childCount).firstNotNullOfOrNull { list(node.getChild(it)) }
+            }
+            waitForAccessibilityNode(targetContext.getString(R.string.close)) { it.isVisibleToUser }
+            val bounds = android.graphics.Rect()
+            for (attempt in 1..10) {
+                uiAutomation.waitForIdle(250, 5000)
+                val root = uiAutomation.rootInActiveWindow ?: continue
+                root.findAccessibilityNodeInfosByText(text).firstOrNull { it.isVisibleToUser && !it.isEditable }?.let { return it }
+                val rows = list(root) ?: continue
+                rows.getBoundsInScreen(bounds)
+                if (attempt % 2 == 1) rows.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                else {
+                    val x = bounds.centerX()
+                    val distance = bounds.height() / 3
+                    val swipe = "input swipe $x ${bounds.centerY()+distance} $x ${bounds.centerY()-distance} 350"
+                    android.os.ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(swipe))
+                        .bufferedReader().use { check(it.readText().isBlank()) }
+                }
+                SystemClock.sleep(250)
+            }
+            error("Could not reveal $text in the annotations list at $bounds")
+        }
         val before = if (seed) null else saved()
         val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -6248,7 +6275,80 @@ class LibraryTestRunner : Instrumentation() {
                 sendReaderBookmarkShortcut(activity)
                 val mark = library.marks(book.id).single()
                 check(mark.bookmarked)
-                library.saveMark(book.id, mark.page, note, mark.sourceOffset, mark.slot)
+                if (large) {
+                    check(activity.resources.configuration.fontScale == 2f)
+                    sendReaderBookmarkShortcut(activity, shift = true)
+                    val label = activity.getString(R.string.annotation_export_page, "2")
+                    val row = waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.startsWith(label) == true }
+                    check(generateSequence(row) { it.parent }.first { it.isClickable }
+                        .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    clickAccessibilityNode(activity.getString(R.string.annotation_edit_note))
+                    waitForAccessibilityNode(activity.getString(R.string.save)) { it.isVisibleToUser && it.isClickable }
+                    val field = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                    check(field.isVisibleToUser && field.hintText?.toString() == activity.getString(R.string.annotation_page_note)) {
+                        "Unexpected note editor: $field"
+                    }
+                    val bounds = android.graphics.Rect()
+                    val info = uiAutomation.serviceInfo
+                    val flags = info.flags
+                    try {
+                        info.flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                        uiAutomation.serviceInfo = info
+                        fun keyboardBounds() = android.graphics.Rect().also { rect ->
+                            uiAutomation.windows.firstOrNull {
+                                it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD
+                            }?.getBoundsInScreen(rect)
+                        }
+                        uiAutomation.waitForIdle(500, 8000)
+                        check(field.refresh())
+                        field.getBoundsInScreen(bounds)
+                        tapReaderScreenPoint(bounds.centerX(), bounds.centerY())
+                        val deadline = SystemClock.uptimeMillis() + 10000
+                        while (keyboardBounds().isEmpty) {
+                            check(SystemClock.uptimeMillis() < deadline) { "Keyboard did not open for $format at $bounds" }
+                            SystemClock.sleep(250)
+                        }
+                        check(field.refresh() && field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, note)
+                        }))
+                        waitForAccessibilityNode(note) { it.isEditable && it.text?.toString() == note }
+                        // The IME can appear before the dialog has moved above it.
+                        val readyBy = SystemClock.uptimeMillis() + 12000
+                        var stable = 0
+                        while (stable < 3) {
+                            val previous = android.graphics.Rect(bounds)
+                            val save = waitForAccessibilityNode(activity.getString(R.string.save)) {
+                                it.isEnabled && it.isClickable && it.isVisibleToUser
+                            }
+                            save.getBoundsInScreen(bounds)
+                            val keyboard = keyboardBounds()
+                            stable = if (bounds == previous && !bounds.isEmpty && !keyboard.isEmpty &&
+                                !android.graphics.Rect.intersects(bounds, keyboard)) stable + 1 else 0
+                            check(SystemClock.uptimeMillis() < readyBy) {
+                                "Save button $bounds did not settle outside keyboard $keyboard for $format"
+                            }
+                            SystemClock.sleep(180)
+                        }
+                        check(!keyboardBounds().isEmpty) { "Keyboard closed before saving $format" }
+                    } finally {
+                        info.flags = flags
+                        uiAutomation.serviceInfo = info
+                    }
+                    tapReaderScreenPoint(bounds.centerX(), bounds.centerY())
+                    val expected = mark.copy(note = note)
+                    val savedBy = SystemClock.uptimeMillis() + 8000
+                    while (library.marks(book.id) != listOf(expected)) {
+                        check(SystemClock.uptimeMillis() < savedBy) {
+                            "Save tap failed for $format at $bounds, rows=${library.marks(book.id)}"
+                        }
+                        SystemClock.sleep(100)
+                    }
+                    waitForAccessibilityNode(activity.getString(R.string.close)) { it.isVisibleToUser }
+                    revealRow(note)
+                    clickAccessibilityNode(activity.getString(R.string.close))
+                } else {
+                    library.saveMark(book.id, mark.page, note, mark.sourceOffset, mark.slot)
+                }
                 sendReaderBookmarkShortcut(activity)
             } else {
                 multilingualFolio(activity, 2)
@@ -6256,7 +6356,7 @@ class LibraryTestRunner : Instrumentation() {
                 multilingualFolio(activity, 1)
                 clickMultilingualControl(activity, R.string.reading_tools)
                 clickMultilingualControl(activity, R.string.annotations)
-                waitForAccessibilityNode(note) { it.isVisibleToUser }
+                revealRow(note)
                 val search = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
                 fun query(text: String) {
                     check(search.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
@@ -6264,9 +6364,9 @@ class LibraryTestRunner : Instrumentation() {
                     }))
                 }
                 query("missing-$format")
-                waitForAccessibilityNode(activity.getString(R.string.annotation_no_matches)) { it.isVisibleToUser }
+                revealRow(activity.getString(R.string.annotation_no_matches))
                 query("cold note")
-                var row: AccessibilityNodeInfo? = waitForAccessibilityNode(note) { it.isVisibleToUser }
+                var row: AccessibilityNodeInfo? = revealRow(note)
                 while (row != null && !row.isClickable) row = row.parent
                 check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
                 clickAccessibilityNode(activity.getString(R.string.annotation_jump))

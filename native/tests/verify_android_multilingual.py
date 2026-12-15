@@ -2631,7 +2631,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
                    reader_find_continuity_only=False, pdf_find_step_only=False, epub_printed_find_only=False,
                    shelf_arrival_expiry_only=False, continuous_source_sync_only=False, chapter_reading_order_only=False,
-                   directory_scroll_only=False, reader_bookmark_controls_only=False,
+                   directory_scroll_only=False, reader_bookmark_controls_only=False, large_page_note_only=False,
                    reader_interactions=False,
                    selected_text_find_only=False, selection_copy_with_source_only=False,
                    saved_excerpt_copy_only=False,
@@ -2672,7 +2672,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or
                 catalog_refresh_position_only or catalog_return_focus_only or catalog_download_actions_only or download_faults_only or
                 series_overview_viewport_only or pdf_find_step_only or epub_printed_find_only or
-                reader_bookmark_controls_only or selection_copy_with_source_only or saved_excerpt_copy_only)
+                reader_bookmark_controls_only or large_page_note_only or selection_copy_with_source_only or saved_excerpt_copy_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
                     short_ui_test or
                     ((pdf_selection_note_only or annotation_drafts_only or vertical_reflow_only or vertical_inline_note_only
@@ -2704,7 +2704,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 run(*adb, "install", *install_options, str(apk))
             if short_ui_test:
                 wait_for_test_launcher(ui, wait_for_fonts=key == "tablet35" and (
-                    reader_bookmark_controls_only or cloud_browser_only or cloud_offline_sign_out_only))
+                    reader_bookmark_controls_only or large_page_note_only or cloud_browser_only or cloud_offline_sign_out_only))
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
@@ -2823,6 +2823,13 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 drafts = set(re.findall(r"^PAGE NOTE PASS (\S+) ", output, re.MULTILINE))
                 if drafts != {"retry", "recreate", "stale"}:
                     raise RuntimeError(f"{key} did not verify page note retry, recreation and stale edits: {drafts}")
+            if reader_bookmark_controls_only or large_page_note_only:
+                ui = AndroidUI(adb)
+                if large_page_note_only:
+                    ui.shell("settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
+                    ui.shell("settings", "put", "system", "font_scale", "2.0")
+                    if float(ui.shell("settings", "get", "system", "font_scale")) != 2.0:
+                        raise RuntimeError("The emulator did not retain 200% system font scale")
                 for kind in ("txt", "epub", "pdf"):
                     def note_snapshot(phase):
                         log = instrument(adb, "-e", "multilingual_reader_mode", f"{phase}-note-{kind}")
@@ -2830,11 +2837,13 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                         if len(matches) != 1:
                             raise RuntimeError(f"{key} missing {kind} note snapshot after {phase}")
                         return matches[0]
-                    original = note_snapshot("seed")
+                    original = note_snapshot("large" if large_page_note_only else "seed")
                     ui.shell("am", "force-stop", APP)
                     if note_snapshot("read") != original:
                         raise RuntimeError(f"{key} changed the {kind} note anchor or original on cold start")
                     print(f"{key} {kind} cold note search and jump passed", flush=True)
+                if large_page_note_only:
+                    check_reader_anr(adb)
                 if not reader_interactions:
                     return
                 run(*adb, "shell", "pm", "clear", APP)
@@ -3469,6 +3478,8 @@ def main():
                        help="Check native PDF match rectangles, batch navigation, OCR pages and return history")
     modes.add_argument("--directory-scroll-only", action="store_true",
                        help="Verify current and browsed chapters in a long compact or docked native directory")
+    modes.add_argument("--large-page-note-only", action="store_true",
+                       help="Save page notes with the software keyboard at 200%% text size and verify cold reopen")
     modes.add_argument("--reader-bookmark-controls-only", action="store_true",
                        help="Verify native bookmarks and page-note drafts across write failure, recreation and concurrent changes")
     modes.add_argument("--selected-text-find-only", action="store_true",
@@ -3640,7 +3651,7 @@ def main():
             samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None
         if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
-                or args.reader_bookmark_controls_only or args.home_resume_cards_only or args.reader_find_continuity_only
+                or args.reader_bookmark_controls_only or args.large_page_note_only or args.home_resume_cards_only or args.reader_find_continuity_only
                 or args.cloud_account_switch_only or args.saved_excerpt_copy_only
                 or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.epub_footnote_styles_only
                 or args.pdf_outline_position_only
@@ -3764,6 +3775,7 @@ def main():
                            epub_printed_find_only=args.epub_printed_find_only,
                            directory_scroll_only=args.directory_scroll_only,
                            reader_bookmark_controls_only=args.reader_bookmark_controls_only,
+                           large_page_note_only=args.large_page_note_only,
                            selected_text_find_only=args.selected_text_find_only,
                            selection_copy_with_source_only=args.selection_copy_with_source_only,
                            saved_excerpt_copy_only=args.saved_excerpt_copy_only,
