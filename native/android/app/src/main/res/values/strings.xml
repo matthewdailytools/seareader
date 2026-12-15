@@ -493,6 +493,8 @@
     <string name="cloud_sync">阅读云同步</string>
     <string name="cloud_loading">正在加载…</string>
     <string name="cloud_sign_in">通过 WorkOS 登录或注册</string>
+    <string name="cloud_session_saved">此设备仍保留登录信息。</string>
+    <string name="cloud_retry_restore">重试恢复登录</string>
     <string name="cloud_opening_browser">正在打开浏览器…</string>
     <string name="cloud_complete_in_browser">请在浏览器中完成 WorkOS 登录，再返回 SeaReader。</string>
     <string name="cloud_reopen_browser">重新打开登录网页</string>

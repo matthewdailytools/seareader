@@ -2402,7 +2402,9 @@ class LibraryTestRunner : Instrumentation() {
         val requests = java.util.concurrent.atomic.AtomicInteger()
         val api = CloudApiClient(connect = { url ->
             requests.incrementAndGet()
-            error("Unexpected request while restoring a saved session: ${url.path}")
+            check(url.path == "/api/v1/auth/logout")
+            check(credentials.load() == null && journal.readText() == damaged)
+            throw java.io.IOException("Offline after clearing the saved device session")
         })
         val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -2412,21 +2414,24 @@ class LibraryTestRunner : Instrumentation() {
             journal.writeText(damaged)
             Library(storage, name, File(directory, "books")).use { library ->
                 val panel = CloudAccountPanel(activity, library, api, storage) {}
+                val failure = activity.getString(R.string.cloud_sync_storage_failed)
+                val signIn = activity.getString(R.string.cloud_sign_in)
+                val retry = activity.getString(R.string.cloud_retry_restore)
+                val syncNow = activity.getString(R.string.cloud_sync_now)
                 try {
-                    val failure = activity.getString(R.string.cloud_sync_storage_failed)
-                    val signIn = activity.getString(R.string.cloud_sign_in)
-                    val syncNow = activity.getString(R.string.cloud_sync_now)
                     runOnMainSync(panel::show)
                     waitForAccessibilityNode(failure) { it.isVisibleToUser }
+                    waitForAccessibilityNode(activity.getString(R.string.cloud_session_saved)) { it.isVisibleToUser }
                     check(uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(saved.identity.email).orEmpty().isEmpty())
                     check(uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(syncNow).orEmpty().isEmpty())
-                    clickAccessibilityNode(signIn)
+                    check(uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(signIn).orEmpty().isEmpty())
+                    clickAccessibilityNode(retry)
                     waitForAccessibilityNode(failure) { it.isVisibleToUser }
                     check(journal.readText() == damaged)
                     check(encrypted.readBytes().contentEquals(originalCredential))
 
                     journal.writeText("""{"local":{},"pending":[]}""")
-                    clickAccessibilityNode(signIn)
+                    clickAccessibilityNode(retry)
                     waitForAccessibilityNode(saved.identity.email) { it.isVisibleToUser }
                     waitForAccessibilityNode(syncNow) { it.isVisibleToUser && it.isEnabled }
                     check(credentials.load()?.token == saved.token && requests.get() == 0)
@@ -2440,6 +2445,19 @@ class LibraryTestRunner : Instrumentation() {
                 } finally {
                     runOnMainSync(panel::close)
                 }
+                waitForIdleSync()
+                val reopened = CloudAccountPanel(activity, library, api, storage) {}
+                try {
+                    runOnMainSync(reopened::show)
+                    waitForAccessibilityNode(failure) { it.isVisibleToUser }
+                    clickAccessibilityNode(activity.getString(R.string.cloud_sign_out))
+                    waitForAccessibilityNode(activity.getString(R.string.cloud_sign_out_unconfirmed)) { it.isVisibleToUser }
+                    waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled }
+                    check(credentials.load() == null && requests.get() == 1)
+                    check(journal.readText() == damaged)
+                } finally {
+                    runOnMainSync(reopened::close)
+                }
             }
         } finally {
             credentials.clear(saved)
@@ -2448,7 +2466,7 @@ class LibraryTestRunner : Instrumentation() {
             runOnMainSync(activity::finish)
             waitForIdleSync()
         }
-        return "ANDROID CLOUD STORAGE RECOVERY PASS preserved journal and credentials; restored the same device without reopening WorkOS"
+        return "ANDROID CLOUD STORAGE RECOVERY PASS restored the same device, then signed out offline with the damaged journal intact"
     }
 
     private fun verifyCloudOfflineSignOut(): String {

@@ -494,6 +494,8 @@
     <string name="cloud_sync">Cloud sync</string>
     <string name="cloud_loading">Loading…</string>
     <string name="cloud_sign_in">Sign in or register with WorkOS</string>
+    <string name="cloud_session_saved">Your sign-in information is still saved on this device.</string>
+    <string name="cloud_retry_restore">Restore session</string>
     <string name="cloud_opening_browser">Opening the browser…</string>
     <string name="cloud_complete_in_browser">Finish signing in with WorkOS in the browser, then return to SeaReader.</string>
     <string name="cloud_reopen_browser">Reopen sign-in page</string>

@@ -8272,3 +8272,9 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - iPad Pro 11 英寸 M4 `--pdf-find-step-only`，核对第 250、251、252 项跨批次往返和 PDFKit 渲染选区。清除查找后连续后退再前进，选区未重新出现，原书 SHA-256 未变且未生成标注。
 - iPhone SE 第三代 `--vertical-find-rotation-only`，日文 EPUB 的 `vertical-lr` 和 `vertical-rl` 分别实测旋转、退回、前进到第 3 项和清除查找。两种列序的第 2、3 项均回到原偏移 116、168。清空查找后位置仍可往返，高亮像素为零，跨章拖回第 0 章偏移 1802。
 - iPhone 16 Pro 18.1 的 `native/ios/check.sh` Debug 回归 20／20，覆盖 32 条边界、旧版检查点、固定 EPUB、OCR、PDF、混合文字和搜索位置。首次编译发现新增测试把 PDFKit 文档直接传入阅读页索引，改为按原 PDF 页创建阅读章节后复跑通过。模拟器与临时输出已清理。快捷键此次在交互原型验证，未接实体键盘。
+
+### Android 同步记录不可读时恢复或退出原账户（2026-12-15）
+
+- 在 Android 原生账户面板，已保存凭据但同步日志损坏时隐藏身份、设备、同步与重新登录，提供「重试恢复登录」和本机退出。记录修复后沿用原设备会话，不另发起 WorkOS 登录。
+- 在独立 Pixel 6 Android 15 AVD 上，以 `1a4e9533` 加本节点五个文件，执行 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-offline-sign-out-only` 对应的仪器流程。恢复、重开、损坏日志下的离线退出、撤销设备、重开登录页、取消和授权成功均通过。受控传输在调用退出接口时断言凭据已经清除，模拟断网后界面提示远程注销未确认，原同步日志保持原样。使用测试身份和受控响应，未连接线上账户。
+- Release APK `1d5c4de3707212250e89e8f345470a7e932ac40015685409b0af7952b1206001`，临签 APK `09905f3af09a88ea37f72ba8fa74449d4969594b09a90bc002aeb80e041abef3`，仪器包 `796ce2ec4d608bfd53f4e6628e3a32f24d8fe6ab2f3844cbb739ee7fd028d3ef`。16 KiB 对齐和仪器检查均通过，临时包与 AVD 已清理。

@@ -35,6 +35,7 @@ internal class CloudAccountPanel(
     private var dialog: AlertDialog? = null
     private var body: LinearLayout? = null
     private var session: CloudSession? = null
+    private var recoverySession: CloudSession? = null
     private var flow: CloudWorkOsFlow? = null
     private var pendingReopen: CloudWorkOsFlow? = null
     private var task: Future<*>? = null
@@ -50,6 +51,7 @@ internal class CloudAccountPanel(
         if (dialog?.isShowing == true) return
         status = R.string.cloud_loading
         session = null
+        recoverySession = null
         lastSync = null
         reviews = CloudReviews()
         val content = LinearLayout(activity).apply {
@@ -98,6 +100,7 @@ internal class CloudAccountPanel(
         dialog = null
         body = null
         session = null
+        recoverySession = null
         lastSync = null
         reviews = CloudReviews()
     }
@@ -202,18 +205,28 @@ internal class CloudAccountPanel(
                         runCatching { api.signOut(returned) }
                         throw failure
                     }
-                    returned to sync.savedReviews(returned)
+                    readAccount(returned)
                 }, accepted = ::showAccount)
             }
         }
     }
 
-    private fun loadAccount(): Pair<CloudSession?, CloudReviews> {
-        val saved = sessionStore.load()
-        return saved to (saved?.let(sync::savedReviews) ?: CloudReviews())
+    // A saved credential can still be removed when its sync journal cannot be opened.
+    private class RecoveryRequired(val saved: CloudSession, cause: Exception) : IOException(cause)
+
+    private fun loadAccount() = readAccount(sessionStore.load())
+
+    private fun readAccount(saved: CloudSession?): Pair<CloudSession?, CloudReviews> {
+        if (saved == null) return null to CloudReviews()
+        return try {
+            saved to sync.savedReviews(saved)
+        } catch (failure: Exception) {
+            throw RecoveryRequired(saved, failure)
+        }
     }
 
     private fun showAccount(account: Pair<CloudSession?, CloudReviews>) {
+        recoverySession = null
         session = account.first
         reviews = account.second
         status = 0
@@ -409,6 +422,7 @@ internal class CloudAccountPanel(
             }
             updatePanel {
                 session = null
+                recoverySession = null
                 lastSync = null
                 reviews = CloudReviews()
                 busy = false
@@ -522,8 +536,13 @@ internal class CloudAccountPanel(
     private fun showError(error: Exception) {
         val failure = error as? CloudApiFailure
         status = when {
+            error is RecoveryRequired -> {
+                recoverySession = error.saved
+                R.string.cloud_sync_storage_failed
+            }
             failure?.status == 401 || failure?.code == "session_changed" -> {
                 session = null
+                recoverySession = null
                 lastSync = null
                 reviews = CloudReviews()
                 R.string.cloud_session_ended
@@ -555,9 +574,17 @@ internal class CloudAccountPanel(
         if (result != null) content.addView(text(activity.getString(R.string.cloud_sync_result,
             result.sent, result.received, result.conflicts.size + result.bookmarkReviews.size, result.pending, result.rejected, result.unavailable)))
         val authorization = flow
+        val recovering = recoverySession
         if (authorization != null) {
             content.addView(button(R.string.cloud_reopen_browser, pendingReopen == null) { openWorkOsBrowser(authorization) })
             content.addView(button(R.string.cloud_cancel_sign_in, true) { stopWorkOs(0) })
+        } else if (recovering != null) {
+            content.addView(text(activity.getString(R.string.cloud_session_saved)))
+            content.addView(button(R.string.cloud_retry_restore, !busy) {
+                status = R.string.cloud_loading
+                runTask(::loadAccount, accepted = ::showAccount)
+            })
+            content.addView(button(R.string.cloud_sign_out, !busy) { signOut(recovering) })
         } else if (current == null) {
             content.addView(button(R.string.cloud_sign_in, !busy, ::startWorkOs))
         } else {
