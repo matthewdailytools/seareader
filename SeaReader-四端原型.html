@@ -195,7 +195,9 @@ document.addEventListener('keydown', event => {
 @media(max-width:620px){.demo-shell .demo-layout{grid-template-columns:1fr}.demo-shell .demo-rail{display:flex;overflow:auto;border-right:0}.demo-rail .rail-brand{display:none}}
 @media(max-width:620px){.demo-layout{grid-template-columns:1fr}.demo-rail{display:flex;overflow:auto;border-right:0}.demo-reading.docked{grid-template-columns:1fr}.demo-page{padding-inline:8%}}
 /* iOS and Android share the Windows palette and artwork. Navigation follows each mobile platform. */
+.mobile-demo details.demo-card > summary { cursor:pointer; line-height:var(--tap,44px); }
 .mobile-demo {
+  box-sizing:border-box;
   --bg:#f3efe6; --paper:#fffdf7; --ink:#262f28; --faint:#5c6459; --line:#dbd5c8;
   --accent:#315743; --on-accent:#fff; --selected:#e3e9db; --track:#d7dacc; --leaf:#fffcf5;
   --rail:#203c31; --rail-ink:#f4f1e6; --rail-selected:#3a5949;
@@ -619,7 +621,12 @@ document.addEventListener('keydown', event => {
       '<h3 id="cloud-browser-title">WorkOS 登录演示</h3><p>使用示例账户 reader@example.com 继续。返回 SeaReader 后，可重新打开此页面。</p>'+
       '<div class="demo-actions">'+button('cloud-return','返回 SeaReader')+button('cloud-complete','模拟授权完成')+'</div></dialog>';
     const signIn = platform==='ios' ? '使用 WorkOS 登录或注册' : '通过 WorkOS 登录或注册';
-    if (phase==='signed-out') return '<section class="demo-card">'+button('cloud-start',signIn)+
+    if (phase==='recovering') return '<section class="demo-card"><h3>恢复登录</h3>'+
+      '<p role="status">云服务暂时不可用。此设备仍保留登录信息。</p>'+
+      '<div class="demo-actions">'+button('cloud-retry','重试恢复登录')+button('cloud-reset','退出登录')+'</div>'+
+      '<p class="demo-status">演示中，重试时网络将恢复。</p></section>';
+    if (phase==='signed-out' || phase==='expired') return '<section class="demo-card">'+
+      (phase==='expired'?'<p role="status">设备会话已结束，请重新登录。</p>':'')+button('cloud-start',signIn)+
       syncScope+'<p class="demo-status">原型使用示例账户。</p></section>';
     const transfer = synced?'<section class="demo-card"><h3>'+(platform==='ios'?'云端书架':'原书传输')+'</h3>'+
       '<p>潮汐手记 · EPUB</p>'+(uploaded?'<p role="status">原书已上传</p>':button('cloud-confirm','上传原书','data-value="upload"'))+
@@ -629,7 +636,9 @@ document.addEventListener('keydown', event => {
     return '<section class="demo-card"><h3>WorkOS 账户</h3><p>reader@example.com</p><div class="demo-actions">'+
       button('route',cloudDevicesTitle(),'data-value="cloud-devices"')+button('cloud-reset','退出登录')+'</div></section>'+
       '<section class="demo-card"><h3>阅读数据</h3>'+syncScope+
-      button('cloud-sync','立即同步')+'<p class="demo-status" role="status">'+(synced?'示例书目、阅读位置与书签已同步。':'')+'</p></section>'+transfer;
+      button('cloud-sync','立即同步')+'<p class="demo-status" role="status">'+(synced?'示例书目、阅读位置与书签已同步。':'')+'</p></section>'+transfer+
+      '<details class="demo-card"><summary>模拟登录异常</summary><div class="demo-actions">'+
+      button('cloud-offline','模拟离线重启')+button('cloud-expire','模拟会话失效')+'</div></details>';
   }
   function cloudConfirmation(prompt, label) {
     return '<p role="status">'+prompt+'</p><div class="demo-actions">'+
@@ -941,6 +950,12 @@ document.addEventListener('keydown', event => {
         return;
       case 'cloud-reopen': showCloudBrowser(); return;
       case 'cloud-return': btn.closest('dialog').close(); return;
+      case 'cloud-offline':
+        cloudDemo[platform].phase='recovering';
+        cloudDemo[platform].confirmation='';
+        break;
+      case 'cloud-expire': cloudDemo[platform]={...cloudSession(),phase:'expired'}; break;
+      case 'cloud-retry':
       case 'cloud-complete': cloudDemo[platform].phase='signed-in'; break;
       case 'cloud-sync': cloudDemo[platform].synced=true; break;
       case 'cloud-reset': cloudDemo[platform]=cloudSession(); break;
@@ -1016,8 +1031,10 @@ document.addEventListener('keydown', event => {
       case 'retry': state.jobs[number].status='已完成';break;
     }
     render();
-    if (action==='cloud-complete' || action==='cloud-reset') {
-      area.querySelector(action==='cloud-complete'?'[data-action="cloud-sync"]':'[data-action="cloud-start"]').focus();
+    const cloudFocus = {'cloud-complete':'cloud-sync', 'cloud-reset':'cloud-start',
+      'cloud-retry':'cloud-sync', 'cloud-offline':'cloud-retry', 'cloud-expire':'cloud-start'};
+    if (cloudFocus[action]) {
+      area.querySelector('[data-action="'+cloudFocus[action]+'"]').focus();
       return;
     }
     if(action==='panel' && value==='查找') {
