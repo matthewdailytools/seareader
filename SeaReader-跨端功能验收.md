@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 iPhone SE 标注修复后完整复验
+
+`python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 退出码 0。第三代 iPhone SE 模拟器的 Release 可执行文件 SHA-256 为 `7c52e8f5972ad29e7c7c3e4cd69b7a64bcbf8c946ab207f660df6de45ff86681`。系统入库哈希、六种语言 TXT 与 EPUB 的翻页、第二章、末段和冷重开 12／12。繁中 Big5 TXT 与 EPUB 恢复第 20／20、16／16 页，日文竖排 EPUB 恢复第 16／16 页及原书页标 23，阿拉伯文 TXT 与 EPUB 恢复第 25／25、20／20 页。标准和辅助字号三种书架外观、英文 TXT 与 EPUB 触屏标注和按钮尺寸检查均通过。
+
 ## 2026-12-16 iOS 标注面板窄屏修复
 
 首轮 iOS 26.4 的 iPhone SE 第三代和 iPad Pro 11 英寸 M4 各通过 12 份多语言阅读及冷重开，但完整命令均因后续标注失败而非零退出。iPhone SE 英文 Add Bookmark 按钮挤成 40 × 240.5 点，Save Note 为 40 × 174.5 点，TXT 和 EPUB 首次打开标注均找不到引文。iPad 日文两项均在重开后因引文无可见区域无法左滑。原构建 SHA-256 分别为 `2fb9bb61ead3bc4fd3b9856d7c791382d5acce485ce09347c8da5f19d3257673` 和 `3f46c0f347565de2beab3d6cd312e4f12745d7b4b709c9054fe2b2dc2aca7779`。
