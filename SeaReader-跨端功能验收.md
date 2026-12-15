@@ -39,13 +39,13 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | SYS-01 | 中英日静态和动态文案、错误消息、键盘或触屏焦点、系统读屏。桌面测试全屏进出和窗口管理；移动端测试系统返回及平板分屏。 | 部分 | 部分 | 部分 | 部分。[TalkBack 英文播报及触摸](#android-talkback-english-audio) · [阿拉伯文正文播报](#android-talkback-arabic-audio) · [固定 SVG 正文播报](#android-fixed-svg-talkback-audio) |
 | SYS-02 | 设置持久化；阅读数据可导出和恢复，失败可提示且保护已有数据；重启后恢复书库与阅读位置。 | 部分 | 部分 | 部分 | 部分 |
 
-### 四端十二份多语言样书验收汇总（更新于 2026-12-14）
+### 四端十二份多语言样书验收汇总（更新于 2026-12-15）
 
 四端实际运行原生阅读器，使用同一脚本生成简体中文、英语、韩文、繁体中文、日文和阿拉伯文各一份 TXT 和一份 EPUB。繁体中文旧编码用 Big5 TXT 验证，同语种 EPUB 内文为 UTF-8。日文 TXT 验证横排，日文 EPUB 验证右起竖排、注音及直排数字。阿拉伯文样书包含从右往左的正文、拉丁字母和数字，EPUB 另声明右起翻页方向。[样书生成脚本](native/tests/FormatFeed/multilingual_fixtures.py)
 
 | 平台与实际环境 | 十二份样书结果 | 构建及证据 |
 | --- | --- | --- |
-| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章、末段和重开续读，另通过 Big5 编码恢复、日文竖排双向翻页、阿拉伯文 RTL 及两组本地数字跳页。 | `ea2a9a2c` Release 便携包。[最新 Windows 回归](#windows-dec13-current-multilingual) |
+| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章、末段和重开续读，另通过 Big5 编码恢复、日文竖排双向翻页、阿拉伯文 RTL 及两组本地数字跳页。 | `c7c9e6ea` Release 便携包。[最新 Windows 回归](#windows-dec15-current-multilingual) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `37499c5a` arm64 Release。[最新 macOS 回归](#macos-dec14-multilingual-baseline) · [排版方向复验](#macos-dec14-direction) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 实测 Release `f041c91b…`。[26.4 回归](#iphone26-dec13-complete-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。在最大辅助字号下通过系统分屏 4／4。 | 实测 Release `091f1599…`。[26.4 回归](#ipad26-dec14-complete-multilingual) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#ipad-current-split-dec13-language) · [18.1 实测](#apple-18-1-current-full-regression) · [18.1 最大辅助字号翻页](#ipad18-dec14-direction) |
@@ -8311,3 +8311,10 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 以 `7a20cfce` 加本节点构建 Release，未签名 APK SHA-256 `d31e28256ccb222d16008b0689ef25a5919af4ed017224726b90e69259b7b260`，临时签名副本通过 16 KB ZIP 对齐。Android 14 API 34 Pixel Tablet 2560 × 1600 模拟器运行 `verify_shelf_sidebar`，三组通过。可用 `--device tablet --shelf-sidebar-only` 复跑。
 - 导入中、英两本 EPUB，选择 EPUB 并搜索 Harbor。收起分类后书卡左边界从 x=560 移至 192。切换想读、首页和全部书籍，搜索与格式保持。600 dp 窄窗改用底部导航，放宽后保持收起。阅读中固定目录、缩窄、放宽、关闭目录并退出，书架状态不变。强停后中文界面记住收起，展开后日文冷启记住展开。英文 200% 字号在 850 dp 用选择器，恢复宽窗后分类重新出现。
 - 首轮误用会随同排按钮移动的格式按钮坐标。改为比较同一本书的书卡位置，清空本轮隔离数据后整组重测。已回收临时包、样书和模拟器。未验证实体设备和 TalkBack 朗读。
+
+<a id="windows-dec15-current-multilingual"></a>
+
+### Windows 最新账号窗口版的十二份样书（2026-12-15）
+
+- Windows Server 2025 x64 托管桌面从 `c7c9e6ea` 构建并运行 Release 便携包，SHA-256 `25162d76d4f1890e1590ceff2604d4fd9ca31a9adb9a90ecc02e99d3ab75d920`，185,001,951 字节。[GitHub Actions #259，原生桌面及清理日志](https://github.com/matthewdailytools/seareader/actions/runs/49441289231/job/152191085067)。
+- 逐本核对 zh-hans、en、ko、zh-hant-big5、ja-vertical、ar-rtl 的 TXT 和 EPUB。十二份均打开、找到第二章及末段，重开保留末段。Big5 TXT 自动识别和手动选择后重开正确，Big-5、CP950、Windows-950 保留 UTF-16 锚点。日文竖排左缘前进、右缘返回，附加两本横竖混排 EPUB 验证不同首章方向。阿拉伯文 EPUB 保留 RTL，左缘前进、右缘回原位，TXT 用 ٣١ 和 ۳۱ 定位末页。便携包测试已确认清除临时目录。此作业没有进行在线账号授权。
