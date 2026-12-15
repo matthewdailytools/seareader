@@ -8193,3 +8193,8 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 从 `bc179a4b` 的隔离源码只应用本节导入改动。Pixel 6，Android 15 API 35 模拟器。复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone --mixed-files-import-only`。两次用 Files 全选，均先确认系统显示选中 5 份。含 Big5 繁中 TXT、改名副本、日文竖排及阿拉伯文 EPUB、损坏的 `truncated.epub`。两次提示均含 3 本及损坏文件，最终三份原书的 SHA-256 与样书相符。
 - 第二轮从 TXT 筛选和 `AbsentHarbor` 空结果开始，单独打开坏书后保留空结果和 TXT，再混合导入，恢复全部格式并找到三本书。旧版观察到错误提示缺少成功数量，未能在旧版可靠确认选中份数。测试已改用系统全选和数量断言。
 - Release APK 未签名 SHA-256 `0984c13781d57c9d65692c16eb80756456acfb6d34e1e258e61c6d671028c688`，临时签名后 `7786247507043cb1d074f835d3becc9cac146b23a4354f39eb80b312dabccd23`，仪器包 `f155082df64b0733bf7f4933f682d17d282f900d2362593050111ddfcdc2f978`。16 KB ZIP 对齐通过。本轮使用文件选择器。
+
+### Android 分享多语言附件与保留进度（2026-12-15）
+
+- 复用上节 `4d537e14` 的签名包，另启全新 Pixel 6 API 35 模拟器。复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone --mixed-files-share-only`。在系统文件管理器两次全选 5 份文件，经分享面板送入 SeaReader。两轮均提示 3 本书，并列出 `truncated.epub` 及损坏原因，改名的 Big5 TXT 未增加书目。
+- 首次分享后跳到 Big5 繁中 TXT 第 15／15 页。再次分享后结束进程，冷启动重开仍为 15／15，末段包含“繁體中文舊編碼終點。”。仪器核对书库恰有 3 本，繁中 TXT、日文和阿拉伯文 EPUB 原件 SHA-256 均一致。临时证书、样书、构建和模拟器已回收。
