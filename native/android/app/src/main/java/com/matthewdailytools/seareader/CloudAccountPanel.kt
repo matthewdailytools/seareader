@@ -2,6 +2,7 @@ package com.matthewdailytools.seareader
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -19,15 +20,50 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import kotlin.math.roundToInt
 
+// The app disables backup. Retain just a digest when the OS cannot remove a rejected
+// encrypted session. Keep it in memory too if preferences are temporarily unavailable.
+private class RejectedCloudSessions(private val context: Context) {
+    private val preferences get() = context.getSharedPreferences("reading", Context.MODE_PRIVATE)
+
+    fun contains(session: CloudSession): Boolean = synchronized(blocked) {
+        val digest = sha256OfCloudString(session.token)
+        digest in blocked || preferences.getString(KEY, null) == digest
+    }
+
+    fun remember(session: CloudSession) {
+        val digest = sha256OfCloudString(session.token)
+        synchronized(blocked) {
+            blocked.add(digest)
+            runCatching { preferences.edit().putString(KEY, digest).commit() }
+        }
+    }
+
+    fun forget(session: CloudSession) {
+        val digest = sha256OfCloudString(session.token)
+        synchronized(blocked) {
+            blocked.remove(digest)
+            runCatching {
+                if (preferences.getString(KEY, null) == digest) preferences.edit().remove(KEY).commit()
+            }
+        }
+    }
+
+    private companion object {
+        const val KEY = "cloud_rejected_session_sha256"
+        val blocked = mutableSetOf<String>()
+    }
+}
+
 internal class CloudAccountPanel(
     private val activity: Activity,
     private val library: Library,
     private val api: CloudApiClient = CloudApiClient(),
-    private val storageContext: android.content.Context = activity.applicationContext,
+    private val storageContext: Context = activity.applicationContext,
     private val launchBrowser: (Intent) -> Unit = activity::startActivity,
     private val libraryChanged: () -> Unit,
 ) {
     private val sessionStore = CloudSessionStore(storageContext)
+    private val rejectedSessions = RejectedCloudSessions(storageContext)
     private val sync = CloudLibrarySync(storageContext, library, api)
     private val worker = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
@@ -35,7 +71,7 @@ internal class CloudAccountPanel(
     private var dialog: AlertDialog? = null
     private var body: LinearLayout? = null
     private var session: CloudSession? = null
-    private var recoverySession: CloudSession? = null
+    private var recoverySession: Recovery? = null
     private var flow: CloudWorkOsFlow? = null
     private var pendingReopen: CloudWorkOsFlow? = null
     private var task: Future<*>? = null
@@ -212,16 +248,18 @@ internal class CloudAccountPanel(
     }
 
     // A saved credential can still be removed when its sync journal cannot be opened.
-    private class RecoveryRequired(val saved: CloudSession, cause: Exception) : IOException(cause)
+    private data class Recovery(val saved: CloudSession, val rejected: Boolean)
+    private class RecoveryRequired(val recovery: Recovery, cause: Exception? = null) : IOException(cause)
 
     private fun loadAccount() = readAccount(sessionStore.load())
 
     private fun readAccount(saved: CloudSession?): Pair<CloudSession?, CloudReviews> {
         if (saved == null) return null to CloudReviews()
+        if (rejectedSessions.contains(saved)) throw RecoveryRequired(Recovery(saved, rejected = true))
         return try {
             saved to sync.savedReviews(saved)
         } catch (failure: Exception) {
-            throw RecoveryRequired(saved, failure)
+            throw RecoveryRequired(Recovery(saved, rejected = false), failure)
         }
     }
 
@@ -400,7 +438,7 @@ internal class CloudAccountPanel(
         }
     }
 
-    private fun signOut(current: CloudSession) {
+    private fun signOut(current: CloudSession, localOnly: Boolean = false) {
         val request = generation
         fun updatePanel(update: () -> Unit) {
             handler.post {
@@ -412,7 +450,9 @@ internal class CloudAccountPanel(
         // Closing the panel must not cancel the requested removal of device credentials.
         worker.execute {
             val retained = try {
-                if (sessionStore.clear(current)) null else sessionStore.load()
+                val removed = sessionStore.clear(current)
+                if (localOnly) rejectedSessions.forget(current)
+                if (removed) null else sessionStore.load()
             } catch (_: Exception) {
                 updatePanel {
                     busy = false
@@ -434,7 +474,7 @@ internal class CloudAccountPanel(
                     runTask(::loadAccount, accepted = ::showAccount)
                 }
             }
-            if (retained != null) return@execute
+            if (localOnly || retained != null) return@execute
             val revoked = try {
                 api.signOut(current)
                 true
@@ -504,9 +544,17 @@ internal class CloudAccountPanel(
             val result = try {
                 Result.success(work())
             } catch (error: Exception) {
-                if (signedSession != null && error is CloudApiFailure &&
-                    (error.status == 401 || error.code == "session_changed")) runCatching { sessionStore.clear(signedSession) }
-                Result.failure(error)
+                val failure = if (signedSession != null && error is CloudApiFailure &&
+                    (error.status == 401 || error.code == "session_changed")) {
+                    try {
+                        sessionStore.clear(signedSession)
+                        error
+                    } catch (storage: Exception) {
+                        rejectedSessions.remember(signedSession)
+                        RecoveryRequired(Recovery(signedSession, rejected = true), storage)
+                    }
+                } else error
+                Result.failure(failure)
             }
             handler.post {
                 // An import can commit before the panel closes or a later sync step fails.
@@ -537,8 +585,11 @@ internal class CloudAccountPanel(
         val failure = error as? CloudApiFailure
         status = when {
             error is RecoveryRequired -> {
-                recoverySession = error.saved
-                R.string.cloud_sync_storage_failed
+                session = null
+                lastSync = null
+                reviews = CloudReviews()
+                recoverySession = error.recovery
+                if (error.recovery.rejected) R.string.cloud_sign_out_local_failed else R.string.cloud_sync_storage_failed
             }
             failure?.status == 401 || failure?.code == "session_changed" -> {
                 session = null
@@ -579,12 +630,14 @@ internal class CloudAccountPanel(
             content.addView(button(R.string.cloud_reopen_browser, pendingReopen == null) { openWorkOsBrowser(authorization) })
             content.addView(button(R.string.cloud_cancel_sign_in, true) { stopWorkOs(0) })
         } else if (recovering != null) {
-            content.addView(text(activity.getString(R.string.cloud_session_saved)))
-            content.addView(button(R.string.cloud_retry_restore, !busy) {
-                status = R.string.cloud_loading
-                runTask(::loadAccount, accepted = ::showAccount)
-            })
-            content.addView(button(R.string.cloud_sign_out, !busy) { signOut(recovering) })
+            if (!recovering.rejected) {
+                content.addView(text(activity.getString(R.string.cloud_session_saved)))
+                content.addView(button(R.string.cloud_retry_restore, !busy) {
+                    status = R.string.cloud_loading
+                    runTask(::loadAccount, accepted = ::showAccount)
+                })
+            }
+            content.addView(button(R.string.cloud_sign_out, !busy) { signOut(recovering.saved, recovering.rejected) })
         } else if (current == null) {
             content.addView(button(R.string.cloud_sign_in, !busy, ::startWorkOs))
         } else {

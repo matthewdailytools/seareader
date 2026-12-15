@@ -8278,3 +8278,10 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 在 Android 原生账户面板，已保存凭据但同步日志损坏时隐藏身份、设备、同步与重新登录，提供「重试恢复登录」和本机退出。记录修复后沿用原设备会话，不另发起 WorkOS 登录。
 - 在独立 Pixel 6 Android 15 AVD 上，以 `1a4e9533` 加本节点五个文件，执行 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-offline-sign-out-only` 对应的仪器流程。恢复、重开、损坏日志下的离线退出、撤销设备、重开登录页、取消和授权成功均通过。受控传输在调用退出接口时断言凭据已经清除，模拟断网后界面提示远程注销未确认，原同步日志保持原样。使用测试身份和受控响应，未连接线上账户。
 - Release APK `1d5c4de3707212250e89e8f345470a7e932ac40015685409b0af7952b1206001`，临签 APK `09905f3af09a88ea37f72ba8fa74449d4969594b09a90bc002aeb80e041abef3`，仪器包 `796ce2ec4d608bfd53f4e6628e3a32f24d8fe6ab2f3844cbb739ee7fd028d3ef`。16 KiB 对齐和仪器检查均通过，临时包与 AVD 已清理。
+
+### Android 被拒绝会话的隐藏与本机清理重试（2026-12-15）
+
+- 云端返回 HTTP 401 或 409 `session_changed`，同时本机无法删除加密凭据时，原生账户面板清空身份、书架及待处理信息，只保留重试退出。用令牌摘要匹配待删除的旧记录，不将令牌明文写入偏好。已经替换为新会话时，重试不删除新凭据。
+- 全新 Pixel 6 Android 15 AVD，用 `1a4e9533` 加两个 Android 账号节点的代码，复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-offline-sign-out-only` 对应的 Release 仪器流程。401 时将凭据目录设为只读，确认隐藏资料，写入摘要，恢复权限后仅清本机。409 时同时阻断偏好读写，重建面板仍不展示旧资料。替换新会话再清理旧记录，新凭据仍在。两条拒绝路径各仅发出最初的一次受控请求，未重用失效会话。
+- 若连偏好写入也被系统拒绝，摘要只在当前应用进程内有效。未验证这种情况下进程被系统终止后的行为。未向线上账号发送请求。
+- Release APK `0db41d9688810508779b184889ddbe8c91d8960a38a9e583332de3ecaf48aa2d`，临签 `c83ded68f29fded154389bdddeaf7ff818f19788190bb3b6f2fc3b0208c984cd`，仪器包 `f1af8df4aec04f35c567720d5d01ca5736cf90974108ad175b901407c189a2cc`。16 KiB 对齐和完整离线退出专项通过，AVD、临时安装包及测试数据已回收。

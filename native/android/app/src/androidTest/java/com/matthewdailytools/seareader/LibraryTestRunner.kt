@@ -2515,6 +2515,96 @@ class LibraryTestRunner : Instrumentation() {
         return "Device sign-out preceded networking and persisted after network failure"
     }
 
+    private fun verifyRejectedSessionCleanup(activity: Activity, library: Library, status: Int) {
+        val name = "cloud-rejected-${UUID.randomUUID()}"
+        val directory = File(targetContext.cacheDir, name).apply { check(mkdir()) }
+        val prefs = targetContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+        val prefsUnavailable = java.util.concurrent.atomic.AtomicBoolean()
+        val storage = object : ContextWrapper(targetContext) {
+            override fun getNoBackupFilesDir(): File = directory
+            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences {
+                if (name != "reading") return super.getSharedPreferences(name, mode)
+                check(!prefsUnavailable.get()) { "Preferences unavailable" }
+                return prefs
+            }
+        }
+        val credentials = CloudSessionStore(storage)
+        val session = CloudSession(CloudIdentity("old-account", "old-device", "old@example.test", null),
+            "d".repeat(64), System.currentTimeMillis() + 120_000)
+        val replacement = CloudSession(CloudIdentity("new-account", "new-device", "new@example.test", null),
+            "e".repeat(64), System.currentTimeMillis() + 120_000)
+        val requests = java.util.concurrent.atomic.AtomicInteger()
+        val api = CloudApiClient(connect = { url ->
+            requests.incrementAndGet()
+            check(url.path == "/api/v1/devices")
+            object : javax.net.ssl.HttpsURLConnection(url) {
+                override fun getResponseCode() = status
+                override fun getContentType() = "application/json"
+                override fun getErrorStream() = JSONObject().put("error",
+                    if (status == 401) "unauthenticated" else "session_changed").toString().byteInputStream()
+                override fun connect() = Unit
+                override fun disconnect() = Unit
+                override fun usingProxy() = false
+                override fun getCipherSuite() = "test"
+                override fun getLocalCertificates(): Array<java.security.cert.Certificate>? = null
+                override fun getServerCertificates(): Array<java.security.cert.Certificate>? = null
+            }
+        })
+        val signOut = activity.getString(R.string.cloud_sign_out)
+        fun checkBlocked() {
+            waitForAccessibilityNode(activity.getString(R.string.cloud_sign_out_local_failed)) { it.isVisibleToUser }
+            waitForAccessibilityNode(signOut) { it.isVisibleToUser && it.isEnabled }
+            val window = checkNotNull(uiAutomation.rootInActiveWindow)
+            val hidden = listOf(R.string.cloud_sign_in, R.string.cloud_retry_restore, R.string.cloud_sync_now,
+                R.string.cloud_devices, R.string.cloud_originals).map { activity.getString(it) } + session.identity.email
+            check(hidden.all { window.findAccessibilityNodeInfosByText(it).isEmpty() })
+            check(credentials.load()?.token == session.token)
+        }
+        try {
+            credentials.save(session)
+            val panel = CloudAccountPanel(activity, library, api, storage) {}
+            try {
+                runOnMainSync(panel::show)
+                waitForAccessibilityNode(session.identity.email) { it.isVisibleToUser }
+                check(directory.setWritable(false, false))
+                prefsUnavailable.set(status == 409)
+                clickAccessibilityNode(activity.getString(R.string.cloud_devices))
+                checkBlocked()
+                if (status == 401) check(prefs.all.values.single() == sha256OfCloudString(session.token))
+                else check(prefs.all.isEmpty())
+            } finally {
+                runOnMainSync(panel::close)
+            }
+            waitForIdleSync()
+            val reopened = CloudAccountPanel(activity, library, api, storage) {}
+            try {
+                runOnMainSync(reopened::show)
+                checkBlocked()
+                clickAccessibilityNode(signOut)
+                checkBlocked()
+                check(directory.setWritable(true, true))
+                prefsUnavailable.set(false)
+                if (status == 409) credentials.save(replacement)
+                clickAccessibilityNode(signOut)
+                if (status == 401) {
+                    waitForAccessibilityNode(activity.getString(R.string.cloud_signed_out)) { it.isVisibleToUser }
+                    check(credentials.load() == null)
+                } else {
+                    waitForAccessibilityNode(replacement.identity.email) { it.isVisibleToUser }
+                    check(credentials.load()?.token == replacement.token)
+                }
+                check(prefs.all.isEmpty() && requests.get() == 1)
+            } finally {
+                runOnMainSync(reopened::close)
+            }
+        } finally {
+            directory.setWritable(true, true)
+            directory.deleteRecursively()
+            targetContext.deleteSharedPreferences(name)
+            waitForIdleSync()
+        }
+    }
+
     private fun verifyCloudDeviceRevocation(): String {
         val store = CloudSessionStore(targetContext)
         val previous = store.load()
@@ -2585,6 +2675,8 @@ class LibraryTestRunner : Instrumentation() {
         try {
             store.save(session)
             Library(targetContext).use { library ->
+                verifyRejectedSessionCleanup(activity, library, 401)
+                verifyRejectedSessionCleanup(activity, library, 409)
                 val rejectBrowser = java.util.concurrent.atomic.AtomicBoolean(true)
                 val panel = CloudAccountPanel(activity, library, api, launchBrowser = { intent ->
                     if (rejectBrowser.getAndSet(false)) throw android.content.ActivityNotFoundException()
@@ -2703,6 +2795,7 @@ class LibraryTestRunner : Instrumentation() {
         }
         return "ANDROID CLOUD DEVICE REVOCATION PASS cancel preserved peer; confirmed DELETE removed peer; " +
             "401 cleared local session; browser reopened the same flow and cancel allowed a new flow\n" +
+            "PASS: Android locked credentials after 401 and 409, local retry and replacement session protection\n" +
             "PASS: Android WorkOS single reopen during pending redemption, no reopen after cancellation or success"
     }
 
