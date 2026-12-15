@@ -483,11 +483,15 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
     ui.button("Settings", "设置")
     ui.button("Cloud sync", "阅读云同步")
     ui.exact(*sign_in)
+    scope = ("Sync book details, reading positions, and bookmarks for TXT, EPUB, and PDF. Upload or download originals individually.",
+             "同步 TXT、EPUB 和 PDF 的书目信息、阅读进度与书签。原书可逐本上传或下载。")
+    ui.exact(*scope)
 
     def cancel_sign_in():
         ui.button("Cancel sign-in", "取消登录")
         if ui.exact(*sign_in).get("enabled") != "true":
             raise RuntimeError("Cancelling WorkOS did not restore an enabled sign-in control")
+        ui.exact(*scope)
 
     ui.shell("pm", "disable-user", "--user", "0", browser)
     try:
@@ -2589,6 +2593,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
             short_ui_test = version == "android-35" and (
+                cloud_browser_only or
                 shelf_sidebar_only or reading_goals_only or home_shortcuts_assets is not None or cloud_account_switch_only or
                 catalog_offline_only or shelf_arrival_expiry_only or
                 continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or
@@ -2625,7 +2630,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             for apk in signed:
                 run(*adb, "install", *install_options, str(apk))
             if short_ui_test:
-                wait_for_test_launcher(ui, wait_for_fonts=key == "tablet35" and reader_bookmark_controls_only)
+                wait_for_test_launcher(ui, wait_for_fonts=key == "tablet35" and (reader_bookmark_controls_only or cloud_browser_only))
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")

@@ -10,6 +10,8 @@ iOS 修订 `c054f526` 限制同一时间只能发起一次重开。iPhone 16 Pro
 
 iPad Pro 11 英寸 M4、iOS 18.1 模拟器运行 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --cloud-browser-only --maximum-text-size`，修订前后两次通过。修订后 Release 可执行文件 SHA-256 为 `8107b6175f58983b205e9f7f7122b9d152f6bfe65c9b11232ba4e9938bfc7e7f`。最大辅助字号下检查英文同步说明，经原生按钮打开 Safari 托管表单，返回应用后重开，再取消。登录按钮恢复可用、说明仍在，未出现立即同步操作。未提交账号。
 
+Android 15 Pixel Tablet 隔离模拟器运行 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --cloud-browser-only`。第一轮系统界面无响应，第二轮点设置后仍停在首页。接入完整安装与桌面、字体服务稳定检查后，第三轮在并行运行 iPad 模拟器时出现 SeaReader 启动焦点事件超时（5263 ms）。第四轮独立运行通过。相同 Release APK SHA-256 为 `875a3eba3c4583d48fd07525536509308ddff626dc14c85ac26aed858790d8b1`。禁用 Chrome 后仍可重开，恢复 Chrome 后两次检查 AuthKit 域名及邮箱登录按钮，通过取消返回可用的登录入口，登录前后均核对原书传输说明。未提交账号。启动检查单测 4 项通过。并行负载下的启动无响应原因未确定，独立运行通过不能证明已消除该风险。
+
 ## 2026-12-15 移动端登录前的同步说明
 
 iOS 和 Android 原型在 375 × 667 的 Chrome 视口进入设置和账户页，在首次进入及取消模拟登录后核对同步说明与原书传输提示，均无横向溢出。
