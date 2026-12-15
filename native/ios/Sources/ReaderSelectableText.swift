@@ -375,11 +375,14 @@ struct MobileReaderKeyActions {
 struct MobileReaderKeyboardResponder: UIViewRepresentable {
     var actions: MobileReaderKeyActions?
     var focusRevision: Int
+    var closeBookmarks: (() -> Void)? = nil
 
     func makeUIView(context: Context) -> KeyView { KeyView() }
 
     func updateUIView(_ view: KeyView, context: Context) {
         let shouldUpdate = (view.actions == nil) != (actions == nil) || view.focusRevision != focusRevision
+            || (view.closeBookmarks == nil) != (closeBookmarks == nil)
+        view.closeBookmarks = closeBookmarks
         view.actions = actions
         view.focusRevision = focusRevision
         if shouldUpdate { view.updateResponder() }
@@ -389,10 +392,17 @@ struct MobileReaderKeyboardResponder: UIViewRepresentable {
         var actions: MobileReaderKeyActions?
         var focusRevision = 0
 
-        override var canBecomeFirstResponder: Bool { actions != nil }
+        var closeBookmarks: (() -> Void)?
+        override var canBecomeFirstResponder: Bool { actions != nil || closeBookmarks != nil }
 
         override var keyCommands: [UIKeyCommand]? {
-            actions?.addingCommands(to: super.keyCommands, action: #selector(handle(_:))) ?? super.keyCommands
+            if closeBookmarks != nil {
+                let close = UIKeyCommand(input: "d", modifierFlags: [.command, .shift], action: #selector(dismissList))
+                close.discoverabilityTitle = String(localized: "完成")
+                close.wantsPriorityOverSystemBehavior = true
+                return [close] + (super.keyCommands ?? [])
+            }
+            return actions?.addingCommands(to: super.keyCommands, action: #selector(handle(_:))) ?? super.keyCommands
         }
 
         override func didMoveToWindow() {
@@ -401,17 +411,18 @@ struct MobileReaderKeyboardResponder: UIViewRepresentable {
         }
 
         func updateResponder() {
-            if actions == nil {
+            if !canBecomeFirstResponder {
                 if isFirstResponder { resignFirstResponder() }
                 return
             }
             guard window != nil, !isFirstResponder else { return }
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.window != nil, self.actions != nil else { return }
+                guard let self, self.window != nil, self.canBecomeFirstResponder else { return }
                 self.becomeFirstResponder()
             }
         }
 
+        @objc private func dismissList() { closeBookmarks?() }
         @objc private func handle(_ command: UIKeyCommand) { actions?.perform(command) }
     }
 }

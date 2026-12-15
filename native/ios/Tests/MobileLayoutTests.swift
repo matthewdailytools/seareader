@@ -547,6 +547,23 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertNil(MobileTextPageLayout.illustrationRatio(from: Data([0, 1, 2])))
     }
 
+    func testBookmarkPanelOnlyRoutesCloseAndReleasesResponder() throws {
+        let view = MobileReaderKeyboardResponder.KeyView()
+        var closed = 0
+        XCTAssertFalse(view.canBecomeFirstResponder)
+        view.closeBookmarks = { closed += 1 }
+        XCTAssertTrue(view.canBecomeFirstResponder)
+        let commands = view.keyCommands ?? []
+        let close = try XCTUnwrap(commands.first { $0.input == "d" && $0.modifierFlags == [.command, .shift] })
+        XCTAssertFalse(commands.contains { $0.input == "d" && $0.modifierFlags == .command })
+        XCTAssertFalse(commands.contains { $0.input == "f" && $0.modifierFlags == .command })
+        XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(close.action), to: view, from: close, for: nil))
+        XCTAssertEqual(closed, 1)
+        view.closeBookmarks = nil
+        XCTAssertFalse(view.canBecomeFirstResponder)
+        XCTAssertFalse((view.keyCommands ?? []).contains { $0.action == close.action })
+    }
+
     func testReaderBodyRespondersRouteFindEscapeAndPaging() throws {
         let text = ReaderSelectableText.ReaderTextView()
         let pdf = NativePDFPage.FittingPDFView()

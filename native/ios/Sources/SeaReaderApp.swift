@@ -4149,7 +4149,14 @@ struct MobileReader: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("完成") { if saveDraftBeforeLeaving() { panel = nil } }
+                        Button("完成", action: finishAnnotations)
+                    }
+                }
+                .background {
+                    if annotationFilter == .bookmarks && UIDevice.current.userInterfaceIdiom == .pad {
+                        MobileReaderKeyboardResponder(actions: nil, focusRevision: 0, closeBookmarks: finishAnnotations)
+                            .frame(width: 0, height: 0)
+                            .accessibilityHidden(true)
                     }
                 }
                 .task(id: marks) {
@@ -5691,6 +5698,10 @@ struct MobileReader: View {
         pageMarkError = nil
         bookmarkTarget = BookmarkTarget(bookID: book.id, anchor: anchor, original: mark)
         noteDraft = mark?.note ?? ""
+    }
+
+    private func finishAnnotations() {
+        if saveDraftBeforeLeaving() { panel = nil }
     }
 
     private func saveDraftBeforeLeaving() -> Bool {

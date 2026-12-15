@@ -2160,9 +2160,14 @@ final class MultilingualReadingTests: XCTestCase {
             app.typeKey("d", modifierFlags: [.command, .shift])
             XCTAssertTrue(app.buttons[action].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         }
-        func dismissBookmarks() {
+        func dismissBookmarks(usingKeyboard: Bool = false) {
             let done = app.navigationBars.buttons["完成"].firstMatch
-            tap(done)
+            if usingKeyboard {
+                XCTAssertTrue(done.waitForExistence(timeout: 10))
+                app.typeKey("d", modifierFlags: [.command, .shift])
+            } else {
+                tap(done)
+            }
             XCTAssertTrue(done.waitForNonExistence(timeout: 10))
             XCTAssertEqual(progress.value as? String, opening)
         }
@@ -2178,7 +2183,7 @@ final class MultilingualReadingTests: XCTestCase {
         openBookmarks("添加书签")
         let saved = NSPredicate(format: "value == %@", "HarborMemo")
         XCTAssertTrue(app.textViews.matching(saved).firstMatch.exists || app.textFields.matching(saved).firstMatch.exists)
-        dismissBookmarks()
+        dismissBookmarks(usingKeyboard: true)
         print("APPLE_BOOKMARK_SHORTCUTS_PASS")
         let search = app.textFields["关键词或页码"].firstMatch
         app.typeKey("f", modifierFlags: .command)
