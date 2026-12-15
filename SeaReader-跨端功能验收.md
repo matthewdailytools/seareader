@@ -8440,3 +8440,9 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 
 - 平板首次运行最终版时，TXT 通过后进程中止。模拟器事件日志 21:50:07 的 `am_kill` 明确为 Google Play 服务退出后，系统终止依赖其 FontsProvider 的 SeaReader。该次合并运行保留失败结果。将签名和 SHA-256 完全相同的两份 APK 复制到独立临时目录，再建同型号设备。额外观察到 Google Play 服务重启一次，待其进程连续稳定 65 秒并复查桌面后重跑，书签及复制均通过，退出码 0。
 - 单项复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --reader-bookmark-controls-only` 和 `--saved-excerpt-copy-only`，手机改为 `--device phone`。两项使用同一对 APK 时在专项之间清空隔离应用数据。65 秒等待仅用于本次诊断复测。
+
+### Android 15 平板书签专项独立复跑（2026-12-15）
+
+- 上轮临时使用的等待条件已纳入标准验收入口。API 35 的书签专项等系统桌面就绪，Pixel Tablet 另要求 Google Play 服务进程连续稳定 65 秒。进程更换、消失或桌面失焦重新计时，240 秒内未就绪报错。仅影响测试准备，不重试运行中的失败。
+- `scripts/with-scratch.sh python3 -B native/tests/test_android_launcher.py` 四项通过。随后执行 `JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 python3 -B native/tests/verify_android_multilingual.py --device tablet35 --reader-bookmark-controls-only`，退出码 0。未签名 Release APK SHA-256 为 `fa75cb8640e42d4fc608df51950af6be32ab5b8007ba3d3900a3fb452e52e869`。
+- 新建模拟器实测 v29 迁移、TXT 和 EPUB 第二条摘录跳转至偏移 8、TXT／EPUB／PDF 全部与筛选面板切换书签且保留笔记、写入失败重试、系统重建和陈旧编辑均通过。已核对本轮临时目录清除。

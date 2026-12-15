@@ -2473,7 +2473,7 @@ def enable_talkback(adb):
     raise RuntimeError("TalkBack did not bind with touch exploration enabled")
 
 
-def wait_for_test_launcher(ui):
+def wait_for_test_launcher(ui, *, wait_for_fonts=False):
     # A freshly booted API 35 image may show a System UI ANR over the launcher.
     # Only handle that exact system dialog, before SeaReader has been launched.
     def focused_window():
@@ -2481,11 +2481,20 @@ def wait_for_test_launcher(ui):
 
     system_dialog = "Application Not Responding: com.android.systemui}"
     ready_since = None
-    stable_seconds = 3
-    deadline = time.monotonic() + 120
+    # On the API 35 Google tablet a Play services restart can kill the reader
+    # through FontsProvider even after Launcher becomes responsive.
+    provider_pid = None
+    stable_seconds = 65 if wait_for_fonts else 3
+    deadline = time.monotonic() + (240 if wait_for_fonts else 120)
     while time.monotonic() < deadline:
+        if wait_for_fonts:
+            pid = next((line.split()[1] for line in ui.shell("ps", "-A").splitlines()
+                        if line.endswith(" com.google.android.gms.persistent")), None)
+            if pid != provider_pid:
+                ready_since = None
+                provider_pid = pid
         focused = focused_window()
-        if re.search(r"com\.(?:google\.android\.apps\.nexuslauncher|android\.launcher3)/", focused):
+        if (not wait_for_fonts or provider_pid) and re.search(r"com\.(?:google\.android\.apps\.nexuslauncher|android\.launcher3)/", focused):
             if ready_since is None:
                 ready_since = time.monotonic()
             if time.monotonic() - ready_since >= stable_seconds:
@@ -2496,7 +2505,7 @@ def wait_for_test_launcher(ui):
             if system_dialog in focused:
                 # A second System UI dialog can take focus again 15–20 s after
                 # the first disappears. Keep the normal boot path short.
-                stable_seconds = 30
+                stable_seconds = max(stable_seconds, 30)
                 # The dialog may already have gone away while the hierarchy was loading.
                 # Return False on the first usable dump so we check window focus again.
                 try:
@@ -2585,10 +2594,10 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or
                 catalog_refresh_position_only or catalog_return_focus_only or catalog_download_actions_only or download_faults_only or
                 series_overview_viewport_only or pdf_find_step_only or epub_printed_find_only or
-                selection_copy_with_source_only or saved_excerpt_copy_only)
+                reader_bookmark_controls_only or selection_copy_with_source_only or saved_excerpt_copy_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
                     short_ui_test or
-                    ((reader_bookmark_controls_only or pdf_selection_note_only or annotation_drafts_only or vertical_reflow_only or vertical_inline_note_only
+                    ((pdf_selection_note_only or annotation_drafts_only or vertical_reflow_only or vertical_inline_note_only
                       or vertical_finish_only
                       or vertical_authored_scroll_note_only or fixed_epub_geometry_note_only or fixed_epub_selection_note_only
                       or fixed_epub_fragments_only
@@ -2616,7 +2625,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             for apk in signed:
                 run(*adb, "install", *install_options, str(apk))
             if short_ui_test:
-                wait_for_test_launcher(ui)
+                wait_for_test_launcher(ui, wait_for_fonts=key == "tablet35" and reader_bookmark_controls_only)
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
