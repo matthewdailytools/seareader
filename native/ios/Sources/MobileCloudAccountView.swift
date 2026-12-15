@@ -7,6 +7,7 @@ struct MobileCloudAccountView: View {
 
     private enum Prompt: Identifiable {
         case upload(SeaReaderCloudBook, SeaReaderCloudIdentity)
+        case download(SeaReaderCloudBook, SeaReaderCloudIdentity)
         case position(MobileCloudSync.ProgressReview, SeaReaderCloudConflict?)
         case bookmark(MobileCloudSync.BookmarkReview, keepCloud: Bool)
         case stalePosition
@@ -15,6 +16,7 @@ struct MobileCloudAccountView: View {
         var id: String {
             switch self {
             case .upload(let book, _): "upload-" + book.id
+            case .download(let book, _): "download-" + book.id
             case .position(let review, let choice): "position-" + (choice?.id ?? review.id)
             case .bookmark(let review, let keepCloud): "bookmark-\(keepCloud)-\(review.id)"
             case .stalePosition: "stale-position"
@@ -136,7 +138,7 @@ struct MobileCloudAccountView: View {
                 } header: {
                     Text("阅读数据", tableName: "MobileCloud")
                 } footer: {
-                    Text("同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可按书上传。", tableName: "MobileCloud")
+                    Text("同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可逐本上传或下载。", tableName: "MobileCloud")
                 }
 
                 if !cloud.conflicts.isEmpty {
@@ -169,6 +171,13 @@ struct MobileCloudAccountView: View {
                     message: Text("将《\(titles[book.id] ?? book.title)》的原书上传到 \(account.email) 的私有云书架？", tableName: "MobileCloud"),
                     primaryButton: .default(Text("上传原书", tableName: "MobileCloud")) {
                         Task { await cloud.upload(book, accountID: account.accountId) }
+                    }, secondaryButton: .cancel(Text("取消")))
+            case .download(let book, let account):
+                let edition = titles[book.id] ?? "\(book.title) · \(book.format.rawValue.uppercased())"
+                return Alert(title: Text("下载原书", tableName: "MobileCloud"),
+                    message: Text("从 \(account.email) 的私有云书架下载《\(edition)》到此设备？", tableName: "MobileCloud"),
+                    primaryButton: .default(Text("确认下载", tableName: "MobileCloud")) {
+                        Task { await cloud.download(book, accountID: account.accountId) }
                     }, secondaryButton: .cancel(Text("取消")))
             case .position(let review, let choice):
                 let device = choice.map { Text(verbatim: $0.deviceName) } ?? Text("云端阅读位置", tableName: "MobileCloud")
@@ -302,8 +311,8 @@ struct MobileCloudAccountView: View {
                             .accessibilityIdentifier("cloud-upload-original-\(book.sha256)")
                             .accessibilityLabel(Text("上传原书", tableName: "MobileCloud") + Text(verbatim: " · " + title))
                         }
-                    } else if book.hasOriginal {
-                        Button { Task { await cloud.download(book) } } label: {
+                    } else if book.hasOriginal, let account = cloud.identity {
+                        Button { prompt = .download(book, account) } label: {
                             Text("下载原书", tableName: "MobileCloud")
                                 .frame(minHeight: 44)
                                 .contentShape(Rectangle())

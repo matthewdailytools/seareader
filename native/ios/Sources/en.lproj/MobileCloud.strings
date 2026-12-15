@@ -25,7 +25,7 @@
 "无法访问系统钥匙串中的登录凭据，请稍后重试。" = "Could not access your sign-in credentials in Keychain. Try again later.";
 "立即同步" = "Sync Now";
 "阅读数据" = "Reading Data";
-"同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可按书上传。" = "Sync book details, reading positions, and bookmarks for TXT, EPUB, and PDF. Upload original files individually.";
+"同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可逐本上传或下载。" = "Sync book details, reading positions, and bookmarks for TXT, EPUB, and PDF. Upload or download one original file at a time.";
 "无法定位的书目" = "Books with Unmapped Locations";
 "阅读位置冲突" = "Reading Position Conflicts";
 "使用这个阅读位置" = "Use This Reading Position";
@@ -37,6 +37,8 @@
 "原书已下载。" = "Original downloaded.";
 "云端书目已更新，请先轻点「立即同步」。" = "The cloud entry changed. Tap Sync Now before transferring the original.";
 "下载原书" = "Download Original";
+"从 %@ 的私有云书架下载《%@》到此设备？" = "Download “%2$@” from the private cloud library for %1$@ to this device?";
+"确认下载" = "Confirm Download";
 "等待原书上传" = "Waiting for the original file";
 "已登录设备" = "Signed-In Devices";
 "此设备" = "This Device";

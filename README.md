@@ -84,6 +84,8 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 复验阅读位置冲突时，Apple 运行 `python3 -B native/tests/verify_apple_workos.py --progress-review`。另用 `python3 -B native/tests/verify_apple_workos.py --bookmark-review` 在 iPhone SE 和 iPad 上核对同名书签、取消、重启以及本机和云端两种删除。Android 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only` 覆盖位置与书签。上述用例使用隔离会话和模拟同步服务。真实 WorkOS 注册登录及回调配置见[官网联调说明](website/README.md#本地-workos-登录)。
 
+原书按书传输。确认下载前核对账号、格式和书名。同名且同格式的版本附有文件 SHA-256 前八位。用 `python3 -B native/tests/verify_apple_workos.py --original-download` 和 Android 的 `--cloud-account-switch-only` 验证取消不下载、确认后只取选中版本。两项均使用隔离的测试会话。
+
 在隔离模拟器上复查 WorkOS 托管登录页，运行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --cloud-browser-only` 或 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only`。两者均从原生账号页打开真实表单，重开并取消，不提交账号。Apple 入口自动使用模拟器签名以访问钥匙串。Android 将最后一个参数改为 `--cloud-offline-sign-out-only` 可通过模拟响应复测授权查询期间的重开、取消、成功登录和离线退出。
 
 用 `python3 -B native/tests/verify_apple_workos.py --session-recovery` 从 iPhone SE 和 iPad 原生账户页复测冷启动恢复失败。回环服务分别模拟持续不可用和重试后恢复。两端退出并重启，核对请求次数、登录入口和原书字节。Android 的 `--cloud-offline-sign-out-only` 还覆盖同步日志损坏、会话被拒绝、清除凭据失败和切换账户后保护新会话。这些故障测试无需提供线上账号。

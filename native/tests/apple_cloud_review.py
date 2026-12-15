@@ -1,4 +1,4 @@
-"""Loopback fixtures for native reading and bookmark conflicts and a live system share."""
+"""Loopback fixtures for native account, original file, reading and bookmark tests."""
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import hashlib
@@ -9,6 +9,89 @@ from urllib.parse import parse_qs, urlsplit
 import uuid
 
 import verify_apple_multilingual as qa
+
+
+def run_account_test(device, key, plan, work, fixture, identity, test, environment):
+    log = work / f"{key}.log"
+    with HTTPServer(("127.0.0.1", 0), fixture) as server:
+        test_plan = qa.test_plan_with_environment(plan, key, {
+            "SEAREADER_REVIEW_FIXTURE_ACCOUNT": identity["accountId"],
+            "SEAREADER_REVIEW_FIXTURE_PORT": str(server.server_port),
+            **environment,
+        })
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            qa.recorded_run([
+                "xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
+                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                "-collect-test-diagnostics", "never", "-resultBundlePath", str(work / f"{key}.xcresult"),
+                f"-only-testing:SeaReaderMultilingualUITests/MobileCloudAccountTests/{test}",
+            ], log, label=key)
+        finally:
+            server.shutdown()
+            thread.join()
+    return log
+
+
+def verify_original_download(device, key, app, plan, sample, work):
+    qa.sim("install", device, str(app))
+    identity = dict(accountId=str(uuid.uuid4()), deviceId="simulator", email="reader@example.test")
+    original = sample.read_bytes()
+    selected = hashlib.sha256(original).hexdigest()
+    cancelled = hashlib.sha256(original + b"\nEarlier edition.").hexdigest()
+    books = [dict(id=f"txt:{digest}", bookId=f"txt:{digest}", rev=1, title=sample.stem, author="", format="txt",
+                  sha256=digest, hasOriginal=True) for digest in (cancelled, selected)]
+    path = f"/api/v1/books/txt:{selected}/original"
+    requests = []
+
+    class Fixture(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def log_request(self, code="-", size="-"):
+            requests.append((self.command, urlsplit(self.path).path, code))
+
+        def do_GET(self):
+            url = urlsplit(self.path)
+            if self.headers.get("Cookie") != "__Host-seareader=" + "a" * 64:
+                return self.send_error(401)
+            if url.path == "/api/v1/me":
+                data = identity
+            elif url.path == "/api/v1/sync/snapshot":
+                data = dict(books=books, progress=[], conflicts=[], bookmarks=[], cursor=1)
+            elif url.path == "/api/v1/sync/pull" and parse_qs(url.query).get("cursor") == ["1"]:
+                data = dict(changes=[], cursor=1, hasMore=False)
+            elif url.path == path:
+                data = original
+            else:
+                return self.send_error(404)
+            payload = data if isinstance(data, bytes) else json.dumps(data).encode()
+            self.send_response(200)
+            if isinstance(data, bytes):
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("X-Content-SHA256", selected)
+            else:
+                self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    try:
+        log = run_account_test(device, key, plan, work, Fixture, identity, "testConfirmOriginalDownload", {
+            "SEAREADER_DOWNLOAD_SHA256": selected, "SEAREADER_DOWNLOAD_CANCEL_SHA256": cancelled,
+        })
+    except RuntimeError:
+        print(f"{key} original requests: {requests}", flush=True)
+        raise
+    expected = [("GET", route, 200) for route in ("/api/v1/me", "/api/v1/sync/snapshot", "/api/v1/sync/pull", path)]
+    if requests != expected or "APPLE_CLOUD_DOWNLOAD_PASS" not in log.read_text():
+        raise RuntimeError(f"{key} unexpected original requests: {requests}")
+    shelf = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+    book, = json.loads((shelf / "library.json").read_text())["books"]
+    if book["id"] != selected or book["title"] != sample.stem or (shelf / book["filename"]).read_bytes() != original:
+        raise RuntimeError(f"{key} did not import the confirmed edition")
+    print(f"{key} cancelled {cancelled[:8]} without download, confirmed one original SHA-256 {selected}", flush=True)
 
 
 def verify_session_recovery(device, key, app, plan, sample, work):
@@ -40,25 +123,8 @@ def verify_session_recovery(device, key, app, plan, sample, work):
         def do_POST(self):
             self.reply(200 if online else 503, {} if online else {"error": "service_unavailable"})
 
-    log = work / f"{key}.log"
-    with HTTPServer(("127.0.0.1", 0), Fixture) as server:
-        test_plan = qa.test_plan_with_environment(plan, key, {
-            "SEAREADER_REVIEW_FIXTURE_ACCOUNT": identity["accountId"],
-            "SEAREADER_REVIEW_FIXTURE_PORT": str(server.server_port),
-            "SEAREADER_RECOVERY_OUTCOME": outcome,
-        })
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            qa.recorded_run([
-                "xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
-                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
-                "-collect-test-diagnostics", "never", "-resultBundlePath", str(work / f"{key}.xcresult"),
-                "-only-testing:SeaReaderMultilingualUITests/MobileCloudAccountTests/testColdStartSessionRecovery",
-            ], log, label=key)
-        finally:
-            server.shutdown()
-            thread.join()
+    log = run_account_test(device, key, plan, work, Fixture, identity, "testColdStartSessionRecovery",
+                           {"SEAREADER_RECOVERY_OUTCOME": outcome})
     final = 200 if online else 503
     if requests != [("GET", "/api/v1/me", 503), ("GET", "/api/v1/me", final),
                     ("POST", "/api/v1/auth/logout", final)] or f"APPLE_CLOUD_RECOVERY_PASS {outcome}" not in log.read_text():

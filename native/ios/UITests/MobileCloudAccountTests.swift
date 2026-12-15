@@ -196,6 +196,15 @@ final class MobileCloudAccountTests: XCTestCase {
         } else {
             let download = cloudAction("download")
             tap(download)
+            let confirmation = app.alerts["Download Original"].firstMatch
+            XCTAssertTrue(confirmation.waitForExistence(timeout: 10))
+            XCTAssertTrue(confirmation.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS %@ AND label CONTAINS '@'", bookTitle + " · TXT")).firstMatch.exists)
+            tap(confirmation.buttons["Cancel"].firstMatch)
+            XCTAssertTrue(confirmation.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(download.isEnabled)
+            tap(download)
+            tap(confirmation.buttons["Confirm Download"].firstMatch)
             XCTAssertTrue(download.waitForNonExistence(timeout: 30), "The original has not reached the local library")
             XCTAssertTrue(app.staticTexts["Original downloaded."].firstMatch.waitForExistence(timeout: 10))
             returnToLibrary()
@@ -216,6 +225,65 @@ final class MobileCloudAccountTests: XCTestCase {
         openAccount()
         XCTAssertTrue(signedOut.waitForExistence(timeout: 25), "A device session remained in the Keychain after sign-out")
         print("APPLE_LIVE_WORKOS_KEYCHAIN_SIGN_OUT \(stage)")
+    }
+
+    func testConfirmOriginalDownload() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let selected = env["SEAREADER_DOWNLOAD_SHA256"] else {
+            throw XCTSkip("Run verify_apple_workos.py --original-download on disposable simulators")
+        }
+        let cancelled = try XCTUnwrap(env["SEAREADER_DOWNLOAD_CANCEL_SHA256"])
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        for key in ["SEAREADER_REVIEW_FIXTURE_ACCOUNT", "SEAREADER_REVIEW_FIXTURE_PORT"] {
+            app.launchEnvironment[key] = try XCTUnwrap(env[key])
+        }
+        let japanese = UIDevice.current.userInterfaceIdiom == .pad
+        app.launchArguments = ["-AppleLanguages", japanese ? "(ja)" : "(en)", "-resumeOnLaunch", "NO"]
+        defer { app.terminate() }
+        func tap(_ button: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(button.waitForExistence(timeout: 20), file: file, line: line)
+            if !button.isHittable { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(button.isHittable && button.isEnabled, file: file, line: line)
+            button.tap()
+        }
+        app.launch()
+        tap(app.buttons[japanese ? "設定" : "Settings"].firstMatch)
+        tap(app.buttons[japanese ? "アカウントとクラウド同期" : "Account and Cloud Sync"].firstMatch)
+        let email = "reader@example.test"
+        XCTAssertTrue(app.staticTexts[email].firstMatch.waitForExistence(timeout: 20))
+        tap(app.buttons[japanese ? "今すぐ同期" : "Sync Now"].firstMatch)
+        let complete = app.staticTexts[japanese ? "同期が完了しました。" : "Sync complete."].firstMatch
+        XCTAssertTrue(complete.waitForExistence(timeout: 20))
+
+        func download(_ digest: String) -> XCUIElement {
+            app.descendants(matching: .any)["cloud-download-original-" + digest].firstMatch
+        }
+        let confirmation = app.alerts[japanese ? "元ファイルをダウンロード" : "Download Original"].firstMatch
+        for digest in [cancelled, selected] {
+            let action = download(digest)
+            let edition = "workos-native-harbor · TXT · " + String(digest.prefix(8))
+            if !action.isHittable { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
+            XCTAssertTrue(action.waitForExistence(timeout: 10))
+            XCTAssertTrue(action.label.contains(edition))
+            tap(action)
+            XCTAssertTrue(confirmation.waitForExistence(timeout: 10))
+            XCTAssertTrue(confirmation.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", email, edition)).firstMatch.exists)
+            if digest == cancelled {
+                tap(confirmation.buttons[japanese ? "キャンセル" : "Cancel"].firstMatch)
+                XCTAssertTrue(confirmation.waitForNonExistence(timeout: 10))
+                XCTAssertTrue(complete.exists && action.isEnabled)
+            } else {
+                tap(confirmation.buttons[japanese ? "ダウンロードする" : "Confirm Download"].firstMatch)
+                XCTAssertTrue(action.waitForNonExistence(timeout: 20))
+                let message = japanese ? "元ファイルをダウンロードしました。" : "Original downloaded."
+                XCTAssertTrue(app.staticTexts[message].firstMatch.waitForExistence(timeout: 10))
+                XCTAssertTrue(download(cancelled).isEnabled)
+            }
+        }
+        print("APPLE_CLOUD_DOWNLOAD_PASS")
     }
 
     func testColdStartSessionRecovery() throws {

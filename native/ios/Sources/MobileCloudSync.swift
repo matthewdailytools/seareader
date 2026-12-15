@@ -569,8 +569,8 @@ final class MobileCloudSync: ObservableObject {
         }
     }
 
-    func download(_ book: SeaReaderCloudBook) async {
-        guard let account = identity?.accountId, book.hasOriginal, shelf.contains(book), localBook(for: book) == nil else { return }
+    func download(_ book: SeaReaderCloudBook, accountID account: String) async {
+        guard account == identity?.accountId, book.hasOriginal, shelf.contains(book), localBook(for: book) == nil else { return }
         await perform {
             guard book.id == "\(book.format.rawValue):\(book.sha256)" else {
                 throw SeaReaderCloudError.originalMismatch

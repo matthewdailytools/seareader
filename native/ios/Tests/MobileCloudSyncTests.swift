@@ -337,7 +337,7 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertTrue(library.books.isEmpty)
         XCTAssertFalse(mobile.isLocalOriginal(nil, for: original))
         let downloadStarted = Date.now
-        await mobile.download(original)
+        await mobile.download(original, accountID: firstAccount.accountId)
         let downloaded = try XCTUnwrap(mobile.localBook(for: original))
         XCTAssertTrue(mobile.isLocalOriginal(downloaded, for: original))
         XCTAssertGreaterThanOrEqual(downloaded.imported, downloadStarted)
@@ -354,7 +354,7 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertNil(mobile.localBook(for: original))
         XCTAssertFalse(mobile.isLocalOriginal(downloaded, for: original))
         XCTAssertFalse(mobile.originalBelongsToAnotherAccount(original))
-        await mobile.download(original)
+        await mobile.download(original, accountID: firstAccount.accountId)
         XCTAssertEqual(mobile.message, .originalDownloaded)
         let restored = try XCTUnwrap(mobile.localBook(for: original))
         XCTAssertEqual(library.books.map(\.id), [downloaded.id])
@@ -384,11 +384,58 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertTrue(mobile.originalBelongsToAnotherAccount(sharedDigest))
         XCTAssertNil(mobile.localBook(for: sharedDigest))
         XCTAssertFalse(mobile.isLocalOriginal(restored, for: sharedDigest))
-        await mobile.download(sharedDigest)
+        await mobile.download(sharedDigest, accountID: try XCTUnwrap(mobile.identity?.accountId))
         XCTAssertEqual(mobile.message, .originalOtherAccount)
         let downloadRequests = await relay.originalDownloads
         XCTAssertEqual(downloadRequests, 2)
         XCTAssertEqual(try Data(contentsOf: library.url(for: downloaded)), bytes)
+    }
+
+    func testDownloadConfirmationRejectsAChangedAccountOrRestoredOriginal() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = MobileLibrary(directory: folder)
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        let bytes = Data("Two accounts own identical originals.".utf8)
+        func loadShelf() async throws -> String {
+            await relay.seedOriginal(bytes)
+            mobile.signIn(locale: "en")
+            await waitForSignIn(mobile)
+            await mobile.synchronize()
+            return try XCTUnwrap(mobile.identity?.accountId)
+        }
+        let firstAccount = try await loadShelf()
+        let displayed = try XCTUnwrap(mobile.shelf.first)
+        await mobile.signOut()
+        await relay.switchAccount()
+        let currentAccount = try await loadShelf()
+        XCTAssertNotEqual(currentAccount, firstAccount)
+        XCTAssertEqual(mobile.shelf, [displayed])
+        XCTAssertFalse(mobile.originalBelongsToAnotherAccount(displayed))
+        await mobile.download(displayed, accountID: firstAccount)
+        try await relay.restoreBook(displayed.id)
+        await mobile.download(displayed, accountID: currentAccount)
+        XCTAssertEqual(mobile.message, .originalChanged)
+        await mobile.synchronize()
+        let restored = try XCTUnwrap(mobile.shelf.first)
+        XCTAssertNotEqual(restored, displayed)
+        await mobile.download(displayed, accountID: currentAccount)
+        let rejected = await relay.originalDownloads
+        XCTAssertEqual(rejected, 0)
+        XCTAssertTrue(library.books.isEmpty)
+
+        await mobile.download(restored, accountID: currentAccount)
+        await mobile.download(restored, accountID: currentAccount)
+        let accepted = await relay.originalDownloads
+        XCTAssertEqual(accepted, 1)
+        XCTAssertEqual(library.books.map(\.id), [restored.sha256])
     }
 
     func testOriginalUploadRejectsAChangedAccountOrRestoredBook() async throws {
@@ -479,7 +526,7 @@ final class MobileCloudSyncTests: XCTestCase {
         await mobile.upload(outgoing, accountID: account)
         XCTAssertEqual(mobile.message, .originalUploaded)
         XCTAssertEqual(mobile.shelf.first { $0.id == outgoing.id }?.hasOriginal, true)
-        await mobile.download(incoming)
+        await mobile.download(incoming, accountID: account)
         XCTAssertEqual(mobile.message, .originalDownloaded)
         let imported = try XCTUnwrap(mobile.localBook(for: incoming))
         XCTAssertEqual(try Data(contentsOf: library.url(for: imported)), bytes)

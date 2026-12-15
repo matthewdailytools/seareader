@@ -8407,3 +8407,9 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - Android 15 Pixel 6 和 Pixel Tablet 两台隔离模拟器共用非调试 Release APK `eacea6004427069317efb3ec474947dcedee85f1b3bef4b6e3c83b6e1e2a4bff`，仪器 APK `4d352ce3f76931f469ab1c1bc01528ea29c4d51dbdd4bbe7ca3bd1a0c57990a7`。每台从清空的应用数据启动账号专项，九条通过记录均齐全。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-account-switch-only`，平板改为 `--device tablet35`。
 - 原生列表按格式、书名和同名版本的短指纹区分原书。确认框显示当前账号。取消、退出或切换账号后确认均未发出原书请求，新账号未被操作，书目、笔记和同步日志保持不变。正常操作仅下载所选版本。确认后拉快照或取文件途中切换账号，旧传输被拒绝，没有将另一版本导入本机。
 - 模拟服务另验证 A → B → A 隔离、书签冲突、位置候选、离线处理、单书传输不清空待同步队列，以及已入库但进度写入失败后的恢复。未向真实 WorkOS 发送账号请求。
+
+### iOS 逐本下载确认和账号切换（2026-12-15 晚）
+
+- `python3 -B native/tests/verify_apple_workos.py --original-download` 从原生设置进入账户，使用回环服务提供的已登录会话。iOS 18.1 英文 iPhone SE 第三代 1／1 通过（36.075 秒），日文 iPad Pro 11 英寸 M4 1／1 通过（34.766 秒）。另检查简中文案格式化。
+- 两份同名 TXT 在书架和确认框显示格式、标题及摘要前八位，确认时核对账号。取消 `e0898ccd` 版本后操作仍可用。确认 `e744e6d1` 后只发出一次匹配的原书 GET。核对请求序列、入库标题和原书字节，SHA-256 为 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`。
+- 另用 `native/ios/check.sh` 在独立 iPhone SE 第三代模拟器运行 `-only-testing:SeaReaderTests/MobileCloudSyncTests`，28／28 通过，119.133 秒。覆盖确认后账号已切换、云端原书已恢复成新版本等情况。此次未向真实 WorkOS 提交登录表单。
