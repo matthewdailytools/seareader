@@ -315,6 +315,8 @@ final class MobileCloudSync: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var signingIn = false
     @Published private(set) var browserURL: URL?
+    @Published private var reopenAttempt: UUID?
+    var reopeningBrowser: Bool { reopenAttempt != nil }
     @Published private(set) var message: Message?
     @Published private(set) var shelf: [SeaReaderCloudBook] = []
     @Published private(set) var conflicts: [ProgressReview] = []
@@ -369,6 +371,7 @@ final class MobileCloudSync: ObservableObject {
         signingIn = true
         signInTask = Task {
             defer {
+                reopenAttempt = nil
                 browserURL = nil
                 signInBrowserOpened = false
                 signingIn = false
@@ -430,8 +433,12 @@ final class MobileCloudSync: ObservableObject {
     }
 
     func reopenBrowser() async {
-        guard let browserURL else { return }
+        guard let browserURL, signInTask?.isCancelled == false, !reopeningBrowser else { return }
+        let attempt = UUID()
+        reopenAttempt = attempt
         let opened = await openBrowser(browserURL)
+        guard reopenAttempt == attempt else { return }
+        reopenAttempt = nil
         guard self.browserURL == browserURL, signInTask?.isCancelled == false else { return }
         if !opened {
             message = .browserUnavailable

@@ -89,6 +89,7 @@ struct MobileCloudAccountView: View {
                         } label: {
                             Text("重新打开登录网页", tableName: "MobileCloud")
                         }
+                        .disabled(cloud.reopeningBrowser)
                     }
                     Button(role: .cancel) { cloud.cancelSignIn() } label: {
                         Text("取消登录", tableName: "MobileCloud")

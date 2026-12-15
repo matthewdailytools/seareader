@@ -677,9 +677,19 @@ final class MobileCloudSyncTests: XCTestCase {
             try await relay.response(request)
         }
         var opened: [URL] = []
+        var releasedThrough = 0
         let model = MobileCloudSync(library: MobileLibrary(directory: directory), client: client, openBrowser: { url in
             opened.append(url)
-            return opened.count != 2
+            if opened.count == 2 || opened.count == 4 {
+                let call = opened.count
+                let timeout = ContinuousClock.now.advanced(by: .seconds(5))
+                while releasedThrough < call && ContinuousClock.now < timeout {
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                XCTAssertGreaterThanOrEqual(releasedThrough, call)
+                return false
+            }
+            return true
         })
         defer { model.cancelSignIn() }
         model.signIn(locale: "en")
@@ -688,14 +698,29 @@ final class MobileCloudSyncTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         let url = try XCTUnwrap(model.browserURL)
+        let first = Task { await model.reopenBrowser() }
+        while opened.count < 2 && ContinuousClock.now < deadline { await Task.yield() }
+        XCTAssertTrue(model.reopeningBrowser)
         await model.reopenBrowser()
+        XCTAssertEqual(opened, [url, url])
+        releasedThrough = 2
+        await first.value
+        XCTAssertFalse(model.reopeningBrowser)
         XCTAssertEqual(model.message, .browserUnavailable)
         await model.reopenBrowser()
         XCTAssertNil(model.message)
         XCTAssertEqual(opened, [url, url, url])
         XCTAssertTrue(model.signingIn)
+        let late = Task { await model.reopenBrowser() }
+        while opened.count < 4 && ContinuousClock.now < deadline { await Task.yield() }
+        XCTAssertTrue(model.reopeningBrowser)
         model.cancelSignIn()
         await waitForSignIn(model)
+        XCTAssertFalse(model.reopeningBrowser)
+        let afterCancel = model.message
+        releasedThrough = 4
+        await late.value
+        XCTAssertEqual(model.message, afterCancel)
         XCTAssertNil(model.browserURL)
         XCTAssertNil(try credentials.load())
     }
