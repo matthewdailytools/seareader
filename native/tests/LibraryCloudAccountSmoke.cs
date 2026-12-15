@@ -60,6 +60,12 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(loaded is not null && Read<string>(loaded, "Token") == token, "DPAPI restores the session from a separate store instance.");
             Console.WriteLine("PASS The exact package encrypts and reopens its disposable DPAPI session.");
 
+            foreach (var status in new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Conflict })
+            {
+                credentialsType.GetMethod("Save", Members)!.Invoke(credentials, [session]);
+                await VerifyRevokedSessionCleanup(library, store, profile, Read<string>(identity, "DeviceId"), token, status);
+            }
+
             foreach (bool offline in new[] { true, false })
             {
                 credentialsType.GetMethod("Save", Members)!.Invoke(credentials, [session]);
@@ -131,8 +137,53 @@ internal static partial class ReaderStartupSpreadSmoke
         finally { account.Close(); }
     }
 
+    private static async Task VerifyRevokedSessionCleanup(MainWindow library, LibraryStore store, string profile,
+        string deviceId, string token, HttpStatusCode rejection)
+    {
+        var path = Path.Combine(profile, "cloud-session.dpapi");
+        var attributes = File.GetAttributes(path);
+        using var transport = new CloudSignOutTransport(deviceId, token) { RejectDeviceList = rejection };
+        var clientType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.CloudApiClient", throwOnError: true)!;
+        using var client = (IDisposable)Activator.CreateInstance(clientType, Members, null,
+            [new Uri("https://seareader.test/"), transport], null)!;
+        var account = (CloudAccountWindow)Activator.CreateInstance(typeof(CloudAccountWindow), Members, null,
+            [library, store, client], null)!;
+        try
+        {
+            File.SetAttributes(path, attributes | FileAttributes.ReadOnly);
+            account.Show();
+            var signOut = Named<Button>(account, "SignOut");
+            var signIn = Named<Button>(account, "SignIn");
+            var status = Named<TextBlock>(account, "StatusLabel");
+            await Wait(() => signOut.IsVisible && signOut.IsEnabled &&
+                status.Text == "无法清除此设备的登录凭据，请重试退出登录。",
+                "The revoked session offers local cleanup after the file cannot be deleted.", 5);
+            Require(File.Exists(path) && !signIn.IsVisible && !Named<Button>(account, "Sync").IsVisible &&
+                !Named<ScrollViewer>(account, "Records").IsVisible && Named<ListBox>(account, "Books").Items.Count == 0 &&
+                Named<ListBox>(account, "Conflicts").Items.Count == 0 && Named<TextBlock>(account, "IdentityLabel").Text != "fixture@example.test",
+                "The expired account's identity and snapshot are discarded while the credential file is locked.");
+            status.Text = "";
+            Invoke(signOut);
+            await Wait(() => File.Exists(path) && signOut.IsEnabled && !signIn.IsVisible &&
+                status.Text == "无法清除此设备的登录凭据，请重试退出登录。",
+                "Retrying while still read-only leaves cleanup available.", 5);
+            File.SetAttributes(path, attributes);
+            Invoke(signOut);
+            await Wait(() => signIn.IsVisible && signIn.IsEnabled && !signOut.IsVisible && !File.Exists(path),
+                "Retrying local cleanup restores the signed-out window.", 5);
+            Require(transport.LogoutAttempts == 0, "A rejected session must not be sent back for logout.");
+            Console.WriteLine($"PASS Windows recovers from a read-only credential after {(int)rejection} without reusing the rejected session.");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.SetAttributes(path, attributes);
+            account.Close();
+        }
+    }
+
     private sealed class CloudSignOutTransport(string deviceId, string token) : HttpMessageHandler
     {
+        public HttpStatusCode? RejectDeviceList { get; init; }
         public TaskCompletionSource<HttpResponseMessage> Logout { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int LogoutAttempts { get; private set; }
 
@@ -150,6 +201,14 @@ internal static partial class ReaderStartupSpreadSmoke
             }
 
             Require(request.Method == HttpMethod.Get, "Restoring the account only reads cloud records.");
+            if (path == "/api/v1/devices" && RejectDeviceList is { } rejection)
+            {
+                var code = rejection == HttpStatusCode.Conflict ? "session_changed" : "unauthorized";
+                return Task.FromResult(new HttpResponseMessage(rejection)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new { error = code }), Encoding.UTF8, "application/json")
+                });
+            }
             string json = path switch
             {
                 "/api/v1/sync/snapshot" => """

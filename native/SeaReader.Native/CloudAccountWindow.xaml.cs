@@ -17,6 +17,7 @@ public partial class CloudAccountWindow : Window
     private readonly CloudLibrarySync sync;
     private CancellationTokenSource? operation;
     private CloudSession? session;
+    private bool pendingCredentialRemoval;
     private CloudSnapshot? snapshot;
     private bool signingIn;
     private bool closed;
@@ -54,7 +55,7 @@ public partial class CloudAccountWindow : Window
             session = credentials.Load();
             if (session is { } account) await LoadAccountAsync(account, token);
         });
-        if (!closed) (session is null ? SignIn : Sync).Focus();
+        if (!closed) (pendingCredentialRemoval ? SignOut : session is null ? SignIn : Sync).Focus();
     }
 
     private async void OnSignIn(object sender, RoutedEventArgs args)
@@ -106,18 +107,14 @@ public partial class CloudAccountWindow : Window
 
     private async void OnSignOut(object sender, RoutedEventArgs args)
     {
-        if (session is not { } account) return;
+        var account = session;
+        if (account is null && !pendingCredentialRemoval) return;
         await RunAsync(async token =>
         {
-            try { ClearSession(); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                StatusLabel.Text = Label("无法清除此设备的登录凭据，请重试退出登录。");
-                return;
-            }
-
+            if (!TryClearSession()) return;
             RefreshControls();
             StatusLabel.Text = Label("已在此设备退出登录。");
+            if (account is null) return;
             try { await client.SignOutAsync(account, token); }
             catch (CloudApiException error) when (error.Status == HttpStatusCode.Unauthorized || error.Message == "session_changed")
             {
@@ -129,7 +126,7 @@ public partial class CloudAccountWindow : Window
                 StatusLabel.Text = Label("已在此设备退出登录。暂时无法确认在线会话已结束。");
             }
         });
-        if (!closed && session is null) SignIn.Focus();
+        if (!closed && session is null && !pendingCredentialRemoval) SignIn.Focus();
     }
 
     private async void OnDownload(object sender, RoutedEventArgs args)
@@ -278,11 +275,8 @@ public partial class CloudAccountWindow : Window
         }
         catch (CloudApiException error) when (error.Status is HttpStatusCode.Unauthorized || error.Message == "session_changed")
         {
-            if (!closed)
-            {
-                ClearSession();
+            if (!closed && TryClearSession(revoked: true))
                 StatusLabel.Text = Label("登录会话已结束，请重新登录。");
-            }
         }
         catch (Exception error) when (error is CloudApiException or HttpRequestException or IOException or
             UnauthorizedAccessException or JsonException or Win32Exception or TaskCanceledException)
@@ -302,13 +296,25 @@ public partial class CloudAccountWindow : Window
         }
     }
 
-    private void ClearSession()
+    private bool TryClearSession(bool revoked = false)
     {
-        credentials.Clear();
+        // Once the service rejects the session, only local cleanup can be retried.
+        // A locked credential file must not keep the rejected account's records visible.
+        if (revoked) pendingCredentialRemoval = true;
+        try
+        {
+            credentials.Clear();
+            pendingCredentialRemoval = false;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            StatusLabel.Text = Label("无法清除此设备的登录凭据，请重试退出登录。");
+            if (!pendingCredentialRemoval) return false;
+        }
         session = null;
         snapshot = null;
         Books.ItemsSource = Conflicts.ItemsSource = BookmarkReviews.ItemsSource = Devices.ItemsSource = null;
-        StatusLabel.Text = "";
+        return !pendingCredentialRemoval;
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs args)
@@ -321,8 +327,9 @@ public partial class CloudAccountWindow : Window
         bool active = session is not null;
         bool ready = operation is null;
         IdentityLabel.Text = session?.Identity.Email ?? Label("注册或登录后，可以在不同设备同步书目、阅读进度和书签。");
-        Records.Visibility = Sync.Visibility = SignOut.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-        SignIn.Visibility = active || signingIn ? Visibility.Collapsed : Visibility.Visible;
+        Records.Visibility = Sync.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        SignOut.Visibility = active || pendingCredentialRemoval ? Visibility.Visible : Visibility.Collapsed;
+        SignIn.Visibility = active || signingIn || pendingCredentialRemoval ? Visibility.Collapsed : Visibility.Visible;
         Stop.Visibility = signingIn && !ready ? Visibility.Visible : Visibility.Collapsed;
         ConflictSection.Visibility = snapshot?.Conflicts.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         BookmarkReviewSection.Visibility = BookmarkReviews.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
