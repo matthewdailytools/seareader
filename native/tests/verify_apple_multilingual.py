@@ -2107,12 +2107,12 @@ def main():
     parser.add_argument("--epub-exchange-input", type=Path,
                         help="Import and re-export the Android system EPUB data from the same scratch run")
     parser.add_argument("--maximum-text-size", action="store_true",
-                        help="Use maximum system text size for split-screen, page slider, reading direction, rich footnote, or hosted sign-in checks")
+                        help="Use maximum system text size for split-screen, page slider, reading direction, rich footnote, or native and hosted sign-in checks")
     args = parser.parse_args()
     if args.epub_exchange_input is not None and args.mode != "epub-exchange":
         parser.error("--epub-exchange-input requires --epub-exchange-only")
-    if args.maximum_text_size and args.mode not in ("system-split", "progress-scrubber", "direction", "rich-footnote", "cloud-browser"):
-        parser.error("--maximum-text-size requires --system-split-only, --progress-scrubber-only, --direction-only, --rich-footnote-only, or --cloud-browser-only")
+    if args.maximum_text_size and args.mode not in ("system-split", "progress-scrubber", "direction", "rich-footnote", "cloud-account", "cloud-browser"):
+        parser.error("--maximum-text-size requires --system-split-only, --progress-scrubber-only, --direction-only, --rich-footnote-only, --cloud-account-only, or --cloud-browser-only")
     if args.shelf_evidence_dir is not None and args.mode != "shelf-layout":
         parser.error("--shelf-evidence-dir requires --shelf-layout-only")
     if args.shelf_evidence_dir is not None and args.shelf_evidence_dir.exists():

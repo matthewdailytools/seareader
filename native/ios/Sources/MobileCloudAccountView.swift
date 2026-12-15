@@ -52,6 +52,11 @@ struct MobileCloudAccountView: View {
         .accessibilityIdentifier("cloud-sign-out")
     }
 
+    private var syncScope: some View {
+        Text("同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可逐本上传或下载。", tableName: "MobileCloud")
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     var body: some View {
         let titles = editionTitles
         return Form {
@@ -106,6 +111,7 @@ struct MobileCloudAccountView: View {
                     } label: {
                         Label {
                             Text("使用 WorkOS 登录或注册", tableName: "MobileCloud")
+                                .fixedSize(horizontal: false, vertical: true)
                         } icon: {
                             Image(systemName: "person.badge.key")
                         }
@@ -115,6 +121,8 @@ struct MobileCloudAccountView: View {
                 }
             } header: {
                 Text("账户", tableName: "MobileCloud")
+            } footer: {
+                if cloud.identity == nil { syncScope }
             }
 
             if let message = cloud.message {
@@ -138,7 +146,7 @@ struct MobileCloudAccountView: View {
                 } header: {
                     Text("阅读数据", tableName: "MobileCloud")
                 } footer: {
-                    Text("同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可逐本上传或下载。", tableName: "MobileCloud")
+                    syncScope
                 }
 
                 if !cloud.conflicts.isEmpty {

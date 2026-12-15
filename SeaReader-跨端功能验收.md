@@ -10,6 +10,8 @@ iOS 和 Android 原型在 375 × 667 的 Chrome 视口进入设置和账户页�
 
 Android 15 Pixel 6 模拟器运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-offline-sign-out-only` 通过。Release APK SHA-256 为 `875a3eba3c4583d48fd07525536509308ddff626dc14c85ac26aed858790d8b1`。原生面板在离线退出时恢复登录按钮及同步范围说明，设备凭据在远程请求前清除。另测恢复、撤销、登录页重开和取消。此组使用测试会话，未发起真实注册。
 
+iPhone SE 第三代模拟器 iOS 18.1 运行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --cloud-account-only --maximum-text-size`。第一轮英文设置页在最大辅助字号下未滚动到首屏外的账户入口，测试失败。改为实际滚动并核对可触达性，英文、简体中文、日文三轮均通过。验证了账户页标题、WorkOS 按钮文案及可用性、包含 TXT／EPUB／PDF 和原书说明的本地化文本、无原生登录输入框。Release 可执行文件 SHA-256 为 `f44445c90dd38e68ab90496fc7d7ec68df02cacee75f31cf0669cc0e746a1f30`。此项未打开托管表单。
+
 ## 2026-12-15 iPad 阅读器书签快捷键
 
 运行 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --hardware-keyboard-only`。iPad Pro 11 英寸 M4 模拟器，iOS 18.1，Release 可执行文件 SHA-256 为 `c4714d8aac33436dafe673420d303a22fffc72dcda869e9fc4a17fac1bc87910`，导入样书与源文件摘要一致。

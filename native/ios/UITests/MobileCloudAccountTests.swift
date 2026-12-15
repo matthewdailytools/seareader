@@ -598,9 +598,9 @@ final class MobileCloudAccountTests: XCTestCase {
     func testNativeSettingsShowsWorkOSAsSignInRoute() {
         continueAfterFailure = false
         let locales = [
-            (language: "en", settings: "Settings", account: "Account and Cloud Sync", action: "Sign In or Register with WorkOS"),
-            (language: "zh-Hans", settings: "设置", account: "账户与云同步", action: "使用 WorkOS 登录或注册"),
-            (language: "ja", settings: "設定", account: "アカウントとクラウド同期", action: "WorkOS でサインインまたは登録"),
+            (language: "en", original: "original file", settings: "Settings", account: "Account and Cloud Sync", action: "Sign In or Register with WorkOS"),
+            (language: "zh-Hans", original: "原书", settings: "设置", account: "账户与云同步", action: "使用 WorkOS 登录或注册"),
+            (language: "ja", original: "元ファイル", settings: "設定", account: "アカウントとクラウド同期", action: "WorkOS でサインインまたは登録"),
         ]
         for locale in locales {
             XCTContext.runActivity(named: locale.language) { _ in
@@ -613,13 +613,20 @@ final class MobileCloudAccountTests: XCTestCase {
                 XCTAssertTrue(settings.waitForExistence(timeout: 15), app.debugDescription)
                 settings.tap()
                 let account = app.buttons[locale.account].firstMatch
-                XCTAssertTrue(account.waitForExistence(timeout: 15), app.debugDescription)
+                XCTAssertTrue(app.navigationBars[locale.settings].firstMatch.waitForExistence(timeout: 15))
+                for _ in 0..<6 where !account.isHittable { app.swipeUp() }
+                XCTAssertTrue(account.isHittable, app.debugDescription)
                 account.tap()
                 XCTAssertTrue(app.navigationBars[locale.account].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
                 let workOS = app.buttons["cloud-workos-sign-in"].firstMatch
                 XCTAssertTrue(workOS.waitForExistence(timeout: 10), app.debugDescription)
                 XCTAssertEqual(workOS.label, locale.action)
                 XCTAssertTrue(workOS.isEnabled, app.debugDescription)
+                XCTAssertTrue(workOS.isHittable, app.debugDescription)
+                let scope = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'TXT' AND label CONTAINS 'EPUB' AND label CONTAINS 'PDF'")).firstMatch
+                for _ in 0..<4 where !scope.isHittable { app.swipeUp() }
+                XCTAssertTrue(scope.isHittable, app.debugDescription)
+                XCTAssertTrue(scope.label.contains(locale.original), scope.label)
                 XCTAssertFalse(app.textFields.firstMatch.exists, app.debugDescription)
                 print("APPLE_MULTILINGUAL_NATIVE_WORKOS_LOCALE_PASS \(locale.language)")
             }
