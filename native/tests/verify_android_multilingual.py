@@ -1795,6 +1795,46 @@ def verify_home_shortcuts(adb, assets, *, tablet):
         ui.wait_for(lambda node: node.get("package") == APP and
                     any("HomeHarbor" in label and "TXT" in label for label in ui.labels(node)))
         ui.exact("View", "显示")
+
+        def find_shortcut():
+            ui.shell("input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_F")
+
+        def focused_query(expected=None):
+            ui.wait_for(lambda node: node.get("package") == APP and
+                        node.get("class") == "android.widget.EditText" and node.get("focused") == "true" and
+                        (expected is None or node.get("text") == expected))
+
+        ui.button("Home", "首页")
+        ui.exact("Settings", "设置")
+        find_shortcut()
+        focused_query()
+        ui.shell("input", "text", "NoSuchTitle")
+        focused_query("NoSuchTitle")
+        find_shortcut()
+        focused_query("NoSuchTitle")
+        ui.button("Cancel", "取消")
+        ui.exact("Settings", "设置")
+        find_shortcut()
+        focused_query()
+        ui.shell("input", "text", "Harbor")
+        focused_query("Harbor")
+        ui.shell("input", "keyevent", "KEYCODE_ENTER")
+        ui.exact("View", "显示")
+        find_shortcut()
+        focused_query("Harbor")
+        ui.button("Cancel", "取消")
+        ui.open_book("HomeHarbor", "TXT")
+        def reader_visible():
+            ui.wait_for(lambda node: any(label.startswith(("Reading Tools", "阅读工具"))
+                                         for label in ui.labels(node)))
+
+        reader_visible()
+        find_shortcut()
+        ui.exact("Find in Book", "书内查找")
+        ui.button("Cancel", "取消")
+        reader_visible()
+        print("HOME CTRL+F PASS focus repeat cancel reopen Enter shelf query reader find", flush=True)
+
         for language, scale in (("en", "1.0"), ("zh-Hans", "2.0"), ("ja", "2.0"), ("en", "2.0")):
             ui.shell("am", "force-stop", APP)
             if not tablet and language == "zh-Hans":

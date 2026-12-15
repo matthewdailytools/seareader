@@ -1098,8 +1098,12 @@ class MainActivity : Activity() {
             }
         }
         if (keyCode == KeyEvent.KEYCODE_F && event.hasModifiers(KeyEvent.META_CTRL_ON) &&
-            document != null && currentFocus !is EditText) {
-            if (event.repeatCount == 0) findText()
+            hasWindowFocus() && currentFocus !is EditText && !opening && !importingPreview) {
+            when {
+                document != null -> if (event.repeatCount == 0) findText()
+                tab == 0 || (tab == 1 && shelfSelection == null) -> if (event.repeatCount == 0) search()
+                else -> return super.onKeyShortcut(keyCode, event)
+            }
             return true
         }
         return super.onKeyShortcut(keyCode, event)
@@ -9655,6 +9659,9 @@ class MainActivity : Activity() {
     private fun search() {
         val fromHome = tab == 0
         val input = EditText(this).apply {
+            setSingleLine(true)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH or
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
             hint = getString(if (!fromHome && seriesMode && selectedSeriesKey == null) R.string.library_search_series_hint
                 else R.string.library_search_hint)
             if (!fromHome) setText(query)
@@ -9665,9 +9672,27 @@ class MainActivity : Activity() {
                 showShelf()
             }
         }
-        AlertDialog.Builder(this).setTitle(R.string.library_search).setView(input)
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.library_search).setView(input)
             .setNegativeButton(getString(R.string.cancel), null).setNeutralButton(R.string.clear_query) { _, _ -> applySearch("") }
-            .setPositiveButton(getString(R.string.search)) { _, _ -> applySearch(input.text.toString().trim()) }.show()
+            .setPositiveButton(getString(R.string.search)) { _, _ -> applySearch(input.text.toString().trim()) }.create()
+        input.setOnEditorActionListener { _, action, event ->
+            when {
+                event == null && action == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ->
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                event?.keyCode == KeyEvent.KEYCODE_ENTER || event?.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        dialog.setOnShowListener {
+            input.requestFocus()
+            input.selectAll()
+        }
+        dialog.show()
     }
 
     private fun showGoals() {

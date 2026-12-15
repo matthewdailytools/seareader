@@ -8413,3 +8413,9 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - `python3 -B native/tests/verify_apple_workos.py --original-download` 从原生设置进入账户，使用回环服务提供的已登录会话。iOS 18.1 英文 iPhone SE 第三代 1／1 通过（36.075 秒），日文 iPad Pro 11 英寸 M4 1／1 通过（34.766 秒）。另检查简中文案格式化。
 - 两份同名 TXT 在书架和确认框显示格式、标题及摘要前八位，确认时核对账号。取消 `e0898ccd` 版本后操作仍可用。确认 `e744e6d1` 后只发出一次匹配的原书 GET。核对请求序列、入库标题和原书字节，SHA-256 为 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`。
 - 另用 `native/ios/check.sh` 在独立 iPhone SE 第三代模拟器运行 `-only-testing:SeaReaderTests/MobileCloudSyncTests`，28／28 通过，119.133 秒。覆盖确认后账号已切换、云端原书已恢复成新版本等情况。此次未向真实 WorkOS 提交登录表单。
+
+### Android 首页和书库的 Ctrl+F（2026-12-15 晚）
+
+- Android 15 Pixel 6 与 Pixel Tablet 均使用上文账号专项同一 Release APK `eacea6004427069317efb3ec474947dcedee85f1b3bef4b6e3c83b6e1e2a4bff`。通过系统按键事件在首页打开全库搜索，未点按输入框就直接输入。重复 Ctrl+F 保留查询，取消后可重新打开，回车提交 Harbor。在书库再次按 Ctrl+F 看到已有查询。打开 HomeHarbor 后同一按键触发「书内查找」，取消后回到正文。两台均通过。
+- 另验从首页进入和取消系统文件选择器、导入、旧筛选下搜索全库、外观及设置。手机 411 dp、平板 800 dp 的英文常规字号各 1 轮，手机 320 dp 和平板 800 dp 的简中、日文、英文 200% 字号各 3 轮，共 8／8 通过。
+- 独立复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --home-shortcuts-only`。本轮同一批次的平板书签面板专项出现首行缺失，合并进程退出码为 1。这里仅计入有完整通过记录的首页专项，书签另行复测。

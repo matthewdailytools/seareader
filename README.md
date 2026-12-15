@@ -44,7 +44,7 @@ Apple 可用 `--book-details-only` 复验简体中文、英语和日语界面的
 
 运行 `python3 -B native/tests/verify_android_multilingual.py` 可复跑 Android Release 多语言验收。需要 Android 模拟器、Command-line Tools、Build Tools 35.0.0 及宿主架构对应的 Android 35 Google APIs 和 Android 34 AOSP 系统镜像。默认依次测试 Pixel 6 和 Pixel Tablet，也可用 `--device phone` 或 `--device tablet` 单独运行。指定 `--apk` 可复用同一源码构建的未签名 APK。使用 `--bundle <AAB>` 时，脚本通过 `bundletool` 安装设备拆分包。可用 `--bundletool <可执行文件>` 指定本地工具。脚本在构建前检查所选设备的系统镜像，模拟器数据及配置、测试证书和构建产物均写入单次临时目录并随退出清理。
 
-运行 `python3 -B native/tests/verify_android_multilingual.py --device both --home-shortcuts-only` 复验 Android 首页。使用 API 35 手机与平板模拟器，检查从系统文件选择器取消和导入、旧筛选下搜索全库、书库外观和设置。手机另在 320 dp 宽、200% 字号下切换中日英三种界面。
+运行 `python3 -B native/tests/verify_android_multilingual.py --device both --home-shortcuts-only` 复验 Android 首页。使用 API 35 手机与平板模拟器，检查从系统文件选择器取消和导入、旧筛选下搜索全库、书库外观和设置。手机另在 320 dp 宽、200% 字号下切换中日英三种界面。首页按 Ctrl+F 后直接输入，回车提交。书库再次按 Ctrl+F 保留当前查询，在书内则打开正文查找。
 
 Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goals-only`，可在手机和平板上核对七个本地自然日、连续达标天数及更早的历史目标。Apple 另核对调整每日目标后的冷启动和闰日记录。Android 在进程内切换时区，核对日期边界和未保存的输入。
 
