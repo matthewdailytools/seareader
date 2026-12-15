@@ -364,6 +364,7 @@ document.addEventListener('keydown', event => {
 .mobile-demo .demo-panel.sheet .demo-head { padding:0 0 6px; margin-bottom:8px; }
 .mobile-demo .demo-panel.sheet :is(input,textarea) { box-sizing:border-box; }
 .mobile-demo .demo-panel textarea { width:100%; min-height:72px; margin-top:6px; }
+.mobile-demo .bookmark-feedback { position:absolute; inset:auto 50% 20% auto; transform:translateX(50%); background:var(--ink); color:var(--paper); border-radius:24px; padding:8px 16px; white-space:nowrap; pointer-events:none; }
 .mobile-demo .saved-note { padding-block:10px; border-top:1px solid var(--line); }
 .mobile-demo .saved-note p { white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 8px; }
 .mobile-demo .saved-note .demo-actions { justify-content:space-between; }
@@ -657,15 +658,27 @@ document.addEventListener('keydown', event => {
   function select(key,label,choices,selected=state[key]) {
     return '<label>'+label+' <select data-setting="'+key+'">'+choices.map(choice=>'<option '+(selected===choice?'selected':'')+'>'+escape(choice)+'</option>').join('')+'</select></label>';
   }
-  function savedNotes(book) {
-    return chapters.map((_,i)=>{
-      const page=i+1, note=state.note[book.id+':'+page];
-      if (!note?.trim()) return '';
+  function annotationRows(book) {
+    const term=(book.markQuery||'').trim().normalize().toLocaleLowerCase();
+    const rows=chapters.map((chapter,i)=>{
+      const page=i+1, key=book.id+':'+page, note=state.note[key]||'';
+      const marked=state.mark[key] && book.markFilter!=='笔记';
+      const annotated=note.trim() && book.markFilter!=='书签';
+      if (!marked && !annotated) return '';
+      if (![chapter,excerpts[i],note].some(text=>text.normalize().toLocaleLowerCase().includes(term))) return '';
       const id='data-id="'+page+'"';
-      return '<section class="saved-note"><p>'+escape(note)+'</p><div class="demo-actions">'+
-        button('jump','第 '+page+' 页',id)+button('copy-note','复制摘录',id+' aria-label="复制摘录，第 '+page+' 页"')+
+      return '<section class="saved-note"><strong>'+chapter+'</strong><p>'+escape(excerpts[i])+'</p>'+
+        (annotated?'<p>'+escape(note)+'</p>':'')+'<div class="demo-actions">'+
+        button('jump',(marked?'书签 · ':'')+'第 '+page+' 页',id)+
+        (annotated?button('copy-note','复制摘录',id+' aria-label="复制摘录，第 '+page+' 页"'):'')+
         '</div><div role="status"></div></section>';
     }).join('');
+    return rows || '<p role="status">'+(term?'没有匹配的标注':'暂无'+(book.markFilter==='全部标注'?'标注':book.markFilter||'标注'))+'</p>';
+  }
+  function toggleBookmark(book) {
+    const key=book.id+':'+book.page;
+    state.mark[key]=!state.mark[key];
+    return state.mark[key];
   }
   async function copyNote(book,page,btn) {
     const status=btn.closest('.saved-note').querySelector('[role="status"]');
@@ -702,8 +715,10 @@ document.addEventListener('keydown', event => {
     } else if (title==='书签与标注') {
       body=button('mark',state.mark[book.id+':'+book.page]?'移除当前书签':'添加当前书签')+
         '<label>当前页笔记 <textarea data-setting="note">'+escape(state.note[book.id+':'+book.page]||'')+'</textarea></label>'+
-        (mobile?'<div data-notes>'+savedNotes(book)+'</div>':'')+
-        Object.keys(state.mark).filter(key=>key.startsWith(book.id+':')&&state.mark[key]).map(key=>'<p>'+button('jump','书签 · 第 '+key.split(':')[1]+' 页','data-id="'+key.split(':')[1]+'"')+'</p>').join('');
+        (mobile?'<div class="demo-actions">'+select('markFilter','标注类型',['全部标注','书签','笔记'],book.markFilter||'全部标注')+
+          '<input type="search" data-mark-query aria-label="搜索摘录或笔记" placeholder="搜索摘录或笔记" value="'+escape(book.markQuery||'')+'"></div>'+
+          '<div data-notes>'+annotationRows(book)+'</div>':
+        Object.keys(state.mark).filter(key=>key.startsWith(book.id+':')&&state.mark[key]).map(key=>'<p>'+button('jump','书签 · 第 '+key.split(':')[1]+' 页','data-id="'+key.split(':')[1]+'"')+'</p>').join(''));
     } else if (title==='OCR' || title==='翻译') {
       body='<p>当前页 · '+escape(book.title)+'</p>'+button('result',title==='OCR'?'识别此页':'翻译示例选区')+
         (state.result?'<p><output>'+escape(state.result)+'</output></p>':'')+'<p class="demo-status">示例结果。设备端使用相应模型。</p>';
@@ -976,6 +991,7 @@ document.addEventListener('keydown', event => {
       case 'previous': turn(book.page-pages());break;
       case 'next': turn(book.page+pages());break;
       case 'panel':
+        if (value==='书签与标注') {book.markFilter='全部标注';book.markQuery='';}
         if (platform!=='mac' && value==='目录' && canDock()) {
           directoryOpen[platform]=!isDocked() || !!state.panel;
           state.panel='';
@@ -986,7 +1002,7 @@ document.addEventListener('keydown', event => {
       case 'jump': turn(number,true);state.panel='';break;
       case 'return': revisit(false);break;
       case 'forward': revisit(true);break;
-      case 'mark': state.mark[book.id+':'+book.page]=!state.mark[book.id+':'+book.page];break;
+      case 'mark': toggleBookmark(book);break;
       case 'copy-note': copyNote(book,number,btn);return;
       case 'finish': if(book.finished){book.finished=0;book.reread=(book.reread||0)+1;book.page=1;}else{book.finished=1;}break;
       case 'want': book.want=!book.want;break;
@@ -1026,11 +1042,12 @@ document.addEventListener('keydown', event => {
     if(kind==='search') updateSearch(el);
     if(kind==='subscribe') state.feedDraft=el.value;
     if(kind==='find') active().findDraft=el.value;
-    if(el.dataset.setting==='note') {
+    if(el.dataset.setting==='note' || el.hasAttribute('data-mark-query')) {
       const book=active();
-      state.note[book.id+':'+book.page]=el.value;
+      if (el.hasAttribute('data-mark-query')) book.markQuery=el.value;
+      else state.note[book.id+':'+book.page]=el.value;
       const notes=area.querySelector('[data-notes]');
-      if (notes) notes.innerHTML=savedNotes(book);
+      if (notes) notes.innerHTML=annotationRows(book);
     }
   });
   area.addEventListener('submit',event=>{
@@ -1079,6 +1096,11 @@ document.addEventListener('keydown', event => {
     }
     const key=el.dataset.setting;
     if(!key||key==='note')return;
+    if(key==='markFilter'){
+      active().markFilter=el.value;
+      area.querySelector('[data-notes]').innerHTML=annotationRows(active());
+      return;
+    }
     if(key==='directory'){
       directoryOpen[platform]=el.value==='固定';
       state.panel=directoryOpen[platform]?'':'目录';
@@ -1124,6 +1146,33 @@ document.addEventListener('keydown', event => {
     if(platform!=='windows' && state.full && !document.fullscreenElement){state.full=false;render();}
   });
   document.addEventListener('keydown',event=>{
+    const bookmarkKey=platform==='ios'?event.metaKey&&!event.ctrlKey:platform==='android'&&event.ctrlKey&&!event.metaKey;
+    if (bookmarkKey && active() && event.key.toLowerCase()==='d' && !event.altKey && !event.isComposing &&
+        !event.target.matches('input,textarea,select,[contenteditable]') && !area.querySelector('dialog[open]')) {
+      event.preventDefault();
+      if (event.repeat) return;
+      const book=active();
+      if (state.panel) {
+        if (!event.shiftKey || state.panel!=='书签与标注' || book.markFilter!=='书签') return;
+        state.panel='';
+      } else if (event.shiftKey) {
+        state.panel='书签与标注';
+        book.markFilter='书签';
+        book.markQuery='';
+      } else {
+        const reading=area.querySelector('.demo-reading');
+        reading.querySelector('.bookmark-feedback')?.remove();
+        const notice=document.createElement('output');
+        notice.className='bookmark-feedback';
+        reading.append(notice);
+        notice.textContent=toggleBookmark(book)?'已添加书签':'已移除书签';
+        setTimeout(()=>notice.remove(),2000);
+        return;
+      }
+      render();
+      if (state.panel) area.querySelector('[data-action="mark"]').focus();
+      return;
+    }
     if (active() && !state.panel && !event.target.matches('input,select,textarea') && !event.shiftKey && !event.ctrlKey) {
       const keys=platform==='ios' && event.metaKey && !event.altKey ? ['[',']'] :
         platform==='android' && event.altKey && !event.metaKey ? ['PageUp','PageDown'] : [];
