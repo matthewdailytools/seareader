@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 iPad 标注修复后完整复验
+
+`python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 退出码 0。iPad Pro 11 英寸 M4 模拟器 Release 可执行文件 SHA-256 为 `b9610b3486644ff7f5089773481dd691f1c0ee0a4cadebfb050f35c262e65e49`。12 份原书入库哈希匹配，六种语言 TXT 和 EPUB 均通过双页阅读、翻页、第二章、末段和冷重开。繁中 Big5 及阿拉伯文的 TXT 均恢复第 9–10／10 页，EPUB 均恢复第 7–8／8 页，日文竖排 EPUB 恢复第 7–8／8 页及原书页标 23。标准和辅助字号书架检查通过。日文界面 TXT、EPUB 两项均通过按钮尺寸、选字标注、重开、左滑删除和再次重开。
+
 ## 2026-12-16 iPhone SE 标注修复后完整复验
 
 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 退出码 0。第三代 iPhone SE 模拟器的 Release 可执行文件 SHA-256 为 `7c52e8f5972ad29e7c7c3e4cd69b7a64bcbf8c946ab207f660df6de45ff86681`。系统入库哈希、六种语言 TXT 与 EPUB 的翻页、第二章、末段和冷重开 12／12。繁中 Big5 TXT 与 EPUB 恢复第 20／20、16／16 页，日文竖排 EPUB 恢复第 16／16 页及原书页标 23，阿拉伯文 TXT 与 EPUB 恢复第 25／25、20／20 页。标准和辅助字号三种书架外观、英文 TXT 与 EPUB 触屏标注和按钮尺寸检查均通过。
