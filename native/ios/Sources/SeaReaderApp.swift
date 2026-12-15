@@ -253,7 +253,7 @@ private struct MobileShelf: View {
     @State private var homeList: HomeList?
     @State private var homeListSelection: MobileBook?
     @State private var homeQuery = ""
-    @FocusState private var homeSearchFocused: Bool
+    @State private var homeSearchPresented = false
     @SceneStorage("mobileLibrarySearch") private var search = ""
     @State private var librarySearchPresented = false
     @SceneStorage("mobileShelfFilter") private var shelfFilter = MobileShelfFilter.all
@@ -519,6 +519,14 @@ private struct MobileShelf: View {
         shelfFocusRequest = request.focus
     }
 
+    private var homeSearchShortcut: KeyboardShortcut? {
+        // The Home tab stays mounted underneath sheets and the full-screen reader.
+        guard selectedTab == 0, reader == nil, homeList == nil, homeListSelection == nil,
+              !settings, pickerDismissed, !working, library.error == nil,
+              showingDetails == nil, editingDetails == nil, finishDateBook == nil else { return nil }
+        return KeyboardShortcut("f")
+    }
+
     private var shelfContent: some View {
         TabView(selection: $selectedTab) {
             NavigationStack {
@@ -542,6 +550,7 @@ private struct MobileShelf: View {
                             homeQuery = ""
                             homeList = .search
                         }
+                        .keyboardShortcut(homeSearchShortcut)
                         .accessibilityIdentifier("home-search")
                     }
                     ToolbarItemGroup(placement: .topBarTrailing) {
@@ -633,6 +642,7 @@ private struct MobileShelf: View {
             }
         }
         .sheet(item: $homeList, onDismiss: {
+            homeSearchPresented = false
             homeQuery = ""
             if let book = homeListSelection {
                 homeListSelection = nil
@@ -736,6 +746,30 @@ private struct MobileShelf: View {
         }
     }
 
+    // SwiftUI's onAppear can run before the sheet owns the keyboard. Activate the
+    // system search controller just once, when the sheet has finished appearing.
+    private struct HomeSearchActivation: UIViewControllerRepresentable {
+        let activate: () -> Void
+
+        final class Controller: UIViewController {
+            var activate: (() -> Void)?
+
+            override func viewDidAppear(_ animated: Bool) {
+                super.viewDidAppear(animated)
+                activate?()
+                activate = nil
+            }
+        }
+
+        func makeUIViewController(context: Context) -> Controller {
+            let controller = Controller()
+            controller.activate = activate
+            return controller
+        }
+
+        func updateUIViewController(_ controller: Controller, context: Context) {}
+    }
+
     // Search the whole library without disturbing the Library tab's collection, query or scroll position.
     private func homeBookList(_ mode: HomeList) -> some View {
         let searching = mode == .search
@@ -764,10 +798,13 @@ private struct MobileShelf: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        .searchable(text: $homeQuery, placement: .navigationBarDrawer(displayMode: .always),
-                                    prompt: "书名或作者")
-                        .searchFocused($homeSearchFocused)
-                        .onAppear { homeSearchFocused = true }
+                        .searchable(text: $homeQuery, isPresented: $homeSearchPresented,
+                                    placement: .navigationBarDrawer(displayMode: .always), prompt: "书名或作者")
+                        .background {
+                            HomeSearchActivation { homeSearchPresented = true }
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                 } else {
                     list
                 }

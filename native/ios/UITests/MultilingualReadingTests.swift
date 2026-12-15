@@ -317,12 +317,6 @@ final class MultilingualReadingTests: XCTestCase {
             item.tap()
         }
         func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
-        func openSearch() -> XCUIElement {
-            tap(button("home-search"))
-            let field = app.searchFields.firstMatch
-            XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
-            return field
-        }
         for name in ["清透浅色", "暖纸书房", "跟随系统", "墨色夜读"] {
             tap(button("home-appearance"))
             tap(button(name))
@@ -345,19 +339,7 @@ final class MultilingualReadingTests: XCTestCase {
         tap(button("收藏"))
         XCTAssertTrue(app.navigationBars["收藏"].waitForExistence(timeout: 10), app.debugDescription)
         tap(button("首页"))
-        let field = openSearch()
-        tap(field)
-        field.typeText("NoHit123")
-        XCTAssertTrue(app.staticTexts["没有匹配的书籍"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
-        // In compact layouts the focused search field takes over the navigation bar.
-        if !button("关闭").isHittable { tap(button("取消")) }
-        tap(button("关闭"))
-        let next = openSearch()
-        tap(next)
-        next.typeText("harbor reading")
-        let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
-                                                      "home-result-", "Harbor Reading Log")).firstMatch
-        tap(result)
+        openHarborFromHome(app, firstSearchByTouch: true)
         XCTAssertTrue(button("阅读进度").waitForExistence(timeout: 15), app.debugDescription)
         if !button("返回").isHittable { tap(button("阅读工具")) }
         tap(button("返回"))
@@ -365,6 +347,34 @@ final class MultilingualReadingTests: XCTestCase {
         tap(button("书库"))
         XCTAssertTrue(app.navigationBars["收藏"].waitForExistence(timeout: 10), app.debugDescription)
         print("APPLE_HOME_ACTIONS_PASS")
+    }
+
+    private func openHarborFromHome(_ app: XCUIApplication, firstSearchByTouch: Bool) {
+        let searchButton = app.buttons["home-search"].firstMatch
+        XCTAssertTrue(searchButton.waitForExistence(timeout: 10), app.debugDescription)
+        if firstSearchByTouch { searchButton.tap() }
+        else { app.typeKey("f", modifierFlags: .command) }
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        // Type without a tap so that the test also checks the initial focus.
+        field.typeText("NoHit123")
+        XCTAssertTrue(app.staticTexts["没有匹配的书籍"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        app.typeKey("f", modifierFlags: .command)
+        XCTAssertEqual(field.value as? String, "NoHit123", "Command-F reset the active search")
+        // In compact layouts the focused search field takes over the navigation bar.
+        let close = app.buttons["关闭"].firstMatch
+        if !close.isHittable { app.buttons["取消"].firstMatch.tap() }
+        XCTAssertTrue(close.waitForExistence(timeout: 10), app.debugDescription)
+        close.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), app.debugDescription)
+
+        app.typeKey("f", modifierFlags: .command)
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        field.typeText("harbor reading")
+        let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                      "home-result-", "Harbor Reading Log")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10), app.debugDescription)
+        result.tap()
     }
 
     func requestShelfDirectory(_ key: String) throws -> URL {
@@ -2140,9 +2150,7 @@ final class MultilingualReadingTests: XCTestCase {
             element.tap()
         }
 
-        tap(app.buttons["书库"].firstMatch)
-        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                            "Harbor Reading Log", "EPUB")).firstMatch)
+        openHarborFromHome(app, firstSearchByTouch: false)
         let progress = app.buttons["阅读进度"].firstMatch
         XCTAssertTrue(progress.waitForExistence(timeout: 20))
         let stable = NSPredicate { _, _ in (progress.value as? String)?.contains("共") == true }

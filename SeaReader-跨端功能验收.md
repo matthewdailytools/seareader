@@ -8419,3 +8419,10 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - Android 15 Pixel 6 与 Pixel Tablet 均使用上文账号专项同一 Release APK `eacea6004427069317efb3ec474947dcedee85f1b3bef4b6e3c83b6e1e2a4bff`。通过系统按键事件在首页打开全库搜索，未点按输入框就直接输入。重复 Ctrl+F 保留查询，取消后可重新打开，回车提交 Harbor。在书库再次按 Ctrl+F 看到已有查询。打开 HomeHarbor 后同一按键触发「书内查找」，取消后回到正文。两台均通过。
 - 另验从首页进入和取消系统文件选择器、导入、旧筛选下搜索全库、外观及设置。手机 411 dp、平板 800 dp 的英文常规字号各 1 轮，手机 320 dp 和平板 800 dp 的简中、日文、英文 200% 字号各 3 轮，共 8／8 通过。
 - 独立复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --home-shortcuts-only`。本轮同一批次的平板书签面板专项出现首行缺失，合并进程退出码为 1。这里仅计入有完整通过记录的首页专项，书签另行复测。
+
+### iOS 首页 ⌘F 和搜索面板首次聚焦（2026-12-15 晚）
+
+- 首轮不再代替用户点按搜索框后，iPad 外接键盘专项和 iPhone、iPad 从首页导入后的搜索均在首次输入 `NoHit123` 时报告输入框无焦点。只在首页响应 ⌘F，并在系统面板显示完成后激活一次原生搜索。已打开搜索、阅读器、设置或文件选择器时不重新触发首页操作。
+- iOS 18.1 模拟器 Release 可执行文件 SHA-256 `352cba6310aa961d648841624314e301f42d057fc05877b2b4b8e646ad2a7172`。沿用不点输入框的测试，iPad Pro 11 英寸 M4 键盘专项 38.044 秒，iPhone 16 Pro 首页 160.040 秒，iPad 首页 101.480 秒，**3／3 通过**。使用系统模拟按键，无实体键盘。
+- 首次直接输入无结果词，重复 ⌘F 保留查询。关闭后再次 ⌘F，直接键入 `harbor reading` 并打开英文书。iPad 键盘专项核对正文查找。两台首页专项经系统文件选择器导入英文与韩文 EPUB，切换外观与分类后跨分类搜索，返回后核对两本原件 SHA-256 和临时副本清理。
+- 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --hardware-keyboard-only` 以及 `python3 -B native/tests/verify_apple_multilingual.py --device both --home-actions-only`。
