@@ -32,6 +32,8 @@ Android Release 仪器测试使用下文的验收脚本，或在 `scripts/with-s
 
 Apple 可用 `--files-import-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 从书库通过系统「文件」选择器一次选中十二份多语言样书。导入后逐本核对库内副本的 SHA-256 和书目数量，确认提供方原文件未变，应用临时目录没有遗留样书副本。iOS 18.1 模拟器上遇到过本地文件提供方报错 -1005、部分已选文件未交给应用的情况，测试仍要求十二份全部入库。
 
+用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --import-visibility-only` 复验 iOS 书库导入，平板用 `--device ipad`。从手工排序的书库切到收藏并筛选 TXT，先取消选择，再只打开坏书，最后混选正常 EPUB、改名副本和坏书。检查筛选、成功和失败提示、新书位置、原件和临时副本。Android 可用 `python3 -B native/tests/verify_android_multilingual.py --device phone --mixed-files-import-only` 复验搜索无结果、TXT 筛选、混合导入和去重。系统分享另用 `--mixed-files-share-only`。
+
 用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --home-actions-only` 复验 iOS 首页。平板改用 `--device ipad`。测试从首页取消一次导入，重新打开选择器导入英文和韩文 EPUB，核对处理数量、书库外观、重启、跨分类搜索和阅读返回。用 `--home-resume-only` 另测续读卡与全部在读列表。
 
 Apple 可用 `--book-details-only` 复验简体中文、英语和日语界面的书目保存失败及重试。脚本只在新建的模拟器里暂时阻断书库索引写入，核对原表单里的书名和作者仍可编辑，恢复写入后用同一表单保存。

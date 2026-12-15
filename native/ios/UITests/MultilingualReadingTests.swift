@@ -172,6 +172,95 @@ final class MultilingualReadingTests: XCTestCase {
         print("APPLE_MULTILINGUAL_BATCH_SHELF_PASS")
     }
 
+    private func selectBooksInFiles(_ app: XCUIApplication, files: [String]) {
+        func tap(_ element: XCUIElement, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), app.debugDescription, line: line)
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        func fileCell(_ name: String) -> XCUIElement {
+            // Files can hide extensions or still be loading while we scroll.
+            let stem = (name as NSString).deletingPathExtension
+            return app.cells.containing(NSPredicate(format: "label IN %@", [name, stem])).firstMatch
+        }
+        // Reopening the picker can restore the last folder or its parent.
+        let folder = app.cells.containing(.staticText, identifier: "Exchange Fixtures").firstMatch
+        let books = app.cells.containing(.staticText, identifier: "Multilingual Books").firstMatch
+        if let first = files.first, !fileCell(first).waitForExistence(timeout: 3) {
+            if !books.exists {
+                if !folder.exists {
+                    let browse = app.tabBars.buttons.matching(NSPredicate(format: "label IN %@", ["Browse", "浏览"])).firstMatch
+                    if browse.exists && !browse.isSelected { browse.tap() }
+                    if !folder.exists {
+                        tap(app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@",
+                            ["On My iPhone", "On My iPad", "我的iPhone", "我的iPad"])).firstMatch)
+                    }
+                }
+                tap(folder)
+            }
+            tap(books)
+        }
+        for name in files {
+            let choice = fileCell(name)
+            for _ in 0..<3 where !choice.isHittable { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(choice.isHittable, "\(name) is unavailable in Files. \(app.debugDescription)")
+            let alreadySelected = choice.isSelected
+            // The first tap while Files is decelerating can just stop the scroll.
+            for _ in 0..<2 where !choice.isSelected {
+                choice.tap()
+                if choice.wait(for: \.isSelected, toEqual: true, timeout: 2) { break }
+            }
+            XCTAssertTrue(choice.isSelected, "Files did not select \(name)")
+            print("APPLE_MULTILINGUAL_FILES_CHOICE \(name) enabled=\(choice.isEnabled) before=\(alreadySelected) selected=\(choice.isSelected)")
+        }
+        let selected = app.cells.allElementsBoundByIndex.filter(\.isSelected).map(\.label)
+        print("APPLE_MULTILINGUAL_FILES_VISIBLE_SELECTION \(selected)")
+        tap(app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开", "Copy", "拷贝"])).firstMatch)
+    }
+
+    func testFilteredLibraryImport() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO", "-mobileLibrarySort", "manual"]
+        app.launch()
+        func button(_ id: String) -> XCUIElement { app.buttons[id].firstMatch }
+        func tap(_ element: XCUIElement, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 12), app.debugDescription, line: line)
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        func verifyFilter(_ value: String, shelf: String, line: UInt = #line) {
+            XCTAssertTrue(app.navigationBars[shelf].waitForExistence(timeout: 12), app.debugDescription, line: line)
+            let predicate = NSPredicate(format: "identifier == %@ AND value == %@", "library-format-filter", value)
+            XCTAssertTrue(app.buttons.matching(predicate).firstMatch.waitForExistence(timeout: 8),
+                          app.debugDescription, line: line)
+        }
+        func select(_ names: [String]) {
+            tap(button("导入文件"))
+            selectBooksInFiles(app, files: names.map { $0 + "-EPUB.epub" })
+        }
+        tap(button("书库"))
+        if button("library-shelf-filter").exists { tap(button("library-shelf-filter")) }
+        tap(button("收藏"))
+        tap(button("library-format-filter"))
+        tap(button("TXT"))
+        verifyFilter("TXT", shelf: "收藏")
+        tap(button("导入文件"))
+        tap(app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch)
+        verifyFilter("TXT", shelf: "收藏")
+        select(["Broken"])
+        let error = app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Broken-EPUB.epub")).firstMatch
+        XCTAssertTrue(error.waitForExistence(timeout: 15), app.debugDescription)
+        tap(app.alerts.buttons["好"].firstMatch)
+        verifyFilter("TXT", shelf: "收藏")
+        select(["Broken", "en", "Renamed"])
+        XCTAssertTrue(error.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(error.label.contains("《Harbor Reading Log》已在书库中。"), error.label)
+        tap(app.alerts.buttons["好"].firstMatch)
+        verifyFilter("全部格式", shelf: "书库")
+        let title = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Harbor Reading Log")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10) && title.isHittable, app.debugDescription)
+        print("APPLE_MULTILINGUAL_FILTERED_IMPORT_PASS")
+    }
+
     func testSystemFilesBatchImport() throws {
         continueAfterFailure = false
         let fromHome = ProcessInfo.processInfo.environment["SEAREADER_TEST_HOME_IMPORT"] == "1"

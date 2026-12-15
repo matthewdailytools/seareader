@@ -8198,3 +8198,10 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 
 - 复用上节 `4d537e14` 的签名包，另启全新 Pixel 6 API 35 模拟器。复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone --mixed-files-share-only`。在系统文件管理器两次全选 5 份文件，经分享面板送入 SeaReader。两轮均提示 3 本书，并列出 `truncated.epub` 及损坏原因，改名的 Big5 TXT 未增加书目。
 - 首次分享后跳到 Big5 繁中 TXT 第 15／15 页。再次分享后结束进程，冷启动重开仍为 15／15，末段包含“繁體中文舊編碼終點。”。仪器核对书库恰有 3 本，繁中 TXT、日文和阿拉伯文 EPUB 原件 SHA-256 均一致。临时证书、样书、构建和模拟器已回收。
+
+### iOS 导入后的筛选、部分失败与书卡定位（2026-12-15）
+
+- 书库内成功导入后显示全部格式和分类，关闭搜索和选书状态，保留排序。单书显示书名，重复内容按书目去重，多本有重复时同时显示文件数和书目数。混合失败的系统文件选择或拖放同时列出成功和错误，取消与全部失败保留原筛选。通过分享扩展送达的书目也可定位，原有分享错误横幅保留。首页选择文件不会重置书库独立的筛选条件。
+- 首先在 iPhone SE 18.1 用一份英文 TXT 验证。随后改为手工排序的 11 本书，发现混合导入后目标书卡顶部在屏幕下方 796 pt 处。两次定位尝试都未通过。改为在新网格已有可见书目、错误提示关闭时按书目 ID 定位。最终模拟器 Release 主程序 SHA-256 `2e08f5505b72472894d0db4645540aa637233e5efc5e5842a6c1d5dadc26a816`。
+- 复跑 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --import-visibility-only`，平板改用 `--device ipad`。iPhone SE 第三代和 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器均通过。从收藏筛选 TXT，取消选择及只选损坏 EPUB 后仍为收藏和 TXT。再经系统文件选择器选入正常英文 EPUB、改名副本和损坏文件。核对同一提示含成功的书名与失败文件名，关闭后回到全部格式，末尾的 Harbor Reading Log 可直接点击。11 本预置书和 1 本新增书的 SHA-256 全部符合预期，三份提供方原件未变，应用临时目录没有遗留副本。此项只经选择器添加一份唯一新书。
+- 临时签名 iPhone 16 Pro 18.1 Debug，`native/ios/check.sh` 的 MobileCloudSyncTests 25／25、MobileLibraryTests 60／61 通过，0 失败，未提供可选 KindleGen 混合样本跳过 1 项。含共享批次重试、Big5 重复导入后保留位置、部分失败和拖放去重。单测在最后一次滚动时机调整前运行，最终定位由 Release 界面复验。

@@ -220,6 +220,7 @@ private struct MobileShelf: View {
     @State private var pickedBooks: [URL] = []
     @State private var pickerDismissed = true
     @State private var importReceipt: String?
+    @State private var importedBookToReveal: String?
     @State private var working = false
     @State private var settings = false
     private enum HomeList: String, Identifiable {
@@ -594,11 +595,14 @@ private struct MobileShelf: View {
             if let importReceipt {
                 Text(importReceipt)
                     .font(.callout)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
                     .padding(.vertical, 10).padding(.horizontal, 16)
-                    .background(.regularMaterial, in: Capsule())
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .padding(.horizontal, 16)
                     .padding(.bottom, 64)
                     .allowsHitTesting(false)
-                    .task {
+                    .task(id: importReceipt) {
                         AccessibilityNotification.Announcement(importReceipt).post()
                         do { try await Task.sleep(for: .seconds(5)) } catch { return }
                         self.importReceipt = nil
@@ -811,6 +815,34 @@ private struct MobileShelf: View {
         importing = true
     }
 
+    private func showAllBooks() {
+        librarySearchPresented = false
+        shelfFilter = .all
+        search = ""
+        seriesID = nil
+        seriesOverviewSearch = ""
+        shelfSelection = nil
+        if !shelfFormatKey.isEmpty {
+            shelfFormatKey = ""
+            libraryBookAtTop = nil
+        }
+        selectedTab = 1
+    }
+
+    private func finishImport(_ imported: [MobileBook], opening: Bool = false, shared: Bool = false) {
+        guard let summary = MobileLibrary.importSummary(imported) else { return }
+        // Importing from Home must not change the Library tab's independent filters.
+        if selectedTab == 1 || shared {
+            showAllBooks()
+            importedBookToReveal = opening ? nil : imported.first?.id
+        }
+        if !shared, let failures = library.error {
+            library.error = summary + "\n" + failures
+        } else if !opening {
+            importReceipt = summary
+        }
+    }
+
     private func importPickedBooks() {
         // The delegate can deliver its URLs before or after the sheet is dismissed.
         // Wait for both events before showing a single book or an import error.
@@ -826,17 +858,16 @@ private struct MobileShelf: View {
             if urls.count == 1, let source = urls.first {
                 do {
                     let imported = try await library.importFileForReading(source)
-                    if openAfterSingleImport, reader == nil {
+                    let opening = openAfterSingleImport && reader == nil
+                    finishImport([imported.book], opening: opening)
+                    if opening {
                         openBook(imported.book, preparedText: imported.preparedText)
                     }
                 } catch {
                     library.error = MobileLibrary.importError(error, source: source)
                 }
             } else {
-                let imported = await library.importFiles(urls)
-                if imported.count == urls.count {
-                    importReceipt = String(localized: "已处理 \(imported.count) 份文件")
-                }
+                finishImport(await library.importFiles(urls))
             }
         }
     }
@@ -844,23 +875,14 @@ private struct MobileShelf: View {
     private func importSharedBooks() {
         guard let directory = ShareInbox.directory else { return }
         Task {
-            if await library.importSharedBatches(in: directory), reader == nil { selectedTab = 1 }
+            let imported = await library.importSharedBatches(in: directory)
+            if reader == nil { finishImport(imported, shared: true) }
         }
     }
 
     @ViewBuilder private var homeShelfHeading: some View {
         let heading = Text("书架").font(.headline).accessibilityAddTraits(.isHeader)
-        let browse = Button {
-            shelfFilter = .all
-            search = ""
-            seriesID = nil
-            seriesOverviewSearch = ""
-            if !shelfFormatKey.isEmpty {
-                shelfFormatKey = ""
-                libraryBookAtTop = nil
-            }
-            selectedTab = 1
-        } label: {
+        let browse = Button(action: showAllBooks) {
             Text("查看书库")
                 .font(.subheadline)
                 .frame(minHeight: 44)
@@ -1068,7 +1090,11 @@ private struct MobileShelf: View {
                 }
                 .onDrop(of: MobileLibrary.dropContentTypes, isTargeted: $shelfDropTargeted) { providers in
                     guard !working else { return false }
-                    working = library.startDropImport(providers) { working = false }
+                    importReceipt = nil
+                    working = library.startDropImport(providers) { imported in
+                        working = false
+                        finishImport(imported)
+                    }
                     return working
                 }
             }
@@ -1138,14 +1164,28 @@ private struct MobileShelf: View {
                     }
             }
         } else {
-            ScrollView {
-                bookshelf(books, tab: 1,
-                          isFiltered: shelfFilter != .all || shelfFormat != nil || !search.isEmpty,
-                          showArrivals: shelfFilter == .all, rows: shelfRows,
-                          showsBookActions: true).padding(20)
+            // Wait for the new grid to be laid out and any partial-failure alert to close.
+            let reveal = working || library.error != nil || reader != nil || visibleLibraryBookIDs.isEmpty
+                ? nil : importedBookToReveal
+            ScrollViewReader { scroll in
+                ScrollView {
+                    bookshelf(books, tab: 1,
+                              isFiltered: shelfFilter != .all || shelfFormat != nil || !search.isEmpty,
+                              showArrivals: shelfFilter == .all, rows: shelfRows,
+                              showsBookActions: true).padding(20)
+                }
+                .scrollPosition(id: $libraryBookAtTop, anchor: .top)
+                .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.25) { visibleLibraryBookIDs = $0 }
+                .task(id: reveal) {
+                    guard let id = reveal else { return }
+                    await Task.yield()
+                    guard !Task.isCancelled, importedBookToReveal == id else { return }
+                    if selectedTab == 1, books.contains(where: { $0.id == id }) {
+                        scroll.scrollTo(id, anchor: .center)
+                    }
+                    importedBookToReveal = nil
+                }
             }
-            .scrollPosition(id: $libraryBookAtTop, anchor: .top)
-            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.25) { visibleLibraryBookIDs = $0 }
         }
     }
 
@@ -1482,6 +1522,7 @@ private struct MobileShelf: View {
                                 .accessibilityLabel("《\(book.title)》的操作")
                             }
                         }
+                        .id(book.id)
                     }
                 }
                 .scrollTargetLayout()

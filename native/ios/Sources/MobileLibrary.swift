@@ -503,7 +503,7 @@ final class MobileLibrary: ObservableObject {
     }
 
     @discardableResult
-    func startDropImport(_ providers: [NSItemProvider], onCompletion: @escaping () -> Void) -> Bool {
+    func startDropImport(_ providers: [NSItemProvider], onCompletion: @escaping ([MobileBook]) -> Void) -> Bool {
         guard !providers.isEmpty else { return false }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         do {
@@ -535,15 +535,16 @@ final class MobileLibrary: ObservableObject {
         }
         group.notify(queue: .main) {
             Task { @MainActor in
+                var imported: [MobileBook] = []
                 defer {
                     try? FileManager.default.removeItem(at: root)
-                    onCompletion()
+                    onCompletion(imported)
                 }
                 var errors: [String] = []
                 for (index, result) in results.enumerated() {
                     switch result {
                     case .success(let url):
-                        do { _ = try await self.importFile(url) }
+                        do { imported.append(try await self.importFile(url)) }
                         catch { errors.append(Self.importError(error, source: url)) }
                     case .failure(let error):
                         errors.append(String(localized: "\(names[index])：\(error.localizedDescription)"))
@@ -561,6 +562,16 @@ final class MobileLibrary: ObservableObject {
         String(localized: "\(source.lastPathComponent)：\(error.localizedDescription)")
     }
 
+    static func importSummary(_ imported: [MobileBook]) -> String? {
+        guard let first = imported.first else { return nil }
+        let distinct = Set(imported.map(\.id)).count
+        if distinct == 1 { return String(localized: "《\(first.title)》已在书库中。") }
+        if distinct < imported.count {
+            return String(localized: "已处理 \(imported.count) 份文件，共 \(distinct) 本书")
+        }
+        return String(localized: "已处理 \(imported.count) 份文件")
+    }
+
     private func importBatch(_ sources: [URL]) async -> ([MobileBook], [String]) {
         var imported: [MobileBook] = []
         var errors: [String] = []
@@ -571,20 +582,19 @@ final class MobileLibrary: ObservableObject {
         return (imported, errors)
     }
 
-    func importSharedBatches(in directory: URL) async -> Bool {
+    func importSharedBatches(in directory: URL) async -> [MobileBook] {
         guard !importingSharedBooks, indexLoadError == nil,
-              let batches = try? ShareInbox.batches(in: directory), !batches.isEmpty else { return false }
+              let batches = try? ShareInbox.batches(in: directory), !batches.isEmpty else { return [] }
         importingSharedBooks = true
         defer { importingSharedBooks = false }
-        var addedBooks = false
+        var imported: [MobileBook] = []
         var failures: [String] = []
         for batch in batches {
             do {
                 for source in try ShareInbox.files(in: batch) {
                     try Task.checkCancellation()
                     do {
-                        try await importFile(source)
-                        addedBooks = true
+                        imported.append(try await importFile(source))
                     } catch let cancellation as CancellationError {
                         throw cancellation
                     } catch {
@@ -593,7 +603,7 @@ final class MobileLibrary: ObservableObject {
                         let isWriteError = (error as? CocoaError).map { writeErrors.contains($0.code.rawValue) } ?? false
                         if error is ImportStorageFailure || isWriteError {
                             sharedImportError = failures.joined(separator: "\n")
-                            return addedBooks
+                            return imported
                         }
                     }
                 }
@@ -607,7 +617,7 @@ final class MobileLibrary: ObservableObject {
             }
         }
         if !failures.isEmpty { sharedImportError = failures.joined(separator: "\n") }
-        return addedBooks
+        return imported
     }
 
     @discardableResult

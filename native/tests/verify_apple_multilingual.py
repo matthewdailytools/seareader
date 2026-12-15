@@ -521,18 +521,48 @@ def verify_shelf_drop_bytes(device, label, samples):
     print(f"{label} verified original bytes for both native drops", flush=True)
 
 
-def import_samples_from_files(device, label, app, test_plan, samples, work, *, from_home=False):
-    sim("install", device, str(app))
-    sim("install", device, str(work / "ExchangeFixtures.app"))
+def verify_filtered_import(device, label, app, test_plan, samples, work):
+    book, = (source for source in samples if source.name == "en.epub")
+    # With manual ordering the new book follows the eleven existing books.
+    prepare_shelf_fixtures(device, label, app, [source for source in samples if source != book])
+    with tempfile.TemporaryDirectory(dir=work) as temporary:
+        folder = Path(temporary)
+        duplicate, damaged = folder / "Renamed.epub", folder / "Broken.epub"
+        shutil.copyfile(book, duplicate)
+        damaged.write_bytes(b"PK\x03\x04")
+        sources = [book, duplicate, damaged]
+        build_exchange_fixture_provider(folder, books=sources)
+        sim("install", device, str(folder / "ExchangeFixtures.app"))
+        launch_book_provider(device, sources)
+        log = work / f"{device}-filtered-import.log"
+        recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
+                      "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                      "-collect-test-diagnostics", "never",
+                      "-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testFilteredLibraryImport",
+                      "-resultBundlePath", str(work / f"{device}-filtered-import.xcresult")], log, label=label)
+        if "APPLE_MULTILINGUAL_FILTERED_IMPORT_PASS" not in log.read_text().splitlines():
+            raise RuntimeError(f"{label} did not verify the filtered library")
+        verify_picker_result(device, label, samples, sources)
+
+
+def book_provider_folder(device):
+    return Path(sim("get_app_container", device, FIXTURE_BUNDLE_ID, "data")) / "Documents/Multilingual Books"
+
+
+def launch_book_provider(device, samples):
     sim("launch", device, FIXTURE_BUNDLE_ID)
-    documents = Path(sim("get_app_container", device, FIXTURE_BUNDLE_ID, "data")) / "Documents"
-    folder = documents / "Multilingual Books"
+    folder = book_provider_folder(device)
     deadline = time.monotonic() + 15
     while not all((folder / file_picker_filename(source)).is_file() for source in samples):
         if time.monotonic() >= deadline:
-            raise RuntimeError(f"{label} fixture app did not publish all multilingual samples")
+            raise RuntimeError("The fixture app did not publish all multilingual samples")
         time.sleep(0.25)
-    expected = {hashlib.sha256(source.read_bytes()).hexdigest(): source.name for source in samples}
+
+
+def import_samples_from_files(device, label, app, test_plan, samples, work, *, from_home=False):
+    sim("install", device, str(app))
+    sim("install", device, str(work / "ExchangeFixtures.app"))
+    launch_book_provider(device, samples)
 
     exchange = work / f"{device}-files-exchange"
     exchange.mkdir()
@@ -550,6 +580,11 @@ def import_samples_from_files(device, label, app, test_plan, samples, work, *, f
         raise RuntimeError(f"{label} did not complete the native Files selection")
     if from_home and "APPLE_HOME_ACTIONS_PASS" not in log.read_text().splitlines():
         raise RuntimeError(f"{label} did not finish Home search, appearance and return checks")
+    verify_picker_result(device, label, samples, samples, from_home=from_home)
+
+
+def verify_picker_result(device, label, samples, picked, *, from_home=False):
+    expected = {hashlib.sha256(source.read_bytes()).hexdigest(): source.name for source in samples}
     container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
     shelf = container / "Library/Application Support/SeaReader"
     books = json.loads((shelf / "library.json").read_text())["books"]
@@ -564,14 +599,16 @@ def import_samples_from_files(device, label, app, test_plan, samples, work, *, f
         imported = (shelf / row["filename"]).read_bytes()
         if hashlib.sha256(imported).hexdigest() != row["id"]:
             raise RuntimeError(f"Imported bytes differ for {expected[row['id']]}")
-    for source in samples:
+    folder = book_provider_folder(device)
+    for source in picked:
         if (folder / file_picker_filename(source)).read_bytes() != source.read_bytes():
             raise RuntimeError(f"Files provider original changed for {source.name}")
-    sizes = {source.stat().st_size for source in samples}
+    sizes = {source.stat().st_size for source in picked}
+    digests = {hashlib.sha256(source.read_bytes()).hexdigest() for source in picked}
     for entry in (container / "tmp").rglob("*"):
-        if entry.is_file() and entry.stat().st_size in sizes and hashlib.sha256(entry.read_bytes()).hexdigest() in expected:
+        if entry.is_file() and entry.stat().st_size in sizes and hashlib.sha256(entry.read_bytes()).hexdigest() in digests:
             raise RuntimeError(f"{label} left a Files import copy in tmp: {entry.name}")
-    print(f"{label} imported {len(samples)} files through Files with matching SHA-256, intact originals and no temporary copies", flush=True)
+    print(f"{label} verified {len(samples)} library books with matching SHA-256, intact originals and no temporary copies", flush=True)
 
 
 def verify_update(device, label, app, test_plan, previous, samples, work):
@@ -1091,6 +1128,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                   evidence_prefix=None, maximum_text_size=False, epub_exchange_input=None):
     if previous is not None:
         verify_update(device, label, app, test_plan, previous, samples, work)
+        return
+    if mode == "import-visibility":
+        verify_filtered_import(device, label, app, test_plan, samples, work)
         return
     if mode in ("files-import", "home-actions"):
         if mode == "home-actions":
@@ -1932,6 +1972,8 @@ def main():
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--home-actions-only", dest="mode", action="store_const", const="home-actions",
                        help="Import from Home via Files, search, open, return and change library appearance")
+    modes.add_argument("--import-visibility-only", dest="mode", action="store_const", const="import-visibility",
+                       help="Check active filters after cancellation, a damaged file and a mixed duplicate import")
     modes.add_argument("--files-import-only", dest="mode", action="store_const", const="files-import",
                        help="Import the 12 samples as a batch through the native Files picker")
     modes.add_argument("--progress-scrubber-only", dest="mode", action="store_const", const="progress-scrubber",

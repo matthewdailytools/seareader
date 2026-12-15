@@ -197,6 +197,8 @@
 "该下载已不可用。" = "This download is no longer available.";
 "已加入书库。" = "Added to the library.";
 "已处理 %lld 份文件" = "Processed %lld files";
+"《%@》已在书库中。" = "“%@” is in your library.";
+"已处理 %lld 份文件，共 %lld 本书" = "Processed %lld files for %lld books";
 "无法打开目录" = "Could Not Open Catalog";
 "正在加载" = "Loading";
 "下载中断，请重试。" = "The download was interrupted. Try again.";

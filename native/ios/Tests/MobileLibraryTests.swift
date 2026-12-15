@@ -291,7 +291,7 @@ final class MobileLibraryTests: XCTestCase {
 
         let library = MobileLibrary(directory: root.appendingPathComponent("Library"))
         let imported = await library.importSharedBatches(in: inbox)
-        XCTAssertTrue(imported)
+        XCTAssertFalse(imported.isEmpty)
         XCTAssertEqual(library.books.count, 2)
         let originals = try [names[0], names[2]].map { try Data(contentsOf: fixtures.appendingPathComponent($0)) }
         XCTAssertEqual(Set(try library.books.map { try Data(contentsOf: library.url(for: $0)) }), Set(originals))
@@ -344,15 +344,15 @@ final class MobileLibraryTests: XCTestCase {
         }
         let library = MobileLibrary(directory: root.appendingPathComponent("Library"))
         let beforePublish = await library.importSharedBatches(in: inbox)
-        XCTAssertFalse(beforePublish)
+        XCTAssertTrue(beforePublish.isEmpty)
         XCTAssertTrue(library.books.isEmpty)
         try FileManager.default.moveItem(at: staging, to: published)
         let imported = await library.importSharedBatches(in: inbox)
-        XCTAssertTrue(imported)
+        XCTAssertFalse(imported.isEmpty)
         XCTAssertEqual(library.books.count, 2)
         XCTAssertFalse(FileManager.default.fileExists(atPath: published.path))
         let repeated = await library.importSharedBatches(in: inbox)
-        XCTAssertFalse(repeated)
+        XCTAssertTrue(repeated.isEmpty)
         XCTAssertEqual(library.books.count, 2)
     }
 
@@ -387,7 +387,12 @@ final class MobileLibraryTests: XCTestCase {
         let library = MobileLibrary(directory: directory)
         await withCheckedContinuation { (completion: CheckedContinuation<Void, Never>) in
             if !library.startDropImport([fileProvider(text), pdfProvider, fileProvider(renamed), fileProvider(corrupt)],
-                                        onCompletion: { completion.resume() }) {
+                                        onCompletion: { imported in
+                XCTAssertEqual(imported.count, 3)
+                XCTAssertEqual(Set(imported.map(\.id)).count, 2)
+                XCTAssertEqual(MobileLibrary.importSummary(imported), String(localized: "已处理 \(3) 份文件，共 \(2) 本书"))
+                completion.resume()
+            }) {
                 XCTFail("Library refused the providers")
                 completion.resume()
             }
@@ -426,7 +431,7 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertEqual(receipt.failures, [])
         let library = MobileLibrary(directory: root.appendingPathComponent("Library"))
         let imported = await library.importSharedBatches(in: inbox)
-        XCTAssertTrue(imported)
+        XCTAssertFalse(imported.isEmpty)
         let book = try XCTUnwrap(library.books.first)
         XCTAssertEqual(book.format, .odt)
         XCTAssertEqual(try Data(contentsOf: library.url(for: book)), try Data(contentsOf: source))
@@ -461,7 +466,7 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertFalse(MobileLibrary.dropContentTypes.contains { UTType.json.conforms(to: $0) })
         let library = MobileLibrary(directory: root)
         await withCheckedContinuation { (completion: CheckedContinuation<Void, Never>) in
-            if !library.startDropImport(providers, onCompletion: { completion.resume() }) {
+            if !library.startDropImport(providers, onCompletion: { _ in completion.resume() }) {
                 XCTFail("Library could not start importing supported representations")
                 completion.resume()
             }
@@ -500,7 +505,7 @@ final class MobileLibraryTests: XCTestCase {
 
         let library = MobileLibrary(directory: root.appendingPathComponent("Library"))
         let imported = await library.importSharedBatches(in: inbox)
-        XCTAssertTrue(imported)
+        XCTAssertFalse(imported.isEmpty)
         let book = try XCTUnwrap(library.books.first)
         XCTAssertEqual(book.format, .epub)
         XCTAssertEqual(try Data(contentsOf: library.url(for: book)), try Data(contentsOf: source))
@@ -571,7 +576,10 @@ final class MobileLibraryTests: XCTestCase {
                 providers, books: inbox, readingData: root.appendingPathComponent("Reading Data"))
             XCTAssertEqual(staged.books, names.count)
             XCTAssertTrue(staged.failures.isEmpty)
-            _ = await library.importSharedBatches(in: inbox)
+            let imported = await library.importSharedBatches(in: inbox)
+            XCTAssertEqual(imported.count, 4)
+            XCTAssertEqual(Set(imported.map(\.id)), Set(library.books.map(\.id)))
+            XCTAssertEqual(MobileLibrary.importSummary(imported), String(localized: "已处理 \(4) 份文件，共 \(3) 本书"))
             XCTAssertTrue(library.sharedImportError?.contains("truncated.epub") == true)
             XCTAssertTrue(try ShareInbox.batches(in: inbox).isEmpty)
             XCTAssertEqual(library.books.count, originals.count)
@@ -606,7 +614,7 @@ final class MobileLibraryTests: XCTestCase {
         let cancelled = Task { await library.importSharedBatches(in: inbox) }
         cancelled.cancel()
         let importedWhenCancelled = await cancelled.value
-        XCTAssertFalse(importedWhenCancelled)
+        XCTAssertTrue(importedWhenCancelled.isEmpty)
         XCTAssertEqual(try ShareInbox.batches(in: inbox).count, 1)
 
         try FileManager.default.removeItem(at: index)
@@ -620,7 +628,7 @@ final class MobileLibraryTests: XCTestCase {
         try savedIndex.write(to: index)
         let recovered = MobileLibrary(directory: storage)
         let imported = await recovered.importSharedBatches(in: inbox)
-        XCTAssertTrue(imported)
+        XCTAssertEqual(imported.map(\.id), recovered.books.map(\.id))
         XCTAssertEqual(recovered.books.count, 2)
         XCTAssertEqual(recovered.books.first?.id, first.id)
         XCTAssertTrue(recovered.sharedImportError?.contains(names[2]) == true)
@@ -657,6 +665,10 @@ final class MobileLibraryTests: XCTestCase {
         let imported = await library.importFiles([renamed, invalid, unknown, missing, oversized, word, original])
         XCTAssertEqual(imported.map(\.format), [.epub, .docx, .epub])
         XCTAssertEqual(imported.first?.id, imported.last?.id)
+        XCTAssertNil(MobileLibrary.importSummary([]))
+        let first = try XCTUnwrap(imported.first)
+        XCTAssertEqual(MobileLibrary.importSummary([first, first]), String(localized: "《\(first.title)》已在书库中。"))
+        XCTAssertEqual(MobileLibrary.importSummary(imported), String(localized: "已处理 \(3) 份文件，共 \(2) 本书"))
         XCTAssertEqual(library.books.count, 2)
         let failures = try XCTUnwrap(library.error).split(separator: "\n")
         XCTAssertEqual(failures.count, 4)
