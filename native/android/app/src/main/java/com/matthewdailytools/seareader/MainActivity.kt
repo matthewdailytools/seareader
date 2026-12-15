@@ -1566,7 +1566,7 @@ class MainActivity : Activity() {
         if (tab == 0) {
             list.addView(homeReadingOverview(resumeFocus) { resumeAccessibilityTarget = it })
             val heading = label(getString(R.string.bookshelves), 20, bold = true)
-            val browse = button(getString(R.string.browse_library)) { browseLibraryFromHome() }
+            val browse = button(getString(R.string.browse_library)) { browseAllBooks() }
             val configuration = resources.configuration
             if (configuration.fontScale >= 1.5f && configuration.screenWidthDp < 600) {
                 list.addView(column().apply {
@@ -2522,11 +2522,12 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun browseLibraryFromHome(term: String = "") {
+    private fun browseAllBooks(term: String = "", imported: Set<String> = emptySet()) {
         if (favorites || seriesMode || readingFilter != null || libraryFormat != null ||
-            selectedCollectionID != null || query.isNotEmpty() || term.isNotEmpty()) {
+            selectedCollectionID != null || query.isNotEmpty() || term.isNotEmpty() || imported.isNotEmpty()) {
             tabViewports.remove(1)
         }
+        shelfSelection = null
         favorites = false
         seriesMode = false
         selectedSeriesKey = null
@@ -2537,6 +2538,13 @@ class MainActivity : Activity() {
         seriesOverviewQuery = ""
         seriesOverviewViewport = null
         switchMainTab(1)
+        if (imported.isNotEmpty()) {
+            // Title and manual ordering may put even a fresh import far below the fold.
+            val index = shelfItems.indexOfFirst { it.id in imported }
+            if (index >= shelfColumns) shelfScroll?.let { list ->
+                list.setSelectionFromTop(index / shelfColumns + list.headerViewsCount, 0)
+            }
+        }
     }
 
     private val navigationDestinations = listOf(
@@ -3841,9 +3849,8 @@ class MainActivity : Activity() {
         }
         if (requestCode != PICK_FILES) return
         val clip = data.clipData
-        val urls = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data.data)
-        importUris(urls, openAfterImport = urls.size == 1 && preferences.getBoolean(ShelfDisplaySettings.OPEN_IMPORT_KEY, false),
-            fromHomePicker = tab == 0)
+        val urls = if (clip != null) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } else listOfNotNull(data.data)
+        importUris(urls, openAfterImport = urls.size == 1 && preferences.getBoolean(ShelfDisplaySettings.OPEN_IMPORT_KEY, false))
     }
 
     private fun receive(intent: Intent) {
@@ -3863,13 +3870,15 @@ class MainActivity : Activity() {
     }
 
     private fun importUris(urls: List<Uri>, openAfterImport: Boolean = false,
-                           dropPermissions: DragAndDropPermissions? = null, fromHomePicker: Boolean = false) {
+                           dropPermissions: DragAndDropPermissions? = null) {
         if (urls.isEmpty() || isDestroyed || isFinishing) {
             dropPermissions?.release()
             return
         }
+        val origin = tab
         worker.execute {
             val errors = mutableListOf<String>()
+            val importedIds = mutableSetOf<String>()
             var imported: Book? = null
             try {
                 for (uri in urls) {
@@ -3877,9 +3886,11 @@ class MainActivity : Activity() {
                     try {
                         if (size != null && size > MAX_IMPORT_BYTES) throw DocumentReadFailure(R.string.document_import_limit)
                         val input = contentResolver.openInputStream(uri) ?: error(getString(R.string.cannot_read_file))
-                        imported = input.use { library.importBook(name, it) }
+                        val book = input.use { library.importBook(name, it) }
+                        importedIds.add(book.id)
+                        imported = book
                     } catch (error: Exception) {
-                        errors.add("$name: ${documentError(error)}")
+                        errors.add("$name: ${documentError(error, getString(R.string.import_failed))}")
                     }
                 }
             } finally {
@@ -3887,20 +3898,29 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
-                reload()
-                if (fromHomePicker && tab == 0 && document == null && !opening && imported != null) {
-                    // A previous Library filter must not hide a book imported from Home.
-                    tabViewports.remove(1)
-                    browseLibraryFromHome()
-                    if (openAfterImport) open(imported)
-                } else if (openAfterImport && imported != null) {
-                    incomingBook = imported
-                    openIncomingBook()
-                } else if (document == null && !opening) {
-                    tab = 1
-                    showShelf()
+                val completed = imported
+                if (completed == null) {
+                    alert(getString(R.string.import_incomplete), errors.joinToString("\n"))
+                    return@runOnUiThread
                 }
-                if (errors.isNotEmpty()) alert(getString(R.string.import_incomplete), errors.joinToString("\n"))
+                if (tab == origin && document == null && !opening) {
+                    reload()
+                    browseAllBooks(imported = importedIds)
+                    if (openAfterImport) open(completed)
+                } else if (openAfterImport) {
+                    reload()
+                    incomingBook = completed
+                    openIncomingBook()
+                } else {
+                    refreshTransferredBooks()
+                }
+                val summary = if (urls.size == 1) getString(R.string.import_book_ready, completed.title)
+                    else resources.getQuantityString(R.plurals.import_books_ready, importedIds.size, importedIds.size)
+                if (errors.isNotEmpty()) {
+                    alert(getString(R.string.import_incomplete), summary + "\n\n" + errors.joinToString("\n"))
+                } else if (!openAfterImport) {
+                    android.widget.Toast.makeText(this, summary, android.widget.Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -9573,7 +9593,7 @@ class MainActivity : Activity() {
             if (!fromHome) setText(query)
         }
         fun applySearch(term: String) {
-            if (fromHome) browseLibraryFromHome(term) else {
+            if (fromHome) browseAllBooks(term) else {
                 query = term
                 showShelf()
             }

@@ -193,6 +193,11 @@
     <string name="book_search_failed">Could not search the book</string>
     <string name="pdf_search_failed">Could Not Search PDF Text</string>
     <string name="import_incomplete">Some Files Could Not Be Imported</string>
+    <string name="import_book_ready">“%1$s” is in your library.</string>
+    <plurals name="import_books_ready">
+        <item quantity="one">%d book is in your library.</item>
+        <item quantity="other">%d books are in your library.</item>
+    </plurals>
     <string name="import_failed">Import Failed</string>
     <string name="added_to_library">Added to Library</string>
     <string name="open_failed">Could Not Open</string>

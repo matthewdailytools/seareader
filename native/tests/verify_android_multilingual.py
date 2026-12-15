@@ -782,6 +782,7 @@ def verify_mixed_files_import(adb, work, *, share=False):
     if not share:
         ui.launch()
     saved_folio = None
+    summaries = []
     for attempt in range(2):
         if share:
             component = ui.shell("cmd", "package", "resolve-activity", "--brief",
@@ -794,6 +795,24 @@ def verify_mixed_files_import(adb, work, *, share=False):
             ui.shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-n",
                      f"{documents}/com.android.documentsui.files.FilesActivity",
                      "-d", "content://com.android.providers.downloads.documents/root/downloads")
+        elif attempt:
+            # Import from a deliberately empty result set, not the Home shortcut.
+            ui.button("Format · All Formats", "格式 · 全部格式")
+            ui.button("TXT")
+            ui.button("Search", "搜索")
+            ui.tap(ui.wait_for(lambda node: node.get("class") == "android.widget.EditText"))
+            ui.shell("input", "text", "AbsentHarbor")
+            ui.button("Search", "搜索")
+            ui.exact("No matching books", "没有匹配的书籍")
+            ui.open_import_picker()
+            ui.choose_file("truncated.epub")
+            ui.wait_for(lambda node: node.get("package") == APP and any(
+                "truncated.epub" in label for label in ui.labels(node)))
+            ui.button("OK", "确定")
+            ui.exact("No matching books", "没有匹配的书籍")
+            ui.exact("Format · TXT", "格式 · TXT")
+            print("Failed import retained the search and TXT filter", flush=True)
+            ui.open_import_picker()
         else:
             ui.open_import_picker()
         first = "zh-hant-big5.txt"
@@ -810,15 +829,12 @@ def verify_mixed_files_import(adb, work, *, share=False):
         x1, y1, x2, y2 = ui.bounds(file_node(first))
         x, y = str((x1 + x2) // 2), str((y1 + y2) // 2)
         ui.shell("input", "swipe", x, y, x, y, "800")
-        if share:
-            ui.exact("1 selected")
-            ui.button("More options")
+        ui.exact("1 selected")
+        select = ui.exact("More options", "Select all")
+        ui.tap(select)
+        if "More options" in ui.labels(select):
             ui.button("Select all")
-            ui.exact("5 selected")
-        else:
-            for name in files:
-                if name != first:
-                    ui.tap(file_node(name))
+        ui.exact("5 selected")
         if share:
             ui.button("Share", "分享")
             for _ in range(3):
@@ -837,10 +853,17 @@ def verify_mixed_files_import(adb, work, *, share=False):
             ui.button("SeaReader")
         else:
             ui.button("Select", "Open", "选择", "打开")
-        ui.wait_for(lambda node: node.get("package") == APP and any(
+        error = ui.wait_for(lambda node: node.get("package") == APP and any(
             "truncated.epub" in label for label in ui.labels(node)))
+        summaries.append(error.get("text", ""))
         ui.button("OK", "确定")
         print("Mixed file batch displayed the damaged EPUB error", flush=True)
+        if not share and attempt:
+            ui.exact("Format · All Formats", "格式 · 全部格式")
+            for titles in (("zh-hant-big5", "renamed-big5"), ("港の縦書き日誌",), ("يوميات الميناء",)):
+                ui.wait_for(lambda node: node.get("package") == APP and any(
+                    title in label for title in titles for label in ui.labels(node)))
+            print("Mixed import revealed Big5, Japanese and Arabic books despite previous filters", flush=True)
         if share and attempt == 0:
             open_big5("繁體中文舊編碼起點。")
             progress, opening = big5_folio("繁體中文舊編碼起點。")
@@ -858,6 +881,8 @@ def verify_mixed_files_import(adb, work, *, share=False):
             raise RuntimeError(f"Repeated system sharing changed the saved folio: {saved_folio} → {reopened}")
         print(f"Repeated system sharing retained Big5 folio {reopened} after a cold launch", flush=True)
 
+    if not all(message.startswith(("3 books are in your library.", "3 本书已在书库中。")) for message in summaries):
+        raise RuntimeError(f"Expected three unique books in both partial success reports: {summaries}")
     checksums = sorted({hashlib.sha256(path.read_bytes()).hexdigest()
                         for name, path in files.items() if name != "truncated.epub"})
     if len(checksums) != 3:

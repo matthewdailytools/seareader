@@ -193,6 +193,10 @@
     <string name="book_search_failed">書籍内を検索できません</string>
     <string name="pdf_search_failed">PDF のテキストを検索できません</string>
     <string name="import_incomplete">読み込めなかったファイルがあります</string>
+    <string name="import_book_ready">「%1$s」をライブラリで読めます。</string>
+    <plurals name="import_books_ready">
+        <item quantity="other">%d 冊をライブラリで読めます。</item>
+    </plurals>
     <string name="import_failed">読み込みに失敗しました</string>
     <string name="added_to_library">ライブラリに追加しました</string>
     <string name="open_failed">開けません</string>
