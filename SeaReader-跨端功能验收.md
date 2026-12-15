@@ -8446,3 +8446,7 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 上轮临时使用的等待条件已纳入标准验收入口。API 35 的书签专项等系统桌面就绪，Pixel Tablet 另要求 Google Play 服务进程连续稳定 65 秒。进程更换、消失或桌面失焦重新计时，240 秒内未就绪报错。仅影响测试准备，不重试运行中的失败。
 - `scripts/with-scratch.sh python3 -B native/tests/test_android_launcher.py` 四项通过。随后执行 `JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 python3 -B native/tests/verify_android_multilingual.py --device tablet35 --reader-bookmark-controls-only`，退出码 0。未签名 Release APK SHA-256 为 `fa75cb8640e42d4fc608df51950af6be32ab5b8007ba3d3900a3fb452e52e869`。
 - 新建模拟器实测 v29 迁移、TXT 和 EPUB 第二条摘录跳转至偏移 8、TXT／EPUB／PDF 全部与筛选面板切换书签且保留笔记、写入失败重试、系统重建和陈旧编辑均通过。已核对本轮临时目录清除。
+
+### 移动原型搜索快捷键与账户面板（2026-12-15）
+
+在独立 Chrome 页面以 430 × 920 视口分别切换 iOS 和 Android 原型。旧版 df90934c 首页按 ⌘F 或 Ctrl+F，直接输入 Harbor 再按相同快捷键，两端都变为空字符串。修订后两端均保留 Harbor，主动关闭后重开为空。在书库外观、设置和模拟等待 WorkOS 授权页面按相同快捷键，原面板和状态保持。两种原型均无页面脚本异常。本项测试不提交真实登录表单。

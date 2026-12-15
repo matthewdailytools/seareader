@@ -1111,11 +1111,16 @@ document.addEventListener('keydown', event => {
         return;
       }
     }
-    if(platform!=='windows' && (event.ctrlKey||event.metaKey) && event.key.toLowerCase()==='f') {
+    if(platform!=='windows' && (event.ctrlKey||event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase()==='f') {
       event.preventDefault();
+      if (cloudDemo[platform]) {
+        if (event.repeat || event.isComposing || area.querySelector('dialog[open]') ||
+            event.target.matches('input,textarea,select,[contenteditable]') || state.panel ||
+            state.preview!=null || ['设置','cloud-account','cloud-devices'].includes(state.view)) return;
+        const field=area.querySelector('[data-form="search"] input');
+        if (!active() && field) { field.focus(); return; }
+      }
       if (cloudDemo[platform] && state.view==='首页' && !active() && state.preview==null) {
-        const dialog=area.querySelector('.home-dialog');
-        if (dialog.open) dialog.close();
         showHomeDialog(true);
         return;
       }
