@@ -409,6 +409,8 @@
 "无法保存同步状态，请检查书库位置和磁盘空间。" = "Could not save sync state. Check the library location and available disk space.";
 "正在连接" = "Connecting";
 "退出登录" = "Sign Out";
+"此设备仍保留登录信息。" = "Your sign-in information is still saved on this device.";
+"重试恢复登录" = "Retry Session Restore";
 "立即同步" = "Sync Now";
 "移除云端原书？" = "Remove Cloud Original?";
 "上传私有原书？" = "Upload Private Original?";

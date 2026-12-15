@@ -36,9 +36,11 @@ struct MacCloudSyncView: View {
                 if model.busy {
                     ProgressView().controlSize(.small).accessibilityLabel(t("正在连接"))
                 }
-                if model.identity != nil {
+                if model.identity != nil || model.canRecoverSession {
                     Button(t("退出登录")) { Task { await model.signOut() } }
                         .accessibilityIdentifier("cloud-sign-out")
+                }
+                if model.identity != nil {
                     Button(t("立即同步")) { Task { await model.synchronize() } }
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("cloud-sync-now")
@@ -91,6 +93,12 @@ struct MacCloudSyncView: View {
                     }
                     Button(t("取消")) { model.cancelWorkOS() }
                 }
+            } else if model.canRecoverSession {
+                Text(t("此设备仍保留登录信息。")).foregroundStyle(.secondary)
+                Button(t("重试恢复登录")) { Task { await model.prepare() } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.busy)
+                    .accessibilityIdentifier("cloud-retry-restore")
             } else {
                 Text(t("使用 WorkOS 登录或创建账号。")).foregroundStyle(.secondary)
                 Button(t("使用 WorkOS 继续")) {

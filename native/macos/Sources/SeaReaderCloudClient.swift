@@ -544,6 +544,9 @@ actor SeaReaderCloudClient {
         return identity
     }
 
+    // A loaded credential can still be removed if /me or the local sync ledger is unavailable.
+    var hasLocalSession: Bool { session != nil }
+
     func restoreSession() async throws -> SeaReaderCloudIdentity? {
         if session == nil {
             guard let stored = try credentials.load() else { return nil }

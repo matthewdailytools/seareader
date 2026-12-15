@@ -40,6 +40,16 @@ struct MobileCloudAccountView: View {
         return result
     }
 
+    private var signOutButton: some View {
+        Button(role: .destructive) {
+            Task { await cloud.signOut() }
+        } label: {
+            Text("退出登录", tableName: "MobileCloud")
+        }
+        .disabled(cloud.busy)
+        .accessibilityIdentifier("cloud-sign-out")
+    }
+
     var body: some View {
         let titles = editionTitles
         return Form {
@@ -50,12 +60,7 @@ struct MobileCloudAccountView: View {
                     } label: {
                         Text("WorkOS 账户", tableName: "MobileCloud")
                     }
-                    Button(role: .destructive) {
-                        Task { await cloud.signOut() }
-                    } label: {
-                        Text("退出登录", tableName: "MobileCloud")
-                    }
-                    .disabled(cloud.busy)
+                    signOutButton
                     NavigationLink {
                         MobileCloudDevicesView()
                     } label: {
@@ -81,6 +86,16 @@ struct MobileCloudAccountView: View {
                     Button(role: .cancel) { cloud.cancelSignIn() } label: {
                         Text("取消登录", tableName: "MobileCloud")
                     }
+                } else if cloud.canRecoverSession {
+                    Text("此设备仍保留登录信息。", tableName: "MobileCloud")
+                    Button {
+                        Task { await cloud.prepare() }
+                    } label: {
+                        Text("重试恢复登录", tableName: "MobileCloud")
+                    }
+                    .disabled(cloud.busy)
+                    .accessibilityIdentifier("cloud-retry-restore")
+                    signOutButton
                 } else {
                     Button {
                         cloud.signIn()

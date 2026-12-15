@@ -1001,6 +1001,48 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertNil(reopened.identity)
     }
 
+    func testOfflineColdStartCanSignOutWithoutPublishingAccount() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let account = SeaReaderCloudIdentity(accountId: UUID().uuidString, deviceId: UUID().uuidString,
+                                             email: "offline@example.invalid")
+        let stored = SeaReaderCloudCredential(identity: account, token: String(repeating: "a", count: 64),
+                                              expiresAt: .now.addingTimeInterval(300))
+        try credentials.save(stored)
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let library = MobileLibrary(directory: directory)
+        for failClear in [true, false] {
+            let store: any SeaReaderCloudCredentialStore = failClear ? FailingSignOutStore(keychain: credentials) : credentials
+            let client = try SeaReaderCloudClient(testOrigin: origin, credentials: store) { request in
+                XCTAssertEqual(request.value(forHTTPHeaderField: "X-SeaReader-Device"), account.deviceId)
+                switch request.url?.path {
+                case "/api/v1/me": XCTAssertEqual(try credentials.load(), stored)
+                case "/api/v1/auth/logout":
+                    XCTAssertFalse(failClear)
+                    XCTAssertNil(try credentials.load())
+                default: XCTFail("Unexpected request during offline recovery")
+                }
+                throw URLError(.notConnectedToInternet)
+            }
+            let model = MobileCloudSync(library: library, client: client, openBrowser: { _ in
+                XCTFail("Restoring a device session must not launch WorkOS")
+                return false
+            })
+            await model.prepare()
+            XCTAssertTrue(model.canRecoverSession)
+            XCTAssertEqual(model.message, .retry)
+            XCTAssertNil(model.identity)
+            XCTAssertNil(model.devices)
+            XCTAssertTrue(model.shelf.isEmpty)
+            await model.signOut()
+            XCTAssertEqual(model.message, failClear ? .signOutStorageFailed : .signOutUnconfirmed)
+            XCTAssertEqual(model.canRecoverSession, failClear)
+            XCTAssertEqual(try credentials.load(), failClear ? stored : nil)
+        }
+    }
+
     func testKeychainReadFailureStopsSignInBeforeStartingWorkOS() async throws {
         struct UnavailableStore: SeaReaderCloudCredentialStore {
             func load() throws -> SeaReaderCloudCredential? { throw SeaReaderCloudError.keychain(errSecInteractionNotAllowed) }
@@ -1020,6 +1062,8 @@ final class MobileCloudSyncTests: XCTestCase {
         })
         await mobile.prepare()
         XCTAssertEqual(mobile.message, .keychainUnavailable)
+        XCTAssertFalse(mobile.canRecoverSession)
+        await mobile.signOut()
         mobile.signIn(locale: "en")
         await waitForSignIn(mobile)
         XCTAssertEqual(mobile.message, .keychainUnavailable)
@@ -1523,15 +1567,16 @@ final class MobileCloudSyncTests: XCTestCase {
         await waitForSignIn(mobile)
         let credential = try XCTUnwrap(credentials.load())
         XCTAssertNil(mobile.identity)
+        XCTAssertTrue(mobile.canRecoverSession)
         XCTAssertEqual(mobile.message, .storage)
         XCTAssertEqual(try Data(contentsOf: ownership), damaged)
         await mobile.loadDevices()
         XCTAssertNil(mobile.devices)
 
         try Data(#"{"originals":{},"progress":{},"bookmarks":[]}"#.utf8).write(to: ownership, options: .atomic)
-        mobile.signIn(locale: "en")
-        await waitForSignIn(mobile)
+        await mobile.prepare()
         XCTAssertEqual(mobile.identity, credential.identity)
+        XCTAssertFalse(mobile.canRecoverSession)
         XCTAssertEqual(mobile.message, .signedIn)
         XCTAssertEqual(browserOpens, 1)
         XCTAssertEqual(try credentials.load(), credential)
@@ -1547,11 +1592,22 @@ final class MobileCloudSyncTests: XCTestCase {
         await reopened.prepare()
         XCTAssertNil(reopened.identity)
         XCTAssertEqual(reopened.message, .storage)
+        XCTAssertTrue(reopened.canRecoverSession)
         XCTAssertEqual(try Data(contentsOf: ledger), damaged)
         try FileManager.default.removeItem(at: ledger)
         await reopened.prepare()
         XCTAssertEqual(reopened.identity, credential.identity)
         XCTAssertEqual(try credentials.load(), credential)
+
+        try damaged.write(to: ledger)
+        let blocked = MobileCloudSync(library: library, client: reopenedClient)
+        await blocked.prepare()
+        XCTAssertTrue(blocked.canRecoverSession)
+        await blocked.signOut()
+        XCTAssertEqual(blocked.message, .signedOut)
+        XCTAssertFalse(blocked.canRecoverSession)
+        XCTAssertNil(try credentials.load())
+        XCTAssertEqual(try Data(contentsOf: ledger), damaged)
     }
 
     private func waitForSignIn(_ model: MobileCloudSync) async {

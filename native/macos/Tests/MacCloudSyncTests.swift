@@ -12,6 +12,7 @@ enum MacCloudSyncTests {
         try await verifyLocalSignOut(in: directory.appendingPathComponent("sign-out-offline"), offline: true)
         try await verifyReauthenticationDuringSignOut(in: directory.appendingPathComponent("sign-out-reauth"))
         try await verifyFailedCredentialClear(in: directory.appendingPathComponent("sign-out-storage"))
+        try await verifyOfflineColdStartSignOut(in: directory.appendingPathComponent("sign-out-cold"))
         try await verifySignInAfterStorageRecovery(in: directory.appendingPathComponent("sign-in-storage"))
     }
 
@@ -186,6 +187,28 @@ enum MacCloudSyncTests {
                     && revoked == nil && !model.busy && model.message == .signOutStorageFailed)
     }
 
+    private static func verifyOfflineColdStartSignOut(in directory: URL) async throws {
+        let fixture = try await MacBookmarkFixture(directory: directory, logout: {
+            throw URLError(.notConnectedToInternet)
+        })
+        let server = fixture.server
+        let client = try SeaReaderCloudClient(testOrigin: URL(string: "https://127.0.0.1")!,
+                                              credentials: fixture.credentials) { request in
+            if request.url?.path == "/api/v1/me" { throw URLError(.notConnectedToInternet) }
+            return try await server.response(request)
+        }
+        let model = MacCloudSync(store: fixture.store, client: client, openBrowser: { _ in false })
+        await model.prepare()
+        try check("Offline Mac startup offers sign-out without publishing account data",
+                  model.canRecoverSession && model.identity == nil && model.shelf.isEmpty && model.message == .retry)
+        await model.signOut()
+        let cleared = try fixture.credentials.load()
+        let revoked = await server.revokingDevice
+        try check("Offline Mac sign-out clears the saved device before reporting unconfirmed revocation",
+                  cleared == nil && !model.canRecoverSession && revoked == server.identity.deviceId
+                    && model.message == .signOutUnconfirmed)
+    }
+
     private static func verifySignInAfterStorageRecovery(in directory: URL) async throws {
         struct EmptyLedger: Encodable {
             let observed: [String: String] = [:]
@@ -211,14 +234,15 @@ enum MacCloudSyncTests {
         let recoveredValue = try fixture.store.readValue(String.self, key: key)
         let failedMessage = model.message
         try check("Mac keeps the device credential and leaves unreadable sync state in place",
-                  credential?.identity == replacement && model.identity == nil && recoveredValue == "bad ledger")
+                  credential?.identity == replacement && model.identity == nil && recoveredValue == "bad ledger"
+                    && model.canRecoverSession)
 
         try fixture.store.writeValue(EmptyLedger(), key: key)
-        model.startWorkOS(locale: "en")
-        try await waitForSignOutTest { !model.signingIn }
+        await model.prepare()
         let restored = try fixture.credentials.load()
         try check("Mac retries the same WorkOS session when local sync state is readable again",
-                  model.identity == replacement && model.message == .signedIn && restored == credential && browserOpens == 1)
+                  model.identity == replacement && model.message == .signedIn && restored == credential
+                    && browserOpens == 1 && !model.canRecoverSession)
         try check("Mac gives a storage message when the account ledger cannot be decoded", failedMessage == .storage)
     }
 

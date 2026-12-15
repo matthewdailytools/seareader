@@ -6,6 +6,8 @@
 "重新打开登录网页" = "Reopen Sign-In Page";
 "取消登录" = "Cancel Sign-In";
 "退出登录" = "Sign Out";
+"此设备仍保留登录信息。" = "Your sign-in information is still saved on this device.";
+"重试恢复登录" = "Retry Session Restore";
 "已登录。轻点“立即同步”以同步此设备的阅读数据。" = "Signed in. Tap Sync Now to sync reading data on this device.";
 "已退出登录。" = "Signed out.";
 "已在此设备退出登录，暂无法确认服务器上的会话已结束。" = "Signed out on this device. Could not confirm that the server session ended.";

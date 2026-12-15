@@ -307,6 +307,7 @@ final class MobileCloudSync: ObservableObject {
     }
 
     @Published private(set) var identity: SeaReaderCloudIdentity?
+    @Published private(set) var canRecoverSession = false
     @Published private(set) var busy = false
     @Published private(set) var signingIn = false
     @Published private(set) var browserURL: URL?
@@ -345,8 +346,10 @@ final class MobileCloudSync: ObservableObject {
     }
 
     func prepare() async {
-        guard !prepared else { return }
-        await perform { _ = try await restoreAccount() }
+        guard !prepared || canRecoverSession else { return }
+        await perform {
+            if try await restoreAccount(), canRecoverSession { message = .signedIn }
+        }
     }
 
     private func restoreAccount() async throws -> Bool {
@@ -443,7 +446,7 @@ final class MobileCloudSync: ObservableObject {
     }
 
     func signOut() async {
-        guard identity != nil else { return }
+        guard identity != nil || canRecoverSession else { return }
         let attempt = UUID()
         var revocation: SeaReaderCloudClient.SignOutRevocation?
         await perform {
@@ -651,6 +654,7 @@ final class MobileCloudSync: ObservableObject {
         } catch {
             message = .retry
         }
+        canRecoverSession = identity == nil ? await client.hasLocalSession : false
     }
 
     private func show(_ remote: MobileCloudRemote?) {

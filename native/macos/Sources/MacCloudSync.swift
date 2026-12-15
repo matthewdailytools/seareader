@@ -308,6 +308,7 @@ final class MacCloudSync: ObservableObject {
     }
 
     @Published private(set) var identity: SeaReaderCloudIdentity?
+    @Published private(set) var canRecoverSession = false
     @Published private(set) var busy = false
     @Published private(set) var signingIn = false
     @Published private(set) var signInURL: URL?
@@ -389,8 +390,10 @@ final class MacCloudSync: ObservableObject {
     }
 
     func prepare() async {
-        guard !checked else { return }
-        await perform { _ = try await restoreAccount() }
+        guard !checked || canRecoverSession else { return }
+        await perform {
+            if try await restoreAccount(), canRecoverSession { message = .signedIn }
+        }
     }
 
     private func restoreAccount() async throws -> Bool {
@@ -408,7 +411,7 @@ final class MacCloudSync: ObservableObject {
     }
 
     func signOut() async {
-        guard identity != nil else { return }
+        guard identity != nil || canRecoverSession else { return }
         let attempt = UUID()
         var revocation: SeaReaderCloudClient.SignOutRevocation?
         await perform {
@@ -541,9 +544,8 @@ final class MacCloudSync: ObservableObject {
         defer { busy = false }
         do {
             try await action()
-        } catch is CancellationError {
-            return
-        } catch let error as SeaReaderCloudError {
+        } catch is CancellationError {}
+        catch let error as SeaReaderCloudError {
             switch error {
             case .unauthenticated, .sessionChanged:
                 clearAccount()
@@ -562,6 +564,7 @@ final class MacCloudSync: ObservableObject {
         } catch {
             message = .retry
         }
+        canRecoverSession = identity == nil ? await client.hasLocalSession : false
     }
 
     private func ledgerKey(_ account: String) -> String {
