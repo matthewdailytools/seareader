@@ -557,7 +557,8 @@ final class MobileLayoutTests: XCTestCase {
         var actions: [String] = []
         let handlers = MobileReaderKeyActions(find: { actions.append("find") }, escape: { actions.append("escape") },
                                               turn: { actions.append("page \($0)") },
-                                              stepFind: { actions.append("match \($0)") })
+                                              stepFind: { actions.append("match \($0)") },
+                                              bookmark: { actions.append($0 ? "bookmarks" : "toggle") })
         text.readerKeyActions = handlers
         pdf.readerKeyActions = handlers
         web.readerKeyActions = handlers
@@ -579,6 +580,14 @@ final class MobileLayoutTests: XCTestCase {
                 XCTAssertTrue(paging.wantsPriorityOverSystemBehavior)
                 XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(paging.action), to: responder, from: paging, for: nil))
             }
+            let bookmarkModifiers: [UIKeyModifierFlags] = [.command, [.command, .shift]]
+            for modifiers in bookmarkModifiers {
+                let command = try XCTUnwrap(responder.keyCommands?.first {
+                    $0.input == "d" && $0.modifierFlags == modifiers
+                })
+                XCTAssertTrue(command.wantsPriorityOverSystemBehavior)
+                XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(command.action), to: responder, from: command, for: nil))
+            }
             for modifiers in matchModifiers {
                 let match = try XCTUnwrap(responder.keyCommands?.first {
                     $0.input == UIKeyCommand.f3 && $0.modifierFlags == modifiers
@@ -587,11 +596,16 @@ final class MobileLayoutTests: XCTestCase {
                 XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(match.action), to: responder, from: match, for: nil))
             }
         }
-        XCTAssertEqual(actions, Array(repeating: ["find", "escape", "page -1", "page 1", "match 1", "match -1"],
+        XCTAssertEqual(actions, Array(repeating: ["find", "escape", "page -1", "page 1", "toggle", "bookmarks", "match 1", "match -1"],
                                       count: 5).flatMap { $0 })
         let fixedAction = try XCTUnwrap(fixedPublication.keyCommands?.first?.action)
         XCTAssertFalse((thumbnail.keyCommands ?? []).contains { $0.action == fixedAction })
         let readerSelector = try XCTUnwrap(text.keyCommands?.first?.action)
+        var readOnly = handlers
+        readOnly.bookmark = nil
+        text.readerKeyActions = readOnly
+        XCTAssertFalse((text.keyCommands ?? []).contains { $0.action == readerSelector && $0.input == "d" })
+        XCTAssertTrue((text.keyCommands ?? []).contains { $0.action == readerSelector && $0.input == "f" })
         text.readerKeyActions = nil
         XCTAssertFalse((text.keyCommands ?? []).contains { $0.action == readerSelector })
     }
