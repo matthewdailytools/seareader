@@ -414,7 +414,7 @@ document.addEventListener('keydown', event => {
   let platform = 'windows', gesture;
   const contacts = new Map();
   const cloudSession = () => ({phase:'signed-out', synced:false, uploaded:false, downloaded:false,
-    peers:[{id:'mac1',seen:'今天 09:30'},{id:'mac2',seen:'昨天 18:45'}], confirmation:''});
+    peers:[{id:'mac1',signedIn:'今天 08:15'},{id:'mac2',signedIn:'昨天 18:45'}], confirmation:''});
   const cloudDemo = {ios:cloudSession(), android:cloudSession()};
   const shelfOpen = {ios:true, android:true};
   const directoryOpen = {ios:false, android:false};
@@ -650,7 +650,7 @@ document.addEventListener('keydown', event => {
     const action = platform==='ios'?'撤销登录':'退出该设备';
     return '<section class="demo-card"><p>'+current+' · 本设备</p><p>上次活动：刚刚</p></section>'+
       peers.map(peer=>{
-        const detail='macOS · 上次活动：'+peer.seen;
+        const detail='macOS · 上次活动：今天 09:30 · 登录时间：'+peer.signedIn;
         return '<section class="demo-card" data-peer="'+peer.id+'"><p>'+detail+'</p>'+
           (peer.revoked?'<p role="status" tabindex="-1">已结束 macOS 的示例会话</p>':
             confirmation===peer.id?cloudConfirmation('结束此设备的登录会话？'+detail,'确认撤销'):
