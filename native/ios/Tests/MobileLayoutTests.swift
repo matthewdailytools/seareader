@@ -2116,6 +2116,53 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertFalse(history.canReturn)
     }
 
+    func testJumpHistorySharesBoundAcrossDirectionsAndDropsOnlySupersededBranch() throws {
+        let document = ReaderDocument(url: URL(fileURLWithPath: "/book.txt"), format: .txt, title: "Book", author: "",
+            chapters: [ReaderChapter(id: "text", title: "Book", text: String(repeating: "港湾🌊", count: 80))])
+        let pages = MobilePages(document)
+        func point(_ index: Int) -> MobileJumpHistory.Origin {
+            let anchor = ReadingPosition(chapter: 0, offset: index * 4)
+            let progress = MobileTextScrollProgress(anchor: anchor, page: 0, fraction: CGFloat(index) / 80)
+            return .init(anchor: anchor, fraction: progress.fraction, comic: nil, publication: nil, textProgress: progress)
+        }
+        var history = MobileJumpHistory()
+        for i in 0..<40 { history.record(point(i)) }
+        XCTAssertEqual(history.origins.count, 32)
+        XCTAssertEqual(history.origins.first, point(8).anchor)
+        for i in (9...40).reversed() {
+            let target = try XCTUnwrap(history.navigate(.back, from: point(i), in: pages))
+            XCTAssertEqual(target.target.textProgress, point(i - 1).textProgress)
+        }
+        XCTAssertNil(history.navigate(.back, from: point(8), in: pages))
+        XCTAssertFalse(history.canReturn)
+        XCTAssertEqual(history.origins.count, 32)
+        let preview = MobilePreviewPosition(page: 0, anchor: point(8).anchor, tools: true,
+            origins: history.origins, originFractions: history.fractions,
+            originTextProgress: history.textProgress, historyCursor: history.cursor)
+        let data = try JSONEncoder().encode(preview)
+        var decoded = try JSONDecoder().decode(MobilePreviewPosition.self, from: data)
+        var restored = decoded.restoredJumpHistory(in: document)
+        for i in 8..<40 {
+            let next = try XCTUnwrap(restored.navigate(.forward, from: point(i), in: pages))
+            XCTAssertEqual(next.target.textProgress, point(i + 1).textProgress)
+        }
+        XCTAssertFalse(restored.canGoForward)
+        XCTAssertEqual(restored.navigate(.back, from: point(41), in: pages)?.target.anchor, point(39).anchor)
+        XCTAssertEqual(restored.navigate(.forward, from: point(39), in: pages)?.target.anchor, point(41).anchor)
+        _ = restored.navigate(.back, from: point(41), in: pages)
+        restored.record(point(39))
+        XCTAssertFalse(restored.canGoForward)
+        XCTAssertEqual(restored.origins.last, point(39).anchor)
+        for boundary in [nil, -1, 33] as [Int?] {
+            decoded.historyCursor = boundary
+            XCTAssertEqual(decoded.restoredJumpHistory(in: document).cursor, 32)
+        }
+        var invalid = MobileJumpHistory(origins: [ReadingPosition(chapter: 9)])
+        XCTAssertNil(invalid.navigate(.back, from: point(0), in: pages))
+        XCTAssertEqual(invalid.cursor, 1)
+        XCTAssertEqual(invalid.origins.first?.chapter, 9)
+    }
+
     func testFixedEPUBPreviewCheckpointRestoresCurrentViewportAndLinkOrigin() throws {
         let origin = ReadingPosition(chapter: 0, offset: 0)
         let source = MobilePublicationViewport(zoom: 2.3, centers: [0: CGPoint(x: 0.26, y: 0.72)])
@@ -2182,6 +2229,20 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertEqual(restoredOrigin.textMatch, first)
         XCTAssertEqual(restoredOrigin.publication, center)
         XCTAssertNil(try XCTUnwrap(origins.takePoint()).textMatch)
+
+        var trail = MobileJumpHistory()
+        trail.record(prior, publication: center, textMatch: first)
+        let destination = MobileJumpHistory.Origin(anchor: anchor, fraction: nil, comic: nil,
+                                                   publication: nil, textProgress: nil, textMatch: target)
+        let returned = try XCTUnwrap(trail.navigate(.back, from: destination, in: index))
+        let checkpoint = MobilePreviewPosition(page: 0, anchor: prior, tools: true, origins: trail.origins,
+            originFixedSearchMatches: trail.textMatches, historyCursor: trail.cursor)
+        var forward = checkpoint.restoredJumpHistory(in: publication)
+        XCTAssertEqual(forward.navigate(.forward, from: returned.target, in: index)?.target.textMatch, target)
+        _ = forward.navigate(.back, from: destination, in: index)
+        forward.clearTextSearchMatches()
+        XCTAssertFalse(forward.hasTextSearchMatches)
+        XCTAssertNil(try XCTUnwrap(forward.navigate(.forward, from: returned.target, in: index)).target.textMatch)
 
         restored.originFixedSearchMatches = [target]
         XCTAssertNil(restored.restoredJumpHistory(in: publication).textMatches)
@@ -2789,6 +2850,21 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertFalse(cleared.hasSearchMatch)
         XCTAssertEqual(cleared.bounds, viewport.bounds)
         XCTAssertEqual(cleared.relativeZoom, viewport.relativeZoom)
+
+        let chapters = (0..<document.pageCount).map {
+            ReaderChapter(id: String($0), title: "", text: document.page(at: $0)?.string ?? "")
+        }
+        let pages = MobilePages(ReaderDocument(url: URL(fileURLWithPath: "/find.pdf"), format: .pdf,
+                                              title: "Find", author: "", chapters: chapters))
+        let destination = MobileJumpHistory.Origin(anchor: ReadingPosition(chapter: 0), pdf: origin, fraction: nil,
+                                                   comic: nil, publication: nil, textProgress: nil)
+        history.record(ReadingPosition(chapter: 1))
+        let back = try XCTUnwrap(history.navigate(.back, from: destination, in: pages))
+        XCTAssertTrue(history.clearPDFSearchMatches())
+        let next = try XCTUnwrap(history.navigate(.forward, from: back.target, in: pages)?.target.pdf)
+        XCTAssertFalse(next.hasSearchMatch)
+        XCTAssertEqual(next.bounds, viewport.bounds)
+        XCTAssertEqual(next.relativeZoom, viewport.relativeZoom)
     }
 
     func testPDFSearchPreviewRestartPreservesRangesUntilSearchChanges() throws {

@@ -11,6 +11,7 @@ final class PDFFindStepTests: XCTestCase {
         let previous = app.buttons["Previous Match"].firstMatch
         let next = app.buttons["Next Match"].firstMatch
         let back = app.buttons["Return"].firstMatch
+        let forward = app.buttons["Return to Jump Destination"].firstMatch
         let find = app.buttons["Find"].firstMatch
         let panel = app.navigationBars["Find"].firstMatch
 
@@ -112,6 +113,16 @@ final class PDFFindStepTests: XCTestCase {
         selectedRow(251, excerpt: "Right 251 Bay")
         tap(back)
         position(250)
+        tap(forward)
+        position(251)
+        selectedRow(251, excerpt: "Right 251 Bay")
+        tap(forward)
+        position(252)
+        XCTAssertFalse(forward.exists)
+        tap(back)
+        position(251)
+        tap(back)
+        position(250)
         tap(back)
         position(251)
         tap(back)
@@ -121,6 +132,7 @@ final class PDFFindStepTests: XCTestCase {
         openFind()
         tap(result(251))
         position(251)
+        XCTAssertFalse(forward.exists)
         openFind()
         tap(result(251))
         position(251)
@@ -142,6 +154,11 @@ final class PDFFindStepTests: XCTestCase {
         position(nil, canReturn: true)
         tap(back)
         position(nil)
+        tap(forward)
+        position(nil, canReturn: true)
+        tap(forward)
+        position(nil, canReturn: true)
+        print("APPLE_MULTILINGUAL_PDF_FORWARD_PASS")
         print("APPLE_MULTILINGUAL_PDF_FIND_STEP_PASS clear-and-reselect")
     }
 

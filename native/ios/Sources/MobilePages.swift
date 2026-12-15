@@ -723,6 +723,7 @@ struct MobilePreviewPosition: Codable, Equatable {
     var epubReadingLayout: MobileReaderLayout? = nil
     var fixedSearchMatch: MobileTextSearchMatch? = nil
     var originFixedSearchMatches: [MobileTextSearchMatch?]? = nil
+    var historyCursor: Int? = nil
 
     var resolvedTextProgress: MobileTextScrollProgress? {
         guard let anchor else { return nil }
@@ -743,7 +744,8 @@ struct MobilePreviewPosition: Codable, Equatable {
     func restoredJumpHistory(in document: ReaderDocument) -> MobileJumpHistory {
         MobileJumpHistory(origins: origins, fractions: originFractions, pdfViewports: originPDFViewports,
                           comicViewports: originComicViewports, publicationViewports: originPublicationViewports,
-                          textProgress: originTextProgress, fixedSearch: originFixedSearchMatches.map { (document, $0) })
+                          textProgress: originTextProgress, fixedSearch: originFixedSearchMatches.map { (document, $0) },
+                          cursor: historyCursor)
     }
 }
 
@@ -817,6 +819,8 @@ struct MobilePublicationProgress: Codable, Hashable {
 }
 
 struct MobileJumpHistory {
+    enum Direction { case back, forward }
+
     struct Origin {
         let anchor: ReadingPosition
         var pdf: MobilePDFDestination?
@@ -827,7 +831,11 @@ struct MobileJumpHistory {
         var textMatch: MobileTextSearchMatch?
     }
 
+    // The current viewport lives in the reader. Swap it with the adjacent
+    // checkpoint so that Back and Forward share a single bounded history.
+    private static let limit = 32
     private var points: [Origin]
+    private(set) var cursor: Int
     var origins: [ReadingPosition] { points.map(\.anchor) }
 
     var fractions: [CGFloat?]? {
@@ -863,8 +871,12 @@ struct MobileJumpHistory {
     init(origins: [ReadingPosition] = [], fractions: [CGFloat?]? = nil, pdfViewports: [MobilePDFViewport?]? = nil,
          comicViewports: [MobileComicViewport?]? = nil, publicationViewports: [MobilePublicationViewport?]? = nil,
          textProgress: [MobileTextScrollProgress?]? = nil,
-         fixedSearch: (document: ReaderDocument, matches: [MobileTextSearchMatch?])? = nil) {
-        points = origins.indices.suffix(32).map { index in
+         fixedSearch: (document: ReaderDocument, matches: [MobileTextSearchMatch?])? = nil, cursor: Int? = nil) {
+        let retained = origins.indices.suffix(Self.limit)
+        // Old previews only saved positions behind the reader.
+        let boundary = cursor.flatMap { (0...origins.count).contains($0) ? $0 : nil } ?? origins.count
+        self.cursor = max(0, boundary - retained.startIndex)
+        points = retained.map { index in
             let fraction = fractions?.count == origins.count ? fractions?[index] : nil
             let viewport = pdfViewports?.count == origins.count ? pdfViewports?[index] : nil
             let comic = comicViewports?.count == origins.count ? comicViewports?[index] : nil
@@ -883,7 +895,8 @@ struct MobileJumpHistory {
         }
     }
 
-    var canReturn: Bool { !points.isEmpty }
+    var canReturn: Bool { cursor > 0 }
+    var canGoForward: Bool { cursor < points.count }
     var hasTextSearchMatches: Bool { points.contains { $0.textMatch != nil } }
     var hasPDFSearchMatches: Bool { points.contains { $0.pdf?.hasSearchMatch == true } }
 
@@ -905,11 +918,32 @@ struct MobileJumpHistory {
                          fraction: CGFloat? = nil, comic: MobileComicViewport? = nil,
                          publication: MobilePublicationViewport? = nil, textProgress: MobileTextScrollProgress? = nil,
                          textMatch: MobileTextSearchMatch? = nil) {
-        if points.count == 32 { points.removeFirst() }
-        points.append(Origin(anchor: origin, pdf: pdf, fraction: fraction, comic: comic, publication: publication,
-                             textProgress: textProgress, textMatch: textMatch))
+        record(Origin(anchor: origin, pdf: pdf, fraction: fraction, comic: comic, publication: publication,
+                      textProgress: textProgress, textMatch: textMatch))
     }
 
-    mutating func takePoint() -> Origin? { points.popLast() }
+    mutating func record(_ origin: Origin) {
+        points.removeSubrange(cursor...)
+        if points.count == Self.limit { points.removeFirst() }
+        points.append(origin)
+        cursor = points.count
+    }
+
+    mutating func navigate(_ direction: Direction, from current: Origin, in pages: MobilePages)
+        -> (target: Origin, page: Int)? {
+        let slot = direction == .back ? cursor - 1 : cursor
+        guard points.indices.contains(slot) else { return nil }
+        let target = points[slot]
+        guard let page = pages.index(chapter: target.anchor.chapter, offset: target.anchor.offset) else { return nil }
+        points[slot] = current
+        cursor = direction == .back ? slot : slot + 1
+        return (target, page)
+    }
+
+    mutating func takePoint() -> Origin? {
+        guard canReturn else { return nil }
+        cursor -= 1
+        return points.remove(at: cursor)
+    }
     mutating func takeOrigin() -> ReadingPosition? { takePoint()?.anchor }
 }

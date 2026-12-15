@@ -12,6 +12,7 @@ extension MultilingualReadingTests {
         let next = app.buttons["Next Match"].firstMatch
         let previous = app.buttons["Previous Match"].firstMatch
         let back = app.buttons["Return"].firstMatch
+        let forward = app.buttons["Return to Jump Destination"].firstMatch
         let input = app.textFields["Keyword or page number"].firstMatch
 
         func tap(_ element: XCUIElement, line: UInt = #line) {
@@ -117,7 +118,16 @@ extension MultilingualReadingTests {
             XCUIDevice.shared.orientation = .portrait
             settled(.portrait)
             checkControls()
+            tap(forward)
+            selected(3)
+            XCTAssertEqual(try hitOffset(), third)
+            _ = try checkPaint(true)
+            XCTAssertFalse(forward.exists)
+            tap(back)
+            selected(2)
+            XCTAssertEqual(try hitOffset(), second)
             tap(next)
+            XCTAssertFalse(forward.exists)
             openFind()
             wait("Expected the third result after stepping again") { row(3).isHittable && row(3).isSelected }
             // Centering the selected row can scroll the field out of the iPad sheet.
@@ -142,6 +152,14 @@ extension MultilingualReadingTests {
                 .firstMatch.waitForExistence(timeout: 12), app.debugDescription)
             XCTAssertFalse(back.exists)
             XCTAssertEqual(try position().chapter, 0)
+            tap(forward)
+            try wait("Forward must restore the second hit's position after clearing") { try position().chapter == 1 }
+            XCTAssertEqual(try hitOffset(), second)
+            _ = try checkPaint(false)
+            XCTAssertFalse(next.exists || previous.exists)
+            tap(back)
+            wait("Forward then Back did not restore the opening") { (progress.value as? String) == opening }
+            print("APPLE_MULTILINGUAL_VERTICAL_FORWARD_PASS \(writing)")
             print("APPLE_MULTILINGUAL_VERTICAL_FIND_PASS \(writing) offsets=\(second)/\(third) pixels=\(initial)/\(rotated)/\(historical)/\(cleared)/\(returned)")
             let layoutButton = app.buttons["Layout"].firstMatch
             if !layoutButton.isHittable { tap(app.buttons["Reading Tools"].firstMatch) }

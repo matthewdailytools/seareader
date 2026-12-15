@@ -2443,8 +2443,10 @@ struct MobileReader: View {
             .lineLimit(compactAccessibilityLayout ? 2 : 1)
             .accessibilityAddTraits(.isHeader)
         return VStack(spacing: 0) {
-            HStack {
-                readerControl("返回", symbol: "chevron.left", compact: dynamicType.isAccessibilitySize, action: closeReader)
+            HStack(spacing: compactControls ? 4 : 8) {
+                readerControl("返回", symbol: "chevron.left",
+                              compact: dynamicType.isAccessibilitySize || (compactControls && jumpHistory.canGoForward),
+                              action: closeReader)
                     .disabled(importingPreview || closingReader)
                 Spacer()
                 if !compactAccessibilityLayout {
@@ -2467,7 +2469,14 @@ struct MobileReader: View {
                 }
                 if jumpHistory.canReturn {
                     readerControl("返回原位", symbol: "arrow.uturn.backward",
-                                  compact: compactControls, action: returnToOrigin)
+                                  compact: compactControls || jumpHistory.canGoForward) { navigateHistory(.back) }
+                        .keyboardShortcut(panel == nil && !importingPreview ? KeyboardShortcut("[") : nil)
+                        .disabled(importingPreview)
+                }
+                if jumpHistory.canGoForward {
+                    readerControl("回到跳转位置", symbol: "arrow.uturn.forward", compact: true) { navigateHistory(.forward) }
+                        .keyboardShortcut(panel == nil && !importingPreview ? KeyboardShortcut("]") : nil)
+                        .disabled(importingPreview)
                 }
                 if !tools, pages != nil {
                     readerControl("查找", symbol: "magnifyingglass", compact: true) { panel = .find }
@@ -3188,7 +3197,7 @@ struct MobileReader: View {
             position = page
             sourceAnchor = replacement
             textEncodingChoice = encoding
-            jumpHistory = MobileJumpHistory(origins: mappedOrigins)
+            jumpHistory = MobileJumpHistory(origins: mappedOrigins, cursor: jumpHistory.cursor)
             saveReaderPosition()
         } catch is CancellationError {
         } catch {
@@ -5667,6 +5676,18 @@ struct MobileReader: View {
         }
     }
 
+    private func currentJumpOrigin() -> MobileJumpHistory.Origin? {
+        guard let sourceAnchor, let pages, pages.entries.indices.contains(position) else { return nil }
+        let origin = isScrolling || document?.hasAuthoredReadingFlow == true ? sourceAnchor
+            : (textViewportNavigator.visiblePosition(in: pages.entries[position], retaining: sourceAnchor) ?? sourceAnchor)
+        let viewport = continuousReturn ?? continuousOrigin
+        return .init(anchor: origin, pdf: pdfOrigin(viewport: capturePDFViewport()),
+                     fraction: viewport?.page == position ? viewport?.fraction : nil,
+                     comic: comicNavigator.checkpoint(page: position, pending: comicDestination),
+                     publication: publicationPositions.capture(zoom: fixedZoom),
+                     textProgress: captureTextScrollProgress(), textMatch: activeTextMatch)
+    }
+
     private func jumpWithHistory(_ index: Int, anchor: ReadingPosition? = nil, match: MobileTextSearchMatch? = nil) {
         guard let pages, pages.entries.indices.contains(index) else { return }
         guard index != position || (anchor != nil && anchor != sourceAnchor) || match != activeTextMatch else {
@@ -5674,15 +5695,7 @@ struct MobileReader: View {
             if anchor?.fixedFragment != nil { fixedFragmentRequest = UUID() }
             return
         }
-        if let sourceAnchor {
-            let origin = isScrolling || document?.hasAuthoredReadingFlow == true ? sourceAnchor
-                : (textViewportNavigator.visiblePosition(in: pages.entries[position], retaining: sourceAnchor) ?? sourceAnchor)
-            let fraction = continuousOrigin?.page == position ? continuousOrigin?.fraction : nil
-            jumpHistory.record(origin, pdf: pdfOrigin(viewport: capturePDFViewport()),
-                               fraction: fraction, comic: comicNavigator.capture(page: position),
-                               publication: publicationPositions.capture(zoom: fixedZoom), textProgress: captureTextScrollProgress(),
-                               textMatch: activeTextMatch)
-        }
+        if let origin = currentJumpOrigin() { jumpHistory.record(origin) }
         let entry = pages.entries[index]
         let textProgress: MobileTextScrollProgress?
         if let document, isScrolling(document, at: entry.chapter), !document.fixedLayout, !document.format.hasPDFPages,
@@ -5777,9 +5790,9 @@ struct MobileReader: View {
         return pdfNavigator.capture(page: position, relativeZoom: fixedZoom, outlineEntry: outlineEntry)
     }
 
-    private func returnToOrigin() {
-        guard let pages, let origin = jumpHistory.takePoint(),
-              let index = pages.index(chapter: origin.anchor.chapter, offset: origin.anchor.offset) else { return }
+    private func navigateHistory(_ direction: MobileJumpHistory.Direction) {
+        guard let pages, let current = currentJumpOrigin(),
+              let (origin, index) = jumpHistory.navigate(direction, from: current, in: pages) else { return }
         jump(index, anchor: origin.anchor, continuousFraction: origin.fraction,
              textProgress: origin.textProgress, textMatch: origin.textMatch)
         let pdfOccurrence = findResults.pdfOccurrence(at: origin.pdf?.searchRow, query: findQuery)
@@ -5944,7 +5957,8 @@ struct MobileReader: View {
                                      textProgress: text, originTextProgress: jumpHistory.textProgress,
                                      epubReadingLayout: epubReadingLayout,
                                      fixedSearchMatch: fixedEPUB ? activeTextMatch : nil,
-                                     originFixedSearchMatches: fixedEPUB ? jumpHistory.textMatches : nil)
+                                     originFixedSearchMatches: fixedEPUB ? jumpHistory.textMatches : nil,
+                                     historyCursor: jumpHistory.canGoForward ? jumpHistory.cursor : nil)
     }
 
     private func saveReaderPosition() {

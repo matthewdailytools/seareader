@@ -1473,6 +1473,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                 raise RuntimeError(f"{label} changed the fixed EPUB or persisted a temporary search highlight")
         return
     if mode == "pdf-find-step":
+        if "APPLE_MULTILINGUAL_PDF_FORWARD_PASS" not in output:
+            raise RuntimeError(f"{label} did not restore the PDF selection on forward navigation")
         completed = re.findall(r"^APPLE_MULTILINGUAL_PDF_FIND_STEP_PASS (\S+)$", output, re.MULTILINE)
         if completed != ["first", "251-250-251", "252", "return-251-250-251-origin", "clear-and-reselect"]:
             raise RuntimeError(f"{label} did not restore the PDF batch, selection, or reader history: {completed}")
@@ -1499,6 +1501,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         print(f"{label} verified EPUB printed labels, literal text, numeric jumps and both fixed fragments", flush=True)
         return
     if mode == "vertical-find-rotation":
+        forwarded = re.findall(r"^APPLE_MULTILINGUAL_VERTICAL_FORWARD_PASS (vertical-lr|vertical-rl)$", output, re.MULTILINE)
+        if forwarded != ["vertical-lr", "vertical-rl"]:
+            raise RuntimeError(f"{label} did not verify forward navigation in both vertical directions: {forwarded}")
         completed = re.findall(r"^APPLE_MULTILINGUAL_VERTICAL_FIND_PASS (vertical-lr|vertical-rl) ", output, re.MULTILINE)
         crossed = re.findall(r"^APPLE_MULTILINGUAL_VERTICAL_SCROLL_PASS (vertical-lr|vertical-rl) chapter=0 offset=[1-9]\d*$",
                              output, re.MULTILINE)
@@ -1698,6 +1703,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             raise RuntimeError(f"{label} did not complete the native directory viewport checks")
         return
     if mode == "reader-find-continuity":
+        if "APPLE_MULTILINGUAL_FIND_FORWARD_PASS opening 271 291 271 281 271 281" not in output:
+            raise RuntimeError(f"{label} did not verify forward navigation and replacing the old branch")
         if "APPLE_MULTILINGUAL_FIND_CONTINUITY_PASS" not in output:
             raise RuntimeError(f"{label} did not restore the selected search result and both reader anchors")
         return
