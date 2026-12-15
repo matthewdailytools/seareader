@@ -44,20 +44,46 @@ final class TouchHighlightTests: XCTestCase {
                 XCTAssertLessThanOrEqual(control.frame.maxX, app.frame.maxX)
             }
         }
+        let memo = "HarborMemo"
+        func checkSavedNote() {
+            let saved = NSPredicate(format: "value == %@", memo)
+            XCTAssertTrue(app.textViews.matching(saved).firstMatch.exists ||
+                          app.textFields.matching(saved).firstMatch.exists, app.debugDescription)
+        }
         open()
         checkActions(add)
         add.tap()
         XCTAssertTrue(remove.waitForExistence(timeout: 10), app.debugDescription)
+        let label = japanese ? "ページメモ" : "Page Note"
+        let field = app.textViews[label].firstMatch
+        let editor = field.exists ? field : app.textFields[label].firstMatch
+        reveal(editor)
+        editor.tap()
+        editor.typeText(memo)
+        let toolbarSave = app.buttons["page-note-save-toolbar"].firstMatch
+        XCTAssertTrue(toolbarSave.waitForExistence(timeout: 5), app.navigationBars.firstMatch.debugDescription)
+        XCTAssertEqual(toolbarSave.label, japanese ? "メモを保存" : "Save Note")
+        XCTAssertTrue(toolbarSave.isEnabled && toolbarSave.isHittable, app.debugDescription)
+        if app.keyboards.firstMatch.exists {
+            XCTAssertLessThanOrEqual(toolbarSave.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        }
+        toolbarSave.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(toolbarSave.waitForNonExistence(timeout: 5), app.debugDescription)
+        checkActions(remove)
+        checkSavedNote()
         app.terminate()
         open()
         checkActions(remove)
+        checkSavedNote()
         remove.tap()
         XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
         app.terminate()
         open()
         checkActions(add)
         XCTAssertFalse(remove.exists)
-        print("APPLE_MAXIMUM_BOOKMARK_PASS")
+        checkSavedNote()
+        print("APPLE_MAXIMUM_BOOKMARK_PASS note preserved")
     }
 
     func testTXTSelectionPersistsAndDeletes() {

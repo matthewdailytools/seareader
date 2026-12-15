@@ -4148,6 +4148,15 @@ struct MobileReader: View {
                 .navigationTitle(LocalizedStringKey(value.rawValue))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    if hasPageDraft {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button(action: savePageNote) {
+                                Label("保存笔记", systemImage: "square.and.arrow.down")
+                                    .labelStyle(.iconOnly)
+                            }
+                            .accessibilityIdentifier("page-note-save-toolbar")
+                        }
+                    }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("完成", action: finishAnnotations)
                     }
@@ -5605,6 +5614,12 @@ struct MobileReader: View {
 
     private var hasPageDraft: Bool { noteDraft != (bookmarkTarget?.original?.note ?? "") }
 
+    private func savePageNote() {
+        guard commitCurrentMark(.note(noteDraft)) else { return }
+        // A multiline field in the sheet can retain UIKit focus after SwiftUI clears it.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     private var pageMarkEditor: some View {
         Section("当前位置") {
             TextField("页笔记", text: $noteDraft, axis: .vertical)
@@ -5639,7 +5654,7 @@ struct MobileReader: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        Button { commitCurrentMark(.note(noteDraft)) } label: {
+        Button(action: savePageNote) {
             HStack {
                 Image(systemName: "note.text")
                 Text("保存笔记").fixedSize(horizontal: false, vertical: true)

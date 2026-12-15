@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 最大辅助字号下保存页笔记并单独移除书签
+
+扩展书签专项，输入 HarborMemo 后保存。首轮 iPad 通过，iPhone SE 在键盘弹出后连续滚动仍无法点按保存。首版顶部按钮依赖焦点，两个模拟器均未找到。改为有草稿就显示，iPad 通过，iPhone SE 保存后仍有键盘遮挡。现有顶部和行内入口共用保存动作，写入成功时主动收起键盘。
+
+分别执行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --large-bookmark-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 和同命令的 `--device ipad`，退出码均为 0。第三代 iPhone SE 英文界面和 iPad Pro 11 英寸 M4 日文界面均验证顶部入口名称、可点按且未被键盘遮住、保存后键盘关闭、未离开标注面板、重开后书签和笔记存在、移除书签再重启后只有笔记保留。Release 可执行文件 SHA-256 分别为 `f51544ca7a30b566a6fd42123ce8bd7c5008a24a340168923c01d9c0b3819f98`、`e895a460ac30a12172ab8b3169fb702c6d2358356b7cf9c17a33c2953de712ab`。
+
 ## 2026-12-16 iOS 最大辅助字号书签操作
 
 在 `7b7e9079` 的应用源码上新增 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --large-bookmark-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`，平板替换为 `--device ipad`。两次退出码均为 0。每次读回模拟器系统字号为 accessibility-extra-extra-extra-large，核对 en.txt 入库 SHA-256。英文 iPhone SE 第三代与日文 iPad Pro 11 英寸 M4 均从书库打开正文，进入标注，添加书签、终止后重开、移除书签、再次终止后重开。三次进入均验证书签按钮可点按，未编辑时保存笔记禁用，两按钮互不重叠、未横向越界、宽度大于 100 点且高度至少 44 点。未测试实际编辑笔记。

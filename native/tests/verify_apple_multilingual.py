@@ -1434,9 +1434,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
     if mode == "large-bookmark":
-        if "APPLE_MAXIMUM_BOOKMARK_PASS" not in output:
+        if "APPLE_MAXIMUM_BOOKMARK_PASS note preserved" not in output:
             raise RuntimeError(f"{label} did not verify bookmark actions at maximum text size")
-        print(f"{label} verified bookmark actions and cold restarts at maximum text size", flush=True)
+        print(f"{label} verified bookmark actions, preserved note and cold restarts at maximum text size", flush=True)
         return
     if mode == "reading-goals":
         if "APPLE_MULTILINGUAL_GOALS_PASS" not in output:
