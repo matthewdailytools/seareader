@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 iPhone 与 iPad 合并冲突笔记及重启
+
+`python3 -B native/tests/verify_apple_multilingual.py --device both --epub-exchange-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 模拟器均通过。两端可执行文件 SHA-256 为 `0ba16ecf91f49ca655a18be1a252c38030d7a1f8236ec517fdbfb1839bd94a24`，原书导入哈希一致。
+
+首轮两端点击文件图标后仍停在选择器，改用文件名和单元格并确认条目消失。随后 iPhone 书库比对发现测试误用 Android 的偏移 0。核对原书第二章末尾 English closing marker. 和同一原书的分享导入用例后，两项测试共用 Apple 渲染位置（章索引 1，UTF-16 偏移 4124）。
+
+复跑从系统文件选择器取消冲突导入，导出未含取消的笔记。此后两次导入不同的冲突文件，每次均核对匹配 1 本、无法定位 0 条、跳过 1 条，确认合并后重启。最终读取 library.json，只有一条书签，定位准确，仍保留第一次导入的 First harbor note。滑动、重开、单页切换与 Windows v1 连续滚动布局导出通过。
+
 ## 2026-12-16 iOS 同位置页笔记导入实测
 
 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --epub-exchange-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 在 iPhone 16 Pro 模拟器通过。可执行文件 SHA-256 为 `ea0a7ee659f5bba0699a5aa64e6753612df1f5d8e400b6e0dbbdb805179209be`。前两轮系统文件选择器未关闭，测试增加对可用“打开”按钮的处理并确认文件条目消失。复跑验证原书哈希、匹配 1 本、无法定位 0 条、跳过 1 条和本机笔记保护提示。取消后继续导入布局、重启并导出，Windows v1 文件保留连续滚动且不含两条取消的笔记。滑动、重开与单页布局通过。此轮没有在 iOS 界面确认合并冲突笔记。

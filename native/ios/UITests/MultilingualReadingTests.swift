@@ -2558,28 +2558,32 @@ final class MultilingualReadingTests: XCTestCase {
                 XCTAssertTrue(text.waitForExistence(timeout: 10), app.debugDescription)
                 let confirm = app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch
                 // Some Files versions keep the selected item visible until Open is tapped.
-                for _ in 0..<3 {
-                    if document.exists {
-                        document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
-                    } else {
+                for attempt in 0..<3 {
+                    if attempt == 0 || !document.exists {
                         text.tap()
+                    } else if attempt == 1 {
+                        document.tap()
+                    } else {
+                        document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).doubleTap()
                     }
-                    if text.waitForNonExistence(timeout: 2) { break }
+                    if text.waitForNonExistence(timeout: 3) { break }
                     if confirm.exists && confirm.isEnabled && confirm.isHittable {
                         confirm.tap()
                         break
                     }
                 }
-                XCTAssertTrue(text.waitForNonExistence(timeout: 10), app.debugDescription)
+                XCTAssertTrue(text.waitForNonExistence(timeout: 10), "Files still shows \(file). \(app.debugDescription)")
                 let merge = app.buttons["合并到本机"].firstMatch
                 XCTAssertTrue(merge.waitForExistence(timeout: 120), app.debugDescription)
                 let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in merge.isHittable }, object: nil)
                 XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, app.debugDescription)
-                if cancelConflict {
+                if cancelConflict || file == "QA-Merge" || file == "QA-Repeat" {
                     let summary = "匹配 1 本，缺少原书 0 本，无法定位 0 条，文件含 0 天阅读统计。"
                     let warning = "文件中同一位置有不同的页笔记。仅导入每处的第一条，跳过 1 条。已有本机笔记不会被覆盖。"
                     XCTAssertTrue(app.staticTexts[summary].exists, app.debugDescription)
                     XCTAssertTrue(app.staticTexts[warning].isHittable, app.debugDescription)
+                }
+                if cancelConflict {
                     tap(app.buttons["取消"].firstMatch)
                     XCTAssertTrue(merge.waitForNonExistence(timeout: 15), app.debugDescription)
                     print("APPLE_EPUB_CONFLICT_CANCELLED")
@@ -2615,6 +2619,11 @@ final class MultilingualReadingTests: XCTestCase {
                 importDefaults("QA-EPUB-Page")
             }
             exportDefaults()
+            if exchange == .importThenExport {
+                importDefaults("QA-Merge", terminateAfterMerge: true)
+                importDefaults("QA-Repeat", terminateAfterMerge: true)
+                print("APPLE_EPUB_CONFLICT_MERGED_TWICE")
+            }
             if exchange == .exportThenImport {
                 app.terminate()
                 app.launchArguments.removeLast(2)

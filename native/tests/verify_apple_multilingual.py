@@ -27,6 +27,9 @@ BUNDLE_ID = "com.matthewdailytools.seareader"
 SCHEME = "SeaReaderMultilingualQA"
 FIXTURE_BUNDLE_ID = "com.matthewdailytools.seareader.qa-fixtures"
 FIXED_GEOMETRY_MODES = {"fixed-epub-geometry-note", "fixed-epub-geometry-roundtrip"}
+# UTF-16 position of "English closing marker." in the Apple rendering of epub-exchange/en.epub.
+HARBOR_CLOSING_ANCHOR = (1, 4124)
+
 DEVICES = {
     "iphone": ("iPhone 16 Pro", "iPhone-16-Pro"),
     "iphone-se": ("iPhone SE (3rd generation)", "iPhone-SE-3rd-generation"),
@@ -949,6 +952,11 @@ def build_exchange_fixture_provider(work, *, books=(), fixed_epub=None, epub_exc
                                             (anchor.replace("{", "{ ", 1), "Other harbor note")), 1)
     ]
     (app / "QA-Conflict.json").write_text(json.dumps(from_android), encoding="utf-8")
+    # Merge notes independently of the reading position used by the subsequent scroll test.
+    from_android["nativeEpubPositions"] = []
+    (app / "QA-Merge.json").write_text(json.dumps(from_android), encoding="utf-8")
+    from_android["annotations"][0]["note"] = "Later harbor note"
+    (app / "QA-Repeat.json").write_text(json.dumps(from_android), encoding="utf-8")
     if fixed_epub is not None:
         payload = json.loads((app / "QA-EPUB-Page.json").read_text())
         digest = hashlib.sha256(fixed_epub.read_bytes()).hexdigest()
@@ -1071,6 +1079,7 @@ int main(int argc, char **argv) {
         NSFileManager *files = NSFileManager.defaultManager;
         NSURL *documents = [files URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
         for (NSString *name in @[@"QA-EPUB-Scroll", @"QA-EPUB-Page", @"QA-Android-Reading", @"QA-Conflict", @"QA-Truncated",
+                                  @"QA-Merge", @"QA-Repeat",
                                   @"QA-Fixed-EPUB-Windows"]) {
             NSURL *source = [NSBundle.mainBundle URLForResource:name withExtension:@"json"];
             if (!source) continue;
@@ -1251,7 +1260,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         deadline = time.monotonic() + 15
         exchange_files = ["QA-EPUB-Scroll.json", "QA-EPUB-Page.json"]
         if mode == "epub-exchange":
-            exchange_files.append("QA-Conflict.json")
+            exchange_files.extend(["QA-Conflict.json", "QA-Merge.json", "QA-Repeat.json"])
         if geometry_mode:
             exchange_files.append("QA-Fixed-EPUB-Windows.json")
         while not all((documents / name).is_file() for name in exchange_files):
@@ -1823,7 +1832,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         # The exported context maps to its UTF-16 offset in the Apple reader's chapter.
         expected_chapter = 0 if mode == "shared-exchange" else 1
         if (anchor.get("chapter") != expected_chapter or any(mark.get("noteOnly") for mark in marks)
-                or [(mark["chapter"], mark["offset"]) for mark in marks] != [(1, 4124)]):
+                or [(mark["chapter"], mark["offset"]) for mark in marks] != [HARBOR_CLOSING_ANCHOR]):
             raise RuntimeError(f"{label} did not retain the expected EPUB anchor and bookmark: {anchor}, {marks}")
         if mode == "shared-exchange" and "APPLE_READING_DATA_REPEAT_SHARE_RETAINED_LOCAL_POSITION" not in output:
             raise RuntimeError(f"{label} did not verify the local position after repeating the system share")
@@ -1895,6 +1904,13 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book, = json.loads((shelf / "library.json").read_text())["books"]
         if mode == "epub-exchange" and "APPLE_EPUB_CONFLICT_CANCELLED" not in output:
             raise RuntimeError(f"{label} did not verify conflict cancellation")
+        if mode == "epub-exchange":
+            marks = book.get("marks", [])
+            if ("APPLE_EPUB_CONFLICT_MERGED_TWICE" not in output or len(marks) != 1
+                    or marks[0].get("noteOnly") or marks[0].get("note") != "First harbor note"
+                    or (marks[0].get("chapter"), marks[0].get("offset")) != HARBOR_CLOSING_ANCHOR):
+                raise RuntimeError(f"{label} did not retain the first EPUB note and its bookmark: {marks}")
+            print(f"{label} retained the first EPUB note and one bookmark across restart and repeat merge", flush=True)
         if mode == "epub-roundtrip" and "APPLE_MULTILINGUAL_EXPORTED_EPUB_DEFAULT_REIMPORTED" not in output:
             raise RuntimeError(f"{label} did not reimport the JSON written by SeaReader")
         if mode in ("epub-exchange", "epub-export", "epub-roundtrip"):
