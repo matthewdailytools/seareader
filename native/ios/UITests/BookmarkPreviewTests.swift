@@ -200,9 +200,54 @@ extension MultilingualReadingTests {
             openMarks()
             XCTAssertTrue(app.buttons["保存笔记"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
             verifyEditorNote(note)
+            tap(app.buttons["移除书签"].firstMatch)
+            waitFor("Removed bookmark must remain as a note") {
+                app.buttons["添加书签"].firstMatch.exists && second.exists && second.label.contains(note)
+            }
             dismissMarks()
             close()
             print("APPLE_BOOKMARK_EDIT_PASS \(prefix) \(count)")
+        }
+        app.terminate()
+        launch(size: 18)
+        for (title, prefix, note) in books {
+            _ = open(title)
+            let initial = try XCTUnwrap(progress.value as? String)
+            let second = app.buttons[try XCTUnwrap(editedIDs[title])].firstMatch
+            openMarks()
+            verifyEditorNote(note)
+            XCTAssertTrue(app.buttons["添加书签"].firstMatch.waitForExistence(timeout: 10))
+            filter("书签")
+            waitFor("Cold start must not resurrect the removed bookmark") {
+                rows.count == 1 && !second.exists
+            }
+            filter("笔记")
+            waitFor("Both independent notes should survive a cold start") {
+                rows.count == 2 && second.exists && second.label.contains(note)
+            }
+            dismissMarks()
+            let next = app.buttons["下一页"].firstMatch
+            if !next.isHittable { tap(app.buttons["阅读工具"].firstMatch) }
+            tap(next)
+            waitFor("Leave the original note page") { (progress.value as? String).map { $0 != initial } == true }
+            openMarks()
+            let search = app.textFields["搜索摘录或笔记"].firstMatch
+            tap(search)
+            search.typeText(note)
+            waitFor("Find the original note and its longer sibling") {
+                rows.count == 2 && second.exists && second.label.contains(note)
+            }
+            tap(second)
+            waitFor("Locate the note after relaunch") { progress.isHittable && progress.value as? String == initial }
+            openMarks()
+            verifyEditorNote(note)
+            tap(app.buttons["添加书签"].firstMatch)
+            waitFor("Restore the bookmark without replacing its note") {
+                app.buttons["移除书签"].firstMatch.exists && second.exists && second.label.contains(note)
+            }
+            dismissMarks()
+            close()
+            print("APPLE_BOOKMARK_COLD_NOTE_PASS \(prefix)")
         }
         app.terminate()
     }

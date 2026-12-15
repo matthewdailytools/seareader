@@ -1656,6 +1656,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             raise RuntimeError(f"{label} did not check both same-page bookmarks after reflow: {stages}")
         if re.findall(r"^APPLE_BOOKMARK_EDIT_PASS ([TE]) \d+$", output, re.MULTILINE) != ["T", "E"]:
             raise RuntimeError(f"{label} did not check the saved page notes after reopening and changing pages")
+        if re.findall(r"^APPLE_BOOKMARK_COLD_NOTE_PASS ([TE])$", output, re.MULTILINE) != ["T", "E"]:
+            raise RuntimeError(f"{label} did not locate both notes after removing bookmarks and restarting")
         if re.findall(r"^APPLE_BOOKMARK_RETRY_PASS ([TE])$", output, re.MULTILINE) != ["T", "E"]:
             raise RuntimeError(f"{label} did not retry the failed writes and restore both bookmarks")
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
