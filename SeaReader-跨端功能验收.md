@@ -8180,3 +8180,9 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 修复前用英文区域标记 `en-US` 发起原生授权，SeaReader 成功页错误地返回 `locale=zh-Hans`。iOS 改用应用实际选定的本地化，服务端兼容旧版客户端传来的地区和下划线写法。中、英、日之外的返回页沿用中文回退。未改变 WorkOS 托管表单的语言策略。
 - 隔离 iPhone 16 Pro、iOS 18.1，`native/ios/check.sh` Debug 执行 MobileCloudSyncTests 中的授权、重开、兑换重试和凭据恢复专项，4／4 通过。发起授权测试拦截本地请求，核对默认应用语言和六种标记。与书库用例合计 65 项，64 通过、1 项跳过、0 失败。
 - `scripts/with-scratch.sh node website/workflow.mjs check` 两次均 28／28 通过。核对模拟授权成功、取消、兑换和再次兑换失效，另用本地 HTTP 请求检查 `en-US`、`ja_JP` 和 `zh-Hans-CN` 的页面语言。迁移、冒烟和部署预演通过。本轮未部署，未更换控制台配置或完成新的在线注册。
+
+### WorkOS 四端语言与取消回调实测（2026-12-15）
+
+- 用 `0f46c523` 的 `scripts/with-scratch.sh node website/workflow.mjs preview` 读取本机配置并应用四项临时 D1 迁移。使用预览证书验证 HTTPS 主机名。账户页 200，匿名查询 401，注册和 WorkOS 开启，旧邮件验证码关闭。网页与四份原生授权地址均核对同一客户端、本机回调和 S256。
+- 四组独立 Cookie 分别请求原生接口，iOS `en-US → en`、Android `ja_JP → ja`、macOS `zh-Hans-CN → zh-Hans`、Windows `en_GB → en`。逐一核对待授权 202，模拟取消后重定向 303，返回 HTML 200，页面语言、标题、主标题和正文均符合预期，再次兑换 410。4／4 通过。
+- 这是本机四份协议请求，未启动四个客户端或跟随外部授权地址，未创建身份或会话。预览已关闭，端口及临时目录已释放。真实内测接力见[四端同账号验收](#workos-public-all-four-native)。
