@@ -8108,8 +8108,7 @@ class MainActivity : Activity() {
             dialog.dismiss()
             if (index < marks.size) {
                 val mark = marks[index]
-                val bookmarkList = types[type.selectedItemPosition.coerceAtLeast(0)] == R.string.annotation_bookmarks
-                val remove = if (bookmarkList) R.string.annotation_remove_bookmark else R.string.annotation_delete
+                val selectedType = types[type.selectedItemPosition.coerceAtLeast(0)]
                 val excerpt = AnnotationExcerpt(mark.page, mark.sourceOffset ?: 0, note = mark.note)
                 val actions = buildList {
                     add(R.string.annotation_jump)
@@ -8118,7 +8117,8 @@ class MainActivity : Activity() {
                         add(R.string.annotation_copy)
                         add(R.string.annotation_share)
                     }
-                    add(remove)
+                    if (mark.bookmarked && selectedType != R.string.annotation_note) add(R.string.annotation_remove_bookmark)
+                    if (mark.note.isNotBlank() && selectedType != R.string.annotation_bookmarks) add(R.string.annotation_delete_note)
                 }
                 AlertDialog.Builder(this).setTitle(bookmarkTitle(mark, doc.bookmarkExcerpt(mark)))
                     .setItems(actions.map { getString(it) }.toTypedArray()) { _, option ->
@@ -8127,8 +8127,16 @@ class MainActivity : Activity() {
                             R.string.annotation_edit_note -> editMark(book, mark.page, mark)
                             R.string.annotation_copy -> copyAnnotation(book, excerpt)
                             R.string.annotation_share -> shareAnnotation(book, excerpt)
-                            remove -> if (bookmarkList) library.removeBookmark(book.id, mark)
-                                else library.deleteMark(book.id, mark.page, mark.slot)
+                            R.string.annotation_remove_bookmark, R.string.annotation_delete_note -> {
+                                try {
+                                    val saved = if (actions[option] == R.string.annotation_remove_bookmark)
+                                        library.removeBookmark(book.id, mark)
+                                    else library.savePageNote(book.id, mark, creating = false, note = "")
+                                    if (!saved) alert(getString(R.string.annotations), getString(R.string.annotation_changed))
+                                } catch (_: android.database.sqlite.SQLiteException) {
+                                    alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
+                                }
+                            }
                         }
                     }.setNegativeButton(getString(R.string.close), null).show()
             } else if (index < marks.size + highlights.size) {

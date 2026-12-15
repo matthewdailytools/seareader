@@ -1042,15 +1042,12 @@ class Library(
         }
     }
 
-    fun removeBookmark(id: String, mark: PageMark) {
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            removeBookmark(db, id, mark)
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
+    fun removeBookmark(id: String, mark: PageMark): Boolean = bookTransaction {
+        // The list may outlive a sync or an import that reused this slot.
+        if (!mark.bookmarked || pageMarks(this, id, mark.page).firstOrNull { it.slot == mark.slot } != mark)
+            return@bookTransaction false
+        removeBookmark(this, id, mark)
+        true
     }
 
     internal fun addCloudBookmark(id: String, position: PageMark, pageStart: Int?, account: String): PageMark? = bookTransaction {

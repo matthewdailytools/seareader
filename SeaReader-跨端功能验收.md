@@ -4,6 +4,16 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 分开删除页笔记与书签
+
+原先「全部标注」和「笔记」的删除操作直接删除整个页标注，连带移除同一位置的书签。现与 iOS 对齐，「全部标注」中分别提供「删除笔记」与「移除书签」，各分类只显示对应操作。删除前在数据库事务中核对当前记录与用户看到的版本，记录已变化时拒绝操作并提示重新打开。新增中、英、日文案。
+
+Android 15 Pixel 6 和 Pixel Tablet 模拟器分别运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --reader-bookmark-controls-only` 和 `--device tablet35 --reader-bookmark-controls-only`，同一 Release APK SHA-256 为 `23eedbcfede9e6d22028ad3ea178432e3bcb0aa50145f4f1281ca6c393d6aa42`。两端 TXT、EPUB、PDF 共六组均通过。
+
+- 实际从「全部标注」和「笔记」删除笔记，逐字段检查书签仍在。TXT 含模拟云端归属及繁体中文、阿拉伯文标签。
+- 从「书签」移除书签，确认私人笔记、位置和槽位保持。检查两个筛选菜单没有另一种删除操作。
+- 直接以旧记录调用存储接口，两种删除均被拒绝。另复跑移除书签后的冷启动笔记搜索与跳转。未进行真实云端删除。
+
 ## 2026-12-16 Android 移除书签后冷启动搜索笔记
 
 运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --reader-bookmark-controls-only` 和 `--device tablet35 --reader-bookmark-controls-only`。Android 15 模拟器，Release APK SHA-256 为 `6fef50c77a6d750ae1fe04765b64e0feb03fc1b88d1b69c88e0922093563a591`。六组均通过，以下为本次保存与重新定位的源页索引（从 0 起）和偏移量。

@@ -459,6 +459,8 @@
     <string name="annotation_open_highlight">Open Highlight: %1$s</string>
     <string name="annotation_action_occurrence">%1$d of %2$d, %3$s</string>
     <string name="annotation_add_selection_note">Add Note</string>
+    <string name="annotation_delete_note">Delete Note</string>
+    <string name="annotation_changed">This annotation has changed. Reopen the annotations list and try again.</string>
     <string name="annotation_delete">Delete</string>
     <string name="annotation_edit">Edit Annotation</string>
     <string name="study_cards">Study Cards</string>

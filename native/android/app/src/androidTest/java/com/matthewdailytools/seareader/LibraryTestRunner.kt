@@ -6323,6 +6323,58 @@ class LibraryTestRunner : Instrumentation() {
                         check(library.addCloudBookmark(book.id, plain.copy(bookmarkLabel = cloudLabel), null, "fixture-account")
                             ?.bookmarkLabel == cloudLabel)
                     }
+                    fun openCombinedActions(type: Int = R.string.annotation_all) {
+                        clickMultilingualControl(activity, R.string.annotations)
+                        if (type != R.string.annotation_all) {
+                            val spinner = waitForAccessibilityNode(activity.getString(R.string.annotation_type)) {
+                                it.isVisibleToUser && it.className == "android.widget.Spinner"
+                            }
+                            check(spinner.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                            chooseVisibleReaderOption(activity.getString(type))
+                            waitForAccessibilityNode(activity.getString(type)) {
+                                it.isVisibleToUser && it.text?.toString() == activity.getString(type)
+                            }
+                        }
+                        var row: AccessibilityNodeInfo? = waitForAccessibilityNode(pageNote) {
+                            it.isVisibleToUser && it.text?.toString()?.contains(pageNote) == true
+                        }
+                        while (row != null && !row.isClickable) row = row.parent
+                        check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+                        val remove = activity.getString(R.string.annotation_remove_bookmark)
+                        val delete = activity.getString(R.string.annotation_delete_note)
+                        if (type != R.string.annotation_note) waitForAccessibilityNode(remove) { it.isVisibleToUser }
+                        if (type != R.string.annotation_bookmarks) waitForAccessibilityNode(delete) { it.isVisibleToUser }
+                        if (type != R.string.annotation_all) {
+                            val excluded = if (type == R.string.annotation_note) remove else delete
+                            check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(excluded).isEmpty())
+                        }
+                    }
+                    val combined = mark(bookmarked = true, note = pageNote)
+                    for (type in listOf(R.string.annotation_all, R.string.annotation_note)) {
+                        openCombinedActions(type)
+                        clickAccessibilityNode(activity.getString(R.string.annotation_delete_note))
+                        waitForReaderView(activity, "reader after deleting only the note") { activity.takeIf { it.hasWindowFocus() } }
+                        val retained = mark(bookmarked = true, note = "")
+                        check(retained == combined.copy(note = ""))
+                        check(!library.removeBookmark(book.id, combined))
+                        check(!library.savePageNote(book.id, combined, creating = false, note = ""))
+                        check(library.savePageNote(book.id, retained, creating = false, note = pageNote))
+                        check(mark(bookmarked = true, note = pageNote) == combined)
+                    }
+                    openCombinedActions(R.string.annotation_bookmarks)
+                    clickAccessibilityNode(activity.getString(R.string.annotation_remove_bookmark))
+                    waitForReaderView(activity, "reader after removing only the bookmark") { activity.takeIf { it.hasWindowFocus() } }
+                    val privateNote = mark(bookmarked = false, note = pageNote)
+                    check(privateNote == combined.copy(bookmarked = false, bookmarkLabel = ""))
+                    if (cloudLabel == null) {
+                        sendReaderBookmarkShortcut(activity)
+                    } else {
+                        check(library.addCloudBookmark(book.id, combined, null, "fixture-account") != null)
+                    }
+                    check(mark(bookmarked = true, note = pageNote) == combined)
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nDELETE NOTE PASS ${format.uppercase()} kept bookmark and rejected stale edits\n")
+                    })
                     sendReaderBookmarkShortcut(activity, shift = true)
                     val filter = activity.getString(R.string.annotation_bookmarks)
                     waitForAccessibilityNode(filter) { it.isVisibleToUser && it.text?.toString() == filter }
