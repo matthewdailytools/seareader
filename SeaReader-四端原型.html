@@ -414,7 +414,7 @@ document.addEventListener('keydown', event => {
   let platform = 'windows', gesture;
   const contacts = new Map();
   const cloudSession = () => ({phase:'signed-out', synced:false, uploaded:false, downloaded:false,
-    otherDevice:true, confirmation:''});
+    peers:[{id:'mac1',seen:'今天 09:30'},{id:'mac2',seen:'昨天 18:45'}], confirmation:''});
   const cloudDemo = {ios:cloudSession(), android:cloudSession()};
   const shelfOpen = {ios:true, android:true};
   const directoryOpen = {ios:false, android:false};
@@ -645,12 +645,17 @@ document.addEventListener('keydown', event => {
       button('cloud-apply',label)+button('cloud-confirm','取消','data-value=""')+'</div>';
   }
   function cloudDevices() {
-    const {otherDevice,confirmation} = cloudDemo[platform];
+    const {peers,confirmation} = cloudDemo[platform];
     const current = platform==='ios' ? (state.device==='平板'?'iPad':'iPhone') : 'Android';
-    return '<section class="demo-card"><p>'+current+' · 本设备</p>'+
-      (otherDevice?'<p>macOS</p>'+button('cloud-confirm',platform==='ios'?'撤销登录':'退出该设备','data-value="revoke"'):
-        '<p role="status">已结束 macOS 的示例会话</p>')+
-      (confirmation==='revoke'?cloudConfirmation('结束 macOS 的登录会话？','确认撤销'):'')+'</section>';
+    const action = platform==='ios'?'撤销登录':'退出该设备';
+    return '<section class="demo-card"><p>'+current+' · 本设备</p><p>上次活动：刚刚</p></section>'+
+      peers.map(peer=>{
+        const detail='macOS · 上次活动：'+peer.seen;
+        return '<section class="demo-card" data-peer="'+peer.id+'"><p>'+detail+'</p>'+
+          (peer.revoked?'<p role="status" tabindex="-1">已结束 macOS 的示例会话</p>':
+            confirmation===peer.id?cloudConfirmation('结束此设备的登录会话？'+detail,'确认撤销'):
+            button('cloud-confirm',action,'data-value="'+peer.id+'" aria-label="'+action+'，'+detail+'"'))+'</section>';
+      }).join('');
   }
   function findResults(book) {
     const term=book.find;
@@ -913,6 +918,7 @@ document.addEventListener('keydown', event => {
   }).observe(area);
   function changePlatform(next) {
     rememberShelfOffset();
+    if (cloudDemo[platform]) cloudDemo[platform].confirmation='';
     if (state.view==='cloud-devices') state.view='cloud-account';
     if (!cloudDemo[next] && state.view==='cloud-account') state.view='设置';
     platform=next; contacts.clear(); gesture=null;
@@ -941,6 +947,7 @@ document.addEventListener('keydown', event => {
       return;
     }
     const {action,value,id}=btn.dataset; const book=active(); const number=Number(id);
+    const peer = btn.closest('[data-peer]')?.dataset.peer;
     rememberShelfOffset();
     switch(action) {
       case 'cloud-start':
@@ -964,7 +971,8 @@ document.addEventListener('keydown', event => {
         const account = cloudDemo[platform];
         if (account.confirmation==='upload') account.uploaded=true;
         if (account.confirmation==='download') account.downloaded=true;
-        if (account.confirmation==='revoke') account.otherDevice=false;
+        const selected = account.peers.find(item=>item.id===account.confirmation);
+        if (selected && selected.id===peer) selected.revoked=true;
         account.confirmation='';
         break;
       }
@@ -1031,6 +1039,11 @@ document.addEventListener('keydown', event => {
       case 'retry': state.jobs[number].status='已完成';break;
     }
     render();
+    if (peer) {
+      const row=area.querySelector('[data-peer="'+peer+'"]');
+      row.querySelector('[tabindex="-1"],[data-action="cloud-confirm"]').focus();
+      return;
+    }
     const cloudFocus = {'cloud-complete':'cloud-sync', 'cloud-reset':'cloud-start',
       'cloud-retry':'cloud-sync', 'cloud-offline':'cloud-retry', 'cloud-expire':'cloud-start'};
     if (cloudFocus[action]) {
