@@ -1099,6 +1099,81 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertFalse(mobile.busy)
     }
 
+    func testRejectedSessionHidesDataUntilKeychainCleanupCanBeRetried() async throws {
+        for status in [401, 409] {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let source = directory.appendingPathComponent("Harbor.txt")
+            try Data("A private local book.".utf8).write(to: source)
+            let library = MobileLibrary(directory: directory.appendingPathComponent("Library"))
+            let book = try await library.importFile(source)
+            let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+            defer { try? credentials.clear() }
+            let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+            let relay = MockMobileCloud(origin: origin)
+            let stored = await relay.savedCredential
+            try credentials.save(stored)
+            let locked = FailingSignOutStore(keychain: credentials)
+            let client = try SeaReaderCloudClient(testOrigin: origin, credentials: locked) { request in
+                try await relay.response(request)
+            }
+            let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in
+                XCTFail("A rejected session can only be removed")
+                return false
+            })
+            await mobile.prepare()
+            await mobile.synchronize()
+            await mobile.loadDevices()
+            XCTAssertEqual(mobile.shelf.first?.id, book.cloudID)
+            XCTAssertNotNil(mobile.devices)
+
+            await relay.rejectSession(status)
+            if status == 401 { await mobile.loadDevices() }
+            else { await mobile.synchronize() }
+            XCTAssertNil(mobile.identity)
+            XCTAssertNil(mobile.devices)
+            XCTAssertTrue(mobile.shelf.isEmpty && mobile.conflicts.isEmpty && mobile.bookmarkReviews.isEmpty)
+            XCTAssertEqual(mobile.sessionRecovery, .remove)
+            XCTAssertEqual(mobile.message, .signOutStorageFailed)
+            XCTAssertEqual(try credentials.load(), stored)
+            await mobile.prepare()
+            mobile.signIn(locale: "en")
+            XCTAssertFalse(mobile.signingIn)
+            await mobile.loadDevices()
+            await mobile.synchronize()
+            await mobile.signOut()
+            XCTAssertEqual(mobile.sessionRecovery, .remove)
+            XCTAssertEqual(mobile.message, .signOutStorageFailed)
+            XCTAssertEqual(try credentials.load(), stored)
+            let reopened = MobileCloudSync(library: library, client: client)
+            await reopened.prepare()
+            XCTAssertNil(reopened.identity)
+            XCTAssertEqual(reopened.sessionRecovery, .remove)
+            let priorRequests = await relay.rejectedRequests
+            XCTAssertEqual(priorRequests, 1)
+
+            // A new process must validate the saved session before displaying its account.
+            let freshClient = try SeaReaderCloudClient(testOrigin: origin, credentials: locked) { request in
+                XCTAssertEqual(request.url?.path, "/api/v1/me")
+                return try await relay.response(request)
+            }
+            let cold = MobileCloudSync(library: library, client: freshClient)
+            await cold.prepare()
+            XCTAssertNil(cold.identity)
+            XCTAssertTrue(cold.shelf.isEmpty)
+            XCTAssertEqual(cold.sessionRecovery, .remove)
+            locked.allowClear()
+            await cold.signOut()
+            XCTAssertNil(cold.sessionRecovery)
+            XCTAssertNil(try credentials.load())
+            XCTAssertEqual(cold.message, .signedOut)
+            XCTAssertTrue(library.isOriginalAvailable(book))
+            let requests = await relay.rejectedRequests
+            XCTAssertEqual(requests, 2)
+        }
+    }
+
     func testPrivatePageNotesStayOutOfSyncEvenAfterRetryAndRebookmarking() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -1619,12 +1694,19 @@ final class MobileCloudSyncTests: XCTestCase {
     }
 }
 
-private struct FailingSignOutStore: SeaReaderCloudCredentialStore {
+private final class FailingSignOutStore: SeaReaderCloudCredentialStore, @unchecked Sendable {
     let keychain: SeaReaderCloudKeychain
+    private let lock = NSLock()
+    private var blocked = true
 
+    init(keychain: SeaReaderCloudKeychain) { self.keychain = keychain }
+    func allowClear() { lock.withLock { blocked = false } }
     func load() throws -> SeaReaderCloudCredential? { try keychain.load() }
     func save(_ credential: SeaReaderCloudCredential) throws { try keychain.save(credential) }
-    func clear() throws { throw SeaReaderCloudError.keychain(errSecInteractionNotAllowed) }
+    func clear() throws {
+        if lock.withLock({ blocked }) { throw SeaReaderCloudError.keychain(errSecInteractionNotAllowed) }
+        try keychain.clear()
+    }
 }
 
 private actor MockMobileCloud {
@@ -1634,6 +1716,13 @@ private actor MockMobileCloud {
     private var otherDeviceID: String? = UUID().uuidString.lowercased()
     private var accountID = UUID().uuidString.lowercased()
     private let token = String(repeating: "b", count: 64)
+    private var rejectionStatus: Int?
+    private(set) var rejectedRequests = 0
+    var savedCredential: SeaReaderCloudCredential {
+        .init(identity: .init(accountId: accountID, deviceId: deviceID, email: "fixture@example.invalid"),
+              token: token, expiresAt: .now.addingTimeInterval(300))
+    }
+    func rejectSession(_ status: Int) { rejectionStatus = status }
     private var challenge: String?
     private(set) var pollCount = 0
     private var firstRedemptionStatus: Int?
@@ -1747,6 +1836,11 @@ private actor MockMobileCloud {
 
     func response(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
         let url = try XCTUnwrap(request.url)
+        if let rejectionStatus {
+            rejectedRequests += 1
+            let code = rejectionStatus == 401 ? "unauthenticated" : "session_changed"
+            return try reply(["error": code], request, status: rejectionStatus)
+        }
         switch url.path {
         case "/api/v1/auth/native/start":
             let body = try object(from: request)

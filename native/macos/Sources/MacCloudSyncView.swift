@@ -36,7 +36,7 @@ struct MacCloudSyncView: View {
                 if model.busy {
                     ProgressView().controlSize(.small).accessibilityLabel(t("正在连接"))
                 }
-                if model.identity != nil || model.canRecoverSession {
+                if model.identity != nil || model.sessionRecovery != nil {
                     Button(t("退出登录")) { Task { await model.signOut() } }
                         .accessibilityIdentifier("cloud-sign-out")
                 }
@@ -62,6 +62,8 @@ struct MacCloudSyncView: View {
             }
             if model.identity != nil {
                 dashboard.disabled(model.busy)
+            } else if model.sessionRecovery == .remove {
+                Spacer()
             } else {
                 signInView
             }

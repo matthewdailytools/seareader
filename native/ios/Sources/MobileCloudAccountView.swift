@@ -86,6 +86,8 @@ struct MobileCloudAccountView: View {
                     Button(role: .cancel) { cloud.cancelSignIn() } label: {
                         Text("取消登录", tableName: "MobileCloud")
                     }
+                } else if cloud.sessionRecovery == .remove {
+                    signOutButton
                 } else if cloud.canRecoverSession {
                     Text("此设备仍保留登录信息。", tableName: "MobileCloud")
                     Button {

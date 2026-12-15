@@ -310,7 +310,8 @@ final class MobileCloudSync: ObservableObject {
     }
 
     @Published private(set) var identity: SeaReaderCloudIdentity?
-    @Published private(set) var canRecoverSession = false
+    @Published private(set) var sessionRecovery: SeaReaderCloudClient.SessionRecovery?
+    var canRecoverSession: Bool { sessionRecovery == .restore }
     @Published private(set) var busy = false
     @Published private(set) var signingIn = false
     @Published private(set) var browserURL: URL?
@@ -349,7 +350,7 @@ final class MobileCloudSync: ObservableObject {
     }
 
     func prepare() async {
-        guard !prepared || canRecoverSession else { return }
+        guard sessionRecovery != .remove, !prepared || canRecoverSession else { return }
         await perform {
             if try await restoreAccount(), canRecoverSession { message = .signedIn }
         }
@@ -364,7 +365,7 @@ final class MobileCloudSync: ObservableObject {
 
     // Use the localization iOS selected for SeaReader, including its per-app language setting.
     func signIn(locale: String = Bundle.main.preferredLocalizations.first ?? "zh-Hans") {
-        guard !busy, signInTask == nil, identity == nil else { return }
+        guard !busy, signInTask == nil, identity == nil, sessionRecovery != .remove else { return }
         signingIn = true
         signInTask = Task {
             defer {
@@ -449,7 +450,7 @@ final class MobileCloudSync: ObservableObject {
     }
 
     func signOut() async {
-        guard identity != nil || canRecoverSession else { return }
+        guard identity != nil || sessionRecovery != nil else { return }
         let attempt = UUID()
         var revocation: SeaReaderCloudClient.SignOutRevocation?
         await perform {
@@ -645,6 +646,9 @@ final class MobileCloudSync: ObservableObject {
             case .unauthenticated, .sessionChanged:
                 clearAccount()
                 message = .expired
+            case .credentialRemovalFailed:
+                clearAccount()
+                message = .signOutStorageFailed
             case .signInExpired: message = .signInExpired
             case .originalTooLarge: message = .originalTooLarge
             case .originalMismatch: message = .originalMismatch
@@ -657,7 +661,7 @@ final class MobileCloudSync: ObservableObject {
         } catch {
             message = .retry
         }
-        canRecoverSession = identity == nil ? await client.hasLocalSession : false
+        sessionRecovery = identity == nil ? await client.sessionRecovery : nil
     }
 
     private func show(_ remote: MobileCloudRemote?) {

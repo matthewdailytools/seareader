@@ -307,7 +307,7 @@ struct SeaReaderCloudAccountExport: Decodable, Sendable {
 
 enum SeaReaderCloudError: Error, Equatable, Sendable {
     case invalidEndpoint, invalidRequest, invalidResponse, unauthenticated, sessionChanged
-    case signInExpired
+    case signInExpired, credentialRemovalFailed
     case originalMismatch, originalTooLarge
     case server(status: Int, code: String)
     case keychain(OSStatus)
@@ -426,6 +426,7 @@ actor SeaReaderCloudClient {
     private let transport: Transport
     private let credentials: any SeaReaderCloudCredentialStore
     private var session: SeaReaderCloudCredential?
+    private var pendingCredentialRemoval = false
     private var generation = UUID()
     private var signInAttempt: UUID?
     private var pendingRedemption: UUID?
@@ -460,6 +461,7 @@ actor SeaReaderCloudClient {
 
     func startWorkOS(locale: String, deviceName: String) async throws -> SeaReaderWorkOSFlow {
         struct Start: Decodable { let flowId: String; let browserUrl: URL; let expiresIn: Int }
+        guard !pendingCredentialRemoval else { throw SeaReaderCloudError.credentialRemovalFailed }
         guard session == nil else { throw SeaReaderCloudError.invalidRequest }
         var entropy = [UInt8](repeating: 0, count: 32)
         let status = SecRandomCopyBytes(kSecRandomDefault, entropy.count, &entropy)
@@ -544,14 +546,19 @@ actor SeaReaderCloudClient {
         return identity
     }
 
-    // A loaded credential can still be removed if /me or the local sync ledger is unavailable.
-    var hasLocalSession: Bool { session != nil }
+    enum SessionRecovery: Sendable { case restore, remove }
+
+    var sessionRecovery: SessionRecovery? {
+        if pendingCredentialRemoval { return .remove }
+        return session == nil ? nil : .restore
+    }
 
     func restoreSession() async throws -> SeaReaderCloudIdentity? {
+        guard !pendingCredentialRemoval else { throw SeaReaderCloudError.credentialRemovalFailed }
         if session == nil {
             guard let stored = try credentials.load() else { return nil }
             guard stored.expiresAt > Date() else {
-                try credentials.clear()
+                try clearSession()
                 return nil
             }
             session = stored
@@ -578,6 +585,10 @@ actor SeaReaderCloudClient {
     }
 
     func signOutLocally() throws -> SignOutRevocation? {
+        if pendingCredentialRemoval {
+            try clearSession()
+            return nil
+        }
         let credential = try session ?? credentials.load()
         try credentials.clear()
         resetSession()
@@ -777,8 +788,16 @@ actor SeaReaderCloudClient {
     }
 
     private func clearSession() throws {
+        // An invalidated session must never be restored or used for another request,
+        // even if Keychain temporarily refuses to delete its credential.
         resetSession()
-        try credentials.clear()
+        do {
+            try credentials.clear()
+            pendingCredentialRemoval = false
+        } catch {
+            pendingCredentialRemoval = true
+            throw SeaReaderCloudError.credentialRemovalFailed
+        }
     }
 
     private func resetSession() {

@@ -13,6 +13,7 @@ enum MacCloudSyncTests {
         try await verifyReauthenticationDuringSignOut(in: directory.appendingPathComponent("sign-out-reauth"))
         try await verifyFailedCredentialClear(in: directory.appendingPathComponent("sign-out-storage"))
         try await verifyOfflineColdStartSignOut(in: directory.appendingPathComponent("sign-out-cold"))
+        try await verifyRejectedSessionCleanup(in: directory.appendingPathComponent("revoked"))
         try await verifySignInAfterStorageRecovery(in: directory.appendingPathComponent("sign-in-storage"))
     }
 
@@ -207,6 +208,41 @@ enum MacCloudSyncTests {
         try check("Offline Mac sign-out clears the saved device before reporting unconfirmed revocation",
                   cleared == nil && !model.canRecoverSession && revoked == server.identity.deviceId
                     && model.message == .signOutUnconfirmed)
+    }
+
+    private static func verifyRejectedSessionCleanup(in directory: URL) async throws {
+        for status in [401, 409] {
+            let fixture = try await MacBookmarkFixture(directory: directory.appendingPathComponent(String(status)),
+                                                       failClear: true)
+            let model = fixture.model()
+            await model.prepare()
+            await model.synchronize()
+            try check("Mac has a visible cloud shelf before HTTP \(status)", model.shelf.count == 1)
+            await fixture.server.rejectSession(status)
+            await model.synchronize()
+            let retained = try fixture.credentials.load()
+            try check("HTTP \(status) hides the Mac account and shelf even when credential removal fails",
+                      model.identity == nil && model.sessionRecovery == .remove && model.message == .signOutStorageFailed
+                        && model.shelf.isEmpty && model.shelfProgress.isEmpty && model.shelfBookmarks.isEmpty
+                        && model.conflicts.isEmpty && model.bookmarkReviews.isEmpty && retained != nil)
+            await model.prepare()
+            model.startWorkOS(locale: "en")
+            await model.synchronize()
+            await model.signOut()
+            try check("Only local cleanup can be retried after HTTP \(status)",
+                      !model.signingIn && model.sessionRecovery == .remove && model.message == .signOutStorageFailed)
+            let reopened = fixture.model()
+            await reopened.prepare()
+            try check("Reopening the Mac account after HTTP \(status) keeps the rejected session hidden",
+                      reopened.identity == nil && reopened.shelf.isEmpty && reopened.sessionRecovery == .remove)
+            fixture.credentials.allowClear()
+            await reopened.signOut()
+            let cleared = try fixture.credentials.load()
+            let requests = await fixture.server.rejectedRequests
+            try check("Mac retries credential deletion after HTTP \(status) without sending the rejected session",
+                      cleared == nil && reopened.sessionRecovery == nil && reopened.message == .signedOut
+                        && requests == 1 && fixture.store.books.count == 1)
+        }
     }
 
     private static func verifySignInAfterStorageRecovery(in directory: URL) async throws {
@@ -508,7 +544,7 @@ private enum MacBookmarkFixtureError: Error {
 private final class FixtureCredentials: SeaReaderCloudCredentialStore, @unchecked Sendable {
     private let lock = NSLock()
     private var credential: SeaReaderCloudCredential?
-    private let failClear: Bool
+    private var failClear: Bool
 
     init(identity: SeaReaderCloudIdentity, failClear: Bool) {
         self.failClear = failClear
@@ -518,9 +554,12 @@ private final class FixtureCredentials: SeaReaderCloudCredentialStore, @unchecke
 
     func load() throws -> SeaReaderCloudCredential? { lock.withLock { credential } }
     func save(_ credential: SeaReaderCloudCredential) throws { lock.withLock { self.credential = credential } }
+    func allowClear() { lock.withLock { failClear = false } }
     func clear() throws {
-        if failClear { throw MacBookmarkFixtureError.invalidRequest }
-        lock.withLock { credential = nil }
+        try lock.withLock {
+            if failClear { throw MacBookmarkFixtureError.invalidRequest }
+            credential = nil
+        }
     }
 }
 
@@ -532,6 +571,9 @@ private actor MacBookmarkServer {
     private let logout: @Sendable () async throws -> Void
     private(set) var revokingDevice: String?
     private(set) var identityRequests = 0
+    private var rejectionStatus: Int?
+    private(set) var rejectedRequests = 0
+    func rejectSession(_ status: Int) { rejectionStatus = status }
     private var book: SeaReaderCloudBook?
     private var progress: SeaReaderCloudProgress?
     private(set) var bookmarks: [String: SeaReaderCloudBookmark] = [:]
@@ -599,6 +641,13 @@ private actor MacBookmarkServer {
             let device: [String: String]
         }
         guard let url = request.url else { throw MacBookmarkFixtureError.invalidRequest }
+        if let rejectionStatus {
+            rejectedRequests += 1
+            let code = rejectionStatus == 401 ? "unauthenticated" : "session_changed"
+            let data = try JSONEncoder().encode(["error": code])
+            let response = HTTPURLResponse(url: url, statusCode: rejectionStatus, httpVersion: nil, headerFields: nil)!
+            return (data, response)
+        }
         let device = request.value(forHTTPHeaderField: "X-SeaReader-Device")
         let token = request.value(forHTTPHeaderField: "Cookie")
         let unauthorizedPaths = ["/api/v1/auth/native/start", "/api/v1/auth/native/redeem"]
