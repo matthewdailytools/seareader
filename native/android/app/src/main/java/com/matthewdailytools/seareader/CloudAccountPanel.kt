@@ -512,9 +512,15 @@ internal class CloudAccountPanel(
             render()
             val date = android.text.format.DateFormat.getDateFormat(activity)
             val time = android.text.format.DateFormat.getTimeFormat(activity)
-            val lastActive = devices.map {
-                val seen = java.util.Date(it.lastSeenAt)
-                activity.getString(R.string.cloud_last_active, date.format(seen), time.format(seen))
+            fun timestamp(label: Int, millis: Long): String {
+                val value = java.util.Date(millis)
+                return activity.getString(label, date.format(value), time.format(value))
+            }
+            val names = devices.groupingBy { it.name }.eachCount()
+            val details = devices.map { device ->
+                val activeAt = timestamp(R.string.cloud_last_active, device.lastSeenAt)
+                if (names.getValue(device.name) == 1) activeAt
+                else activeAt + "\n" + timestamp(R.string.cloud_signed_in_at, device.createdAt)
             }
             val rows = object : ArrayAdapter<CloudDevice>(activity, android.R.layout.simple_list_item_2, devices) {
                 override fun areAllItemsEnabled() = false
@@ -530,7 +536,7 @@ internal class CloudAccountPanel(
                     }
                     (row.getChildAt(0) as TextView).text = if (device.isCurrent)
                         activity.getString(R.string.cloud_current_device, device.name) else device.name
-                    (row.getChildAt(1) as TextView).text = lastActive[position]
+                    (row.getChildAt(1) as TextView).text = details[position]
                     return row
                 }
             }
@@ -540,7 +546,7 @@ internal class CloudAccountPanel(
                     if (device.isCurrent || !active()) return@setAdapter
                     val question = activity.getString(R.string.cloud_revoke_device_confirmation, device.name)
                     showDeviceDialog(AlertDialog.Builder(activity).setTitle(R.string.cloud_revoke_device)
-                        .setMessage("$question\n\n${lastActive[index]}")
+                        .setMessage("$question\n\n${details[index]}")
                         .setNegativeButton(R.string.cancel, null)
                         .setPositiveButton(R.string.cloud_revoke_device) { _, _ ->
                             if (!active()) return@setPositiveButton

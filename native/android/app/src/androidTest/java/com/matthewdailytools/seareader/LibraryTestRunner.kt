@@ -2648,8 +2648,10 @@ class LibraryTestRunner : Instrumentation() {
                     "GET" to "/api/v1/devices" -> {
                         val devices = JSONArray().put(JSONObject().put("id", "current-device")
                             .put("name", "Android QA").put("isCurrent", true).put("createdAt", 1).put("lastSeenAt", 2))
+                        devices.put(JSONObject().put("id", "other-peer").put("name", remote)
+                            .put("isCurrent", false).put("createdAt", 1680000000000L).put("lastSeenAt", 1700000000000L))
                         if (!revoked.get()) devices.put(JSONObject().put("id", "peer-device").put("name", remote)
-                            .put("isCurrent", false).put("createdAt", 1).put("lastSeenAt", 1700000000000L))
+                            .put("isCurrent", false).put("createdAt", 1690000000000L).put("lastSeenAt", 1700000000000L))
                         JSONObject().put("devices", devices)
                     }
                     "DELETE" to "/api/v1/devices/peer-device" -> {
@@ -2707,18 +2709,24 @@ class LibraryTestRunner : Instrumentation() {
                 try {
                     val devices = activity.getString(R.string.cloud_devices)
                     val revoke = activity.getString(R.string.cloud_revoke_device)
-                    val seen = java.util.Date(1700000000000L)
-                    val lastActive = activity.getString(R.string.cloud_last_active,
-                        android.text.format.DateFormat.getDateFormat(activity).format(seen),
-                        android.text.format.DateFormat.getTimeFormat(activity).format(seen))
-                    fun choosePeer() {
-                        waitForAccessibilityNode(lastActive) { it.isVisibleToUser && it.text?.toString() == lastActive }
-                        val node = waitForAccessibilityNode(remote) { it.isVisibleToUser && it.text?.toString() == remote }
+                    fun timestamp(label: Int, millis: Long): String {
+                        val date = java.util.Date(millis)
+                        return activity.getString(label, android.text.format.DateFormat.getDateFormat(activity).format(date),
+                            android.text.format.DateFormat.getTimeFormat(activity).format(date))
+                    }
+                    val lastActive = timestamp(R.string.cloud_last_active, 1700000000000L)
+                    val target = lastActive + "\n" + timestamp(R.string.cloud_signed_in_at, 1690000000000L)
+                    val other = lastActive + "\n" + timestamp(R.string.cloud_signed_in_at, 1680000000000L)
+                    fun choosePeer(detail: String = target) {
+                        waitForAccessibilityNode(other) { it.isVisibleToUser && it.text?.toString() == other }
+                        val node = waitForAccessibilityNode(detail) { it.isVisibleToUser && it.text?.toString() == detail }
+                        check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(remote).count {
+                            it.text?.toString() == remote
+                        } == 2)
                         check(generateSequence(node) { it.parent }.first { it.isClickable }
                             .performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                        waitForAccessibilityNode(activity.getString(R.string.cloud_revoke_device_confirmation, remote) + "\n\n" + lastActive) {
-                            it.isVisibleToUser
-                        }
+                        val message = activity.getString(R.string.cloud_revoke_device_confirmation, remote) + "\n\n" + detail
+                        waitForAccessibilityNode(message) { it.isVisibleToUser && it.text?.toString() == message }
                     }
                     val closing = CloudAccountPanel(activity, library, api) {}
                     try {
@@ -2741,7 +2749,7 @@ class LibraryTestRunner : Instrumentation() {
                     runOnMainSync(panel::show)
                     clickAccessibilityNode(devices)
                     waitForAccessibilityNode(activity.getString(R.string.cloud_current_device, "Android QA")) { it.isVisibleToUser }
-                    choosePeer()
+                    choosePeer(other)
                     clickAccessibilityNode(activity.getString(R.string.cancel))
                     check(!revoked.get() && store.load()?.token == session.token)
                     clickAccessibilityNode(devices)
@@ -2751,7 +2759,11 @@ class LibraryTestRunner : Instrumentation() {
                     check(revoked.get() && store.load()?.token == session.token)
                     clickAccessibilityNode(devices)
                     waitForAccessibilityNode(activity.getString(R.string.cloud_current_device, "Android QA")) { it.isVisibleToUser }
-                    check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(remote).isEmpty())
+                    waitForAccessibilityNode(lastActive) { it.isVisibleToUser && it.text?.toString() == lastActive }
+                    check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(remote).count {
+                        it.text?.toString() == remote
+                    } == 1)
+                    check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(target).isEmpty())
                     clickAccessibilityNode(activity.getString(R.string.close))
                     sessionEnded.set(true)
                     clickAccessibilityNode(devices)
@@ -2861,6 +2873,7 @@ class LibraryTestRunner : Instrumentation() {
             "401 cleared local session; browser reopened the same flow and cancel allowed a new flow\n" +
             "PASS: Android locked credentials after 401 and 409, local retry and replacement session protection\n" +
             "PASS: Android WorkOS single reopen during pending redemption, no reopen after cancellation or success\n" +
+            "PASS: Same-name device revocation by sign-in time\n" +
             "PASS: Device activity time, current row protection and confirmation dismissal\n" +
             "PASS: WorkOS accessibility focus on cancel, sign-in and sync"
     }
