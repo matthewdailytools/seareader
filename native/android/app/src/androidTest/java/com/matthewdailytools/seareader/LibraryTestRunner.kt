@@ -324,16 +324,18 @@ class LibraryTestRunner : Instrumentation() {
                     "reader-find-continuity" -> listOf(verifyReaderFindContinuity(), verifyReflowAdjacentFind()).joinToString("\n")
                     "pdf-find-step" -> verifyPdfAdjacentFind()
                     "epub-printed-find" -> verifyEpubPrintedFind()
-                    "mixed-files-import" -> {
+                    "mixed-files-import", "import-visibility" -> {
                         val expected = checkNotNull(mixedImportSha256).split(",").sorted()
+                        val count = if (multilingual == "import-visibility") 12 else 3
+                        check(expected.size == count && expected.distinct().size == count)
                         Library(targetContext).use { library ->
                             val actual = library.books().map { book ->
                                 MessageDigest.getInstance("SHA-256").digest(library.file(book).readBytes())
                                     .joinToString("") { "%02x".format(it) }
                             }.sorted()
-                            check(expected.size == 3 && actual == expected) { "Unexpected library originals: $actual" }
+                            check(actual == expected) { "Unexpected library originals: $actual" }
                         }
-                        "PASS: mixed Files imports retained three unique originals with matching hashes"
+                        "PASS: Files imports retained $count unique originals with matching hashes"
                     }
                     "directory-scroll" -> verifyDirectoryScroll(::clickMultilingualControl) { owner, marker ->
                         multilingualText(owner, marker)

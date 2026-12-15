@@ -8240,3 +8240,9 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 修复账户窗口处理 HTTP 401 或 409 `session_changed` 时，凭据文件只读引发的未捕获异常。服务已拒绝的账户立即隐藏身份、云端书目、设备和同步入口。清除失败时只允许重试删除本机凭据，成功后才显示登录按钮。
 - GitHub Actions 使用 `3eabbabb` 构建 Windows x64 便携包并在独立桌面实测。[Windows 账户与临时 Worker 作业](https://github.com/matthewdailytools/seareader/actions/runs/49432833360/job/152162061526) 通过。两种拒绝响应各验凭据可写与只读，共 4／4。可写时自动删除，只读时再次点击仍可重试，解除只读后成功清除，未将失效会话再次提交给退出接口。正常联网退出与断网本机退出均通过。
 - 同一作业使用两个 WPF 账户窗口，在临时 Worker 领取同一测试账户的两份独立 DPAPI 会话，核对原书字节、UTF-16 进度与书签位置，覆盖离线修改、书签冲突和已删除版本。使用隔离身份与本地 D1、R2，未登录真实 WorkOS。
+
+### Android 14 平板的混合导入与手工排序长书架（2026-12-15）
+
+- 在独立 Pixel Tablet API 34 AVD 上，用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --mixed-files-import-only` 的系统文件选择流程复验。系统「最近」还收录了自动化产生的 XML。改为先进入「下载」，再全选并断言数量。两轮各选中预期的 5 份，看到 3 本及损坏文件提示。TXT 筛选和无结果搜索下取消或仅选损坏 EPUB，原筛选仍在。整批重选后显示全部格式，实存 3 本的 SHA-256 与原件一致。
+- 新增 `--device tablet --import-visibility-only`。先导入 11 份样书，切换手工排序列表，当前仅 8 行可见。启用 TXT 筛选后用系统文件选择器加入英文 EPUB，直接点末行进入第 1–2／14 页，读到英文开篇标记。返回后行边界仍为 (596,1304,2524,1436)，手工排序保留。六语种 TXT 和 EPUB 共 12／12 份原件 SHA-256 匹配。首次运行发现 adb 保留源文件时间，第 12 份被排在系统选择器屏外，修正临时副本的送达时间后复跑通过。
+- 两项使用 `1a4e9533` 的同一未签名 Release APK `58bb93683bcc199f0ed349f22714629954e7c6da3caa5b8dfe49ea9ab9f59720`。混合导入临签应用 `582bf0b2cb52cb5fe3a7c2e8e202222b1aa75b9447f9703a44c636a2da7af920`，长书架临签应用 `aad4be9db3b7e23c435a880bf7f764a656c4d9d20b51ead496bac742bcd7babd`。此次验证文件导入、定位和字节完整性，仅打开英文 EPUB 阅读。

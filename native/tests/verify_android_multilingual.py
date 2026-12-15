@@ -730,6 +730,30 @@ def verify_epub_system_exchange(adb, work, exchange_output=None):
         print(f"Android system export SHA-256 {hashlib.sha256(export_bytes).hexdigest()}", flush=True)
 
 
+def select_downloads_batch(ui, names):
+    # On the tablet, Recents also lists the accessibility dump. Restrict Select all
+    # to Downloads even when all of the book names are already visible.
+    location = ui.exact("Show roots", "Open navigation drawer", "Downloads")
+    if "Downloads" not in ui.labels(location):
+        ui.tap(location)
+        ui.button("Downloads")
+    layout = ui.exact("List view", "Grid view")
+    if "List view" in ui.labels(layout):
+        ui.tap(layout)
+        ui.exact("Grid view")
+    first = ui.wait_for_match(lambda nodes: next((node for node in nodes if any(
+        label.partition(", ")[0] in names for label in ui.labels(node))), None))
+    x1, y1, x2, y2 = ui.bounds(first)
+    x, y = str((x1 + x2) // 2), str((y1 + y2) // 2)
+    ui.shell("input", "swipe", x, y, x, y, "800")
+    ui.exact("1 selected")
+    select = ui.exact("More options", "Select all")
+    ui.tap(select)
+    if "More options" in ui.labels(select):
+        ui.button("Select all")
+    ui.exact(f"{len(names)} selected")
+
+
 def verify_mixed_files_import(adb, work, *, share=False):
     from FormatFeed.multilingual_fixtures import write_device_archive
 
@@ -747,10 +771,6 @@ def verify_mixed_files_import(adb, work, *, share=False):
                 run(*adb, "push", str(path), f"/sdcard/Download/{path.name}", stdout=subprocess.DEVNULL)
                 ui.shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
                          "-d", f"file:///storage/emulated/0/Download/{path.name}")
-
-    def file_node(name):
-        return ui.wait_for(lambda node: node.get("package") != APP and any(
-            label == name or label.startswith(name + ", ") for label in ui.labels(node)))
 
     def big5_folio(marker):
         ui.wait_for(lambda node: node.get("package") == APP and
@@ -779,11 +799,24 @@ def verify_mixed_files_import(adb, work, *, share=False):
                 return
         raise RuntimeError("Could not open the shared Big5 original")
 
+    def expect_filtered_shelf():
+        ui.exact("No matching books", "没有匹配的书籍")
+        ui.exact("Format · TXT", "格式 · TXT")
+
     if not share:
         ui.launch()
     saved_folio = None
     summaries = []
     for attempt in range(2):
+        if attempt:
+            # The second batch arrives while the Library search hides every book.
+            ui.button("Format · All Formats", "格式 · 全部格式")
+            ui.button("TXT")
+            ui.button("Search", "搜索")
+            ui.tap(ui.wait_for(lambda node: node.get("class") == "android.widget.EditText"))
+            ui.shell("input", "text", "AbsentHarbor")
+            ui.button("Search", "搜索")
+            expect_filtered_shelf()
         if share:
             component = ui.shell("cmd", "package", "resolve-activity", "--brief",
                                  "-a", "android.intent.action.OPEN_DOCUMENT",
@@ -795,46 +828,21 @@ def verify_mixed_files_import(adb, work, *, share=False):
             ui.shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-n",
                      f"{documents}/com.android.documentsui.files.FilesActivity",
                      "-d", "content://com.android.providers.downloads.documents/root/downloads")
-        elif attempt:
-            # Import from a deliberately empty result set, not the Home shortcut.
-            ui.button("Format · All Formats", "格式 · 全部格式")
-            ui.button("TXT")
-            ui.button("Search", "搜索")
-            ui.tap(ui.wait_for(lambda node: node.get("class") == "android.widget.EditText"))
-            ui.shell("input", "text", "AbsentHarbor")
-            ui.button("Search", "搜索")
-            ui.exact("No matching books", "没有匹配的书籍")
-            ui.open_import_picker()
-            ui.choose_file("truncated.epub")
-            ui.wait_for(lambda node: node.get("package") == APP and any(
-                "truncated.epub" in label for label in ui.labels(node)))
-            ui.button("OK", "确定")
-            ui.exact("No matching books", "没有匹配的书籍")
-            ui.exact("Format · TXT", "格式 · TXT")
-            print("Failed import retained the search and TXT filter", flush=True)
-            ui.open_import_picker()
         else:
+            if attempt:
+                ui.open_import_picker()
+                ui.wait_for(lambda node: "documentsui" in node.get("package", ""))
+                ui.shell("input", "keyevent", "KEYCODE_BACK")
+                expect_filtered_shelf()
+                ui.open_import_picker()
+                ui.choose_file("truncated.epub")
+                ui.wait_for(lambda node: node.get("package") == APP and any(
+                    "truncated.epub" in label for label in ui.labels(node)))
+                ui.button("OK", "确定")
+                expect_filtered_shelf()
+                print("Cancellation and failed import retained the search and TXT filter", flush=True)
             ui.open_import_picker()
-        first = "zh-hant-big5.txt"
-        item = ui.wait_for(lambda node: any(
-            label == first or label.startswith(first + ", ") or label in ("Show roots", "Open navigation drawer")
-            for label in ui.labels(node)))
-        if any(label in ("Show roots", "Open navigation drawer") for label in ui.labels(item)):
-            ui.tap(item)
-            ui.button("Downloads")
-        layout = ui.exact("List view", "Grid view")
-        if "List view" in ui.labels(layout):
-            ui.tap(layout)
-            ui.exact("Grid view")
-        x1, y1, x2, y2 = ui.bounds(file_node(first))
-        x, y = str((x1 + x2) // 2), str((y1 + y2) // 2)
-        ui.shell("input", "swipe", x, y, x, y, "800")
-        ui.exact("1 selected")
-        select = ui.exact("More options", "Select all")
-        ui.tap(select)
-        if "More options" in ui.labels(select):
-            ui.button("Select all")
-        ui.exact("5 selected")
+        select_downloads_batch(ui, files)
         if share:
             ui.button("Share", "分享")
             for _ in range(3):
@@ -858,7 +866,7 @@ def verify_mixed_files_import(adb, work, *, share=False):
         summaries.append(error.get("text", ""))
         ui.button("OK", "确定")
         print("Mixed file batch displayed the damaged EPUB error", flush=True)
-        if not share and attempt:
+        if attempt:
             ui.exact("Format · All Formats", "格式 · 全部格式")
             for titles in (("zh-hant-big5", "renamed-big5"), ("港の縦書き日誌",), ("يوميات الميناء",)):
                 ui.wait_for(lambda node: node.get("package") == APP and any(
@@ -888,6 +896,63 @@ def verify_mixed_files_import(adb, work, *, share=False):
     if len(checksums) != 3:
         raise RuntimeError("Mixed import expected three distinct valid book originals")
     instrument(adb, "-e", "multilingual_reader_mode", "mixed-files-import",
+               "-e", "mixed_import_sha256", ",".join(checksums))
+
+
+def verify_import_visibility(adb, work):
+    from FormatFeed.multilingual_fixtures import write_base_fixtures
+
+    directory = work / "import-visibility"
+    write_base_fixtures(directory)
+    books = {path.name: path for path in directory.iterdir() if path.suffix in (".txt", ".epub")}
+    target = books.pop("en.epub")
+    ui = AndroidUI(adb)
+    for name, path in books.items():
+        run(*adb, "push", str(path), f"/sdcard/Download/{name}", stdout=subprocess.DEVNULL)
+        ui.shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+                 "-d", f"file:///storage/emulated/0/Download/{name}")
+    ui.launch()
+    ui.open_import_picker()
+    select_downloads_batch(ui, books)
+    ui.button("Select", "Open", "选择", "打开")
+    ui.button("View", "显示")
+    ui.button("Sort · Recently Read", "排序 · 最近阅读")
+    ui.button("Manual Order", "手工排序")
+    ui.button("View", "显示")
+    ui.button("Switch to List", "切换到列表")
+
+    def cards(nodes):
+        return [node for node in nodes if node.get("package") == APP and node.get("clickable") == "true"
+                and any(kind in node.get("content-desc", "") for kind in ("TXT", "EPUB"))]
+
+    visible = ui.wait_for_match(lambda nodes: cards(nodes) or None)
+    if len(visible) >= len(books):
+        raise RuntimeError("The shelf needs to extend beyond the visible list")
+    ui.button("Format · All Formats", "格式 · 全部格式")
+    ui.button("TXT")
+    ui.exact("Format · TXT", "格式 · TXT")
+    # adb push preserves mtime. Publish the final fixture above the previous batch
+    # in the system picker's most-recent-first list.
+    target.touch()
+    ui.import_book(target)
+
+    def imported_row(nodes):
+        return next((row for row in cards(nodes) if row.get("content-desc").startswith("Harbor Reading Log")
+                     and "EPUB" in row.get("content-desc")), None)
+
+    row = ui.wait_for_match(imported_row)
+    ui.tap(row)
+    ui.wait_for(lambda node: any("English opening marker." in label for label in ui.labels(node)))
+    ui.shell("input", "keyevent", "KEYCODE_BACK")
+    restored = ui.wait_for_match(imported_row)
+    if ui.bounds(restored) != ui.bounds(row):
+        raise RuntimeError(f"Reading moved the imported row: {ui.bounds(row)} → {ui.bounds(restored)}")
+    ui.button("View", "显示")
+    ui.exact("Sort · Manual Order", "排序 · 手工排序")
+    print(f"Imported English EPUB after {len(books)} books ({len(visible)} visible), "
+          f"opened and returned to row {ui.bounds(restored)} in manual order", flush=True)
+    checksums = [hashlib.sha256(book.read_bytes()).hexdigest() for book in (*books.values(), target)]
+    instrument(adb, "-e", "multilingual_reader_mode", "import-visibility",
                "-e", "mixed_import_sha256", ",".join(checksums))
 
 
@@ -2313,7 +2378,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, epub_exchange_output=None,
                    catalog_assets=None, wifi_policy=False,
-                   image_ocr_files_only=False, mixed_files_import_only=False, mixed_files_share_only=False, translation_only=False, talkback_theme_only=False,
+                   image_ocr_files_only=False, mixed_files_import_only=False, mixed_files_share_only=False,
+                   import_visibility_only=False, translation_only=False, talkback_theme_only=False,
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False, epub_footnote_styles_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False, home_resume_cards_only=False,
@@ -2686,6 +2752,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if shelf_batch_actions_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "shelf-batch-actions")
+                return
+            if import_visibility_only:
+                verify_import_visibility(adb, work)
                 return
             if mixed_files_import_only or mixed_files_share_only:
                 verify_mixed_files_import(adb, work, share=mixed_files_share_only)
@@ -3067,6 +3136,8 @@ def main():
                        help="Verify mixed system Files import, duplicate rejection and original hashes")
     modes.add_argument("--mixed-files-share-only", action="store_true",
                        help="Verify mixed attachments sent through the system Files share sheet")
+    modes.add_argument("--import-visibility-only", action="store_true",
+                       help="Verify that a new book is visible at the end of a manually ordered list after import and reading")
     modes.add_argument("--image-ocr-files-only", action="store_true",
                        help="Verify system Files OCR, clipboard readback and blank/damaged image handling")
     modes.add_argument("--pdf-outline-position-only", action="store_true",
@@ -3354,6 +3425,7 @@ def main():
                            image_ocr_files_only=args.image_ocr_files_only,
                            mixed_files_import_only=args.mixed_files_import_only,
                            mixed_files_share_only=args.mixed_files_share_only,
+                           import_visibility_only=args.import_visibility_only,
                            translation_only=args.translation_only,
                            talkback_theme_only=args.talkback_theme_only,
                            talkback_text_focus_only=args.talkback_text_focus_only,
