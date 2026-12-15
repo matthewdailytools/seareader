@@ -4,6 +4,16 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 手机与平板强停续读 24／24
+
+运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cold-only` 退出码 0，Release APK SHA-256 为 `7ddc2c30ef8231a818061790cbe9b7bb851457831c2800b0300e09b628356f5a`。Android 15 手机和 Android 14 平板模拟器分别由系统文件入口打开六种语言的 TXT 和 EPUB 各 12 份，逐本核对进程 ID 已改变、重开页与强停前一致、末句可读。系统自动化偶发空根节点，重试恢复后所有样书均通过。
+
+| 重开末页 | 手机 | 平板 |
+| --- | --- | --- |
+| 繁中 Big5 TXT／EPUB | 15／15、12／12 | 13–14／14、9–10／10 |
+| 日文竖排 EPUB | 14／14 | 10／10 |
+| 阿拉伯文 RTL TXT／EPUB | 18／18、14／14 | 13–14／14、9–10／10 |
+
 ## 2026-12-16 Android 原生阅读回归 24／24
 
 源码 `4c5a60ae`，Release APK SHA-256 `7ddc2c30ef8231a818061790cbe9b7bb851457831c2800b0300e09b628356f5a`。运行 `python3 -B native/tests/verify_android_multilingual.py --device both` 退出码 0。Android 15 手机、Android 14 平板模拟器各通过简中、英语、韩文、繁中、日文、阿拉伯文的 TXT 和 EPUB 共 12 份。两端另通过手动选择 Big5-HKSCS、EUC-KR、Windows-1256 后重开。
