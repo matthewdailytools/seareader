@@ -2013,8 +2013,8 @@ class LibraryTestRunner : Instrumentation() {
                 check(activity.resources.configuration.fontScale == 2f) { "The original transfer dialog needs 200% system text" }
                 runOnMainSync(panel::show)
                 clickAccessibilityNode(activity.getString(R.string.cloud_originals))
-                val blocked = activity.getString(R.string.cloud_original_other_account, blockedTitle)
-                val allowed = activity.getString(R.string.cloud_upload_title, allowedTitle)
+                val blocked = activity.getString(R.string.cloud_original_other_account, "TXT · $blockedTitle")
+                val allowed = activity.getString(R.string.cloud_upload_title, "TXT · $allowedTitle")
                 val blockedRow = waitForAccessibilityNode(blocked) { it.isVisibleToUser && it.text?.toString() == blocked }
                 check(!blockedRow.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 var allowedRow: AccessibilityNodeInfo? = waitForAccessibilityNode(allowed) {
@@ -2022,8 +2022,9 @@ class LibraryTestRunner : Instrumentation() {
                 }
                 while (allowedRow != null && !allowedRow.isClickable) allowedRow = allowedRow.parent
                 check(allowedRow?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
-                val confirmation = activity.getString(R.string.cloud_upload_confirmation, allowedTitle)
-                waitForAccessibilityNode(confirmation) { it.isVisibleToUser && it.text?.toString() == confirmation }
+                val email = checkNotNull(CloudSessionStore(storage).load()).identity.email
+                val confirmation = activity.getString(R.string.cloud_upload_confirmation, "TXT · $allowedTitle", email)
+                waitForAccessibilityNode(email) { it.isVisibleToUser && it.text?.toString() == confirmation }
                 clickAccessibilityNode(activity.getString(R.string.cancel))
             } finally {
                 runOnMainSync { panel.close(); activity.finish() }
@@ -2182,7 +2183,8 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun exerciseSingleOriginalTransfer(storage: Context, library: Library, api: CloudApiClient,
-                                               title: String, scenario: CloudTransferCase) = withTransferShelf(library) { activity ->
+                                               step: CloudTransferStep) = withTransferShelf(library) { activity ->
+        val (title, scenario) = step
         val download = scenario != CloudTransferCase.UPLOAD
         val failed = scenario == CloudTransferCase.DOWNLOAD_PROGRESS_FAILURE
         var refreshed = false
@@ -2193,14 +2195,27 @@ class LibraryTestRunner : Instrumentation() {
         try {
             runOnMainSync(panel::show)
             clickAccessibilityNode(activity.getString(R.string.cloud_originals))
-            val label = activity.getString(if (download) R.string.cloud_download_title else R.string.cloud_upload_title, title)
+            val edition = "TXT · $title" + (step.edition?.let { " · $it" } ?: "")
+            val label = activity.getString(if (download) R.string.cloud_download_title else R.string.cloud_upload_title, edition)
             var row: AccessibilityNodeInfo? = waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.toString() == label }
             while (row != null && !row.isClickable) row = row.parent
             check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
-            if (!download) {
-                val confirmation = activity.getString(R.string.cloud_upload_confirmation, title)
-                waitForAccessibilityNode(confirmation) { it.isVisibleToUser }
-                clickAccessibilityNode(activity.getString(R.string.cloud_upload_original))
+            val email = checkNotNull(CloudSessionStore(storage).load()).identity.email
+            val prompt = if (download) R.string.cloud_download_confirmation else R.string.cloud_upload_confirmation
+            val confirmation = activity.getString(prompt, edition, email)
+            waitForAccessibilityNode(email) { it.isVisibleToUser && it.text?.toString() == confirmation }
+            step.beforeAction()
+            if (scenario == CloudTransferCase.CANCEL_DOWNLOAD) {
+                clickAccessibilityNode(activity.getString(R.string.cancel))
+                waitForAccessibilityNode(activity.getString(R.string.cloud_originals)) { it.isClickable && it.isEnabled }
+                runOnMainSync { check(!refreshed) }
+                return@withTransferShelf
+            }
+            clickAccessibilityNode(activity.getString(if (download) R.string.cloud_download_original else R.string.cloud_upload_original))
+            if (scenario == CloudTransferCase.SESSION_CHANGED) {
+                waitForAccessibilityNode(activity.getString(R.string.cloud_session_ended)) { it.isVisibleToUser }
+                runOnMainSync { check(!refreshed) }
+                return@withTransferShelf
             }
             val result = if (failed) R.string.cloud_operation_failed else R.string.cloud_transfer_complete
             waitForAccessibilityNode(activity.getString(result)) { it.isVisibleToUser }

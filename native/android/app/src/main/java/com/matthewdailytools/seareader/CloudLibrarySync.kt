@@ -67,6 +67,7 @@ internal class CloudSyncStorageFailure(cause: Exception) : IOException(cause)
 internal class CloudLibrarySync(context: Context, private val library: Library, private val api: CloudApiClient) {
     private val records = context.noBackupFilesDir
     private val cache = context.cacheDir
+    private val sessionStore = CloudSessionStore(context)
 
     fun synchronize(session: CloudSession, resolution: CloudProgressConflict? = null, useCandidate: Boolean = false,
                     bookmark: CloudBookmarkResolution? = null): CloudSyncResult =
@@ -195,11 +196,20 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
 
     private fun journalFile(account: String) = AtomicFile(File(records, "cloud-sync-$account.json"))
 
-    fun originals(session: CloudSession): List<CloudOriginal> =
-        api.snapshot(session).rows("books").map { it.original() }
+    // A second activity can sign out or replace the encrypted session while a dialog or request is open.
+    private fun requireTransferSession(session: CloudSession) {
+        checkInterrupted()
+        if (sessionStore.load()?.token != session.token) throw CloudApiFailure("session_changed")
+    }
+
+    fun originals(session: CloudSession): List<CloudOriginal> {
+        requireTransferSession(session)
+        return api.snapshot(session).rows("books").map { it.original() }
+    }
 
     // Transferring a file must never flush the outbox or consume another book's changes.
     fun transferOriginal(session: CloudSession, selected: CloudOriginal): Int = synchronized(syncLock) {
+        requireTransferSession(session)
         val account = session.accountKey
         val path = journalFile(account)
         val journal = load(path)
@@ -236,6 +246,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     fun upload(session: CloudSession, id: String) = synchronized(syncLock) {
         val book = library.books().firstOrNull { it.cloudId == id && it.originalAvailableTo(session.accountKey) }
             ?: throw CloudApiFailure("book_missing")
+        requireTransferSession(session)
         api.uploadOriginal(session, id, library.file(book))
     }
 
@@ -244,6 +255,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         if (library.books().any { it.cloudId == original.id && !it.originalAvailableTo(account) }) {
             throw CloudApiFailure("book_missing")
         }
+        requireTransferSession(session)
         val stage = File.createTempFile("cloud-original-", ".partial", cache)
         try {
             api.downloadOriginal(session, original.id, stage)
@@ -251,6 +263,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             NativeDocument.open(stage, initialTextPages = 1).use {
                 if (!it.format.equals(format, ignoreCase = true)) throw CloudApiFailure("original_integrity")
             }
+            requireTransferSession(session)
             val book = stage.inputStream().use { library.importCloudBook(original, it, account) }
             if (book.cloudId != original.id) throw CloudApiFailure("original_integrity")
             book

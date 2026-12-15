@@ -8401,3 +8401,9 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - `scripts/with-scratch.sh node website/workflow.mjs check` 的 28 项测试全部通过，无跳过或取消。覆盖模拟四端 WorkOS 登录和共用书库、失效授权、设备撤销及账号冲突。Wrangler 本地 HTTP 冒烟和内测部署预检通过，未部署或更改线上数据。
 - `scripts/with-scratch.sh node website/test/browser-flow.mjs` 退出码 0。独立的桌面和移动 Chrome 各检查三语 15 页。临时数据库中注入模拟设备会话，桌面导入原生 EPUB 阅读数据，移动页面自动收到书目和进度。下载的原书和样书逐字节相同，离线更新后重试，另一端读到新位置和书签备注。
 - 切换账号后的旧标签页无法写入或退出新会话。跨账号导入需要确认且不传原书，撤销的设备失去接口和网页访问权限，模拟再次验证后清理 D1 和 R2 测试数据。测试浏览器只对隔离的本地模拟站点接受开发证书，日志中出现自签证书握手告警，页面及同步断言均通过。未发送邮件，未使用真实用户会话。
+
+### Android 原书下载确认与切换账号（2026-12-15 晚）
+
+- Android 15 Pixel 6 和 Pixel Tablet 两台隔离模拟器共用非调试 Release APK `eacea6004427069317efb3ec474947dcedee85f1b3bef4b6e3c83b6e1e2a4bff`，仪器 APK `4d352ce3f76931f469ab1c1bc01528ea29c4d51dbdd4bbe7ca3bd1a0c57990a7`。每台从清空的应用数据启动账号专项，九条通过记录均齐全。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-account-switch-only`，平板改为 `--device tablet35`。
+- 原生列表按格式、书名和同名版本的短指纹区分原书。确认框显示当前账号。取消、退出或切换账号后确认均未发出原书请求，新账号未被操作，书目、笔记和同步日志保持不变。正常操作仅下载所选版本。确认后拉快照或取文件途中切换账号，旧传输被拒绝，没有将另一版本导入本机。
+- 模拟服务另验证 A → B → A 隔离、书签冲突、位置候选、离线处理、单书传输不清空待同步队列，以及已入库但进度写入失败后的恢复。未向真实 WorkOS 发送账号请求。

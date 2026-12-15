@@ -177,6 +177,7 @@ private fun verifyCloudOriginalMetadata(context: Context): String {
     val titles = mapOf(epub to "港の本 · 雲端修訂版", txt to "새 제목 · 2.0")
     val author = "林海 · مها"
     try {
+        CloudSessionStore(scratch).save(session)
         for ((book, title) in titles) server.accountA.seed(book, original = true, title = title, author = author)
         Library(scratch, name, files).use { library ->
             val sync = CloudLibrarySync(scratch, library, api)
@@ -221,10 +222,12 @@ private fun verifyCloudOriginalMetadata(context: Context): String {
     }
 }
 
-internal enum class CloudTransferCase { UPLOAD, DOWNLOAD, DOWNLOAD_PROGRESS_FAILURE }
+internal enum class CloudTransferCase { UPLOAD, CANCEL_DOWNLOAD, SESSION_CHANGED, DOWNLOAD, DOWNLOAD_PROGRESS_FAILURE }
+internal data class CloudTransferStep(val title: String, val scenario: CloudTransferCase,
+                                      val edition: String? = null, val beforeAction: () -> Unit = {})
 
 internal fun verifyScopedOriginalTransfers(context: Context,
-    transfer: (Context, Library, CloudApiClient, String, CloudTransferCase) -> Unit): String {
+    transfer: (Context, Library, CloudApiClient, CloudTransferStep) -> Unit): String {
     val name = "cloud-transfer-${UUID.randomUUID()}"
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
     val scratch = object : ContextWrapper(context) {
@@ -240,6 +243,7 @@ internal fun verifyScopedOriginalTransfers(context: Context,
     val store = CloudSessionStore(scratch)
     val upload = SwitchBook("Harbor", "The morning at the harbor. ".repeat(40))
     val download = SwitchBook("Island", "The island across the bay. ".repeat(40))
+    val otherEdition = SwitchBook(download.title, "The other edition. ".repeat(40))
     val queued = SwitchBook("Queued", "An offline bookmark. ".repeat(40))
     val privateBook = SwitchBook("Private", "Only on this device. ".repeat(40))
     val path = File(directory, "cloud-sync-${sha256OfCloudString(session.identity.accountId)}.json")
@@ -247,6 +251,7 @@ internal fun verifyScopedOriginalTransfers(context: Context,
     try {
         store.save(session)
         cloud.seed(upload)
+        cloud.seed(otherEdition, original = true)
         cloud.seed(download, original = true)
         cloud.seed(queued)
         Library(scratch, name, File(directory, "books")).use { library ->
@@ -269,8 +274,33 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             cloud.peerProgress(download, CloudReadingAnchor.Txt(23, "utf-8"))
             cloud.peerBookmark(download, CloudReadingAnchor.Txt(35, "utf-8"), "海島")
 
-            transfer(scratch, library, api, upload.title, CloudTransferCase.UPLOAD)
-            transfer(scratch, library, api, download.title, CloudTransferCase.DOWNLOAD)
+            fun island(scenario: CloudTransferCase, beforeAction: () -> Unit = {}) =
+                transfer(scratch, library, api, CloudTransferStep(download.title, scenario, download.sha256.take(8), beforeAction))
+            fun expectNoTransfer(scenario: CloudTransferCase, beforeAction: () -> Unit = {}) {
+                val books = library.books()
+                val marks = books.associate { it.id to library.marks(it.id) }
+                val journal = path.readText()
+                val requests = cloud.requestCount
+                val originals = cloud.originalRequests.toList()
+                island(scenario, beforeAction)
+                // Only the snapshot for opening the picker is allowed, even if a stale dialog is confirmed.
+                check(cloud.requestCount == requests + 1 && cloud.originalRequests == originals)
+                check(server.accountB.requestCount == 0)
+                check(path.readText() == journal && library.books() == books)
+                check(books.all { library.marks(it.id) == marks.getValue(it.id) })
+            }
+
+            transfer(scratch, library, api, CloudTransferStep(upload.title, CloudTransferCase.UPLOAD))
+            expectNoTransfer(CloudTransferCase.CANCEL_DOWNLOAD)
+            expectNoTransfer(CloudTransferCase.SESSION_CHANGED) { check(store.clear(session)) }
+            check(store.load() == null)
+            store.save(session)
+            expectNoTransfer(CloudTransferCase.SESSION_CHANGED) { store.save(second) }
+            check(store.load()?.token == second.token)
+            store.save(session)
+            island(CloudTransferCase.DOWNLOAD)
+            check(cloud.originalRequests == listOf("PUT" to upload.id, "GET" to download.id))
+            check(library.books().none { it.id == otherEdition.sha256 })
             check(local(download).sourceOffset == 23)
             check(library.marks(download.sha256).single().let { it.sourceOffset == 35 && it.bookmarkLabel == "海島" })
             library.setPosition(download.sha256, 0, 46, reopened = true)
@@ -278,7 +308,9 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             val marks = library.marks(download.sha256)
             check(marks.map { it.sourceOffset } == listOf(35, 58))
             check(library.file(local(download)).delete())
-            transfer(scratch, library, api, download.title, CloudTransferCase.DOWNLOAD)
+            expectNoTransfer(CloudTransferCase.CANCEL_DOWNLOAD)
+            check(!library.file(local(download)).exists())
+            island(CloudTransferCase.DOWNLOAD)
             check(library.file(local(download)).readBytes().contentEquals(download.bytes))
             check(local(download).sourceOffset == 46 && library.marks(download.sha256) == marks)
             check(local(queued).opened == 0L && ledger().getJSONObject("remote").getLong("cursor") == cursor)
@@ -307,10 +339,31 @@ internal fun verifyScopedOriginalTransfers(context: Context,
                 WHEN NEW.id = '${partial.sha256}'
                 BEGIN SELECT RAISE(ABORT, 'simulated progress write failure'); END
             """.trimIndent())
-            transfer(scratch, library, api, partial.title, CloudTransferCase.DOWNLOAD_PROGRESS_FAILURE)
+            transfer(scratch, library, api, CloudTransferStep(partial.title, CloudTransferCase.DOWNLOAD_PROGRESS_FAILURE))
             check(local(partial).opened == 0L && library.file(local(partial)).readBytes().contentEquals(partial.bytes))
+
+            // The account can also change while the confirmation refresh or the file request is in flight.
+            val selected = sync.originals(session).single { it.id == otherEdition.id }
+            for (route in listOf("/sync/snapshot", "/original")) {
+                val changingApi = CloudApiClient({ url ->
+                    if (url.path.endsWith(route)) store.save(second)
+                    server.connect(url)
+                })
+                val journal = path.readText()
+                val requests = cloud.originalRequests.size
+                val result = runCatching { CloudLibrarySync(scratch, library, changingApi).transferOriginal(session, selected) }
+                val error = result.exceptionOrNull()
+                check(error is CloudApiFailure && error.code == "session_changed")
+                check(cloud.originalRequests.drop(requests) == if (route == "/original") listOf("GET" to selected.id) else emptyList())
+                check(store.load()?.token == second.token && path.readText() == journal)
+                check(library.books().none { it.id == otherEdition.sha256 })
+                check(!File(directory, "books/${otherEdition.sha256}").exists())
+                check(directory.list().orEmpty().none { it.startsWith("cloud-original-") })
+                store.save(session)
+            }
         }
-        return "PASS: Android single-original upload, download, repair, pending queue and unrelated books isolated until explicit sync"
+        return "PASS: Android download confirmation, same-title editions, cancel, sign-out and account switch before transfer\n" +
+            "PASS: Android single-original upload, download, repair, pending queue and unrelated books isolated until explicit sync"
     } finally {
         store.clear(session)
         scratch.deleteDatabase(name)

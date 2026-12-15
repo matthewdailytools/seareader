@@ -406,25 +406,25 @@ internal class CloudAccountPanel(
                     .setPositiveButton(R.string.close, null).show()
                 return@runTask
             }
+            val titles = reviewTitles(originals.associate { it.id to it.title })
             val labels = books.map { book ->
-                activity.getString(if (book.original) R.string.cloud_download_title else R.string.cloud_upload_title, book.title)
-            } + blocked.map { activity.getString(R.string.cloud_original_other_account, it.title) }
+                activity.getString(if (book.original) R.string.cloud_download_title else R.string.cloud_upload_title,
+                    titles.getValue(book.id))
+            } + blocked.map { activity.getString(R.string.cloud_original_other_account, titles.getValue(it.id)) }
             val rows = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, labels) {
                 override fun areAllItemsEnabled() = blocked.isEmpty()
                 override fun isEnabled(position: Int) = position in books.indices
             }
             AlertDialog.Builder(activity).setTitle(R.string.cloud_originals).setAdapter(rows) { _, index ->
                 val book = books.getOrNull(index) ?: return@setAdapter
-                fun transfer() {
-                    if (generation == openedGeneration && session == current && dialog?.isShowing == true && !busy) {
-                        transferOriginal(current, book)
-                    }
-                }
-                if (book.original) transfer()
-                else AlertDialog.Builder(activity).setTitle(R.string.cloud_upload_original)
-                    .setMessage(activity.getString(R.string.cloud_upload_confirmation, book.title))
+                fun active() = generation == openedGeneration && session == current && dialog?.isShowing == true && !busy
+                if (!active()) return@setAdapter
+                val action = if (book.original) R.string.cloud_download_original else R.string.cloud_upload_original
+                val message = if (book.original) R.string.cloud_download_confirmation else R.string.cloud_upload_confirmation
+                AlertDialog.Builder(activity).setTitle(action)
+                    .setMessage(activity.getString(message, titles.getValue(book.id), current.identity.email))
                     .setNegativeButton(R.string.cancel, null)
-                    .setPositiveButton(R.string.cloud_upload_original) { _, _ -> transfer() }
+                    .setPositiveButton(action) { _, _ -> if (active()) transferOriginal(current, book) }
                     .show()
             }.setNegativeButton(R.string.close, null).show()
         }
@@ -432,7 +432,9 @@ internal class CloudAccountPanel(
 
     private fun transferOriginal(current: CloudSession, book: CloudOriginal) {
         status = R.string.cloud_transfer_running
-        runTask({ sync.transferOriginal(current, book) }, refreshLibrary = { book.original }) { unmapped ->
+        runTask({ sync.transferOriginal(current, book) }, refreshLibrary = {
+            book.original && (it.exceptionOrNull() as? CloudApiFailure)?.code != "session_changed"
+        }) { unmapped ->
             status = if (unmapped == 0) R.string.cloud_transfer_complete else R.string.cloud_original_unmapped
             render()
         }
