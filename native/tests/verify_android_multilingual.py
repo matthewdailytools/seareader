@@ -2441,18 +2441,22 @@ def wait_for_test_launcher(ui):
 
     system_dialog = "Application Not Responding: com.android.systemui}"
     ready_since = None
+    stable_seconds = 3
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         focused = focused_window()
         if re.search(r"com\.(?:google\.android\.apps\.nexuslauncher|android\.launcher3)/", focused):
             if ready_since is None:
                 ready_since = time.monotonic()
-            if time.monotonic() - ready_since >= 3:
+            if time.monotonic() - ready_since >= stable_seconds:
                 print("Android launcher ready for native UI checks", flush=True)
                 return
         else:
             ready_since = None
             if system_dialog in focused:
+                # A second System UI dialog can take focus again 15–20 s after
+                # the first disappears. Keep the normal boot path short.
+                stable_seconds = 30
                 # The dialog may already have gone away while the hierarchy was loading.
                 # Return False on the first usable dump so we check window focus again.
                 try:
@@ -3102,6 +3106,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     raise RuntimeError(f"{key} did not complete the configured download checks")
                 return
             mode = "horizontal-selection" if horizontal_selection else "direction" if direction_only else "all"
+            if mode == "all" and version in ("android-34", "android-35"):
+                wait_for_test_launcher(AndroidUI(adb))
             options = ["-e", "multilingual_reader_mode", mode, "-e", "multilingual_trace_swipe", "true"]
             if direction_only and tablet:
                 options.extend(["-e", "multilingual_mixed_facing", "true"])

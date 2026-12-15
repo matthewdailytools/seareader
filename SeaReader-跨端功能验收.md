@@ -51,7 +51,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。在最大辅助字号下通过系统分屏 4／4。 | 实测 Release `091f1599…`。[26.4 回归](#ipad26-dec14-complete-multilingual) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#ipad-current-split-dec13-language) · [18.1 实测](#apple-18-1-current-full-regression) · [18.1 最大辅助字号翻页](#ipad18-dec14-direction) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 实测 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种，横排段内语种专项通过。实测 AAB 在 16 KB 环境通过覆盖安装及十二份样书冷启动。实测 APK 在 Android 15 平板通过系统分屏 4／4。 | [实测 APK](#android-dec14-current-phone-and-tablet-multilingual) · [实测 AAB 覆盖安装](#android16kb-accessible-links-upgrade-dec14) · [实测 AAB 冷启动](#android16kb-accessible-links-cold-dec14) · [平板系统分屏](#android-tablet-split-accessible-epub-dec14) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 实测 APK 完整多语言 12／12、旧编码 5／5，日文竖排英文引文独立节点通过。此前候选冷启动 12／12、覆盖安装续读 3／3。 | [实测 APK](#android-api26-accessible-epub-links-dec14) · [此前最低系统复验](#android-epub-reading-language-api26) · [此前候选](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
-| Android 14 Pixel Tablet 原生 Release 模拟器 | 实测 APK 通过 12／12、旧编码 5／5、六份 EPUB 语种和 RTL 固定版旋转。 | [实测 APK](#android-dec14-current-phone-and-tablet-multilingual) · [此前片段定位实测](#android-tablet-fragment-return) |
+| Android 14 Pixel Tablet 原生 Release 模拟器 | 合并书架和摘录的 APK 通过 12／12、旧编码 5／5、六份 EPUB 语种和 RTL 固定版旋转。 | [最新平板回归](#android-tablet-dec15-multilingual) · [此前 APK](#android-dec14-current-phone-and-tablet-multilingual) · [此前片段定位实测](#android-tablet-fragment-return) |
 
 表中结果按各次实测构建记录。下方[设备候选包](#mobile-sync-packages-dec14)此后更新了账号、同步和阅读目标，这一轮未重复执行四端十二份样书全量测试。
 
@@ -8344,3 +8344,12 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 以 `7a20cfce` 加本节点构建模拟器 Release，可执行文件 SHA-256 `179e86db8ba0a36edd66ed074d2516f06cfc2b7ce1f98a500ee40a8b138f5acc`。iPad 实测收藏中收起、菜单切回全部、选第 32 章、浏览到第 47 章、旋转再开目录、返回第 1 章均通过。两次冷启动依次恢复「书架收起、目录展开」和「书架展开、目录关闭」，应用偏好文件与界面一致。
 - iPhone SE 第三代在 52 章目录里曾快速越过目标。改用受控滑动后，拖动和短滑都出现松手后误选起始行，复现第 4、17、16 章。现在拖动及减速中暂停章节按钮，滚动容器仍可操作。复跑连续三次滑动后正确点到第 32 章，但重开半屏目录时，刚才浏览的第 49 章不在可见的第 40–47 章内。临时目录改用大尺寸面板，补充「关闭」按钮。窗口扩宽且临时目录仍开着时，暂停显示停靠目录，避免两个目录争用浏览位置。
 - iOS 18.1 iPhone SE 第三代最终 Release 可执行文件 SHA-256 `a9c3c3c58de7f9bcb4e5fdf169ed0fff768a5a978d34ef631c7b47fa69526e68`。启动曾在系统桌面停留，自动化随后自行启动应用。实测小屏使用分类菜单，连续五次短滑未跳章，选择第 32 章，关闭后重开仍选中第 32 章。再滑动两次浏览至第 45 章，点「关闭」、重开仍见第 45 章，正文仍在第 32 章，返回原位后为第 1 章。XCTest 1／1。此次未实测保持临时目录打开时的分屏扩宽。
+
+<a id="android-tablet-dec15-multilingual"></a>
+
+### Android 14 Pixel Tablet 合并版十二份样书（2026-12-15）
+
+- `229efe82` 的 `native/android` 树 `6e8f83698c73fb1c086c0b5357e7efe6d426a67e` 已含书架侧栏和摘录。隔离运行 `:app:verifyReleaseApkAlignment :app:assembleReleaseAndroidTest`，74 项任务通过。另用多语言验收入口重新构建、临签并复核 16 KB 对齐。未签名 SHA-256 `dc506168a3e20928b16573d97e424e4c961bea0c41c7d51fe66c2d5434d991fd`，临签 APK `35c4318c066cac69f2f19b8d3ea6e48430328980e5161427724d53528ec1afc7`，临签仪器包 `9db5ecb82b0bd03afceb9bc9fa72c16417419a378546e57472fdec3dd82a137d`。
+- 在临时 Pixel Tablet 上使用同一份应用及仪器包执行 `verify_profile` 的默认全量流程。首轮系统弹窗夺走焦点，GB18030 短篇后中断。Android 14、15 的全量验收现在启动前等待桌面稳定。只在检测到 System UI 无响应时延长连续稳定期至 30 秒，应用不响应不会被跳过。用模拟时钟核对正常启动、间隔 18 秒的两次系统无响应和应用自身无响应。新设备重跑时正常安装、桌面就绪，两项仪器调用均返回 -1，临时设备与本轮测试副本已清理。
+- 实际阅读 12／12。六种语言的 TXT 从第 1 页翻至第 2 页，重新打开均落在 5／9 页。EPUB 除日文为 3／4 外均重开至 4／6。逐本检查末段和返回原文，六本 EPUB 的阅读语言均匹配。另通过短篇 Big5、GB18030 自动识别和 Big5-HKSCS、EUC-KR、Windows-1256 手动选择后重开。
+- 日文 EPUB 竖排注音及直立数字正确，英文引文单独标记语种，左缘前进、右缘返回。日文和两本阿拉伯文均验证旋转后原文搜索高亮及两个返回点。阿拉伯文混排含拉丁字母，TXT 用 ٩、EPUB 用 ۶ 在进度和查找中跳页。另验证 EPUB 右滑前进及固定版 RTL 封面、单双页、缩略图跳转和旋转后的选中页。
