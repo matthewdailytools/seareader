@@ -4612,7 +4612,7 @@ Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23
 | Pixel 6，Android 15，Chrome 124 | 从空书库下载并冷启动恢复第 6／9 页及第二章原文，核对原位置 2262 和书签 1946。原生翻到第 9／9 页、新增书签并同步，发送两项，冲突、待处理和拒绝均为 0。应用与 Worker 均记录位置 3311、书签 1946 和 3311。 | `b359687e82901f53e898058af2e2dac7dca28803f4688cdd22a7c9cc7d497340`（实装测试签名 APK） |
 | macOS 原生 Release | 在独立 Chrome 完成授权。从空书库下载原件，原生账号窗口与书库均核对位置 3311、书签 1946 和 3311。打开阅读器恢复《Chapter 2: The Return》第 9–10／10 页，核对可见末段并从账户界面退出。 | `20b7836dbd4efb8cb1bef4b0f5dc24969aa776c4a7a536a65633b7f65faf5684` |
 
-三端核对同一个 3,383 字节原件，SHA-256 为 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`。关闭本地预览前，D1 只含一个 WorkOS 账号、三个独立设备和同一份原书记录，位置及书签与 macOS 读回一致。测试身份已删除并确认不存在，运行目录、证书、模拟器、测试书库和浏览器配置均已清理。Windows 与三端共用同一个真实 WorkOS 后端的原生接力仍待验收。
+三端核对同一个 3,383 字节原件，SHA-256 为 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`。关闭本地预览前，D1 只含一个 WorkOS 账号、三个独立设备和同一份原书记录，位置及书签与 macOS 读回一致。测试身份已删除并确认不存在，运行目录、证书、模拟器、测试书库和浏览器配置均已清理。本轮本地预览仅验证三端接力。后续[四端线上联调](#workos-public-all-four-native)已验证 Windows 与这三端使用同一 WorkOS 账号下载并核对原书、进度和书签。
 
 <a id="workos-hosted-staging-deployment"></a>
 
@@ -4690,7 +4690,7 @@ Windows Server 2025 的私有桌面运行源码 `6b6e20f4` 的 x64 Release 便�
 
 <a id="windows-native-local-worker-sync"></a>
 
-Windows Server 2025 在私有桌面运行 `14d9dee7` 的 x64 便携包，SHA-256 为 `ab93b9eac519cba7fe09a62624983fbcb180cf2fc287ff535fc46970be7f6e9d`。两套独立书库从实际 WPF 账户按钮发起网页登录，验证等待授权、Worker 回调、设备兑换和同一账号下的两个 DPAPI 凭据。重开账户窗口可用原设备会话重新取书目。身份颁发使用合成测试服务，SeaReader 的 HTTPS Worker、D1 和私有 R2 运行在同一 CI 作业。真实 WorkOS 托管页和线上内测 Windows 回调仍待验收。
+Windows Server 2025 在私有桌面运行 `14d9dee7` 的 x64 便携包，SHA-256 为 `ab93b9eac519cba7fe09a62624983fbcb180cf2fc287ff535fc46970be7f6e9d`。两套独立书库从实际 WPF 账户按钮发起网页登录，验证等待授权、Worker 回调、设备兑换和同一账号下的两个 DPAPI 凭据。重开账户窗口可用原设备会话重新取书目。身份颁发使用合成测试服务，SeaReader 的 HTTPS Worker、D1 和私有 R2 运行在同一 CI 作业。后续[线上入口测试](#windows-hosted-workos-start)覆盖真实托管页，[四端线上联调](#workos-public-all-four-native)覆盖 Windows 授权回调和设备兑换。
 
 发送端从界面确认上传多语言 TXT。接收端从空书库下载并打开，核对原书 SHA-256 `aba9ae29bd3dd54fcbf278dc5cb9b2aebbd8125970fd70f3f51fa7d27579db50`、UTF-16 阅读进度 24 和书签 46。第二端写入进度 86 和书签 118，第一端从账户窗口同步后保留书签 46、118，并恢复进度 86。两端均通过界面退出并确认凭据文件清除。
 
@@ -4698,7 +4698,7 @@ Windows Server 2025 在私有桌面运行 `14d9dee7` 的 x64 便携包，SHA-256
 
 <a id="windows-hosted-workos-start"></a>
 
-**Windows 线上 WorkOS 入口（2026-12-11）** Windows Server 2025 在私有桌面运行 `509f9e0a` 的 x64 便携包，归档 SHA-256 为 `da9a31abfbbf248ae487955e9b7ad245e36b7bc04052b891bb93e9e9574098eb`。从真实 WPF 账户窗口点击登录或注册，实际系统 Edge 打开内测服务的原生授权地址，并显示真实 AuthKit 登录表单。原生兑换返回 HTTP 202，随后实际点按取消，回到未登录界面，账户会话文件为空，同步入口未打开。测试没有提交账号密码。验收回收了独立 Job 的 29 个进程及临时浏览器数据。线上 Windows 的身份兑换和云同步仍待验收。[原生 Windows 与线上 WorkOS 入口](https://github.com/matthewdailytools/seareader/actions/runs/48722343652/job/149771565490)
+**Windows 线上 WorkOS 入口（2026-12-11）** Windows Server 2025 在私有桌面运行 `509f9e0a` 的 x64 便携包，归档 SHA-256 为 `da9a31abfbbf248ae487955e9b7ad245e36b7bc04052b891bb93e9e9574098eb`。从真实 WPF 账户窗口点击登录或注册，实际系统 Edge 打开内测服务的原生授权地址，并显示真实 AuthKit 登录表单。原生兑换返回 HTTP 202，随后实际点按取消，回到未登录界面，账户会话文件为空，同步入口未打开。测试没有提交账号密码。验收回收了独立 Job 的 29 个进程及临时浏览器数据。本轮只验证取消流程。Windows 身份兑换和云同步见后续[四端线上联调](#workos-public-all-four-native)。[原生 Windows 与线上 WorkOS 入口](https://github.com/matthewdailytools/seareader/actions/runs/48722343652/job/149771565490)
 
 **macOS** 在书库工具栏打开原生账号窗口。实际启动隔离 Debug 应用，用系统辅助功能核对窗口、WorkOS 按钮及未登录状态。使用本机模型与模拟协议验证 Keychain 会话恢复、重复重试、进度冲突与阅读中延迟覆盖、书签删除、账号隔离及私有原书 SHA-256；明确上传或移除原书时，其他本机图书不会随之上传。Xcode 构建、macOS 常规冒烟及本节点专项通过。
 
