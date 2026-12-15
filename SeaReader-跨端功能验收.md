@@ -8205,3 +8205,12 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 首先在 iPhone SE 18.1 用一份英文 TXT 验证。随后改为手工排序的 11 本书，发现混合导入后目标书卡顶部在屏幕下方 796 pt 处。两次定位尝试都未通过。改为在新网格已有可见书目、错误提示关闭时按书目 ID 定位。最终模拟器 Release 主程序 SHA-256 `2e08f5505b72472894d0db4645540aa637233e5efc5e5842a6c1d5dadc26a816`。
 - 复跑 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --import-visibility-only`，平板改用 `--device ipad`。iPhone SE 第三代和 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器均通过。从收藏筛选 TXT，取消选择及只选损坏 EPUB 后仍为收藏和 TXT。再经系统文件选择器选入正常英文 EPUB、改名副本和损坏文件。核对同一提示含成功的书名与失败文件名，关闭后回到全部格式，末尾的 Harbor Reading Log 可直接点击。11 本预置书和 1 本新增书的 SHA-256 全部符合预期，三份提供方原件未变，应用临时目录没有遗留副本。此项只经选择器添加一份唯一新书。
 - 临时签名 iPhone 16 Pro 18.1 Debug，`native/ios/check.sh` 的 MobileCloudSyncTests 25／25、MobileLibraryTests 60／61 通过，0 失败，未提供可选 KindleGen 混合样本跳过 1 项。含共享批次重试、Big5 重复导入后保留位置、部分失败和拖放去重。单测在最后一次滚动时机调整前运行，最终定位由 Release 界面复验。
+
+### Android EPUB 日文竖排逐字注音和源位置（2026-12-15）
+
+- 针对同一组 ruby 中原文与多个 rt 相间的日文 EPUB，按原文片段逐项显示读音。原来的源页边界仍保护整组。用原生 HTML 解析后的边界处理实体、粗体、换行空白及代理对。整组注音和缺少中间原文的连续 rt 保留整组读法，超过边界上限也整组回退。
+- 从 `4d537e14` 的 Android 导入版合入解析和仪器改动，隔离构建 Release 并验证 16 KB ZIP 对齐。复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone --authored-epub-direction-only`，另将 phone 改为 api26。Pixel 6 API 35 及 Pixel 2 API 26（系统 WebView 58.0.3029.125）通过。包括横排与混排书的七种段落方向、剪贴板、UTF-16 和阿拉伯文与英文的辅助功能语言。
+- 在实际竖排阅读视图验证左右两种列方向，港与湾分别对应各自假名，潮汐整组注音，保留纵中横和原文高亮。检查原文和注音有非零布局、选区对应 [3, 4) 与 [9, 11)，并核对 1,299 个汉字后整组进入下一源页。
+- 超过 16,384 个拆分边界的样书曾在反复打开时超时。独立计时用 16,385 个 rt，验证后续正常组不受影响。改为顺序扫描并跳过空标签等重复工作。API 35 单次解析从 17,120 ms（线程 CPU 5,182 ms）到 368 ms（68 ms），再次解析 109 ms（59 ms）。各轮宿主负载不同，时间仅作现场记录。
+- API 26 在优化前曾出现一次进程退出，日志无可定位的崩溃栈。优化后两次全新模拟器冷启动均通过，未复现异常或 ANR，两轮压力样书首次均为 42 ms，重复为 47 和 55 ms。未判定首次退出原因。
+- 最终未签名 APK SHA-256 `58bb93683bcc199f0ed349f22714629954e7c6da3caa5b8dfe49ea9ab9f59720`，临签应用 `a276ad885b9794c34b37a15283b6b527609a2f0e1ae635c9cf3df8a6c28a4423`，临签仪器 `111984e2b8bbeaf7c09002bb5c3a063dd8779651cc081cf06776dcc4a80d0217`。已回收隔离构建、仪器与模拟器。

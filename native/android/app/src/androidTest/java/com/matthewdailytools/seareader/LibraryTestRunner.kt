@@ -11842,6 +11842,109 @@ class LibraryTestRunner : Instrumentation() {
     }
 
 
+    private fun verifyInterleavedRuby(writing: EpubWriting) {
+        val pairs = "<ruby xml:lang=\"ja\">港<rp>（</rp><rt>みなと</rt><rp>）</rp>" +
+            "<b>&#x6E7E;</b><rt>わん</rt></ruby>"
+        val expected = "🌊港湾・潮汐12海辺終"
+        val fixture = uniqueEpubFixture("mobile-vertical.epub") { path, bytes ->
+            val content = when (path) {
+                "EPUB/chapter-1.xhtml" ->
+                    "🌊$pairs・<ruby>潮汐<rt>ちょうせき</rt></ruby><span class=\"tcy\">12</span>" +
+                        "<ruby>海辺<rt>うみ</rt><rt>べ</rt></ruby>終"
+                "EPUB/chapter-2.xhtml" -> "海".repeat(1299) + pairs +
+                    "末 <ruby>朝 \n<rt>あさ</rt> \n日<rt>ひ</rt></ruby>。"
+                else -> return@uniqueEpubFixture bytes
+            }
+            val root = bytes.toString(Charsets.UTF_8).substringBefore("<body")
+            (root + "<body style=\"writing-mode:${writing.css}\">$content</body></html>").toByteArray()
+        }
+        withResumedTestBook("Adjacent Japanese readings.epub", fixture, "OFF", ReaderLayout.SINGLE,
+            highlightedText = "潮汐", prepare = { library, book ->
+                NativeDocument.open(library.file(book), book).use { document ->
+                    val epub = document as Epub
+                    check(epub.writing(0) == writing && epub.text(0) == expected) { epub.text(0) }
+                    val segments = epub.verticalSpans(0).sortedBy { it.start }.map { expected.substring(it.start, it.end) to it.ruby }
+                    check(segments == listOf("港" to "みなと", "湾" to "わん", "潮汐" to "ちょうせき",
+                        "12" to null, "海辺" to "うみ べ")) {
+                        "Unexpected ruby or combined text in $writing: $segments"
+                    }
+                    // Stored bookmarks refer to the original 1,300-unit source pages.
+                    val boundary = checkNotNull(epub.pageAtChapterStart(1))
+                    check(epub.text(boundary) == "海".repeat(1299) && epub.text(boundary + 1) == "港湾末 朝 日。") {
+                        "Unexpected source boundary in $writing: ${epub.text(boundary).length}, ${epub.text(boundary + 1)}"
+                    }
+                    val continuation = epub.verticalSpans(boundary + 1)
+                    check(continuation == listOf(EpubVerticalSpan(0, 1, "みなと"), EpubVerticalSpan(1, 2, "わん"),
+                        EpubVerticalSpan(4, 5, "あさ"), EpubVerticalSpan(6, 7, "ひ"))) {
+                        "Unexpected ruby after source boundary in $writing: $continuation"
+                    }
+                }
+            }) { activity ->
+            val (_, state) = waitForVerticalLeaf(activity, """
+                (() => {
+                    const nodes = Array.from(document.querySelectorAll('ruby'));
+                    if (!nodes.length || !document.querySelector('.mark')) return null;
+                    const parts = nodes.map(ruby => {
+                        const rt = ruby.querySelector('rt');
+                        const base = ruby.querySelector('[data-source]');
+                        const painted = rt.getBoundingClientRect().height > 0 && base.getBoundingClientRect().height > 0;
+                        return [base.textContent, rt.textContent, Number(base.dataset.source), painted];
+                    });
+                    const select = ruby => {
+                        const range = document.createRange();
+                        range.selectNodeContents(ruby);
+                        const selection = document.getSelection();
+                        selection.removeAllRanges();
+                        selection.addRange(range);
+                        const offsets = $verticalSelectionScript;
+                        selection.removeAllRanges();
+                        return offsets;
+                    };
+                    return [getComputedStyle(document.body).writingMode, parts, select(nodes[1]), select(nodes[3])];
+                })()
+            """.trimIndent())
+            check(state.getString(0) == writing.css &&
+                state.getJSONArray(1).toString() ==
+                    """[["港","みなと",2,true],["湾","わん",3,true],["潮汐","ちょうせき",5,true],["海辺","うみ べ",9,true]]""" &&
+                state.getJSONArray(2).toString() == "[3,4]" && state.getJSONArray(3).toString() == "[9,11]") {
+                "Unexpected rendered ruby in $writing: $state"
+            }
+        }
+    }
+
+    private fun verifyRubyBoundaryBudget(): String {
+        // Keep the parser stress case independent of interactive page measurement.
+        val fixture = uniqueEpubFixture("mobile-vertical.epub") { path, bytes ->
+            if (path == "EPUB/chapter-2.xhtml") {
+                val root = bytes.toString(Charsets.UTF_8).substringBefore("<body")
+                return@uniqueEpubFixture (root + "<body>終</body></html>").toByteArray()
+            }
+            if (path != "EPUB/chapter-1.xhtml") return@uniqueEpubFixture bytes
+            val root = bytes.toString(Charsets.UTF_8).substringBefore("<body")
+            (root + "<body class=\"right-columns\"><ruby>海辺<rt>うみ</rt>" +
+                "<rt></rt>".repeat(16_383) + "<rt>べ</rt></ruby>" +
+                "<ruby>港<rt>みなと</rt>湾<rt>わん</rt></ruby></body></html>").toByteArray()
+        }
+        val file = File.createTempFile("ruby-boundaries-", ".epub", targetContext.cacheDir)
+        try {
+            file.writeBytes(fixture)
+            return List(2) {
+                java.util.zip.ZipFile(file).use { zip ->
+                    val started = SystemClock.elapsedRealtime()
+                    val cpu = SystemClock.currentThreadTimeMillis()
+                    Epub.load(zip, keepVerticalRunsTogether = true).use { epub ->
+                        check(epub.text(0) == "海辺港湾")
+                        check(epub.verticalSpans(0) == listOf(EpubVerticalSpan(0, 2, "うみ べ"),
+                            EpubVerticalSpan(2, 3, "みなと"), EpubVerticalSpan(3, 4, "わん")))
+                    }
+                    "${SystemClock.elapsedRealtime() - started} ms elapsed, ${SystemClock.currentThreadTimeMillis() - cpu} ms thread CPU"
+                }
+            }.joinToString(" / ")
+        } finally {
+            file.delete()
+        }
+    }
+
     private fun verifyAuthoredParagraphDirections(): String {
         val expected = listOf(
             "SeaReader B12 مرحبًا." to -1,
@@ -11909,7 +12012,11 @@ class LibraryTestRunner : Instrumentation() {
                 }
             }
         }
-        return "PASS: seven authored EPUB paragraph directions in both flowing and mixed books with exact UTF-16 offsets and clipboard text; Arabic and English accessibility languages preserved"
+        for (writing in listOf(EpubWriting.RIGHT, EpubWriting.LEFT)) verifyInterleavedRuby(writing)
+        val timing = verifyRubyBoundaryBudget()
+        return "PASS: seven authored EPUB paragraph directions in both flowing and mixed books with exact UTF-16 offsets and clipboard text; Arabic and English accessibility languages preserved\n" +
+            "PASS: interleaved and grouped ruby, upright digits, source pages and selection in both vertical directions\n" +
+            "PASS: 16,385 rt fallback preserves the text and next ruby ($timing)"
     }
 
     private fun verifyMeasuredParagraphDirection(): String {

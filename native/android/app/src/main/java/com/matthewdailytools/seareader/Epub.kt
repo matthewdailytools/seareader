@@ -560,7 +560,7 @@ internal class Epub private constructor(
                 val leaves = when {
                     fixed -> listOf(parsed.text)
                     keepVerticalRunsTogether && writing != EpubWriting.HORIZONTAL ->
-                        paginateVerticalText(parsed.text, parsed.verticalSpans)
+                        paginateVerticalText(parsed.text, parsed.paginationSpans)
                     else -> paginateText(parsed.text)
                 }
                 if (fixed) fixedSheets.add(fixedSheet(name, bytes, properties, rendition, fixedSheets.lastOrNull()))
@@ -607,7 +607,7 @@ internal class Epub private constructor(
                     page to image.copy(offset = image.offset - offsets[page - base], resource = resource)
                 }.groupBy({ it.first }, { it.second })
                 val spans = parsed.verticalSpans.groupBy { pageAt(it.start) }
-                hasSplitVerticalRuns = hasSplitVerticalRuns || parsed.verticalSpans.any {
+                hasSplitVerticalRuns = hasSplitVerticalRuns || parsed.paginationSpans.any {
                     pageAt(it.start) != pageAt(it.end - 1) && it.end - it.start <= 1300
                 }
                 val emphasisByPage = mutableMapOf<Int, MutableList<Emphasis>>()
@@ -868,7 +868,8 @@ internal class Epub private constructor(
         private data class MarkupLink(val start: Int, val end: Int, val href: String)
         private data class ParsedBody(val text: String, val links: List<MarkupLink>,
                                       val anchors: Map<String, Int>, val images: List<Illustration>,
-                                      val verticalSpans: List<EpubVerticalSpan>, val emphasis: List<Emphasis>,
+                                      val verticalSpans: List<EpubVerticalSpan>, val paginationSpans: List<EpubVerticalSpan>,
+                                      val emphasis: List<Emphasis>,
                                       val paragraphDirections: List<EpubParagraphDirectionSpan>,
                                       val languages: List<EpubLanguageSpan>)
         private const val anchorScheme = "seareader-internal-anchor:"
@@ -877,7 +878,9 @@ internal class Epub private constructor(
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
         private val nonBody = Regex("<(head|script|style)\\b[^>]*>.*?</\\1\\s*>",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-        private val markupTag = Regex("""<!--[\s\S]*?-->|<(/?)([A-Za-z][\w:.-]*)([^>"']*(?:"[^"]*"[^>"']*|'[^']*'[^>"']*)*)>""")
+        private const val tagAttributes = """[^>"']*(?:"[^"]*"[^>"']*|'[^']*'[^>"']*)*"""
+        private val markupTag = Regex("""<!--[\s\S]*?-->|<(/?)([A-Za-z][\w:.-]*)($tagAttributes)>""")
+        private val attributedTag = Regex("""<!--[\s\S]*?-->|<([A-Za-z][\w:.-]*)(?=\s)($tagAttributes)>""")
         private val attributeToken = Regex("""\s+([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
         private val voidTags = setOf("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "wbr")
 
@@ -1085,15 +1088,36 @@ internal class Epub private constructor(
             }
         }
 
+        private class RubyBoundary(val reading: String)
+
+        private fun rubyReadings(group: EpubVerticalSpan, stops: List<RubyBoundary>,
+                                 text: Spanned, leading: Int, plain: String): List<EpubVerticalSpan> {
+            var cursor = group.start
+            val spans = mutableListOf<EpubVerticalSpan>()
+            for (stop in stops) {
+                val next = minOf(text.getSpanStart(stop) - leading, plain.length)
+                if (next > group.end) return listOf(group)
+                var limit = next
+                while (cursor < limit && plain[cursor].isWhitespace()) cursor++
+                while (cursor < limit && plain[limit - 1].isWhitespace()) limit--
+                // Consecutive rt elements without intervening bases share one reading.
+                if (limit <= cursor) return listOf(group)
+                if (stop.reading.isNotBlank()) spans.add(EpubVerticalSpan(cursor, limit, stop.reading))
+                cursor = next
+            }
+            return spans
+        }
+
         private fun parseBody(body: String, styles: EpubWritingStyles?, writing: EpubWriting,
                               chapterLocale: Locale? = null): ParsedBody {
             val ids = mutableListOf<String>()
             val descriptions = mutableMapOf<String, ArrayDeque<String>>()
-            val marked = markupTag.replace(body) { tag ->
-                if (tag.groupValues[1] == "/") return@replace tag.value
-                val name = tag.groupValues[2].lowercase()
+            // Only opening tags with attributes can carry anchors or image sources.
+            val marked = attributedTag.replace(body) { tag ->
+                val name = tag.groupValues[1].lowercase()
+                if (name.isEmpty()) return@replace tag.value
                 if (name == "img") {
-                    val attributes = attributeToken.findAll(tag.groupValues[3]).associate {
+                    val attributes = attributeToken.findAll(tag.groupValues[2]).associate {
                         it.groupValues[1].lowercase() to Html.fromHtml(it.groups[2]?.value ?: it.groupValues[3],
                             Html.FROM_HTML_MODE_COMPACT).toString()
                     }
@@ -1102,7 +1126,7 @@ internal class Epub private constructor(
                     }
                 }
                 if (ids.size >= 16_384) return@replace tag.value
-                val id = attributeToken.findAll(tag.groupValues[3]).firstOrNull {
+                val id = attributeToken.findAll(tag.groupValues[2]).firstOrNull {
                     it.groupValues[1] == "id" || it.groupValues[1] == "xml:id"
                 } ?: return@replace tag.value
                 val identifier = id.groups[2]?.value ?: id.groupValues[3]
@@ -1113,6 +1137,8 @@ internal class Epub private constructor(
                 else tag.value + token
             }
             val annotations = mutableListOf<Triple<String, String, String?>>()
+            val rubyParts = mutableMapOf<Int, List<RubyBoundary>>()
+            val boundaries = mutableListOf<RubyBoundary>()
             fun addVerticalSpan(base: String, reading: String?): String {
                 if (annotations.size >= 8192) return base
                 val start = "seareader-generated-vertical-start-${annotations.size}"
@@ -1125,12 +1151,60 @@ internal class Epub private constructor(
                 annotations.add(Triple(start, end, reading))
                 return marker(start) + base + marker(end)
             }
+            fun markRuby(contents: String): String {
+                val matches = annotation.toPattern().matcher(contents)
+                if (!matches.find()) return contents
+                if (annotations.size >= 8192) return matches.replaceAll("")
+                val first = matches.group(1).orEmpty()
+                if (!matches.find()) {
+                    val reading = epubMarkupText(first)
+                    val base = matches.replaceAll("")
+                    return if (reading.isBlank()) base else addVerticalSpan(base, reading)
+                }
+                // Never split only a prefix of a group when the chapter reaches its
+                // boundary budget. Keep the original grouped reading and page range.
+                val remaining = 16_384 - boundaries.size
+                var count = 2
+                while (count <= remaining && matches.find()) count++
+                matches.reset()
+                if (count > remaining) {
+                    val labels = buildString {
+                        while (matches.find()) {
+                            if (matches.start(1) == matches.end(1)) continue
+                            if (isNotEmpty()) append(' ')
+                            append(contents, matches.start(1), matches.end(1))
+                        }
+                    }
+                    val reading = epubMarkupText(labels).trim()
+                    val base = matches.replaceAll("")
+                    return if (reading.isBlank()) base else addVerticalSpan(base, reading)
+                }
+                val parts = mutableListOf<RubyBoundary>()
+                // Zero-width tags let Android decode entities and collapse whitespace
+                // exactly as before, including spaces on both sides of an rt.
+                val base = buildString {
+                    var copied = 0
+                    while (matches.find()) {
+                        append(contents, copied, matches.start())
+                        val tag = "seareader-ruby-${boundaries.size}"
+                        val label = matches.group(1).orEmpty()
+                        val stop = RubyBoundary(if (label.isBlank()) "" else epubMarkupText(label).trim())
+                        boundaries.add(stop)
+                        parts.add(stop)
+                        append("<$tag></$tag>")
+                        copied = matches.end()
+                    }
+                    append(contents, copied, contents.length)
+                }
+                val reading = parts.joinToString(" ") { it.reading }
+                if (reading.isBlank()) return base
+                rubyParts[annotations.size] = parts
+                return addVerticalSpan(base, reading)
+            }
             val source = if (styles != null && writing != EpubWriting.HORIZONTAL) {
                 val ruby = rubyTag.replace(marked) { match ->
                     val contents = rubyFallback.replace(match.groupValues[1], "")
-                    val reading = annotation.findAll(contents).map { epubMarkupText(it.groupValues[1]) }.joinToString(" ")
-                    val base = annotation.replace(contents, "")
-                    val annotated = if (reading.isBlank()) base else addVerticalSpan(base, reading)
+                    val annotated = markRuby(contents)
                     val opening = match.value.substring(0, checkNotNull(match.groups[1]).range.first - match.range.first)
                     if (languageAttribute.containsMatchIn(opening)) "$opening$annotated</ruby>" else annotated
                 }
@@ -1138,7 +1212,12 @@ internal class Epub private constructor(
             } else if (styles != null && (styles.hasEmphasis || inlineEmphasis.containsMatchIn(body))) {
                 AuthoredEmphasisMarkup(styles).rewrite(marked)
             } else marked
-            val text = SpannableStringBuilder(Html.fromHtml(source, Html.FROM_HTML_MODE_COMPACT))
+            val text = SpannableStringBuilder(Html.fromHtml(source, Html.FROM_HTML_MODE_COMPACT, null) { opening, tag, output, _ ->
+                if (opening && tag.startsWith("seareader-ruby-")) {
+                    val stop = tag.substringAfterLast('-').toIntOrNull()?.let(boundaries::getOrNull)
+                    if (stop != null) output.setSpan(stop, output.length, output.length, Spanned.SPAN_MARK_MARK)
+                }
+            })
             val paragraphs = styles?.let { EpubParagraphMarkup.create(body, it, writing) }
             paragraphs?.attach(source, text)
             if (styles != null) attachLanguages(source, text, chapterLocale)
@@ -1174,10 +1253,19 @@ internal class Epub private constructor(
                     Illustration(start, source, alt, textLength = 1)
                 }
             val offsets = anchors.mapValues { (_, offset) -> (offset - leading).coerceIn(0, plain.length) }
-            val verticalSpans = annotations.mapNotNull { (begin, finish, reading) ->
-                val start = offsets[begin] ?: return@mapNotNull null
-                val end = offsets[finish] ?: return@mapNotNull null
-                if (start < end) EpubVerticalSpan(start, end, reading) else null
+            // Keep the whole ruby protected at source page boundaries, as in older
+            // books. Only the rendered readings split at individual rt boundaries.
+            val paginationSpans = mutableListOf<EpubVerticalSpan>()
+            val verticalSpans = mutableListOf<EpubVerticalSpan>()
+            annotations.forEachIndexed { index, (begin, finish, reading) ->
+                val start = offsets[begin] ?: return@forEachIndexed
+                val end = offsets[finish] ?: return@forEachIndexed
+                if (start >= end) return@forEachIndexed
+                val group = EpubVerticalSpan(start, end, reading)
+                paginationSpans.add(group)
+                val parts = rubyParts[index]
+                if (parts == null) verticalSpans.add(group)
+                else verticalSpans.addAll(rubyReadings(group, parts, text, leading, plain))
             }
             val emphasis = text.getSpans(leading, leading + plain.length, StyleSpan::class.java).mapNotNull { span ->
                 val start = (text.getSpanStart(span) - leading).coerceAtLeast(0)
@@ -1185,7 +1273,7 @@ internal class Epub private constructor(
                 if (start < end) Emphasis(start, end, span.style) else null
             }
             return ParsedBody(plain, links, offsets.filterKeys { !it.startsWith("seareader-generated-vertical-") },
-                images, verticalSpans, emphasis, paragraphs?.spans(text, leading, plain).orEmpty(),
+                images, verticalSpans, paginationSpans, emphasis, paragraphs?.spans(text, leading, plain).orEmpty(),
                 if (styles != null) languageSpans(text, leading, plain.length, chapterLocale)
                 else emptyList())
         }
