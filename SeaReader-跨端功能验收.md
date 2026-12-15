@@ -8376,3 +8376,9 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 新建模拟器通过系统交接导入 12 份样书，哈希一致。阅读测试 1007.882 秒，逐本检查开篇、章节、末段及冷启动位置。12 本全部产生一次章节通过和一次续读通过记录，冷启动显示与关书前末段相同。简中、英文、韩文、繁中 Big5 和日文横排 TXT 均为 16／16 页，阿拉伯文 TXT 为 20／20 页。四本中英韩与繁中 EPUB 为 12／12 页，日文竖排 EPUB 为 14／14 页，阿拉伯文 EPUB 为 16／16 页。
 - 同轮英文界面 EPUB 下划线和 TXT 薄荷色高亮均通过选中、保存、重开、删除和再次重开。三个 XCTest 通过，依赖独立环境的 RSS、目录返回、插图与 OCR 六项跳过。本次复用了同一 Release 跳过书架主题组合测试，完整阅读入口为 `python3 -B native/tests/verify_apple_multilingual.py --device iphone`。
 - 另一台同规格的临时 iPhone 单独运行筛选导入，70.873 秒，1／1 通过。在收藏中筛选 TXT，取消和单独导入损坏书后保留筛选，再混选损坏书、正常书和改名重复书，核对提示、回到全部格式且新书可点。此处记录的是 XCTest 界面结果。
+
+### WorkOS 本地和线上内测的授权入口复验（2026-12-15 晚）
+
+- 用 `scripts/with-scratch.sh node website/workflow.mjs preview` 加载本机未纳入 Git 的配置，应用四条临时数据库迁移。以 Miniflare 附带的证书校验本地 HTTPS，内测使用系统信任链。两个站点账户页均为 200，未登录 `/api/v1/me` 均为 401，均开放注册及 WorkOS 并关闭旧验证码入口。
+- 两处 `/api/v1/auth/workos/start` 返回相同的 SeaReader Client ID，均与本地一致。回调分别为 `https://localhost:8787/auth/callback` 和 `https://seareader-staging.onlinefreetools.org/auth/callback`，均使用 S256。第一次线上托管页面请求未取得 HTTP 响应，重新从两处发起授权，最终均抵达同一 AuthKit Staging 主机并返回 200。结束预览后确认临时目录已清理。
+- 本轮无法连接本机 Chrome 控制台，没有修改项目设置或提交登录表单。[此前的 SeaReader 控制台复核](#workos-seareader-dashboard-preview)和[同账号四端原生登录与同步](#workos-public-all-four-native)独立记录。
