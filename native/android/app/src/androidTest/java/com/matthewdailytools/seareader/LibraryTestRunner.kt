@@ -6096,7 +6096,11 @@ class LibraryTestRunner : Instrumentation() {
                 marks = seedBookmarkExcerpts(library, book, first, second)
             }) { activity ->
                 multilingualFolio(activity, 1)
-                sendReaderBookmarkShortcut(activity, shift = true)
+                // Release the opening key only after the dialog has taken focus.
+                sendReaderShortcut(activity, KeyEvent.KEYCODE_D, shift = true, control = true) {
+                    waitForReaderView(activity, "bookmark panel has focus before key up") { activity.takeUnless { it.hasWindowFocus() } }
+                    waitForAccessibilityNode(activity.getString(R.string.annotation_record_position)) { it.isVisibleToUser }
+                }
                 val page = activity.getString(R.string.annotation_export_page, "1")
                 val firstRow = "$page · $first"
                 val secondRow = "$page · $second"
@@ -6185,6 +6189,26 @@ class LibraryTestRunner : Instrumentation() {
                         clickAccessibilityNode(activity.getString(resource))
                         waitForReaderView(activity, "$format reading window after bookmark menu") { activity.takeIf { it.hasWindowFocus() } }
                     }
+                    fun panelButton(resource: Int): AccessibilityNodeInfo {
+                        val label = activity.getString(resource)
+                        return waitForAccessibilityNode(label) { it.isVisibleToUser && it.isClickable && it.text?.toString() == label }
+                    }
+                    fun toggleInPanel(add: Boolean) {
+                        val addAction = R.string.annotation_add_bookmark
+                        val removeAction = R.string.annotation_remove_bookmark
+                        check(panelButton(if (add) addAction else removeAction).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                        panelButton(if (add) removeAction else addAction)
+                        panelButton(R.string.annotation_record_position)
+                    }
+
+                    // The first bookmark must not require an existing annotation or a note.
+                    clickMultilingualControl(activity, R.string.reading_tools)
+                    clickMultilingualControl(activity, R.string.annotations)
+                    toggleInPanel(add = true)
+                    mark(bookmarked = true, note = "")
+                    toggleInPanel(add = false)
+                    check(library.marks(book.id).isEmpty() && position() == anchor)
+                    clickAccessibilityNode(activity.getString(R.string.close))
 
                     sendReaderBookmarkShortcut(activity, repeat = true)
                     val added = mark(bookmarked = true, note = "")
@@ -6193,7 +6217,6 @@ class LibraryTestRunner : Instrumentation() {
                     mark(bookmarked = false, note = pageNote)
                     export(bookmarked = false)
 
-                    clickMultilingualControl(activity, R.string.reading_tools)
                     touchBookmark(R.string.annotation_add_bookmark)
                     mark(bookmarked = true, note = pageNote)
                     export(bookmarked = true)
@@ -6210,13 +6233,41 @@ class LibraryTestRunner : Instrumentation() {
                     val expected = listOfNotNull(activity.getString(R.string.annotation_export_page, "2"), cloudLabel, pageNote)
                         .joinToString(" · ")
                     waitForAccessibilityNode(pageNote) { it.isVisibleToUser && it.text?.toString() == expected }
+                    sendReaderShortcut(activity, KeyEvent.KEYCODE_D, shift = true, control = true, inDialog = true)
+                    waitForReaderView(activity, "$format reading window after Ctrl+Shift+D") { activity.takeIf { it.hasWindowFocus() } }
+                    sendReaderBookmarkShortcut(activity, shift = true)
+                    waitForAccessibilityNode(pageNote) { it.isVisibleToUser && it.text?.toString() == expected }
                     sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
                     waitForReaderView(activity, "$format reading window after Escape") { activity.takeIf { it.hasWindowFocus() } }
 
                     touchBookmark(R.string.annotation_remove_bookmark)
                     check(mark(bookmarked = false, note = pageNote).bookmarkLabel.isEmpty())
+
+                    // The active type and search term must survive both toggles, including an empty result list.
+                    sendReaderBookmarkShortcut(activity, shift = true)
+                    waitForAccessibilityNode(filter) { it.isVisibleToUser && it.text?.toString() == filter }
+                    val query = "lantern"
+                    val search = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                    check(search.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query)
+                    }))
+                    val noMatches = activity.getString(R.string.annotation_no_matches)
+                    waitForAccessibilityNode(noMatches) { it.isVisibleToUser }
+                    for (add in listOf(true, false)) {
+                        toggleInPanel(add)
+                        mark(bookmarked = add, note = pageNote)
+                        waitForAccessibilityNode(filter) { it.isVisibleToUser && it.text?.toString() == filter }
+                        waitForAccessibilityNode(query) { it.isVisibleToUser && it.isEditable && it.text?.toString() == query }
+                        val row = if (add) activity.getString(R.string.annotation_export_page, "2") + " · " + pageNote else noMatches
+                        waitForAccessibilityNode(row) { it.isVisibleToUser && it.text?.toString() == row }
+                    }
+                    check(panelButton(R.string.annotation_record_position).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    waitForAccessibilityNode(pageNote) { it.isVisibleToUser && it.isEditable && it.text?.toString() == pageNote }
+                    clickAccessibilityNode(activity.getString(R.string.cancel))
+                    waitForReaderView(activity, "$format reader after editing the filtered note") { activity.takeIf { it.hasWindowFocus() } }
+                    mark(bookmarked = false, note = pageNote)
                     sendStatus(1, Bundle().apply {
-                        putString("stream", "\nREADER BOOKMARK PASS ${format.uppercase()} folio=2 sourcePage=${anchor.first + 1} offset=${anchor.second}\n")
+                        putString("stream", "\nREADER BOOKMARK PASS ${format.uppercase()} folio=2 sourcePage=${anchor.first + 1} offset=${anchor.second} panel=all,filtered note=preserved\n")
                     })
                 }
             }
@@ -6369,8 +6420,11 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun sendReaderShortcut(activity: Activity, code: Int, shift: Boolean = false, repeat: Boolean = false,
-                                   control: Boolean = false, alt: Boolean = false) {
-        waitForReaderView(activity, "focused reader for native keyboard event") { activity.takeIf { it.hasWindowFocus() } }
+                                   control: Boolean = false, alt: Boolean = false, inDialog: Boolean = false,
+                                   beforeRelease: (() -> Unit)? = null) {
+        waitForReaderView(activity, "expected focus for native keyboard event") {
+            activity.takeIf { it.hasWindowFocus() != inDialog }
+        }
         val time = SystemClock.uptimeMillis()
         val modifiers = (if (control) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0) or
             (if (shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0) or
@@ -6378,8 +6432,12 @@ class LibraryTestRunner : Instrumentation() {
         fun event(action: Int, count: Int) = KeyEvent(time, SystemClock.uptimeMillis(), action, code,
             count, modifiers, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
         check(uiAutomation.injectInputEvent(event(KeyEvent.ACTION_DOWN, 0), true))
-        if (repeat) check(uiAutomation.injectInputEvent(event(KeyEvent.ACTION_DOWN, 1), true))
-        check(uiAutomation.injectInputEvent(event(KeyEvent.ACTION_UP, 0), true))
+        try {
+            if (repeat) check(uiAutomation.injectInputEvent(event(KeyEvent.ACTION_DOWN, 1), true))
+            beforeRelease?.invoke()
+        } finally {
+            check(uiAutomation.injectInputEvent(event(KeyEvent.ACTION_UP, 0), true))
+        }
         waitForIdleSync()
     }
 

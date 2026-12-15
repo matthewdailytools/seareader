@@ -8426,3 +8426,17 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - iOS 18.1 模拟器 Release 可执行文件 SHA-256 `352cba6310aa961d648841624314e301f42d057fc05877b2b4b8e646ad2a7172`。沿用不点输入框的测试，iPad Pro 11 英寸 M4 键盘专项 38.044 秒，iPhone 16 Pro 首页 160.040 秒，iPad 首页 101.480 秒，**3／3 通过**。使用系统模拟按键，无实体键盘。
 - 首次直接输入无结果词，重复 ⌘F 保留查询。关闭后再次 ⌘F，直接键入 `harbor reading` 并打开英文书。iPad 键盘专项核对正文查找。两台首页专项经系统文件选择器导入英文与韩文 EPUB，切换外观与分类后跨分类搜索，返回后核对两本原件 SHA-256 和临时副本清理。
 - 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --hardware-keyboard-only` 以及 `python3 -B native/tests/verify_apple_multilingual.py --device both --home-actions-only`。
+
+### Android「书签与标注」面板及键盘松键（2026-12-15 晚）
+
+- 「全部」和「书签」都能在当前位置直接添加或移除书签，也能记录页笔记。空列表仍有入口。切换书签保留筛选词、选中类型、笔记与原阅读位置。放大字号后两个操作上下排列。
+- Pixel Tablet API 35 首次在 EPUB 找不到 `Page 1 · E000000`。复用旧 APK `eacea600…4bff`，让测试按住 Ctrl+Shift+D，等面板取得焦点、出现「记录当前位置」后才抬键，TXT 同样丢失 `Page 1 · T000000`。弹窗误将打开操作的松键当作关闭。首版保护也约束了 Esc，两个模拟器都能查到两条摘录，但 Esc 关闭超时。最终只对在弹窗内开始的 Ctrl+Shift+D 响应关闭，Esc 仍可独立关闭。
+- 最终非调试 APK SHA-256 `768dcc89a89e4b940a6580f810972b4504844691f5429db914ca5ba605675ec0`，仪器 APK `e2f033fb7b0556e6b9f058ccfd69ef1c92be7638d8c469fe09e4bf1858c92b35`。签名及 16 KB ZIP 对齐通过。两台 Android 15 模拟器均逐项核验了延迟松键、第二次快捷键关闭、重新打开、Esc 关闭、两行原文、搜索第二条后跳转至偏移 8，另验 v29 迁移和页笔记写入重试、页面重建、过期编辑。
+
+| 隔离设备 | TXT、EPUB、PDF 书签面板 | 页笔记 | 已存摘录复制 |
+| --- | --- | --- | --- |
+| Pixel 6 | 3／3，第二页 TXT 原文偏移 543，EPUB 偏移 604，PDF 第 2 页 | 3／3 | 5／5 |
+| Pixel Tablet | 3／3，第二页 TXT 原文偏移 1603，EPUB 偏移 532，PDF 第 2 页 | 3／3 | 5／5 |
+
+- 平板首次运行最终版时，TXT 通过后进程中止。模拟器事件日志 21:50:07 的 `am_kill` 明确为 Google Play 服务退出后，系统终止依赖其 FontsProvider 的 SeaReader。该次合并运行保留失败结果。将签名和 SHA-256 完全相同的两份 APK 复制到独立临时目录，再建同型号设备。额外观察到 Google Play 服务重启一次，待其进程连续稳定 65 秒并复查桌面后重跑，书签及复制均通过，退出码 0。
+- 单项复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --reader-bookmark-controls-only` 和 `--saved-excerpt-copy-only`，手机改为 `--device phone`。两项使用同一对 APK 时在专项之间清空隔离应用数据。65 秒等待仅用于本次诊断复测。

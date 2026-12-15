@@ -2719,6 +2719,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 completed = set(re.findall(r"^READER BOOKMARK PASS (\S+) ", output, re.MULTILINE))
                 if completed != {"TXT", "EPUB", "PDF", "v29"}:
                     raise RuntimeError(f"{key} did not verify bookmarks in all three reader formats and v29 migration")
+                panels = set(re.findall(r"^READER BOOKMARK PASS (\S+) .* panel=all,filtered note=preserved$", output, re.MULTILINE))
+                if panels != {"TXT", "EPUB", "PDF"}:
+                    raise RuntimeError(f"{key} did not verify both bookmark panel filters and note retention: {panels}")
                 drafts = set(re.findall(r"^PAGE NOTE PASS (\S+) ", output, re.MULTILINE))
                 if drafts != {"retry", "recreate", "stale"}:
                     raise RuntimeError(f"{key} did not verify page note retry, recreation and stale edits: {drafts}")

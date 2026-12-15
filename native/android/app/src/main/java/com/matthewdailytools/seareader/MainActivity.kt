@@ -7969,9 +7969,10 @@ class MainActivity : Activity() {
     private fun showMarks(initialType: Int = R.string.annotation_all) {
         val book = current ?: return
         val doc = document ?: return
-        val bookmarkPage = page
-        val bookmarkOffset = currentBookmarkOffset()
-        val marks = library.marks(book.id)
+        val location = readerBookmarkLocation() ?: return
+        fun here(mark: PageMark) = mark.page == location.page &&
+            (mark.sourceOffset ?: location.pageStart) == (location.offset ?: location.pageStart)
+        var marks = library.marks(book.id)
         val highlights = library.highlightEntries(book.id)
         val pdfHighlights = library.pdfHighlights(book.id)
         val glossary = (document as? Epub)?.glossary.orEmpty()
@@ -7985,13 +7986,14 @@ class MainActivity : Activity() {
             val detail = mark.bookmarkLabel.takeIf { it.isNotBlank() } ?: excerpt?.takeIf { mark.note.isBlank() }
             return if (detail == null) location else "$location · $detail"
         }
-        val rows = marks.map { mark ->
+        fun markRows() = marks.map { mark ->
             val excerpt = doc.bookmarkExcerpt(mark)
             val title = bookmarkTitle(mark, excerpt)
             val label = if (mark.note.isBlank()) title else "$title · ${mark.note}"
             AnnotationRow(label, if (mark.note.isBlank()) R.string.annotation_bookmarks else R.string.annotation_note,
                 listOfNotNull(mark.bookmarkLabel, mark.note, excerpt), bookmarked = mark.bookmarked)
-        } + highlights.map { entry ->
+        }
+        val highlightRows = highlights.map { entry ->
             val first = annotationPage(entry.start.page, entry.start.start)
             val last = annotationPage(entry.end.page, entry.end.end - 1)
             val pages = first?.let { if (last == null || last == first) "$first" else "$first–$last" }
@@ -8006,12 +8008,14 @@ class MainActivity : Activity() {
             val kind = if (it.note.isBlank()) R.string.annotation_highlights else R.string.annotation_note
             AnnotationRow("$page · ${getString(kind)} · ${text.take(65)}", kind, listOf(it.quote, it.note))
         }
+        var rows = markRows() + highlightRows
         val hasAnnotations = marks.any { it.note.isNotBlank() } || highlights.isNotEmpty() || pdfHighlights.isNotEmpty()
         val largeText = resources.configuration.fontScale >= 1.5f
         val canStudy = hasAnnotations || glossary.isNotEmpty()
         val export = { chooseAnnotationDestination(book) }
         val study = { showStudyCards(marks, highlights, pdfHighlights, glossary) }
-        val record = getString(R.string.annotation_record_position)
+        fun bookmarkAction() = getString(if (marks.any { here(it) && it.bookmarked })
+            R.string.annotation_remove_bookmark else R.string.annotation_add_bookmark)
         val types = listOf(R.string.annotation_all, R.string.annotation_bookmarks, R.string.annotation_highlights, R.string.annotation_note)
         val search = EditText(this).apply {
             setHint(R.string.annotation_search)
@@ -8031,16 +8035,15 @@ class MainActivity : Activity() {
             val term = search.text.toString().trim()
             val selected = type.selectedItemPosition.coerceAtLeast(0)
             visible.clear()
-            if (term.isEmpty() && selected == 0) visible.add(0)
             rows.forEachIndexed { index, row ->
                 val filter = types[selected]
                 if ((selected == 0 || filter == R.string.annotation_bookmarks && row.bookmarked ||
                             filter != R.string.annotation_bookmarks && filter == row.kind) &&
-                    (term.isEmpty() || row.fields.any { it.contains(term, ignoreCase = true) })) visible.add(index + 1)
+                    (term.isEmpty() || row.fields.any { it.contains(term, ignoreCase = true) })) visible.add(index)
             }
             items.setNotifyOnChange(false)
             items.clear()
-            items.addAll(visible.map { if (it == 0) record else rows[it - 1].label })
+            items.addAll(visible.map { rows[it].label })
             items.notifyDataSetChanged()
             empty.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
         }
@@ -8051,15 +8054,42 @@ class MainActivity : Activity() {
         }
         val dialog = builder.setView(column().apply {
             setPadding(dp(14), dp(4), dp(14), 0)
-            if (rows.isNotEmpty() || initialType != R.string.annotation_all) {
-                addView(search)
-                addView(type)
-            }
-            addView(empty)
+            addView(search)
+            addView(type)
             addView(list, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.43f).roundToInt()))
         }).setNegativeButton(getString(R.string.close), null).create()
+        // Keep the two current-position actions available even when no saved row matches the filter.
+        val bookmark = styledButton(bookmarkAction()).apply {
+            setOnClickListener {
+                if (current?.id != book.id || document !== doc) {
+                    dialog.dismiss()
+                    return@setOnClickListener
+                }
+                toggleReaderBookmark(location)
+                marks = library.marks(book.id)
+                rows = markRows() + highlightRows
+                text = bookmarkAction()
+                refreshRows()
+            }
+        }
+        val record = button(getString(R.string.annotation_record_position)) {
+            dialog.dismiss()
+            val nextSlot = (marks.filter { it.page == location.page }.maxOfOrNull(PageMark::slot) ?: -1) + 1
+            editMark(book, location.page, marks.firstOrNull(::here), location.offset, nextSlot)
+        }
+        list.setItemsCanFocus(true)
+        list.addHeaderView(column().apply {
+            layoutParams = AbsListView.LayoutParams(-1, -2)
+            if (largeText) {
+                addView(bookmark)
+                addView(record)
+            } else addView(LinearLayout(this@MainActivity).apply {
+                addView(bookmark, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(record, LinearLayout.LayoutParams(0, -2, 1f))
+            })
+            addView(empty)
+        }, null, false)
         if (largeText && canStudy) {
-            list.setItemsCanFocus(true)
             list.addHeaderView(column().apply {
                 layoutParams = AbsListView.LayoutParams(-1, -2)
                 if (hasAnnotations) addView(button(getString(R.string.annotation_export)) {
@@ -8076,16 +8106,8 @@ class MainActivity : Activity() {
         list.setOnItemClickListener { _, _, displayIndex, _ ->
             val index = visible[displayIndex - list.headerViewsCount]
             dialog.dismiss()
-            if (index == 0) {
-                val samePage = marks.filter { it.page == bookmarkPage }
-                val pageStart = if (doc is Epub) 0 else doc.sourceOffset(bookmarkPage)
-                val mark = samePage.firstOrNull {
-                    (it.sourceOffset ?: pageStart) == (bookmarkOffset ?: pageStart)
-                }
-                val nextSlot = (samePage.maxOfOrNull(PageMark::slot) ?: -1) + 1
-                editMark(book, bookmarkPage, mark, bookmarkOffset, nextSlot)
-            } else if (index <= marks.size) {
-                val mark = marks[index - 1]
+            if (index < marks.size) {
+                val mark = marks[index]
                 val bookmarkList = types[type.selectedItemPosition.coerceAtLeast(0)] == R.string.annotation_bookmarks
                 val remove = if (bookmarkList) R.string.annotation_remove_bookmark else R.string.annotation_delete
                 val excerpt = AnnotationExcerpt(mark.page, mark.sourceOffset ?: 0, note = mark.note)
@@ -8109,10 +8131,10 @@ class MainActivity : Activity() {
                                 else library.deleteMark(book.id, mark.page, mark.slot)
                         }
                     }.setNegativeButton(getString(R.string.close), null).show()
-            } else if (index <= marks.size + highlights.size) {
-                showTextAnnotationDetails(book, doc, highlights[index - marks.size - 1])
+            } else if (index < marks.size + highlights.size) {
+                showTextAnnotationDetails(book, doc, highlights[index - marks.size])
             } else {
-                val mark = pdfHighlights[index - marks.size - highlights.size - 1]
+                val mark = pdfHighlights[index - marks.size - highlights.size]
                 showPdfAnnotationDetails(book, mark)
             }
         }
@@ -8126,12 +8148,21 @@ class MainActivity : Activity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = refreshRows()
         }
         refreshRows()
+        // Ctrl+Shift+D may be released after the dialog has taken focus.
+        // Only a second press that started in this window should toggle it closed.
+        var bookmarkShortcutDown = false
         dialog.setOnKeyListener { _, keyCode, event ->
-            val close = keyCode == KeyEvent.KEYCODE_ESCAPE && event.hasNoModifiers() ||
-                initialType == R.string.annotation_bookmarks && keyCode == KeyEvent.KEYCODE_D &&
+            val escape = keyCode == KeyEvent.KEYCODE_ESCAPE && event.hasNoModifiers()
+            val shortcut = initialType == R.string.annotation_bookmarks && keyCode == KeyEvent.KEYCODE_D &&
                 event.hasModifiers(KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON)
-            if (close && event.action == KeyEvent.ACTION_UP && !event.isCanceled) dialog.dismiss()
-            close
+            if (keyCode == KeyEvent.KEYCODE_D && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                bookmarkShortcutDown = shortcut
+            }
+            if (event.action == KeyEvent.ACTION_UP) {
+                if ((escape || shortcut && bookmarkShortcutDown) && !event.isCanceled) dialog.dismiss()
+                if (keyCode == KeyEvent.KEYCODE_D) bookmarkShortcutDown = false
+            }
+            escape || shortcut
         }
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         dialog.show()
@@ -8492,9 +8523,9 @@ class MainActivity : Activity() {
         return ReaderBookmarkLocation(page, currentBookmarkOffset(), if (doc is Epub) 0 else doc.sourceOffset(page))
     }
 
-    private fun toggleReaderBookmark() {
+    private fun toggleReaderBookmark(location: ReaderBookmarkLocation? = readerBookmarkLocation()) {
         val book = current ?: return
-        val location = readerBookmarkLocation() ?: return
+        if (location == null) return
         try {
             val active = library.toggleBookmark(book.id, location.page, location.offset, location.pageStart)
             android.widget.Toast.makeText(this,

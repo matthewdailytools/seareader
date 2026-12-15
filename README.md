@@ -64,7 +64,7 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --shelf-sidebar-only` 检查平板书架分类。宽窗下收起或展开分类，核对书卡实际起点、搜索、格式、想读、导航与阅读目录。再检查 600 dp 窄窗、三语冷启动和 200% 系统字号回退。
 
-用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only` 检查键盘、触摸书签和页笔记。测试在临时书库拒绝一次写入，核对草稿、重试结果及相邻笔记。另测系统重建页面及保存前云端名称发生变化。
+用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only` 检查键盘、触摸书签和页笔记。测试在临时书库拒绝一次写入，核对草稿、重试结果及相邻笔记。另测系统重建页面及保存前云端名称发生变化。在「书签与标注」的全部列表和书签筛选下切换当前书签，核对筛选词和已有页笔记。
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --selection-copy-only` 实测 iOS 复制，平板改用 `--device ipad`。长按「标注」里的已保存记录，检查「复制摘录」与「共享标注」同时可用。逐字核对页笔记、横排及日文竖排 EPUB、PDF、固定版 EPUB 五份摘录，另核对四种即时选区的普通复制和附出处复制。测试从临时模拟器读取剪贴板，复查进度和标注记录。
 
