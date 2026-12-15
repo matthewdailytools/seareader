@@ -1021,6 +1021,13 @@ final class MultilingualReadingTests: XCTestCase {
             let format = app.buttons["library-format-filter"].firstMatch
             let shelfPicker = app.buttons["library-shelf-filter"].firstMatch
             let hasSidebar = !phone && !accessibilitySize
+            let sidebarToggle = app.buttons["library-sidebar-toggle"].firstMatch
+            XCTAssertEqual(sidebarToggle.exists, hasSidebar)
+            if hasSidebar {
+                XCTAssertEqual(sidebarToggle.label, "隐藏书架侧栏")
+                XCTAssertGreaterThanOrEqual(sidebarToggle.frame.width, 44)
+                XCTAssertFalse(shelfPicker.exists)
+            }
             let filters = hasSidebar ? [format] : [shelfPicker, format]
             for control in filters {
                 XCTAssertTrue(control.exists && control.isEnabled, "\(theme): \(control.debugDescription)")
@@ -1792,15 +1799,22 @@ final class MultilingualReadingTests: XCTestCase {
             if isPad {
                 tap(closeDock)
             } else {
-                for _ in 0..<2 where sheet.exists {
-                    let handle = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
-                        .withOffset(CGVector(dx: 0, dy: -8))
-                    handle.press(forDuration: 0.05, thenDragTo: handle.withOffset(CGVector(dx: 0, dy: 300)))
-                }
+                tap(sheet.buttons["关闭"].firstMatch)
             }
             let surface = isPad ? closeDock : sheet
             let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !surface.exists }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 10), .completed)
+        }
+        func scrollTowardLaterChapters() {
+            let surface = list
+            // Holding the drag on a phone sheet can activate a row when lifted.
+            if !isPad {
+                surface.swipeUp(velocity: XCUIGestureVelocity(rawValue: 140))
+                return
+            }
+            let start = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+            let end = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.24))
+            start.press(forDuration: 0.08, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
         }
         func waitForRow(_ row: XCUIElement, _ message: String) {
             let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in row.isHittable }, object: nil)
@@ -1810,13 +1824,34 @@ final class MultilingualReadingTests: XCTestCase {
             }
         }
 
-        tap(app.buttons["书库"].firstMatch)
-        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                              "directory-viewport", "TXT")).firstMatch)
+        let library = app.buttons["书库"].firstMatch
+        let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                    "directory-viewport", "TXT")).firstMatch
+        let sidebar = app.buttons["library-sidebar-toggle"].firstMatch
+        let picker = app.buttons["library-shelf-filter"].firstMatch
+        tap(library)
+        if isPad {
+            tap(app.buttons["收藏"].firstMatch)
+            XCTAssertTrue(app.navigationBars["收藏"].waitForExistence(timeout: 10))
+            tap(sidebar)
+            XCTAssertTrue(picker.waitForExistence(timeout: 10))
+            XCTAssertEqual(sidebar.label, "显示书架侧栏")
+            XCTAssertTrue(app.navigationBars["收藏"].exists)
+            XCTAssertFalse(book.exists)
+            picker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            tap(app.buttons["全部书籍"].firstMatch)
+        } else {
+            XCTAssertFalse(sidebar.exists)
+            XCTAssertTrue(picker.exists)
+        }
+        tap(book)
         requireBody(1)
         openDirectory()
         let selected = chapter(32)
-        for _ in 0..<16 where !selected.isHittable { list.swipeUp(velocity: .slow) }
+        for _ in 0..<24 {
+            if selected.exists && selected.isHittable { break }
+            scrollTowardLaterChapters()
+        }
         tap(selected)
         if isPad { dismissDirectory() }
         requireBody(32)
@@ -1851,6 +1886,34 @@ final class MultilingualReadingTests: XCTestCase {
         requireBody(32)
         tap(app.buttons["返回原位"].firstMatch)
         requireBody(1)
+        if isPad {
+            openDirectory()
+            func relaunchShelf() {
+                app.terminate()
+                app.launch()
+                tap(library)
+                XCTAssertTrue(book.waitForExistence(timeout: 12))
+            }
+            relaunchShelf()
+            XCTAssertEqual(sidebar.label, "显示书架侧栏")
+            XCTAssertTrue(picker.exists)
+            tap(book)
+            requireBody(1)
+            XCTAssertTrue(closeDock.waitForExistence(timeout: 10))
+            dismissDirectory()
+            tap(app.buttons["返回"].firstMatch)
+            XCTAssertTrue(picker.waitForExistence(timeout: 10))
+            tap(sidebar)
+            XCTAssertTrue(app.buttons["全部书籍"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertEqual(sidebar.label, "隐藏书架侧栏")
+            relaunchShelf()
+            XCTAssertEqual(sidebar.label, "隐藏书架侧栏")
+            XCTAssertFalse(picker.exists)
+            tap(book)
+            requireBody(1)
+            XCTAssertFalse(closeDock.exists)
+            print("APPLE_MULTILINGUAL_INDEPENDENT_SIDEBARS_PASS")
+        }
         print("APPLE_MULTILINGUAL_DIRECTORY_VIEWPORT_PASS selected=32 browsed=\(browsed) returned=1")
     }
 

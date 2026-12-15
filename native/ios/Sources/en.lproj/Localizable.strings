@@ -223,6 +223,8 @@
 "下载选项，%@，%@" = "Download options, %@, %@";
 "下载并预览" = "Download and Preview";
 "下载并导入" = "Download and Import";
+"显示书架侧栏" = "Show Library Sidebar";
+"隐藏书架侧栏" = "Hide Library Sidebar";
 "显示书架" = "Show Bookshelf";
 "全部书籍" = "All Books";
 "管理书架" = "Manage Bookshelves";

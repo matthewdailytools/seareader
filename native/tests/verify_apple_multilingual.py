@@ -1701,6 +1701,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "directory-scroll":
         if "APPLE_MULTILINGUAL_DIRECTORY_VIEWPORT_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the native directory viewport checks")
+        if label.startswith("iPad") and "APPLE_MULTILINGUAL_INDEPENDENT_SIDEBARS_PASS" not in output:
+            raise RuntimeError(f"{label} did not restore independent library and contents visibility")
         return
     if mode == "reader-find-continuity":
         if "APPLE_MULTILINGUAL_FIND_FORWARD_PASS opening 271 291 271 281 271 281" not in output:

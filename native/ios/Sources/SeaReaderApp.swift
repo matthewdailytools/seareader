@@ -165,6 +165,28 @@ enum MobileShelfFilter: RawRepresentable, Hashable {
     }
 }
 
+// A new window starts with the last explicit choice. Resizing or changing another
+// window must not reflow a book in this one.
+@propertyWrapper
+private struct MobileWindowPanel: DynamicProperty {
+    @State private var open: Bool
+    private let key: String
+
+    init(_ key: String, defaultOpen: Bool) {
+        self.key = key
+        let defaults = UserDefaults.standard
+        _open = State(initialValue: defaults.object(forKey: key) == nil ? defaultOpen : defaults.bool(forKey: key))
+    }
+
+    var wrappedValue: Bool {
+        get { open }
+        nonmutating set {
+            open = newValue
+            UserDefaults.standard.set(newValue, forKey: key)
+        }
+    }
+}
+
 private struct MobileShelf: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @EnvironmentObject private var goals: MobileGoals
@@ -179,6 +201,7 @@ private struct MobileShelf: View {
     @State private var shelfDate = Date.now
     @State private var shelfDropTargeted = false
     @AppStorage(MobileShelfPreferences.rowsKey) private var shelfRows = false
+    @MobileWindowPanel("mobileLibrarySidebar", defaultOpen: true) private var librarySidebarOpen
     @AppStorage(MobileShelfPreferences.sortKey) private var shelfSort = MobileShelfSort.recent
     @AppStorage(MobileShelfPreferences.finishedSortKey) private var finishedSort = MobileShelfSort.finished
     @AppStorage("libraryTheme") private var theme = ShelfTheme.system
@@ -1044,7 +1067,8 @@ private struct MobileShelf: View {
     }
 
     private var libraryTab: some View {
-        let showsSidebar = horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize
+        let supportsSidebar = horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize
+        let showsSidebar = supportsSidebar && librarySidebarOpen
         let books = filteredBooks
         return NavigationStack {
             HStack(spacing: 0) {
@@ -1107,6 +1131,17 @@ private struct MobileShelf: View {
                 showsSeriesOverview ? "系列、书名或作者" : "书名或作者"
             )))
             .toolbar {
+                if supportsSidebar && shelfSelection == nil {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { librarySidebarOpen.toggle() } label: {
+                            Image(systemName: "sidebar.leading")
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(showsSidebar ? Text("隐藏书架侧栏") : Text("显示书架侧栏"))
+                        .accessibilityIdentifier("library-sidebar-toggle")
+                    }
+                }
                 if selectedSeries != nil {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("系列", systemImage: "chevron.left") {
@@ -2164,7 +2199,7 @@ struct MobileReader: View {
     private let inlineLinkTapWindow: Duration = .milliseconds(350)
     @State private var pendingReaderTap: Task<Void, Never>?
     @State private var illustrationDetail: MobileIllustrationRequest?
-    @State private var dockedContents = false
+    @MobileWindowPanel("mobileDockedContents", defaultOpen: false) private var dockedContents
     @State private var directoryBrowse: MobileDirectoryBrowseAnchor?
     @State private var readerSheet: ReaderSheet?
     private var panel: Panel? {
@@ -2310,7 +2345,8 @@ struct MobileReader: View {
 
     var body: some View {
         GeometryReader { frame in
-            let viewport = MobileReaderViewport(width: frame.size.width, docked: dockedContents,
+            // On widening a window, let the open sheet keep the sole directory scroll position.
+            let viewport = MobileReaderViewport(width: frame.size.width, docked: dockedContents && panel != .contents,
                                                 preferred: isScrolling ? .continuous : layoutPreference(for: document))
             HStack(spacing: 0) {
                 if viewport.showsDockedContents, let document, let pages {
@@ -4123,6 +4159,9 @@ struct MobileReader: View {
                     }
                 }
                 .navigationTitle(LocalizedStringKey(value.rawValue))
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("关闭") { panel = nil } }
+                }
             case .progress, .find:
                 let list = List {
                     if value == .find {
@@ -4340,8 +4379,9 @@ struct MobileReader: View {
                 restoreFindViewport(in: list, panel: value)
             }
         }
-        .presentationDetents(value == .text || value == .marks || value == .glossary || value == .definition ||
-                             (dynamicType.isAccessibilitySize && [.contents, .find, .ocr, .translate, .progress, .footnote].contains(value))
+        // Keep the directory's viewport stable while restoring a row near the end.
+        .presentationDetents(value == .contents || value == .text || value == .marks || value == .glossary || value == .definition ||
+                             (dynamicType.isAccessibilitySize && [.find, .ocr, .translate, .progress, .footnote].contains(value))
                              ? [.large] : [.medium, .large])
         .interactiveDismissDisabled(requestedEncoding != nil || (value == .marks && hasPageDraft))
     }
@@ -6077,6 +6117,7 @@ private struct MobileReadingDirectory<Rows: View>: View {
     let docked: Bool
     let rows: Rows
     @State private var centered: MobileDirectoryRowID?
+    @State private var draggingRows = false
 
     init(active: MobileDirectoryRowID?, browse: Binding<MobileDirectoryBrowseAnchor?>, docked: Bool,
          @ViewBuilder rows: () -> Rows) {
@@ -6091,12 +6132,18 @@ private struct MobileReadingDirectory<Rows: View>: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 rows
+                    .disabled(draggingRows)
             }
             .scrollTargetLayout()
             .padding(.horizontal, docked ? 0 : 20)
         }
         .background(docked ? Color.clear : Color(uiColor: .systemGroupedBackground))
         .accessibilityIdentifier("reader-directory-scroll")
+        .onScrollPhaseChange { _, phase in
+            // A drag in the phone sheet can otherwise activate the row under
+            // the initial touch. Keep the scroll view itself interactive.
+            draggingRows = phase == .interacting || phase == .decelerating
+        }
         .scrollPosition(id: $centered, anchor: .center)
         .onChange(of: active) { _, location in
             centered = Self.target(active: location, browse: browse)
