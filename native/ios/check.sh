@@ -4,6 +4,19 @@ set -euo pipefail
 project="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$project/../.." && pwd)"
 
+# A delayed simctl diagnostics collector can recreate a deleted xcresult bundle.
+# Keep normal test output and allow an explicit diagnostics request for debugging.
+diagnostics=never
+for argument in "$@"; do
+    if [[ "$argument" == -collect-test-diagnostics ]]; then
+        diagnostics=""
+        break
+    fi
+done
+if [[ -n "$diagnostics" ]]; then
+    set -- -collect-test-diagnostics "$diagnostics" "$@"
+fi
+
 exec "$root/scripts/with-scratch.sh" bash -c '
     set -euo pipefail
     root="$1"

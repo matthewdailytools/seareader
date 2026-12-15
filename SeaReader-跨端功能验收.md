@@ -8293,3 +8293,8 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - `--pdf-find-step-only` 通过 250／251 跨批次、跨页、255 到 OCR 命中、精确矩形、Activity 重建后前进、草稿和清除。另用 `--epub-printed-find-only` 验证日文竖排 NCX 原文锚点、同页固定版式放大视口 0.8 → 0.2 → 0.8 → 0.2 → 0.8。两项使用仪器 `6b1e28313cf0f7277b9668913334faa09b407d62369e6ad569fc7c31d6149ac3`。
 - `--reader-find-continuity-only` 首次跨书误触同前缀的 Library Appearance，改用精确的 Library 导航按钮，等书架布局完成再移到书目行。仅重编仪器为 `746620e166b0084fc30da35901bf172be02ee337152f8f81cebcf838bead7f5a`。一次启动未获窗口焦点而超时，同包在新 AVD 复验通过。覆盖 TXT 两次往返、32 条上限、UTF-8 重映射、换书后查找和双向历史清空、EPUB 第 250／251 项、触摸与模拟键盘事件、清除查找不重绘高亮及新目标舍弃前进分支。
 - 阅读器和账户专项分别在独立源码副本实测。全部 Android 更改合并后，执行 `python3 -B native/android/check.py --no-parallel --max-workers=2 --console=plain -PseaReaderTestBuildType=release :app:verifyReleaseApkAlignment :app:assembleReleaseAndroidTest`，74 项任务执行成功，Release、仪器包和 16 KiB 对齐均通过。合并构建前后八个源文件与资源文件逐一核对未变。此合并包未重复运行全部设备用例。
+
+### iOS XCTest 临时目录清理复核（2026-12-15）
+
+- 查到一处 12 月 14 日测试留下的不完整 `xcresult/Staging` 目录，只包含 140 个模拟器诊断文件，合计约 2.4 MiB。另有一个仅含空租约的运行目录。核对所属仓库、文件所有者、目录内容、文档引用、打开文件和租约锁后定点移除。未动保留候选、验收附件或共享缓存。
+- `native/ios/check.sh` 默认传入 `-collect-test-diagnostics never`，避免失败后后台采集器重建已清理目录。显式传入 `on-failure` 或 `never` 时以调用方为准。本机通过临时项目和实际 `xcodebuild -showBuildSettings` 验证三种调用均只传一次参数，退出码均为 0。另指定不存在的工程触发退出码 66，四次的临时工程和 DerivedData 均已清理。`scripts/test_with_scratch.py` 2／2 通过。该项验证构建入口和失败路径，没有重跑整套 XCTest。
