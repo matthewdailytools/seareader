@@ -748,6 +748,49 @@ def verify_epub_system_exchange(adb, work, exchange_output=None):
           f"page {page}, offset {offset}", flush=True)
     print("PASS: Android retained the imported continuous EPUB default through immediate force-stop and a conflicting import",
           flush=True)
+    # Reopening the reader updates the last-opened time. Compare the entire row across the preview itself.
+    ui.shell("am", "force-stop", APP)
+    before_conflict = snapshot("before-conflict")
+    position_before, marks_before = before_conflict
+    if position_before[2:] != local_position[2:] or marks_before != local_marks:
+        raise RuntimeError(f"Reopening changed local progress or bookmarks: {before_conflict}")
+
+    # Exercise equivalent wire positions in the real picker after validating the clean export.
+    def note_preview(filename, first, second):
+        package = json.loads(valid.read_text())
+        anchor = package["bookmarks"][0]["position"]
+        package["annotations"] = [
+            dict(id=index, bookId=digest, position=raw, quotation="", note=text, updatedAt=index, highlight="none")
+            for index, (raw, text) in enumerate(((anchor, first), (anchor.replace("{", "{ ", 1), second)), 1)
+        ]
+        source = work / filename
+        source.write_text(json.dumps(package), encoding="utf-8")
+        run(*adb, "push", str(source), f"/sdcard/Download/{source.name}", stdout=subprocess.DEVNULL)
+        open_exchange_file(filename)
+        ui.exact("Matched books: 1 · Missing originals: 0 · Unmapped locations: 0 · Reading days: 0.\n\n"
+                 "The file contains different notes at the same location. Only the first at each location is used. "
+                 "Notes skipped: 1. Existing local notes are kept.",
+                 "匹配 1 本，缺少原书 0 本，无法定位 0 条，文件含 0 天阅读统计。\n\n"
+                 "文件中同一位置有不同的页笔记。仅导入每处的第一条，跳过 1 条。已有本机笔记不会被覆盖。")
+
+    def verify_note(phase, expected):
+        ui.shell("am", "force-stop", APP)
+        if snapshot(phase) != before_conflict:
+            raise RuntimeError(f"{phase} changed local progress or bookmark location")
+        with sqlite3.connect(work / f"exchange-{adb[-1]}-{phase}" / "library.db") as connection:
+            stored = connection.execute("SELECT note, bookmarked FROM page_marks").fetchall()
+        if stored != [(expected, 1)]:
+            raise RuntimeError(f"{phase} did not preserve the expected page note and bookmark: {stored}")
+
+    note_preview("conflicting-notes.json", "First harbor note", "Other harbor note")
+    ui.button("Cancel", "取消")
+    verify_note("cancel-conflict", "")
+    for index, first in enumerate(("First harbor note", "Later note")):
+        note_preview(f"note-merge-{index}.json", first, "Other harbor note")
+        ui.button("Merge on This Device", "合并到本机")
+        ui.exact("Reading data merged.", "已合并阅读数据。")
+        verify_note(f"merge-conflict-{index}", "First harbor note")
+    print("PASS: native conflict count, cancellation, first note and local override protection", flush=True)
     if exchange_output is not None:
         with exchange_output.open("xb") as output:
             output.write(export_bytes)
