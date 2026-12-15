@@ -2744,6 +2744,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if cloud_offline_sign_out_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-offline-sign-out")
+                if "PASS: Device activity time, current row protection and confirmation dismissal" not in output:
+                    raise RuntimeError(f"{key} did not verify device activity and revocation dialog cleanup")
                 if "PASS: WorkOS accessibility focus on cancel, sign-in and sync" not in output:
                     raise RuntimeError(f"{key} did not verify WorkOS accessibility focus")
                 check_reader_anr(adb)

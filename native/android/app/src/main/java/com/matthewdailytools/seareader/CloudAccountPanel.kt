@@ -135,6 +135,8 @@ internal class CloudAccountPanel(
 
     private fun dismissPanel() {
         cancelTask()
+        deviceDialog?.dismiss()
+        deviceDialog = null
         dialog = null
         body = null
         pendingFocus = null
@@ -492,34 +494,65 @@ internal class CloudAccountPanel(
         }
     }
 
+    private var deviceDialog: AlertDialog? = null
+
+    private fun showDeviceDialog(builder: AlertDialog.Builder) {
+        val next = builder.create()
+        deviceDialog = next
+        next.setOnDismissListener { if (deviceDialog === next) deviceDialog = null }
+        next.show()
+    }
+
     private fun showDevices(current: CloudSession) {
+        val openedGeneration = generation
+        fun active() = generation == openedGeneration && session == current && dialog?.isShowing == true && !busy
         status = R.string.cloud_loading
         runTask({ api.devices(current) }) { devices ->
             status = 0
             render()
-            val labels = devices.map {
-                if (it.isCurrent) activity.getString(R.string.cloud_current_device, it.name) else it.name
-            }.toTypedArray()
-            AlertDialog.Builder(activity).setTitle(R.string.cloud_devices)
-                .setItems(labels) { _, index ->
+            val date = android.text.format.DateFormat.getDateFormat(activity)
+            val time = android.text.format.DateFormat.getTimeFormat(activity)
+            val lastActive = devices.map {
+                val seen = java.util.Date(it.lastSeenAt)
+                activity.getString(R.string.cloud_last_active, date.format(seen), time.format(seen))
+            }
+            val rows = object : ArrayAdapter<CloudDevice>(activity, android.R.layout.simple_list_item_2, devices) {
+                override fun areAllItemsEnabled() = false
+                override fun isEnabled(position: Int) = !devices[position].isCurrent
+                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                    val device = devices[position]
+                    val row = convertView as? LinearLayout ?: LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        val padding = (20 * resources.displayMetrics.density).roundToInt()
+                        setPaddingRelative(padding, padding / 3, padding, padding / 3)
+                        addView(text("").apply { textSize = 17f })
+                        addView(text("").apply { textSize = 14f })
+                    }
+                    (row.getChildAt(0) as TextView).text = if (device.isCurrent)
+                        activity.getString(R.string.cloud_current_device, device.name) else device.name
+                    (row.getChildAt(1) as TextView).text = lastActive[position]
+                    return row
+                }
+            }
+            showDeviceDialog(AlertDialog.Builder(activity).setTitle(R.string.cloud_devices)
+                .setAdapter(rows) { _, index ->
                     val device = devices[index]
-                    if (!device.isCurrent) confirmDeviceRevocation(current, device)
+                    if (device.isCurrent || !active()) return@setAdapter
+                    val question = activity.getString(R.string.cloud_revoke_device_confirmation, device.name)
+                    showDeviceDialog(AlertDialog.Builder(activity).setTitle(R.string.cloud_revoke_device)
+                        .setMessage("$question\n\n${lastActive[index]}")
+                        .setNegativeButton(R.string.cancel, null)
+                        .setPositiveButton(R.string.cloud_revoke_device) { _, _ ->
+                            if (!active()) return@setPositiveButton
+                            status = R.string.cloud_loading
+                            runTask({ api.revokeDevice(current, device.id) }) {
+                                status = R.string.cloud_device_revoked
+                                render()
+                            }
+                        })
                 }
-                .setNegativeButton(R.string.close, null).show()
+                .setNegativeButton(R.string.close, null))
         }
-    }
-
-    private fun confirmDeviceRevocation(current: CloudSession, device: CloudDevice) {
-        AlertDialog.Builder(activity).setTitle(R.string.cloud_revoke_device)
-            .setMessage(activity.getString(R.string.cloud_revoke_device_confirmation, device.name))
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.cloud_revoke_device) { _, _ ->
-                status = R.string.cloud_loading
-                runTask({ api.revokeDevice(current, device.id) }) {
-                    status = R.string.cloud_device_revoked
-                    render()
-                }
-            }.show()
     }
 
     private fun cancelTask() {

@@ -2649,7 +2649,7 @@ class LibraryTestRunner : Instrumentation() {
                         val devices = JSONArray().put(JSONObject().put("id", "current-device")
                             .put("name", "Android QA").put("isCurrent", true).put("createdAt", 1).put("lastSeenAt", 2))
                         if (!revoked.get()) devices.put(JSONObject().put("id", "peer-device").put("name", remote)
-                            .put("isCurrent", false).put("createdAt", 1).put("lastSeenAt", 2))
+                            .put("isCurrent", false).put("createdAt", 1).put("lastSeenAt", 1700000000000L))
                         JSONObject().put("devices", devices)
                     }
                     "DELETE" to "/api/v1/devices/peer-device" -> {
@@ -2707,14 +2707,37 @@ class LibraryTestRunner : Instrumentation() {
                 try {
                     val devices = activity.getString(R.string.cloud_devices)
                     val revoke = activity.getString(R.string.cloud_revoke_device)
+                    val seen = java.util.Date(1700000000000L)
+                    val lastActive = activity.getString(R.string.cloud_last_active,
+                        android.text.format.DateFormat.getDateFormat(activity).format(seen),
+                        android.text.format.DateFormat.getTimeFormat(activity).format(seen))
                     fun choosePeer() {
+                        waitForAccessibilityNode(lastActive) { it.isVisibleToUser && it.text?.toString() == lastActive }
                         val node = waitForAccessibilityNode(remote) { it.isVisibleToUser && it.text?.toString() == remote }
                         check(generateSequence(node) { it.parent }.first { it.isClickable }
                             .performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                        waitForAccessibilityNode(activity.getString(R.string.cloud_revoke_device_confirmation, remote)) {
+                        waitForAccessibilityNode(activity.getString(R.string.cloud_revoke_device_confirmation, remote) + "\n\n" + lastActive) {
                             it.isVisibleToUser
                         }
                     }
+                    val closing = CloudAccountPanel(activity, library, api) {}
+                    try {
+                        runOnMainSync(closing::show)
+                        clickAccessibilityNode(devices)
+                        val current = waitForAccessibilityNode(activity.getString(R.string.cloud_current_device, "Android QA")) {
+                            it.isVisibleToUser
+                        }
+                        val bounds = android.graphics.Rect()
+                        current.getBoundsInScreen(bounds)
+                        tapReaderScreenPoint(bounds.centerX(), bounds.centerY())
+                        waitForIdleSync()
+                        choosePeer()
+                    } finally {
+                        runOnMainSync(closing::close)
+                    }
+                    waitForIdleSync()
+                    check(checkNotNull(uiAutomation.rootInActiveWindow).findAccessibilityNodeInfosByText(remote).isEmpty())
+                    check(!revoked.get() && store.load()?.token == session.token)
                     runOnMainSync(panel::show)
                     clickAccessibilityNode(devices)
                     waitForAccessibilityNode(activity.getString(R.string.cloud_current_device, "Android QA")) { it.isVisibleToUser }
@@ -2838,6 +2861,7 @@ class LibraryTestRunner : Instrumentation() {
             "401 cleared local session; browser reopened the same flow and cancel allowed a new flow\n" +
             "PASS: Android locked credentials after 401 and 409, local retry and replacement session protection\n" +
             "PASS: Android WorkOS single reopen during pending redemption, no reopen after cancellation or success\n" +
+            "PASS: Device activity time, current row protection and confirmation dismissal\n" +
             "PASS: WorkOS accessibility focus on cancel, sign-in and sync"
     }
 
