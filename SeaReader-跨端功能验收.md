@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-15 iPad 阅读器书签快捷键
+
+运行 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --hardware-keyboard-only`。iPad Pro 11 英寸 M4 模拟器，iOS 18.1，Release 可执行文件 SHA-256 为 `c4714d8aac33436dafe673420d303a22fffc72dcda869e9fc4a17fac1bc87910`，导入样书与源文件摘要一致。
+
+首轮隐藏按钮未打开面板，改用 UIKit 键盘命令后 XCTest 通过。⌘D 添加书签，⇧⌘D 打开面板并核对移除按钮。保存页笔记 HarborMemo 后用 ⌘D 移除书签，再次打开面板核对添加按钮和原笔记。两次关闭面板后进度均未变。⌘F 查找、点按下一页和上一页、再次查找均通过。按键由 XCTest 注入，实体键盘待验。
+
 ## 防止迁移遗漏
 
 1. **按完整任务核对。** 从入口追踪到解析、存储、失败、取消和重启。只看到下载按钮或队列样式，还要验证真实网络请求、入库和返回。

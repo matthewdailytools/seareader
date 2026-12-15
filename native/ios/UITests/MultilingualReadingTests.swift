@@ -2156,6 +2156,30 @@ final class MultilingualReadingTests: XCTestCase {
         let stable = NSPredicate { _, _ in (progress.value as? String)?.contains("共") == true }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: stable, object: nil)], timeout: 20), .completed)
         let opening = try XCTUnwrap(progress.value as? String)
+        func openBookmarks(_ action: String) {
+            app.typeKey("d", modifierFlags: [.command, .shift])
+            XCTAssertTrue(app.buttons[action].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        }
+        func dismissBookmarks() {
+            let done = app.navigationBars.buttons["完成"].firstMatch
+            tap(done)
+            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+            XCTAssertEqual(progress.value as? String, opening)
+        }
+        app.typeKey("d", modifierFlags: .command)
+        openBookmarks("移除书签")
+        let multiline = app.textViews["页笔记"].firstMatch
+        let note = multiline.exists ? multiline : app.textFields["页笔记"].firstMatch
+        tap(note)
+        note.typeText("HarborMemo")
+        tap(app.buttons["保存笔记"].firstMatch)
+        dismissBookmarks()
+        app.typeKey("d", modifierFlags: .command)
+        openBookmarks("添加书签")
+        let saved = NSPredicate(format: "value == %@", "HarborMemo")
+        XCTAssertTrue(app.textViews.matching(saved).firstMatch.exists || app.textFields.matching(saved).firstMatch.exists)
+        dismissBookmarks()
+        print("APPLE_BOOKMARK_SHORTCUTS_PASS")
         let search = app.textFields["关键词或页码"].firstMatch
         app.typeKey("f", modifierFlags: .command)
         XCTAssertTrue(search.waitForExistence(timeout: 8), "Command-F did not open reader Find")

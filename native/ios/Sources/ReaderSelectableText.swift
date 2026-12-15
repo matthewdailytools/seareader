@@ -306,12 +306,21 @@ struct MobileReaderKeyActions {
     let escape: (() -> Void)?
     let turn: (Int) -> Void
     var stepFind: ((Int) -> Void)? = nil
+    var bookmark: ((Bool) -> Void)? = nil
 
     func addingCommands(to inherited: [UIKeyCommand]?, action: Selector) -> [UIKeyCommand] {
         let findCommand = UIKeyCommand(input: "f", modifierFlags: .command, action: action)
         findCommand.discoverabilityTitle = String(localized: "查找")
         findCommand.wantsPriorityOverSystemBehavior = true
         var commands = [findCommand]
+        if bookmark != nil {
+            for list in [false, true] {
+                let command = UIKeyCommand(input: "d", modifierFlags: list ? [.command, .shift] : .command, action: action)
+                command.discoverabilityTitle = list ? String(localized: "书签与标注") : String(localized: "书签")
+                command.wantsPriorityOverSystemBehavior = true
+                commands.append(command)
+            }
+        }
         for (input, title) in [(UIKeyCommand.inputPageUp, String(localized: "上一页")),
                                (UIKeyCommand.inputPageDown, String(localized: "下一页"))] {
             let page = UIKeyCommand(input: input, modifierFlags: [], action: action)
@@ -339,6 +348,11 @@ struct MobileReaderKeyActions {
     }
 
     func perform(_ command: UIKeyCommand) {
+        if command.input == "d" {
+            if command.modifierFlags == .command { bookmark?(false) }
+            else if command.modifierFlags == [.command, .shift] { bookmark?(true) }
+            return
+        }
         if command.input == "f", command.modifierFlags == .command {
             find()
             return

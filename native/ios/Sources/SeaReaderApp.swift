@@ -2276,6 +2276,7 @@ struct MobileReader: View {
     @State private var publicationPositions = MobilePublicationPositions()
     @State private var noteDraft = ""
     @State private var bookmarkTarget: BookmarkTarget?
+    @State private var bookmarkFeedback: Bool?
     @State private var pageMarkError: LocalizedStringKey?
 
     private struct BookmarkTarget {
@@ -2362,7 +2363,24 @@ struct MobileReader: View {
             ? stepFind : nil
         return MobileReaderKeyActions(find: { panel = .find }, escape: close, turn: { direction in
             moveFromReaderControl(direction, layout: viewport.layout)
-        }, stepFind: searchStep)
+        }, stepFind: searchStep, bookmark: item.book == nil || hasPageDraft ? nil : handleBookmarkCommand)
+    }
+
+    private func handleBookmarkCommand(showList: Bool) {
+        guard panel == nil, let pages, pages.entries.indices.contains(position) else { return }
+        prepareBookmarkDraft()
+        if showList {
+            annotationQuery = ""
+            annotationFilter = .bookmarks
+            panel = .marks
+        } else {
+            let add = bookmarkTarget?.original?.isBookmarked != true
+            if commitCurrentMark(.bookmark(add)) {
+                bookmarkFeedback = add
+            } else {
+                panel = .marks
+            }
+        }
     }
 
     private var findQuery: FindQuery {
@@ -2422,6 +2440,19 @@ struct MobileReader: View {
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let added = bookmarkFeedback {
+                let message = added ? String(localized: "已添加书签") : String(localized: "已移除书签")
+                Text(verbatim: message)
+                    .padding().background(.regularMaterial, in: Capsule()).padding()
+                    .allowsHitTesting(false)
+                    .task(id: added) {
+                        AccessibilityNotification.Announcement(message).post()
+                        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                        bookmarkFeedback = nil
+                    }
             }
         }
         .background(palette.background.ignoresSafeArea())

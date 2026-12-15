@@ -38,7 +38,7 @@ Android Release 仪器测试使用下文的验收脚本，或在 `scripts/with-s
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --import-visibility-only` 复验长书架。在手工排序列表中从 11 本增至 12 本，检查 TXT 筛选下导入的英文 EPUB 是否立即可见，阅读返回后比较所在行的位置和全部原件的 SHA-256。
 
-用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --home-actions-only` 复验 iOS 首页。平板改用 `--device ipad`。测试从首页取消一次导入，重新打开选择器导入英文和韩文 EPUB，核对处理数量、书库外观、重启、跨分类搜索和阅读返回。用 `--home-resume-only` 另测续读卡与全部在读列表。另用 `--device ipad --hardware-keyboard-only` 复查外接键盘。从首页按 ⌘F 直接输入书名，关闭后再次搜索，进入阅读器后同一快捷键查找正文。
+用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --home-actions-only` 复验 iOS 首页。平板改用 `--device ipad`。测试从首页取消一次导入，重新打开选择器导入英文和韩文 EPUB，核对处理数量、书库外观、重启、跨分类搜索和阅读返回。用 `--home-resume-only` 另测续读卡与全部在读列表。另用 `--device ipad --hardware-keyboard-only` 复查外接键盘。从首页按 ⌘F 直接输入书名，关闭后再次搜索，进入阅读器后同一快捷键查找正文。用 ⌘D 添加或移除当前页书签，⇧⌘D 打开书签列表。移除书签后检查页笔记和阅读位置是否保留。
 
 Apple 可用 `--book-details-only` 复验简体中文、英语和日语界面的书目保存失败及重试。脚本只在新建的模拟器里暂时阻断书库索引写入，核对原表单里的书名和作者仍可编辑，恢复写入后用同一表单保存。
 

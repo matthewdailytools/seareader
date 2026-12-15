@@ -1770,6 +1770,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             raise RuntimeError(f"{label} did not retain and retry both native text selection-note drafts")
         return
     if mode == "hardware-keyboard":
+        if "APPLE_BOOKMARK_SHORTCUTS_PASS" not in output:
+            raise RuntimeError(f"{label} did not complete keyboard bookmark and note checks")
         if "APPLE_MULTILINGUAL_HARDWARE_KEYBOARD_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the hardware keyboard reader commands")
         return
