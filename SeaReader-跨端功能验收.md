@@ -4,6 +4,17 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 移除书签后冷启动搜索笔记
+
+运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --reader-bookmark-controls-only` 和 `--device tablet35 --reader-bookmark-controls-only`。Android 15 模拟器，Release APK SHA-256 为 `6fef50c77a6d750ae1fe04765b64e0feb03fc1b88d1b69c88e0922093563a591`。六组均通过，以下为本次保存与重新定位的源页索引（从 0 起）和偏移量。
+
+| 设备 | TXT | EPUB | PDF |
+| --- | --- | --- | --- |
+| Pixel 6 | 0，518 | 0，582 | 第 2 页 |
+| Pixel Tablet | 0，1045 | 1，575 | 第 2 页 |
+
+每组在阅读器第 2 页用快捷键添加书签，通过本地书库接口写入测试笔记，再用快捷键移除书签。结束阅读活动后强制停止应用，另启测试进程核对笔记、书签状态和续读位置。回到第 1 页，打开原生标注面板，先查无匹配词，再搜 `cold note`，点中结果并跳到第 2 页。重启前后原书 SHA-256、源页、偏移和槽位均一致。每份样书独立生成，随隔离模拟器回收。本项覆盖正常关闭后的冷启动，未模拟写入中断电。
+
 ## iOS 移除书签后冷启动搜索笔记
 
 运行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --bookmark-previews-only`，平板改为 `--device ipad`。iOS 18.1 模拟器，Release 应用，四组均通过。

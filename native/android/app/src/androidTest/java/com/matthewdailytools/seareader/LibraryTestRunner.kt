@@ -341,6 +341,10 @@ class LibraryTestRunner : Instrumentation() {
                         multilingualText(owner, marker)
                     }
                     "reader-bookmark-controls" -> verifyReaderBookmarkControls()
+                    "seed-note-txt", "seed-note-epub", "seed-note-pdf" ->
+                        verifyColdPageNote(multilingual.substringAfterLast('-'), seed = true)
+                    "read-note-txt", "read-note-epub", "read-note-pdf" ->
+                        verifyColdPageNote(multilingual.substringAfterLast('-'), seed = false)
                     "selected-text-find" -> verifySelectedTextFind()
                     "selection-copy-with-source" -> verifySelectionCopyWithSource()
                     "saved-excerpt-copy" -> verifySavedExcerptCopy()
@@ -6157,9 +6161,7 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun verifyReaderBookmarkControls(): String {
-        verifyBookmarkMigration()
-        verifyBookmarkExcerpts()
+    private fun bookmarkFixtures(): List<Pair<String, ByteArray>> {
         val source = "Keyboard bookmark opening ${UUID.randomUUID()}.\n\n" +
             (1..90).joinToString("\n\n") { "Reading paragraph $it. " + "A lantern marks the harbor entrance. ".repeat(6) }
         val passage = "The harbor master writes down the wind direction. Sailors read the notes before the fog reaches the pier."
@@ -6173,7 +6175,79 @@ class LibraryTestRunner : Instrumentation() {
             }
         }
         val pdf = context.assets.open("harbor-notes.pdf").use { it.readBytes() } + "\n% ${UUID.randomUUID()}\n".toByteArray()
-        val formats = listOf("txt" to source.toByteArray(), "epub" to epub, "pdf" to pdf)
+        return listOf("txt" to source.toByteArray(), "epub" to epub, "pdf" to pdf)
+    }
+
+    // The disposable emulator owns these fixtures across two instrumentation processes.
+    private fun verifyColdPageNote(format: String, seed: Boolean): String = Library(targetContext).use { library ->
+        val note = "Lantern cold note $format"
+        val prefs = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val key = "qa_cold_note_$format"
+        val book = if (seed) {
+            val fixture = bookmarkFixtures().single { it.first == format }.second
+            val imported = library.importBook("Cold page note.$format", fixture.inputStream())
+            library.setPosition(imported.id, 0, reopened = true)
+            check(prefs.edit().putString(key, imported.id).putBoolean(ShelfDisplaySettings.RESUME_KEY, true)
+                .putString("reader_layout", ReaderLayout.SINGLE.name).putString("reader_line_guide", "OFF").commit())
+            imported
+        } else {
+            library.books().single { it.id == prefs.getString(key, null) }
+        }
+        fun position() = library.books().single { it.id == book.id }.let { it.page to it.sourceOffset }
+        fun saved(): PageMark = library.marks(book.id).single().also {
+            check(!it.bookmarked && it.note == note && (it.page to it.sourceOffset) == position()) { "Unexpected $format note: $it" }
+        }
+        val original = MessageDigest.getInstance("SHA-256").digest(library.file(book).readBytes())
+            .joinToString("") { "%02x".format(it) }
+        check(original == book.id)
+        val before = if (seed) null else saved()
+        val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            if (seed) {
+                multilingualFolio(activity, 1)
+                clickMultilingualControl(activity, R.string.next_page)
+                multilingualFolio(activity, 2)
+                sendReaderBookmarkShortcut(activity)
+                val mark = library.marks(book.id).single()
+                check(mark.bookmarked)
+                library.saveMark(book.id, mark.page, note, mark.sourceOffset, mark.slot)
+                sendReaderBookmarkShortcut(activity)
+            } else {
+                multilingualFolio(activity, 2)
+                clickMultilingualControl(activity, R.string.previous_page)
+                multilingualFolio(activity, 1)
+                clickMultilingualControl(activity, R.string.reading_tools)
+                clickMultilingualControl(activity, R.string.annotations)
+                waitForAccessibilityNode(note) { it.isVisibleToUser }
+                val search = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                fun query(text: String) {
+                    check(search.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+                    }))
+                }
+                query("missing-$format")
+                waitForAccessibilityNode(activity.getString(R.string.annotation_no_matches)) { it.isVisibleToUser }
+                query("cold note")
+                var row: AccessibilityNodeInfo? = waitForAccessibilityNode(note) { it.isVisibleToUser }
+                while (row != null && !row.isClickable) row = row.parent
+                check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+                clickAccessibilityNode(activity.getString(R.string.annotation_jump))
+                multilingualFolio(activity, 2)
+                check(saved() == before)
+            }
+            val result = saved()
+            "COLD NOTE $format $original ${result.page} ${result.sourceOffset} ${result.slot}"
+        } finally {
+            runOnMainSync { activity.finish() }
+            waitForIdleSync()
+        }
+    }
+
+    private fun verifyReaderBookmarkControls(): String {
+        verifyBookmarkMigration()
+        verifyBookmarkExcerpts()
+        val formats = bookmarkFixtures()
         val pageNote = "Return to the lantern"
         for ((format, fixture) in formats) {
             val fileName = "Keyboard Bookmark QA.$format"

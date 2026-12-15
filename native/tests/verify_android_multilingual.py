@@ -2763,6 +2763,18 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 drafts = set(re.findall(r"^PAGE NOTE PASS (\S+) ", output, re.MULTILINE))
                 if drafts != {"retry", "recreate", "stale"}:
                     raise RuntimeError(f"{key} did not verify page note retry, recreation and stale edits: {drafts}")
+                for kind in ("txt", "epub", "pdf"):
+                    def note_snapshot(phase):
+                        log = instrument(adb, "-e", "multilingual_reader_mode", f"{phase}-note-{kind}")
+                        matches = re.findall(rf"COLD NOTE {kind} ([0-9a-f]{{64}} \d+ (?:\d+|null) \d+)", log)
+                        if len(matches) != 1:
+                            raise RuntimeError(f"{key} missing {kind} note snapshot after {phase}")
+                        return matches[0]
+                    original = note_snapshot("seed")
+                    ui.shell("am", "force-stop", APP)
+                    if note_snapshot("read") != original:
+                        raise RuntimeError(f"{key} changed the {kind} note anchor or original on cold start")
+                    print(f"{key} {kind} cold note search and jump passed", flush=True)
                 if not reader_interactions:
                     return
                 run(*adb, "shell", "pm", "clear", APP)
