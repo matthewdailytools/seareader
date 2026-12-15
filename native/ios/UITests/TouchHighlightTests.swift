@@ -2,6 +2,64 @@ import UIKit
 import XCTest
 
 final class TouchHighlightTests: XCTestCase {
+    func testMaximumSizeBookmarkActions() {
+        continueAfterFailure = false
+        let japanese = UIDevice.current.userInterfaceIdiom == .pad
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", japanese ? "(ja)" : "(en)", "-resumeOnLaunch", "NO"]
+        let add = app.buttons[japanese ? "しおりを追加" : "Add Bookmark"].firstMatch
+        let remove = app.buttons[japanese ? "しおりを外す" : "Remove Bookmark"].firstMatch
+        let save = app.buttons[japanese ? "メモを保存" : "Save Note"].firstMatch
+        func reveal(_ element: XCUIElement) {
+            for _ in 0..<5 {
+                if element.waitForExistence(timeout: 2) && element.isHittable { return }
+                app.swipeUp()
+            }
+            XCTAssertTrue(element.isHittable, app.debugDescription)
+        }
+        func open() {
+            app.launch()
+            let library = app.buttons[japanese ? "ライブラリ" : "Library"].firstMatch
+            XCTAssertTrue(library.waitForExistence(timeout: 15), app.debugDescription)
+            library.tap()
+            let book = app.buttons.matching(NSPredicate(format: "label CONTAINS 'TXT' AND label CONTAINS 'en'")).firstMatch
+            reveal(book)
+            book.tap()
+            let tools = app.buttons[japanese ? "読書ツール" : "Reading Tools"].firstMatch
+            XCTAssertTrue(tools.waitForExistence(timeout: 15), app.debugDescription)
+            tools.tap()
+            let annotations = app.buttons[japanese ? "注釈" : "Annotations"].firstMatch
+            reveal(annotations)
+            annotations.tap()
+        }
+        func checkActions(_ action: XCUIElement) {
+            reveal(action)
+            XCTAssertTrue(save.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertFalse(save.isEnabled)
+            XCTAssertFalse(action.frame.intersects(save.frame))
+            for control in [action, save] {
+                XCTAssertGreaterThanOrEqual(control.frame.height, 44)
+                XCTAssertGreaterThan(control.frame.width, 100)
+                XCTAssertGreaterThanOrEqual(control.frame.minX, app.frame.minX)
+                XCTAssertLessThanOrEqual(control.frame.maxX, app.frame.maxX)
+            }
+        }
+        open()
+        checkActions(add)
+        add.tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 10), app.debugDescription)
+        app.terminate()
+        open()
+        checkActions(remove)
+        remove.tap()
+        XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
+        app.terminate()
+        open()
+        checkActions(add)
+        XCTAssertFalse(remove.exists)
+        print("APPLE_MAXIMUM_BOOKMARK_PASS")
+    }
+
     func testTXTSelectionPersistsAndDeletes() {
         verifySelection(title: "en", format: "TXT", englishStyle: "Mint", japaneseStyle: "ミントグリーン")
     }

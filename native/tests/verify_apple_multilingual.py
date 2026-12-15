@@ -1195,7 +1195,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                 raise RuntimeError("Home search needs both the English and Korean EPUBs")
         import_samples_from_files(device, label, app, test_plan, samples, work, from_home=mode == "home-actions")
         return
-    if mode == "large-text" or maximum_text_size:
+    if mode in ("large-text", "large-bookmark") or maximum_text_size:
         category = "accessibility-extra-extra-extra-large"
         sim("ui", device, "content_size", category)
         if sim("ui", device, "content_size") != category:
@@ -1335,6 +1335,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         sim("ui", device, "content_size", "large")
     for test in ("testStandardShelfGrid", "testAccessibleShelfGrid"):
         command.append(f"-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
+    command.append(f"-{'only' if mode == 'large-bookmark' else 'skip'}-testing:"
+                   "SeaReaderMultilingualUITests/TouchHighlightTests/testMaximumSizeBookmarkActions")
     if mode == "highlights":
         command.append("-only-testing:SeaReaderMultilingualUITests/TouchHighlightTests")
     command.append(f"-{'only' if mode == 'selection-find' else 'skip'}-testing:"
@@ -1431,6 +1433,11 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
+    if mode == "large-bookmark":
+        if "APPLE_MAXIMUM_BOOKMARK_PASS" not in output:
+            raise RuntimeError(f"{label} did not verify bookmark actions at maximum text size")
+        print(f"{label} verified bookmark actions and cold restarts at maximum text size", flush=True)
+        return
     if mode == "reading-goals":
         if "APPLE_MULTILINGUAL_GOALS_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the native reading-goal round trip")
@@ -2056,7 +2063,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "txt-default", "reading-display", "hardware-keyboard", "system-split", "shelf-layout", "book-details"):
+    for mode in ("highlights", "large-bookmark", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "txt-default", "reading-display", "hardware-keyboard", "system-split", "shelf-layout", "book-details"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--home-actions-only", dest="mode", action="store_const", const="home-actions",
                        help="Import from Home via Files, search, open, return and change library appearance")
@@ -2236,6 +2243,8 @@ def main():
                     book.write(unit * (14 * 1024 * 1024 // len(unit)))
                     book.write("終".encode())
                 samples.append(source)
+        if args.mode == "large-bookmark":
+            samples = [fixtures / "en.txt"]
         if args.mode == "highlights":
             samples = [sample for sample in samples if sample.stem == "en"]
         if args.mode == "big5":

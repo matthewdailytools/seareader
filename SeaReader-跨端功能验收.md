@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 iOS 最大辅助字号书签操作
+
+在 `7b7e9079` 的应用源码上新增 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --large-bookmark-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`，平板替换为 `--device ipad`。两次退出码均为 0。每次读回模拟器系统字号为 accessibility-extra-extra-extra-large，核对 en.txt 入库 SHA-256。英文 iPhone SE 第三代与日文 iPad Pro 11 英寸 M4 均从书库打开正文，进入标注，添加书签、终止后重开、移除书签、再次终止后重开。三次进入均验证书签按钮可点按，未编辑时保存笔记禁用，两按钮互不重叠、未横向越界、宽度大于 100 点且高度至少 44 点。未测试实际编辑笔记。
+
+Release 模拟器可执行文件 SHA-256 分别为 `a41de45b9af35eddd97be07dfd30dee1fd64e586f06325e9994a8cb48a2e1867` 与 `d6f69543ec8d2e8064251ad0881ddf2f7afdc3830446fc64d9091a865964b985`。
+
 ## 2026-12-16 iPad 标注修复后完整复验
 
 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 退出码 0。iPad Pro 11 英寸 M4 模拟器 Release 可执行文件 SHA-256 为 `b9610b3486644ff7f5089773481dd691f1c0ee0a4cadebfb050f35c262e65e49`。12 份原书入库哈希匹配，六种语言 TXT 和 EPUB 均通过双页阅读、翻页、第二章、末段和冷重开。繁中 Big5 及阿拉伯文的 TXT 均恢复第 9–10／10 页，EPUB 均恢复第 7–8／8 页，日文竖排 EPUB 恢复第 7–8／8 页及原书页标 23。标准和辅助字号书架检查通过。日文界面 TXT、EPUB 两项均通过按钮尺寸、选字标注、重开、左滑删除和再次重开。
