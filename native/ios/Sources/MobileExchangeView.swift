@@ -27,7 +27,7 @@ struct MobileExchangeView: View {
             }.disabled(working)
             Button("导出阅读数据") { export() }.disabled(working)
             if working { ProgressView() }
-            Text("匹配本机同一原书，补充可定位的阅读位置、书签、笔记、想读状态、完成日期、重读记录和收藏书架，并合并阅读目标、时长、书库显示及启动与导入设置。导出文件不含原书。")
+            Text("匹配本机同一原书，补充可定位的阅读位置、书签、笔记、想读状态、完成日期、重读记录和收藏书架，并合并阅读目标、时长、书库显示及启动与导入设置。导出文件包含私人笔记，请妥善保管。文件保留书签位置，不含原书和单独设置的书签名称。")
                 .foregroundStyle(.secondary)
             if !sharedFiles.isEmpty {
                 Section("已共享的阅读数据") {

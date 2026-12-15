@@ -2528,6 +2528,9 @@ final class MultilingualReadingTests: XCTestCase {
             func openExchange() {
                 tap(app.buttons["设置"].firstMatch)
                 tap(app.buttons["阅读数据交换"].firstMatch)
+                let scope = app.staticTexts.matching(NSPredicate(
+                    format: "label CONTAINS %@ AND label CONTAINS %@", "私人笔记", "书签名称")).firstMatch
+                XCTAssertTrue(scope.waitForExistence(timeout: 10), app.debugDescription)
             }
 
             func localFolder() {

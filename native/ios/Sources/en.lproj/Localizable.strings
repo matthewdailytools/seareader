@@ -164,7 +164,7 @@
 "已导出，%lld 条无法映射的位置留在设备上。" = "Export complete. Unmapped locations kept on this device: %lld.";
 "文件中同一位置有不同的页笔记。仅导入每处的第一条，跳过 %lld 条。已有本机笔记不会被覆盖。" = "The file contains different notes at the same location. Only the first at each location is used. Notes skipped: %lld. Existing local notes are kept.";
 "匹配 %lld 本，缺少原书 %lld 本，无法定位 %lld 条，文件含 %lld 天阅读统计。" = "Matched books: %1$lld · Missing originals: %2$lld · Unmapped locations: %3$lld · Reading days: %4$lld.";
-"匹配本机同一原书，补充可定位的阅读位置、书签、笔记、想读状态、完成日期、重读记录和收藏书架，并合并阅读目标、时长、书库显示及启动与导入设置。导出文件不含原书。" = "Matches identical books on this device and adds reading positions, bookmarks, notes, reading status, finish dates, rereads, and shelves. It also merges reading goals, time, library display, and startup and import settings. The export contains no original book files.";
+"匹配本机同一原书，补充可定位的阅读位置、书签、笔记、想读状态、完成日期、重读记录和收藏书架，并合并阅读目标、时长、书库显示及启动与导入设置。导出文件包含私人笔记，请妥善保管。文件保留书签位置，不含原书和单独设置的书签名称。" = "Matches identical books on this device and adds reading positions, bookmarks, notes, reading status, finish dates, rereads, and shelves. It also merges reading goals, time, library display, and startup and import settings. Keep the export private. It includes personal notes and bookmark locations but excludes original books and custom bookmark names.";
 "阅读数据无效：%@。" = "Invalid reading data: %@.";
 "请选择常规阅读数据文件" = "select a regular reading data file";
 "文件为空或超过 64 MiB" = "the file is empty or larger than 64 MiB";
