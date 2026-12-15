@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 15 16 KB 模拟器覆盖升级 3／3
+
+旧 APK 3c94594a8ef7 → 新 AAB 6136ed0cab23。临时 SDK 内独立复制命令行工具，避免 avdmanager 沿软链接查找常用 SDK。bundletool 1.17.2 生成三个拆分包，通过签名和 16 KB ZIP 对齐检查。首轮查找纯页码未命中带章节的书签，改为同时接受页码与样书首章组成的完整标签，排除同页高亮和笔记。
+
+复测 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/d77941b00d82-6136ed0cab23/SeaReader-Android-unsigned.aab --upgrade-from release/android/3c94594a8ef7-99fab4c33572/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations` 退出码 0。测试会话及批注恢复，繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 末页分别保持 15、14、18 页，逐本核对末尾文字并点击旧书签回到第 1 页。会话由测试程序预置，本轮未执行在线 WorkOS 认证或商店签名升级。
+
 ## 2026-12-16 iPhone 与 iPad 覆盖安装恢复 6／6
 
 运行 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref edffc3ab`，退出码 0。首轮旧版添加书签后显示“保存笔记”，测试错误等待新版“移除书签”。现根据旧版编辑器源码传递预期按钮文案。两台模拟器均验证替换可执行文件、原书 SHA-256、阅读锚点及完整书签记录，重开核对末页，点旧书签返回首页再跳末页。

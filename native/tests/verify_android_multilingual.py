@@ -2417,10 +2417,10 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
         if subprocess.run([*adb, "shell", "pidof", APP], timeout=10, capture_output=True).stdout.strip():
             raise RuntimeError(f"Force-stop left the process running for {filename}")
         ui.shell("rm", path)
-        return filename, title, kind, last, ending, last_marker, pid, sample["first"]
+        return filename, title, kind, last, ending, last_marker, pid, sample["first"], sample["headings"][0]
 
     def verify_retained(fixture):
-        filename, title, kind, last, ending, last_marker, pid, first_marker = fixture
+        filename, title, kind, last, ending, last_marker, pid, first_marker, heading = fixture
         ui.launch()
         ui.button("Library", "书库")
         ui.open_book(title, kind)
@@ -2439,7 +2439,8 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
             print(f"UPDATE PASS {filename} {last} → {restored} ending={ending}", flush=True)
         if verify_upgrade_bookmarks:
             open_reader_action("Annotations", "标注")
-            ui.button("Page 1", "第 1 页")
+            # Match the bookmark exactly, excluding highlights and notes on the same page.
+            ui.button("Page 1", "第 1 页", f"Page 1 · {heading}", f"第 1 页 · {heading}")
             ui.button("Go to Original", "跳转")
             # Annotated text can be split across separate accessibility nodes.
             # The annotation instrument verifies the original text ranges separately.
