@@ -344,6 +344,7 @@ document.addEventListener('keydown', event => {
 .mobile-demo .demo-reading { background:var(--bg); color:var(--ink); padding:10px; }
 .mobile-demo.phone .demo-reading { flex:1; min-height:0; overflow:visible; }
 .mobile-demo.phone .demo-reading > div { display:grid; grid-template-rows:minmax(0,1fr) auto; min-height:0; overflow:hidden; }
+.mobile-demo.tablet .demo-reading > div { position:relative; display:grid; grid-template-rows:1fr auto; min-width:0; }
 .mobile-demo .demo-pages { border-radius:3px; }
 .mobile-demo.phone .demo-pages.scroll { max-height:none; }
 .mobile-demo .demo-page { background:var(--leaf); padding:clamp(24px,7vw,52px) 11%; }
@@ -362,6 +363,11 @@ document.addEventListener('keydown', event => {
 .mobile-demo .demo-panel.sheet::before { content:""; display:block; margin:0 auto 8px; width:32px; height:4px; border-radius:99px; background:var(--faint); }
 .mobile-demo .demo-panel.sheet .demo-head { padding:0 0 6px; margin-bottom:8px; }
 .mobile-demo .demo-panel.sheet :is(input,textarea) { box-sizing:border-box; }
+.mobile-demo .demo-panel textarea { width:100%; min-height:72px; margin-top:6px; }
+.mobile-demo .saved-note { padding-block:10px; border-top:1px solid var(--line); }
+.mobile-demo .saved-note p { white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 8px; }
+.mobile-demo .saved-note .demo-actions { justify-content:space-between; }
+.mobile-demo .saved-note [data-action="jump"] { background:transparent; padding-inline:0; border:0; color:var(--accent); }
 @media(max-width:480px) {
   body:has(#platform-demo:not([hidden]) .mobile-demo) { padding:10px; }
   main:has(#platform-demo:not([hidden]) .mobile-demo) > p { display:none; }
@@ -639,6 +645,34 @@ document.addEventListener('keydown', event => {
   function select(key,label,choices,selected=state[key]) {
     return '<label>'+label+' <select data-setting="'+key+'">'+choices.map(choice=>'<option '+(selected===choice?'selected':'')+'>'+escape(choice)+'</option>').join('')+'</select></label>';
   }
+  function savedNotes(book) {
+    return chapters.map((_,i)=>{
+      const page=i+1, note=state.note[book.id+':'+page];
+      if (!note?.trim()) return '';
+      const id='data-id="'+page+'"';
+      return '<section class="saved-note"><p>'+escape(note)+'</p><div class="demo-actions">'+
+        button('jump','第 '+page+' 页',id)+button('copy-note','复制摘录',id+' aria-label="复制摘录，第 '+page+' 页"')+
+        '</div><div role="status"></div></section>';
+    }).join('');
+  }
+  async function copyNote(book,page,btn) {
+    const status=btn.closest('.saved-note').querySelector('[role="status"]');
+    const note=state.note[book.id+':'+page];
+    if (!note?.trim()) return;
+    const text=[book.title,book.author?'作者：'+book.author:'','第 '+page+' 页',note].filter(Boolean).join('\n\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent='已复制摘录。';
+    } catch {
+      status.textContent='浏览器未允许复制，请手动复制。';
+      const field=document.createElement('textarea');
+      field.setAttribute('aria-label','带出处的摘录');
+      field.readOnly=true;
+      field.value=text;
+      status.append(field);
+      if (field.isConnected) { field.focus(); field.select(); }
+    }
+  }
   function panel(book, mobile, pinned=false) {
     let body='', title=pinned?'目录':state.panel;
     if (title==='目录' || title==='页码' || title==='缩略图') {
@@ -656,6 +690,7 @@ document.addEventListener('keydown', event => {
     } else if (title==='书签与标注') {
       body=button('mark',state.mark[book.id+':'+book.page]?'移除当前书签':'添加当前书签')+
         '<label>当前页笔记 <textarea data-setting="note">'+escape(state.note[book.id+':'+book.page]||'')+'</textarea></label>'+
+        (mobile?'<div data-notes>'+savedNotes(book)+'</div>':'')+
         Object.keys(state.mark).filter(key=>key.startsWith(book.id+':')&&state.mark[key]).map(key=>'<p>'+button('jump','书签 · 第 '+key.split(':')[1]+' 页','data-id="'+key.split(':')[1]+'"')+'</p>').join('');
     } else if (title==='OCR' || title==='翻译') {
       body='<p>当前页 · '+escape(book.title)+'</p>'+button('result',title==='OCR'?'识别此页':'翻译示例选区')+
@@ -934,6 +969,7 @@ document.addEventListener('keydown', event => {
       case 'return': revisit(false);break;
       case 'forward': revisit(true);break;
       case 'mark': state.mark[book.id+':'+book.page]=!state.mark[book.id+':'+book.page];break;
+      case 'copy-note': copyNote(book,number,btn);return;
       case 'finish': if(book.finished){book.finished=0;book.reread=(book.reread||0)+1;book.page=1;}else{book.finished=1;}break;
       case 'want': book.want=!book.want;break;
       case 'collect': book.collection=!book.collection;break;
@@ -971,6 +1007,8 @@ document.addEventListener('keydown', event => {
     if(el.dataset.setting==='note') {
       const book=active();
       state.note[book.id+':'+book.page]=el.value;
+      const notes=area.querySelector('[data-notes]');
+      if (notes) notes.innerHTML=savedNotes(book);
     }
   });
   area.addEventListener('submit',event=>{
