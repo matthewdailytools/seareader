@@ -283,6 +283,8 @@
     <string name="library_search">搜索书库</string>
     <string name="clear_query">清除</string>
     <string name="shelf_picker">书架</string>
+    <string name="shelf_hide_sidebar">隐藏书架分类</string>
+    <string name="shelf_show_sidebar">显示书架分类</string>
     <string name="shelf_all">全部书籍</string>
     <string name="shelf_series">系列</string>
     <string name="shelf_want_to_read">想读</string>

@@ -60,6 +60,8 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 两个多语言脚本都支持 `--device both --directory-scroll-only`。用 52 章 TXT 验证目录能显示当前章节、再次打开时恢复上次浏览的章节，滚动目录不改变正文位置。Android 平板还会在停靠目录和窄窗弹窗之间切换。
 
+用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --shelf-sidebar-only` 检查平板书架分类。宽窗下收起或展开分类，核对书卡实际起点、搜索、格式、想读、导航与阅读目录。再检查 600 dp 窄窗、三语冷启动和 200% 系统字号回退。
+
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only` 检查键盘、触摸书签和页笔记。测试在临时书库拒绝一次写入，核对草稿、重试结果及相邻笔记。另测系统重建页面及保存前云端名称发生变化。
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --bookmark-previews-only` 检查 iPhone 和 iPad，另可选 `--device iphone-se` 复验小屏。TXT 和 EPUB 各放同页两条书签，搜索第二条后编辑笔记，临时阻断书库写入后重试，移除再添加书签。换字号并冷启动后，翻页只写一条笔记，分别按书签和笔记筛选，再跳回原位置。测试会核对原书、书签 ID、笔记正文和独立页注的归属。

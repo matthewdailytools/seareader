@@ -1508,7 +1508,8 @@ class MainActivity : Activity() {
     }
 
     private fun showShelf(viewport: ShelfViewport? = null, sourceY: Int? = null, downloadViewport: DownloadViewport? = null,
-                          resumeFocus: ResumeFocusTarget? = null, sourceFocus: SourceFocusTarget? = null) {
+                          resumeFocus: ResumeFocusTarget? = null, sourceFocus: SourceFocusTarget? = null,
+                          sidebarFocus: ResumeFocus? = null) {
         readingHandler.removeCallbacks(shelfExpiry)
         shelfScroll = null
         shelfSelectionBar = null
@@ -1542,6 +1543,34 @@ class MainActivity : Activity() {
         val headerWidth = resources.configuration.screenWidthDp - railWidth
         val stackedActions = tab == 1 && headerWidth < 600 && resources.configuration.fontScale >= 1.3f
         val header = row()
+        val availableSidebar = librarySidebarWidth(headerWidth)
+        // Narrow windows use the picker temporarily, without changing this device's preference.
+        val sidebarKey = "librarySidebarVisible"
+        val sidebarWidth = if (preferences.getBoolean(sidebarKey, true)) availableSidebar else 0
+        if (availableSidebar > 0) {
+            val expanded = sidebarWidth > 0
+            val action = if (expanded) R.string.shelf_hide_sidebar else R.string.shelf_show_sidebar
+            val icon = if (expanded) R.drawable.ic_shelf_collapse else R.drawable.ic_shelf_expand
+            val toggle = iconButton(getString(action), icon).apply {
+                setOnClickListener {
+                    val focus = when {
+                        isAccessibilityFocused -> ResumeFocus.ACCESSIBILITY
+                        isFocused && !isInTouchMode -> ResumeFocus.KEYBOARD
+                        else -> null
+                    }
+                    preferences.edit().putBoolean(sidebarKey, !expanded).apply()
+                    showShelf(captureShelf(), sidebarFocus = focus)
+                }
+                if (sidebarFocus != null) post {
+                    if (isShown) when (sidebarFocus) {
+                        ResumeFocus.ACCESSIBILITY -> performAccessibilityAction(
+                            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+                        ResumeFocus.KEYBOARD -> if (!isInTouchMode) requestFocus()
+                    }
+                }
+            }
+            header.addView(toggle, LinearLayout.LayoutParams(dp(48), dp(48)))
+        }
         val heading = label(if (tab == 0) getString(R.string.home) else series?.name ?: getString(R.string.library),
             29, bold = true).apply {
             minimumHeight = dp(56)
@@ -1574,7 +1603,6 @@ class MainActivity : Activity() {
             if (stackedActions) content.addView(actions)
         }
         val list = column().apply { setPadding(dp(18), dp(8), dp(18), dp(24)) }
-        val sidebarWidth = librarySidebarWidth(headerWidth)
         var resumeAccessibilityTarget: View? = null
         if (tab == 0) {
             list.addView(homeReadingOverview(resumeFocus) { resumeAccessibilityTarget = it })

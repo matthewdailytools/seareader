@@ -284,6 +284,8 @@
     <string name="library_search">Search Library</string>
     <string name="clear_query">Clear</string>
     <string name="shelf_picker">Bookshelf</string>
+    <string name="shelf_hide_sidebar">Hide Library Sidebar</string>
+    <string name="shelf_show_sidebar">Show Library Sidebar</string>
     <string name="shelf_all">All Books</string>
     <string name="shelf_series">Series</string>
     <string name="shelf_want_to_read">Want to Read</string>

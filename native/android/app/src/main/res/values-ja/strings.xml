@@ -283,6 +283,8 @@
     <string name="library_search">ライブラリを検索</string>
     <string name="clear_query">クリア</string>
     <string name="shelf_picker">本棚</string>
+    <string name="shelf_hide_sidebar">本棚のサイドバーを隠す</string>
+    <string name="shelf_show_sidebar">本棚のサイドバーを表示</string>
     <string name="shelf_all">すべての本</string>
     <string name="shelf_series">シリーズ</string>
     <string name="shelf_want_to_read">読みたい本</string>

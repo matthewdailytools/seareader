@@ -1817,6 +1817,114 @@ def verify_home_shortcuts(adb, assets, *, tablet):
             ui.shell("wm", "size", "reset")
 
 
+def verify_shelf_sidebar(adb, assets):
+    ui = AndroidUI(adb)
+    density = int(re.findall(r"density:\s*(\d+)", ui.shell("wm", "density"))[-1])
+    _, height, _ = ui.screen_pixels()
+    hide = ("Hide Library Sidebar", "隐藏书架分类", "本棚のサイドバーを隠す")
+    show = ("Show Library Sidebar", "显示书架分类", "本棚のサイドバーを表示")
+    picker = ("Bookshelf", "书架", "本棚")
+    manage = ("Manage Bookshelves", "管理书架", "本棚を管理")
+    sources = ("Sources", "书源", "書籍ソース")
+
+    def check_sidebar(expanded, *, compact=False, filtered=False, locale=0):
+        def match(nodes):
+            controls = {label: node for node in nodes if node.get("package") == APP
+                        for label in ui.labels(node) if label}
+            if sources[locale] not in controls or (manage if expanded else picker)[locale] not in controls:
+                return
+            if (picker if expanded else manage)[locale] in controls:
+                return
+            if compact:
+                if any(label in controls for label in hide + show):
+                    return
+            else:
+                toggle = controls.get((hide if expanded else show)[locale])
+                if toggle is None:
+                    return
+                left, top, right, bottom = ui.bounds(toggle)
+                if toggle.get("clickable") != "true" or min(right - left, bottom - top) < 48 * density / 160 - 1:
+                    raise RuntimeError(f"Sidebar toggle is not a 48 dp control: {toggle.attrib}")
+            if filtered:
+                if "Format · EPUB" not in controls:
+                    return
+                cards = [label for label in controls if re.search(r"[,，]\s*(?:TXT|EPUB)(?:[,，]|$)", label)]
+                if len(cards) != 1 or not cards[0].startswith("Harbor Reading Log"):
+                    return
+            return controls
+
+        return ui.wait_for_match(match)
+
+    def restart(locale):
+        ui.shell("am", "force-stop", APP)
+        ui.shell("cmd", "locale", "set-app-locales", APP, "--user", "current", "--locales", locale)
+        ui.launch()
+        ui.button("Library", "书库", "ライブラリ")
+
+    try:
+        for filename, title in (("zh-hans.epub", "港湾札记"), ("en.epub", "Harbor Reading Log")):
+            ui.shell("rm", ui.import_book(assets / filename))
+            ui.wait_for(lambda node: any(label.startswith(title) and "EPUB" in label for label in ui.labels(node)))
+        check_sidebar(True)
+        ui.button("Format · All Formats")
+        ui.button("EPUB")
+        ui.button("Search")
+        ui.tap(ui.wait_for(lambda node: node.get("class") == "android.widget.EditText"))
+        ui.shell("input", "text", "Harbor")
+        ui.exact("Harbor")
+        ui.button("Search")
+        expanded = check_sidebar(True, filtered=True)
+        ui.tap(expanded[hide[0]])
+        collapsed = check_sidebar(False, filtered=True)
+        if ui.bounds(expanded["Harbor Reading Log"])[0] <= ui.bounds(collapsed["Harbor Reading Log"])[0]:
+            raise RuntimeError("Collapsing the sidebar did not free space for books")
+        ui.tap(collapsed[picker[0]])
+        ui.exact(*manage)
+        ui.button("Want to Read")
+        ui.button("Home")
+        ui.button("Library")
+        ui.button("Want to Read")
+        ui.button("All Books")
+        check_sidebar(False, filtered=True)
+        ui.shell("wm", "size", f"{round(600 * density / 160)}x{height}")
+        check_sidebar(False, compact=True, filtered=True)
+        ui.shell("wm", "size", "reset")
+        check_sidebar(False, filtered=True)
+        print("SHELF SIDEBAR PASS search, format, picker, navigation and 600 dp fallback", flush=True)
+
+        ui.open_book("Harbor Reading Log", "EPUB")
+        ui.button("Reading Tools")
+        ui.button("Contents")
+        ui.exact("Close Contents")
+        ui.shell("wm", "size", f"{round(600 * density / 160)}x{height}")
+        ui.wait_for_match(lambda nodes: True if any("Reading Tools" in ui.labels(node) for node in nodes)
+                          and not any("Close Contents" in ui.labels(node) for node in nodes) else None)
+        ui.shell("wm", "size", "reset")
+        ui.button("Close Contents")
+        ui.button("Back")
+        ui.button("Back")
+        check_sidebar(False, filtered=True)
+        print("SHELF SIDEBAR PASS independent reading directory after narrow and wide windows", flush=True)
+
+        restart("zh-Hans")
+        ui.tap(check_sidebar(False, locale=1)[show[1]])
+        check_sidebar(True, locale=1)
+        restart("ja")
+        check_sidebar(True, locale=2)
+        restart("en")
+        ui.shell("settings", "put", "system", "font_scale", "2.0")
+        if float(ui.shell("settings", "get", "system", "font_scale")) != 2.0:
+            raise RuntimeError("The isolated emulator did not retain 200% system font size")
+        ui.shell("wm", "size", f"{round(850 * density / 160)}x{height}")
+        check_sidebar(False, compact=True)
+        ui.shell("wm", "size", "reset")
+        check_sidebar(True)
+        print("SHELF SIDEBAR PASS both cold-launch choices, en/zh/ja and 200% text at 850 dp", flush=True)
+    finally:
+        ui.shell("wm", "size", "reset")
+        ui.shell("settings", "put", "system", "font_scale", "1.0")
+
+
 def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
     ui = AndroidUI(adb)
     samples = {sample["name"]: sample for sample in json.loads((assets / "manifest.json").read_text())}
@@ -2381,7 +2489,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    image_ocr_files_only=False, mixed_files_import_only=False, mixed_files_share_only=False,
                    import_visibility_only=False, translation_only=False, talkback_theme_only=False,
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
-                   shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False, epub_footnote_styles_only=False,
+                   shelf_sidebar_only=False, shelf_layout_assets=None, shelf_evidence=None,
+                   epub_link_accessibility_only=False, epub_footnote_styles_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False, home_resume_cards_only=False,
                    home_shortcuts_assets=None,
                    cold_failure_evidence=None, pending_reader_back_only=False, cloud_account_switch_only=False,
@@ -2426,7 +2535,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
             short_ui_test = version == "android-35" and (
-                reading_goals_only or home_shortcuts_assets is not None or cloud_account_switch_only or catalog_offline_only or shelf_arrival_expiry_only or
+                shelf_sidebar_only or reading_goals_only or home_shortcuts_assets is not None or cloud_account_switch_only or
+                catalog_offline_only or shelf_arrival_expiry_only or
                 continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or
                 catalog_refresh_position_only or catalog_return_focus_only or catalog_download_actions_only or download_faults_only or
                 series_overview_viewport_only or pdf_find_step_only or epub_printed_find_only)
@@ -2771,7 +2881,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 verify_translation_models(adb)
                 return
             if shelf_layout_assets is not None:
-                if shelf_favorite_viewport:
+                if shelf_sidebar_only:
+                    verify_shelf_sidebar(adb, shelf_layout_assets)
+                elif shelf_favorite_viewport:
                     verify_shelf_favorite_viewport(adb, shelf_layout_assets)
                 else:
                     verify_shelf_layout(adb, shelf_layout_assets, tablet=tablet, evidence=shelf_evidence)
@@ -3160,6 +3272,8 @@ def main():
                        help="Verify recovery and localized alerts for a missing downloaded preview")
     modes.add_argument("--shelf-layout-only", action="store_true",
                        help="Verify the three library themes at standard and 200%% system text size")
+    modes.add_argument("--shelf-sidebar-only", action="store_true",
+                       help="Verify tablet sidebar visibility across filters, cold restarts, resize and reading")
     modes.add_argument("--shelf-favorite-viewport-only", action="store_true",
                        help="Verify that adding and removing a favorite preserves a scrolled book list")
     modes.add_argument("--series-overview-viewport-only", action="store_true",
@@ -3247,6 +3361,8 @@ def main():
         parser.error("--cold-failure-evidence-dir requires --cold-only or --large-text-only")
     if args.shelf_evidence_dir is not None and (not args.shelf_layout_only or args.device not in ("phone", "tablet", "tablet35", "both")):
         parser.error("--shelf-evidence-dir requires --shelf-layout-only and a phone or tablet profile")
+    if args.shelf_sidebar_only and args.device not in ("tablet", "tablet35"):
+        parser.error("--shelf-sidebar-only requires --device tablet or tablet35")
     if args.bundle and shutil.which(args.bundletool) is None:
         parser.error(f"--bundle requires bundletool; cannot run {args.bundletool!r}. "
                      "Add it to PATH or pass an executable with --bundletool.")
@@ -3359,7 +3475,7 @@ def main():
             fixture = ROOT / "native/tests/FormatFeed/epub-exchange/epub-default-from-ios.json"
             shutil.copy2(fixture, android / "app/src/androidTest/assets" / fixture.name)
         ui_only = (args.system_split_only or args.catalog_download_formats_only or args.large_text_only or args.shelf_layout_only
-                   or args.cloud_browser_only
+                   or args.cloud_browser_only or args.shelf_sidebar_only
                    or args.shelf_favorite_viewport_only or (args.cold_only and args.upgrade_from is None))
         tasks = [] if ui_only else [":app:assembleReleaseAndroidTest"]
         if args.apk is None and args.bundle is None:
@@ -3430,8 +3546,10 @@ def main():
                            talkback_theme_only=args.talkback_theme_only,
                            talkback_text_focus_only=args.talkback_text_focus_only,
                            talkback_shelf_actions_only=args.talkback_shelf_actions_only,
+                           shelf_sidebar_only=args.shelf_sidebar_only,
                            shelf_layout_assets=(android / "app/src/androidTest/assets/multilingual"
-                                                if args.shelf_layout_only or args.shelf_favorite_viewport_only else None),
+                                                if args.shelf_layout_only or args.shelf_favorite_viewport_only or args.shelf_sidebar_only
+                                                else None),
                            shelf_evidence=args.shelf_evidence_dir,
                            shelf_favorite_viewport=args.shelf_favorite_viewport_only,
                            home_resume_cards_only=args.home_resume_cards_only,
