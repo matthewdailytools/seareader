@@ -601,13 +601,25 @@ document.addEventListener('keydown', event => {
       select('format','格式',['全部格式',...new Set(state.books.map(book=>book.format))])+select('booksView','显示',['封面','列表'])+select('sort','排序',['最近','书名'])+'</div>'+
       '<div data-results aria-live="polite">'+cards(shelfBooks())+'</div>';
   }
+  const syncScope = '<p>同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可逐本上传或下载。</p>';
+  function showCloudBrowser() {
+    const dialog=area.querySelector('[data-cloud-browser]');
+    if (!dialog || dialog.open || cloudDemo[platform]?.phase!=='pending') return;
+    dialog.addEventListener('close',()=>{
+      if (dialog.isConnected) area.querySelector('[data-action="cloud-reopen"]')?.focus();
+    },{once:true});
+    dialog.showModal();
+  }
   function cloudAccount() {
     const {phase,synced,uploaded,downloaded,confirmation} = cloudDemo[platform];
     if (phase==='pending') return '<section class="demo-card"><p role="status">等待在浏览器中完成 WorkOS 登录</p>'+
-      '<div class="demo-actions">'+button('cloud-complete','模拟授权完成')+button('cloud-reset','取消登录')+'</div></section>';
+      '<div class="demo-actions">'+button('cloud-reopen','重新打开登录网页')+button('cloud-reset','取消登录')+'</div></section>'+
+      '<dialog class="home-dialog" data-cloud-browser aria-labelledby="cloud-browser-title">'+
+      '<h3 id="cloud-browser-title">WorkOS 登录演示</h3><p>使用示例账户 reader@example.com 继续。返回 SeaReader 后，可重新打开此页面。</p>'+
+      '<div class="demo-actions">'+button('cloud-return','返回 SeaReader')+button('cloud-complete','模拟授权完成')+'</div></dialog>';
     const signIn = platform==='ios' ? '使用 WorkOS 登录或注册' : '通过 WorkOS 登录或注册';
     if (phase==='signed-out') return '<section class="demo-card">'+button('cloud-start',signIn)+
-      '<p>同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可逐本上传或下载。</p><p class="demo-status">原型使用示例账户。</p></section>';
+      syncScope+'<p class="demo-status">原型使用示例账户。</p></section>';
     const transfer = synced?'<section class="demo-card"><h3>'+(platform==='ios'?'云端书架':'原书传输')+'</h3>'+
       '<p>潮汐手记 · EPUB</p>'+(uploaded?'<p role="status">原书已上传</p>':button('cloud-confirm','上传原书','data-value="upload"'))+
       '<p>海港测绘 · PDF</p>'+(downloaded?'<p role="status">原书已下载</p>':button('cloud-confirm','下载原书','data-value="download"'))+
@@ -615,7 +627,7 @@ document.addEventListener('keydown', event => {
         confirmation==='download'?cloudConfirmation('下载《海港测绘》的示例原书？','确认下载'):'')+'</section>':'';
     return '<section class="demo-card"><h3>WorkOS 账户</h3><p>reader@example.com</p><div class="demo-actions">'+
       button('route',cloudDevicesTitle(),'data-value="cloud-devices"')+button('cloud-reset','退出登录')+'</div></section>'+
-      '<section class="demo-card"><h3>阅读数据</h3><p>同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可按书上传。</p>'+
+      '<section class="demo-card"><h3>阅读数据</h3>'+syncScope+
       button('cloud-sync','立即同步')+'<p class="demo-status" role="status">'+(synced?'示例书目、阅读位置与书签已同步。':'')+'</p></section>'+transfer;
   }
   function cloudConfirmation(prompt, label) {
@@ -907,7 +919,13 @@ document.addEventListener('keydown', event => {
     const {action,value,id}=btn.dataset; const book=active(); const number=Number(id);
     rememberShelfOffset();
     switch(action) {
-      case 'cloud-start': cloudDemo[platform].phase='pending'; break;
+      case 'cloud-start':
+        cloudDemo[platform].phase='pending';
+        render();
+        showCloudBrowser();
+        return;
+      case 'cloud-reopen': showCloudBrowser(); return;
+      case 'cloud-return': btn.closest('dialog').close(); return;
       case 'cloud-complete': cloudDemo[platform].phase='signed-in'; break;
       case 'cloud-sync': cloudDemo[platform].synced=true; break;
       case 'cloud-reset': cloudDemo[platform]=cloudSession(); break;
@@ -982,6 +1000,10 @@ document.addEventListener('keydown', event => {
       case 'retry': state.jobs[number].status='已完成';break;
     }
     render();
+    if (action==='cloud-complete' || action==='cloud-reset') {
+      area.querySelector(action==='cloud-complete'?'[data-action="cloud-sync"]':'[data-action="cloud-start"]').focus();
+      return;
+    }
     if(action==='panel' && value==='查找') {
       area.querySelector('[data-form="find"] input').focus();
       return;

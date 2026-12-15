@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 移动原型的 WorkOS 返回与重开
+
+在 Chrome 中打开 `SeaReader-四端原型.html`，分别选择 iOS、Android，手机视口 320 × 568、平板视口 820 × 1024，各测标准字号与辅助字号。八组均验证设备和字号选择生效，登录演示弹窗未横向溢出。点「返回 SeaReader」后焦点回到「重新打开登录网页」，重开再按 Escape 仍可继续。取消后焦点回到登录入口，无同步按钮。重新开始并模拟授权完成后，焦点落在「立即同步」，执行同步显示示例结果，退出后回到登录入口。仅验证原型交互，未连接认证服务。
+
 ## 2026-12-15 平板 WorkOS 浏览器重开与取消
 
 iOS 修订 `c054f526` 限制同一时间只能发起一次重开。iPhone 16 Pro 18.1 模拟器用 `native/ios/check.sh -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=18.1' -only-testing:SeaReaderTests/MobileCloudSyncTests` 通过 28 项。模拟浏览器回调延迟，核对重复点击只请求一次，失败后使用原 URL 重试，取消后的延迟失败不再修改状态。测试增加等待上限后单独复跑该项通过。
