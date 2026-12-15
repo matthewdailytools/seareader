@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 15 平板系统交换与冲突合并
+
+`python3 -B native/tests/verify_android_multilingual.py --device tablet35 --epub-system-exchange-only` 在 API 35 ARM64 平板模拟器退出码为 0。Release APK SHA-256 为 `db941acc7c7cb6fd459c5a5f24129a5387ed2dc4f9b5644c44dc5d6cd89540c8`，与手机验收一致。
+
+系统文件入口导入 iOS 数据，首次合并定位到页索引 7、偏移 339。纯文本预览取消、截断文件及超过 64 MiB 的文件拒绝、二进制类型重复合并均通过。Windows v1 导出保留本机位置、书签与连续滚动布局，强停重开和相反布局导入后仍保持该布局。冲突预览显示无法定位 0 条、跳过 1 条，取消后书签无笔记。首次合并和后续不同内容的合并均仅保留 First harbor note 与原书签。三次操作后逐次核对 SQLite 中的阅读记录和书签、原书 SHA-256。启动阶段 UiTestAutomationBridge 曾返回空根节点，随后正常读取界面并完成全部检查。
+
 ## 2026-12-16 iPhone 与 iPad 合并冲突笔记及重启
 
 `python3 -B native/tests/verify_apple_multilingual.py --device both --epub-exchange-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 模拟器均通过。两端可执行文件 SHA-256 为 `0ba16ecf91f49ca655a18be1a252c38030d7a1f8236ec517fdbfb1839bd94a24`，原书导入哈希一致。
