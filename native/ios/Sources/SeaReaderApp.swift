@@ -2232,6 +2232,7 @@ struct MobileReader: View {
     @FocusState private var toolsKeyboardFocus: ReadingToolFocus?
     @FocusState private var findFieldFocused: Bool
     @FocusState private var pageNoteFocused: Bool
+    @FocusState private var annotationSearchFocused: Bool
     @State private var inlineLinkOpenedAt: ContinuousClock.Instant?
     private let inlineLinkTapWindow: Duration = .milliseconds(350)
     @State private var pendingReaderTap: Task<Void, Never>?
@@ -4036,6 +4037,10 @@ struct MobileReader: View {
                         Section {
                             TextField("搜索摘录或笔记", text: $annotationQuery)
                                 .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .focused($annotationSearchFocused)
+                                .submitLabel(.search)
+                                .onSubmit { annotationSearchFocused = false }
                             Picker("标注类型", selection: $annotationFilter) {
                                 ForEach(AnnotationFilter.allCases, id: \.self) {
                                     Text(LocalizedStringKey($0.rawValue)).tag($0)

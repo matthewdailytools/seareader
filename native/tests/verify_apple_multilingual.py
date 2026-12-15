@@ -674,6 +674,8 @@ def verify_update(device, label, app, test_plan, previous, samples, work):
                 raise RuntimeError(f"{label} did not verify {sample.name} in upgrade phase {phase}")
             if phase == "AFTER" and f"APPLE_UPGRADE_NOTE_PASS {sample.name}" not in log.read_text().splitlines():
                 raise RuntimeError(f"{label} did not reopen the upgraded note for {sample.name}")
+            if phase == "AFTER" and f"APPLE_UPGRADE_SELECTION_PASS {sample.name}" not in log.read_text().splitlines():
+                raise RuntimeError(f"{label} did not reopen the upgraded selection for {sample.name}")
             result[sample.name] = rows[0][1]
         return result
 
@@ -684,9 +686,32 @@ def verify_update(device, label, app, test_plan, previous, samples, work):
             with (shelf / book["filename"]).open("rb") as original:
                 if hashlib.file_digest(original, "sha256").hexdigest() != book["id"]:
                     raise RuntimeError(f"{label} changed the imported original {book['filename']}")
+            if book.get("highlights") != [selections[book["id"]]]:
+                raise RuntimeError(f"{label} changed the selection note in {book['filename']}")
         return {book["id"]: (book.get("sourcePosition"), book.get("marks", [])) for book in books}
 
     import_samples(device, previous_app, samples)
+    # Seed a separate unpainted selection while the old app is stopped. The
+    # old app must decode and save it alongside the UI-created page note.
+    manifest = json.loads(samples[0].with_name("manifest.json").read_text())
+    selections = {}
+    for source in samples:
+        row = next(item for item in manifest if item["name"] == source.stem)
+        chapter, offset, quote = 1, 0, row["headings"][1]
+        if source.suffix == ".txt":
+            # TXT headings are navigation entries in a single UTF-16 text stream.
+            chapter, quote = 0, row["second"]
+            text = source.read_text(encoding=row["encoding"])
+            offset = len(text[:text.index(quote)].encode("utf-16-le")) // 2
+        selections[hashlib.sha256(source.read_bytes()).hexdigest()] = dict(
+            id=str(uuid.uuid4()).upper(), chapter=chapter, offset=offset, quote=quote,
+            note="SelectionMemo" + "".join(c for c in source.stem if c.isalpha()), noteOnly=True
+        )
+    database = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader/library.json"
+    library = json.loads(database.read_text())
+    for book in library["books"]:
+        book["highlights"] = [selections[book["id"]]]
+    database.write_text(json.dumps(library, ensure_ascii=False))
     print(f"{label} imported {len(samples)} files into the previous app with matching SHA-256", flush=True)
     before = test_phase(previous_plan, "testPrepareReadingForInPlaceUpdate", "BEFORE")
     previous_positions = saved_books()
@@ -711,6 +736,7 @@ def verify_update(device, label, app, test_plan, previous, samples, work):
     print(f"{label} installed replacement executable SHA-256 {digest}", flush=True)
 
     after = test_phase(test_plan, "testRestoreReadingAfterInPlaceUpdate", "AFTER")
+    saved_books()
     for name, previous_folio in before.items():
         current_folio = after[name]
         if current_folio == previous_folio:

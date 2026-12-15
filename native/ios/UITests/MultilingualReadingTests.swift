@@ -3381,6 +3381,32 @@ final class MultilingualReadingTests: XCTestCase {
                         waitForMarker(sample.last)
                         _ = waitForStatus { $0 == ending }
                         print("APPLE_UPGRADE_NOTE_PASS \(filename)")
+                        openSavedMarks()
+                        tap(search)
+                        let selectionMemo = "SelectionMemo" + sample.name.filter { $0.isLetter }
+                        // The reader retains the last annotation search while the book stays open.
+                        if search.value as? String == memo {
+                            search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: memo.count))
+                        }
+                        search.typeText(selectionMemo)
+                        XCTAssertEqual(search.value as? String, selectionMemo)
+                        search.typeText("\n")
+                        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+                        let selection = app.buttons.matching(NSPredicate(
+                            format: "label CONTAINS %@ AND label CONTAINS %@ AND value == %@",
+                            format == "txt" ? sample.second : sample.headings[1], selectionMemo, "无高亮"
+                        )).firstMatch
+                        let results = app.collectionViews.containing(.textField, identifier: "搜索摘录或笔记").firstMatch
+                        for _ in 0..<3 where !selection.isHittable && results.exists { results.swipeUp(velocity: .slow) }
+                        XCTAssertTrue(selection.waitForExistence(timeout: 8), app.buttons.debugDescription)
+                        tap(selection)
+                        XCTAssertTrue(search.waitForNonExistence(timeout: 8))
+                        waitForMarker(sample.second)
+                        _ = waitForStatus { $0.contains(sample.headings[1]) && $0 != ending }
+                        try jump(to: XCTUnwrap(totalPages(ending)))
+                        waitForMarker(sample.last)
+                        _ = waitForStatus { $0 == ending }
+                        print("APPLE_UPGRADE_SELECTION_PASS \(filename)")
                     }
                     app.terminate()
                     print("APPLE_MULTILINGUAL_UPDATE_\(updatePhase) \(filename) \(ending)")

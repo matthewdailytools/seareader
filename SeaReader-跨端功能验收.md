@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Apple 选区笔记升级与搜索键盘 6／6
+
+`python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref edffc3ab` 退出 0。iPhone 16 Pro 与 iPad Pro 11 M4 逐本验证 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT。旧版导入后停进程，在测试库中预置第二章无高亮选区笔记。旧版保存首页书签和页笔记、覆盖安装、新版完成跳转后均核对选区 ID、原文、笔记、位置与无高亮状态。未覆盖手势创建选区或真机升级。
+
+排查时发现再次搜索需替换旧词，键盘占用结果区，初始夹具也误把 TXT 目录章号用作存储章号。TXT 现按原编码解码、计算全文 UTF-16 偏移，EPUB 按第二章起点定位。原生搜索框关闭自动纠错，提交搜索收起键盘。复测逐本确认键盘消失、命中原文与笔记、状态为无高亮，点按进入第二章开篇并返回原末页。重建本地未签名 IPA 和 ZIP，20 个文件匹配，校验值已更新。
+
 ## 2026-12-16 iPhone 与 iPad 旧版页笔记搜索和返回原文 6／6
 
 运行 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref edffc3ab`，退出码 0。旧版在各书首页添加书签并保存各自的英文测试笔记，读取书库核对内容。覆盖安装后核对原书 SHA-256、锚点与书签完整记录。冷开恢复末页，经旧书签回到开篇再跳末页。另打开标注面板，输入 AbsentMemo 核对空结果，改搜对应笔记，点击命中行并核对首页原文，再返回末页核对末句与页章。
@@ -381,14 +387,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 <a id="mobile-packages-dec16"></a>
 
-2026-12-16 以 `bcf2d971` 重建以下四份未签名归档，包含移动端账户同名设备识别、阅读数据冲突提示和大字号页笔记保存修复。两端均包含[单本原书传输](#mobile-single-original-dec14)、[阅读目标](#apple-local-reading-goals-dec14)和回执丢失时的进度恢复（[Apple](#apple-progress-receipt-dec14) · [Android](#android-progress-receipt-dec14)）。下表 APK 与手机、平板模拟器实测包在临时签名前哈希一致。IPA、ZIP 和 AAB 已验证打包，未做正式签名真机验收。
+2026-12-16 以 `bcf2d971` 重建 Android 归档，Apple 两份归档随后随标注搜索键盘修复重新构建。四份归档均未签名，包含移动端账户同名设备识别、阅读数据冲突提示和大字号页笔记保存修复。两端均包含[单本原书传输](#mobile-single-original-dec14)、[阅读目标](#apple-local-reading-goals-dec14)和回执丢失时的进度恢复（[Apple](#apple-progress-receipt-dec14) · [Android](#android-progress-receipt-dec14)）。下表 APK 与手机、平板模拟器实测包在临时签名前哈希一致。IPA、ZIP 和 AAB 已验证打包，未做正式签名真机验收。
 
 运行 `bash native/ios/build-ios.sh` 和 `python3 -B native/android/check.py --package-release` 均成功。主应用和扩展通过 App Group、arm64 和 iOS 18.0 目标检查，设备归档中 20 个文件逐一匹配。Android Release lint 通过，APK 和 AAB 各四个原生库通过 16 KB ELF 对齐，另验 APK ZIP 对齐、最低 API 26 与目标 API 35。四份归档和两份设备样书包的 ZIP 完整性均通过，两份样书清单核对 12 和 17 个文件哈希。Android 保留回退候选 `3c94594a8ef7-99fab4c33572`，发布器清除已被替换的旧回退包。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `41013dae16746107a5cc79b2311352d2ec671d37d35f07bd4d38479ed124225f` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `96240ee81adf4d486037bb89580fc986811ee8be067e75b1f5323dae6ec00669` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `5da8ca665122bad127b89371583358455b290cc47644b9ed1a18c508b47a3769` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `4327de5b6dca069ef54a8ab197a49502c1776889a69e94c61a4b9e6b678661f5` |
 | Android 直接安装候选 | `release/android/d77941b00d82-6136ed0cab23/SeaReader-Android-unsigned.apk` | `d77941b00d82b7cdcd4453c011b92ba99d9ad3c538d08591b227073882e74cc9` |
 | Android 分发候选 | `release/android/d77941b00d82-6136ed0cab23/SeaReader-Android-unsigned.aab` | `6136ed0cab2388cd51c8f29ad33485184ae61549138a683ca1b2e1ac64e73240` |
 
