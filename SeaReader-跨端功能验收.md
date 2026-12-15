@@ -8389,3 +8389,9 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 早先手机在日文竖排第二章查找到原文后，长按落点未可靠触发选文。测试改为先核对源块和字符偏移，等待实际分页完成和高亮可见，按字形定位。横排验证当前选文工具栏已生效。也处理了系统界面未就绪、查找输入框晚于标题出现的问题。
 - TXT、横排 EPUB、竖排 EPUB、PDF 均逐字核对普通复制和带出处复制，未创建标注或移动阅读器。清空临时应用数据后，简中 TXT 跨页、英文 EPUB、日文固定版式 EPUB、英文 PDF 和页笔记均从已保存列表检查剪贴板与来源。
 - 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --selection-copy-with-source-only`，另一次改用 `--saved-excerpt-copy-only`。本次串行使用同一对 APK，测试进程退出码 0，临时模拟器和 APK 副本已清理。
+
+### iPad 两个侧栏及 iPhone 日文、阿拉伯文查找（2026-12-15 晚）
+
+- 同一 iOS 18.1 模拟器 Release 可执行文件 SHA-256 `01348311c9893d8aa9aff4f5b84a0742ca68ed372cef94d49800ac740d430848`。iPad Pro 11 英寸 M4 的目录专项 1／1 通过，135.942 秒。两组反向的书架分类和阅读目录开关在重启后分别保留，长目录选中第 32 章，浏览到第 47 章再返回仍为第 1 章。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --directory-scroll-only`。
+- iPhone 16 Pro 上日文竖排 EPUB 的模拟器文件交接一度超时，正常重试后 3 份样书的 SHA-256 均一致。原文搜索专项 1／1 通过，259.100 秒，覆盖日文竖排 EPUB、阿拉伯文 RTL 的 TXT 与 EPUB，以及两份阿拉伯文样书的本地数字跳页。
+- 旋转前、横屏、回到竖屏和清除匹配后，查找标记像素数依次为日文 EPUB 34281／34281／34281／0，阿拉伯文 TXT 29780／29780／29780／0，阿拉伯文 EPUB 29780／29705／29780／0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --search-only`。
