@@ -654,13 +654,16 @@ def verify_picker_result(device, label, samples, picked, *, from_home=False):
 
 
 def verify_update(device, label, app, test_plan, previous, samples, work):
-    previous_app, previous_plan = previous
+    previous_app, previous_plan, bookmark_label = previous
 
     def test_phase(plan, test, phase):
         result = {}
         for sample in samples:
             run_id = f"{device}-{phase}-{sample.name}"
-            sample_plan = test_plan_with_environment(plan, run_id, {"SEAREADER_TEST_UPDATE_SAMPLE": sample.name})
+            sample_plan = test_plan_with_environment(plan, run_id, {
+                "SEAREADER_TEST_UPDATE_SAMPLE": sample.name,
+                "SEAREADER_TEST_BOOKMARK_LABEL": bookmark_label,
+            })
             log = work / f"{run_id}.log"
             recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(sample_plan),
                           "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
@@ -2344,7 +2347,11 @@ def main():
             shutil.rmtree(previous_ios / "UITests")
             shutil.copytree(ios / "UITests", previous_ios / "UITests")
             print(f"Previous iOS source {ref}", flush=True)
-            previous = build_for_testing(previous_ios, work, "previous")
+            # Legacy single-action editors switch from adding a bookmark to saving a note.
+            legacy = 'currentMark == nil ? "添加书签" : "保存笔记"' in (
+                previous_ios / "Sources/SeaReaderApp.swift"
+            ).read_text()
+            previous = (*build_for_testing(previous_ios, work, "previous"), "保存笔记" if legacy else "移除书签")
         shared_exchange = args.mode is not None and args.mode.startswith("shared-exchange")
         if (shared_exchange or args.mode in FIXED_GEOMETRY_MODES or
                 args.mode in ("files-import", "home-actions", "epub-exchange", "epub-export", "epub-roundtrip")):

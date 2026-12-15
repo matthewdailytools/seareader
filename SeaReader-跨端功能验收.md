@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 iPhone 与 iPad 覆盖安装恢复 6／6
+
+运行 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref edffc3ab`，退出码 0。首轮旧版添加书签后显示“保存笔记”，测试错误等待新版“移除书签”。现根据旧版编辑器源码传递预期按钮文案。两台模拟器均验证替换可执行文件、原书 SHA-256、阅读锚点及完整书签记录，重开核对末页，点旧书签返回首页再跳末页。
+
+依次为繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT。iPhone 16 Pro 前后均为 16、14、20 页，iPad Pro 11 M4 均为 9–10、7–8、9–10 页，日文原书页码均为 23。使用模拟器 Release 构建，不覆盖签名 IPA 真机升级。
+
 ## 2026-12-16 Android 页笔记软键盘和 200% 字号
 
 页笔记编辑框明确请求按键盘可用高度调整窗口。运行 `python3 -B native/tests/verify_android_multilingual.py --device both --large-page-note-only`，Android 15 手机和 Android 14 平板模拟器的 TXT、EPUB、PDF 共 6／6 通过。验证实际字号、打开书签编辑框、触控调出软键盘，通过无障碍输入笔记。连续三次确认保存按钮位置稳定且不与输入法窗口重叠，按屏幕坐标点按并核对整条记录。移除书签后强停，重开搜索笔记，检查空结果与匹配结果，跳回第 2 页。前后核对原书 SHA-256、偏移、槽位及笔记。TXT 和 EPUB 偏移在手机为 217、214，平板为 554、562，PDF 为物理页索引 1。

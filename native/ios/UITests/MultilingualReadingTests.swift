@@ -3339,7 +3339,8 @@ final class MultilingualReadingTests: XCTestCase {
                         waitForMarker(sample.first)
                         openSavedMarks()
                         tap(app.buttons["添加书签"].firstMatch)
-                        XCTAssertTrue(app.buttons["移除书签"].firstMatch.waitForExistence(timeout: 8))
+                        let savedLabel = try XCTUnwrap(ProcessInfo.processInfo.environment["SEAREADER_TEST_BOOKMARK_LABEL"])
+                        XCTAssertTrue(app.buttons[savedLabel].firstMatch.waitForExistence(timeout: 8))
                         tap(app.buttons["完成"].firstMatch)
                         try jump(to: XCTUnwrap(totalPages(opening)))
                     }
