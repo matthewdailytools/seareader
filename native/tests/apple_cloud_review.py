@@ -119,8 +119,9 @@ def verify_session_recovery(device, key, app, plan, sample, work):
             if online and self.path == "/api/v1/devices":
                 self.reply(200, {"devices": [
                     dict(id=identity["deviceId"], name="iPad QA", isCurrent=True, createdAt=1, lastSeenAt=1700000000000),
-                    dict(id=peer, name="Remote QA", isCurrent=False, createdAt=1, lastSeenAt=1680000000000),
-                    dict(id=str(uuid.uuid4()), name="Remote QA", isCurrent=False, createdAt=1, lastSeenAt=1690000000000),
+                    dict(id=str(uuid.uuid4()), name="Remote QA", isCurrent=False, createdAt=1650000000000, lastSeenAt=1690000000000),
+                    dict(id=peer, name="Remote QA", isCurrent=False, createdAt=1660000000000, lastSeenAt=1690000000000),
+                    dict(id=str(uuid.uuid4()), name="Remote QA", isCurrent=False, createdAt=1670000000000, lastSeenAt=1680000000000),
                 ]})
             elif online and requests:
                 self.reply(200, identity)

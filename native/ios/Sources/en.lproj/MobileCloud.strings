@@ -42,6 +42,7 @@
 "等待原书上传" = "Waiting for the original file";
 "已登录设备" = "Signed-In Devices";
 "此设备" = "This Device";
+"登录时间：%@" = "Signed in %@";
 "上次活动：%@" = "Last active %@";
 "刷新设备" = "Refresh Devices";
 "撤销登录" = "Revoke Access";

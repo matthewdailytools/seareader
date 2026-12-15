@@ -492,12 +492,17 @@ private struct MobileCloudDevicesView: View {
     @EnvironmentObject private var cloud: MobileCloudSync
     @State private var revocation: SeaReaderCloudDevice?
 
-    private func lastActive(_ device: SeaReaderCloudDevice) -> Text {
-        let date = Date(timeIntervalSince1970: Double(device.lastSeenAt) / 1000)
-        return Text("上次活动：\(date.formatted(date: .abbreviated, time: .shortened))", tableName: "MobileCloud")
+    private func deviceTimes(_ device: SeaReaderCloudDevice, names: [String: Int]) -> Text {
+        func timestamp(_ milliseconds: Int64) -> String {
+            Date(timeIntervalSince1970: Double(milliseconds) / 1000).formatted(date: .abbreviated, time: .shortened)
+        }
+        let active = Text("上次活动：\(timestamp(device.lastSeenAt))", tableName: "MobileCloud")
+        guard names[device.name, default: 0] > 1 else { return active }
+        return active + Text("\n") + Text("登录时间：\(timestamp(device.createdAt))", tableName: "MobileCloud")
     }
 
     var body: some View {
+        let names = (cloud.devices ?? []).reduce(into: [String: Int]()) { $0[$1.name, default: 0] += 1 }
         List {
             if let message = cloud.message {
                 Text(message.title).foregroundStyle(.secondary)
@@ -506,7 +511,7 @@ private struct MobileCloudDevicesView: View {
                 ForEach(devices) { device in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(verbatim: device.name)
-                        lastActive(device)
+                        deviceTimes(device, names: names)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                         if device.isCurrent || device.id == cloud.identity?.deviceId {
@@ -518,7 +523,7 @@ private struct MobileCloudDevicesView: View {
                                     .contentShape(Rectangle())
                             }
                             .accessibilityLabel(Text("撤销 \(device.name) 的登录", tableName: "MobileCloud"))
-                            .accessibilityValue(lastActive(device))
+                            .accessibilityValue(deviceTimes(device, names: names))
                             .buttonStyle(.borderless)
                             .disabled(cloud.busy)
                         }
@@ -543,7 +548,7 @@ private struct MobileCloudDevicesView: View {
         .onChange(of: cloud.identity) { _, _ in revocation = nil }
         .alert(item: $revocation) { device in
             Alert(title: Text("撤销登录", tableName: "MobileCloud"),
-                  message: Text("撤销后，\(device.name) 需要重新登录。", tableName: "MobileCloud") + Text("\n\n") + lastActive(device),
+                  message: Text("撤销后，\(device.name) 需要重新登录。", tableName: "MobileCloud") + Text("\n\n") + deviceTimes(device, names: names),
                   primaryButton: .destructive(Text("撤销登录", tableName: "MobileCloud")) {
                       Task { await cloud.revokeDevice(device) }
                   },

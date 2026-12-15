@@ -330,26 +330,34 @@ final class MobileCloudAccountTests: XCTestCase {
             devices.tap()
             let peers = app.buttons.matching(identifier: "Remote QA のアクセスを取り消す")
             XCTAssertTrue(peers.firstMatch.waitForExistence(timeout: 15), app.debugDescription)
-            XCTAssertEqual(peers.count, 2)
+            XCTAssertEqual(peers.count, 3)
             XCTAssertFalse(app.buttons["iPad QA のアクセスを取り消す"].exists)
-            let first = peers.element(boundBy: 0)
-            let active = try XCTUnwrap(first.value as? String)
-            let other = try XCTUnwrap(peers.element(boundBy: 1).value as? String)
-            XCTAssertTrue(active.hasPrefix("最終利用 ") && other.hasPrefix("最終利用 "))
-            XCTAssertNotEqual(active, other)
-            for action in ["キャンセル", "アクセスを取り消す"] {
-                first.tap()
+            let details = try (0..<3).map { try XCTUnwrap(peers.element(boundBy: $0).value as? String) }
+            for detail in details {
+                XCTAssertTrue(detail.hasPrefix("最終利用 ") && detail.contains("ログイン日時 "), detail)
+            }
+            let activity = details.map { $0.components(separatedBy: "ログイン日時 ")[0] }
+            XCTAssertEqual(activity[0], activity[1])
+            XCTAssertNotEqual(activity[0], activity[2])
+            XCTAssertEqual(Set(details).count, 3)
+            for (index, action) in ["キャンセル", "アクセスを取り消す"].enumerated() {
+                peers.element(boundBy: index).tap()
                 let alert = app.alerts.firstMatch
                 XCTAssertTrue(alert.waitForExistence(timeout: 10))
-                XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", active)).firstMatch.exists,
-                              alert.debugDescription)
+                // VoiceOver values and alert labels can use different separators between the two timestamps.
+                let message = try XCTUnwrap(alert.staticTexts.allElementsBoundByIndex.map(\.label)
+                    .first { $0.contains("Remote QA") }, alert.debugDescription)
+                let expected = "アクセスを取り消すと、Remote QA で再度ログインが必要になります。 " + details[index]
+                XCTAssertEqual(message.split(whereSeparator: { $0.isWhitespace }),
+                               expected.split(whereSeparator: { $0.isWhitespace }))
                 alert.buttons[action].tap()
                 XCTAssertTrue(alert.waitForNonExistence(timeout: 10))
-                if action == "キャンセル" { XCTAssertEqual(peers.count, 2) }
+                if index == 0 { XCTAssertEqual(peers.count, 3) }
             }
             XCTAssertTrue(app.staticTexts["端末のアクセスを取り消しました。"].waitForExistence(timeout: 10))
-            XCTAssertEqual(peers.count, 1)
-            XCTAssertEqual(peers.firstMatch.value as? String, other)
+            XCTAssertEqual(peers.count, 2)
+            XCTAssertEqual(peers.firstMatch.value as? String, details[0])
+            XCTAssertEqual(peers.element(boundBy: 1).value as? String, details[2])
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(signOut.waitForExistence(timeout: 10))
         } else {
