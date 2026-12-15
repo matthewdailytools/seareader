@@ -25,6 +25,8 @@ final class MobileCloudAccountTests: XCTestCase {
 
         let signIn = app.buttons["cloud-workos-sign-in"].firstMatch
         reveal(signIn)
+        let scope = app.staticTexts["Sync book details, reading positions, and bookmarks for TXT, EPUB, and PDF. Upload or download one original file at a time."].firstMatch
+        XCTAssertTrue(scope.waitForExistence(timeout: 10))
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"),
                                               object: signIn)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed)
@@ -54,6 +56,7 @@ final class MobileCloudAccountTests: XCTestCase {
         cancel.tap()
         XCTAssertTrue(signIn.waitForExistence(timeout: 15))
         XCTAssertTrue(signIn.isEnabled)
+        XCTAssertTrue(scope.waitForExistence(timeout: 10))
         XCTAssertFalse(reopen.exists)
         XCTAssertFalse(app.buttons["Sync Now"].firstMatch.exists)
         print("APPLE_MULTILINGUAL_HOSTED_WORKOS_BROWSER_PASS")

@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-15 平板 WorkOS 浏览器重开与取消
+
+iOS 修订 `c054f526` 限制同一时间只能发起一次重开。iPhone 16 Pro 18.1 模拟器用 `native/ios/check.sh -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=18.1' -only-testing:SeaReaderTests/MobileCloudSyncTests` 通过 28 项。模拟浏览器回调延迟，核对重复点击只请求一次，失败后使用原 URL 重试，取消后的延迟失败不再修改状态。测试增加等待上限后单独复跑该项通过。
+
+iPad Pro 11 英寸 M4、iOS 18.1 模拟器运行 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --cloud-browser-only --maximum-text-size`，修订前后两次通过。修订后 Release 可执行文件 SHA-256 为 `8107b6175f58983b205e9f7f7122b9d152f6bfe65c9b11232ba4e9938bfc7e7f`。最大辅助字号下检查英文同步说明，经原生按钮打开 Safari 托管表单，返回应用后重开，再取消。登录按钮恢复可用、说明仍在，未出现立即同步操作。未提交账号。
+
 ## 2026-12-15 移动端登录前的同步说明
 
 iOS 和 Android 原型在 375 × 667 的 Chrome 视口进入设置和账户页，在首次进入及取消模拟登录后核对同步说明与原书传输提示，均无横向溢出。
