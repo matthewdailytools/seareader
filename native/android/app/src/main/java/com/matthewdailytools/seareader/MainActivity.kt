@@ -10049,9 +10049,12 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 result.onSuccess { plan ->
+                    val summary = getString(R.string.exchange_preview, plan.matched, plan.missing, plan.unmapped,
+                        plan.goalDays.size)
+                    val warning = if (plan.noteConflicts > 0)
+                        "\n\n" + getString(R.string.exchange_note_conflicts, plan.noteConflicts) else ""
                     AlertDialog.Builder(this).setTitle(R.string.exchange_merge)
-                        .setMessage(getString(R.string.exchange_preview, plan.matched, plan.missing, plan.unmapped,
-                            plan.goalDays.size))
+                        .setMessage(summary + warning)
                         .setNegativeButton(getString(R.string.cancel), null)
                         .setPositiveButton(R.string.exchange_apply) { _, _ -> applyExchange(plan) }
                         .show()

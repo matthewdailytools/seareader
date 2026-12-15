@@ -228,6 +228,7 @@
     <string name="exchange_exported">已导出。</string>
     <string name="exchange_export_omitted">已导出，%1$d 条无法映射的位置留在设备上。</string>
     <string name="exchange_preview">匹配 %1$d 本，缺少原书 %2$d 本，无法定位 %3$d 条，文件含 %4$d 天阅读统计。</string>
+    <string name="exchange_note_conflicts">文件中同一位置有不同的页笔记。仅导入每处的第一条，跳过 %d 条。已有本机笔记不会被覆盖。</string>
     <string name="exchange_explanation">匹配本机同一原书，补充可定位的阅读位置、书签、笔记、想读状态、完成日期、重读记录和收藏书架，并合并阅读目标、时长、书库显示及启动与导入设置。导出文件不含原书。</string>
     <string name="exchange_import_failed">无法导入阅读数据</string>
     <string name="exchange_merge_failed">无法合并阅读数据</string>

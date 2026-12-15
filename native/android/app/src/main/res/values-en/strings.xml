@@ -229,6 +229,7 @@
     <string name="exchange_exported">Export complete.</string>
     <string name="exchange_export_omitted">Export complete. Unmapped locations kept on this device: %1$d.</string>
     <string name="exchange_preview">Matched books: %1$d · Missing originals: %2$d · Unmapped locations: %3$d · Reading days: %4$d.</string>
+    <string name="exchange_note_conflicts">The file contains different notes at the same location. Only the first at each location is used. Notes skipped: %d. Existing local notes are kept.</string>
     <string name="exchange_explanation">Matches identical books on this device and adds reading positions, bookmarks, notes, reading status, finish dates, rereads, and shelves. It also merges reading goals, time, library display, and startup and import settings. The export contains no original book files.</string>
     <string name="exchange_import_failed">Could Not Import Reading Data</string>
     <string name="exchange_merge_failed">Could Not Merge Reading Data</string>

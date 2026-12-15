@@ -6277,6 +6277,23 @@ class LibraryTestRunner : Instrumentation() {
                         check(imported.bookmarked == bookmarked && imported.note == pageNote) {
                             "$format exchange changed bookmark/note presence: $imported"
                         }
+                        val root = JSONObject(data.bytes.decodeToString())
+                        val annotations = root.getJSONArray("annotations")
+                        val row = (0 until annotations.length()).map(annotations::getJSONObject)
+                            .single { it.getString("bookId") == book.id && it.getString("note") == pageNote }
+                        val raw = row.getString("position")
+                        val alias = if (format == "pdf") "0$raw" else raw.replaceFirst("{", "{ ")
+                        check(alias != raw)
+                        val extra = JSONObject(row.toString()).put("id", annotations.length() + 1).put("position", alias)
+                        annotations.put(extra)
+                        for (conflict in listOf(false, true)) {
+                            extra.put("note", if (conflict) "Different note at the same location" else pageNote)
+                            val preview = ReadingExchange.prepare(root.toString().byteInputStream(), library)
+                            check(preview.unmapped == plan.unmapped && preview.noteConflicts == (if (conflict) 1 else 0)) {
+                                "$format incorrect skipped count for alias $alias (conflict=$conflict)"
+                            }
+                            check(preview.changes.single { it.id == book.id }.marks.single() == imported)
+                        }
                         library.applyExchange(plan.changes)
                         mark(bookmarked, pageNote)
                     }

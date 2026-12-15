@@ -232,7 +232,8 @@ internal object ReadingExchange {
     data class Plan(val matched: Int, val missing: Int, val unmapped: Int, val changes: List<Change>,
                     val shelves: List<CollectionShelf>, val manualOrder: Map<String, List<String>>,
                     val goalDays: List<ReadingGoals.Day>, val goalSettings: ReadingGoals.Settings?,
-                    val shelfDisplay: ShelfDisplaySettings, val readerDisplay: ReaderDisplaySettings)
+                    val shelfDisplay: ShelfDisplaySettings, val readerDisplay: ReaderDisplaySettings,
+                    val noteConflicts: Int)
     class Failure(val messageResource: Int) : java.io.IOException()
 
     data class Export(val bytes: ByteArray, val omitted: Int)
@@ -366,6 +367,7 @@ internal object ReadingExchange {
         var matched = 0
         var missing = 0
         var unmapped = 0
+        var noteConflicts = 0
         val changes = mutableListOf<Change>()
         for ((id, incoming) in bookIndex) {
             val book = local[id]
@@ -446,8 +448,12 @@ internal object ReadingExchange {
                     else {
                         val key = mark.page to mark.sourceOffset
                         val existing = mapped[key]
-                        if (existing?.note.isNullOrEmpty()) mapped[key] = mark.copy(note = note,
-                            bookmarked = existing?.bookmarked == true)
+                        // Different serialized positions can resolve to the same source anchor.
+                        if (existing?.note.isNullOrEmpty()) {
+                            mapped[key] = mark.copy(note = note, bookmarked = existing?.bookmarked == true)
+                        } else if (existing.note != note) {
+                            noteConflicts++
+                        }
                     }
                 }
                 val ocr = mutableMapOf<Int, String>()
@@ -475,7 +481,7 @@ internal object ReadingExchange {
         }
         val manualOrder = manualRows.filter { it.second in matchedIDs }.sortedBy { it.third }
             .groupBy({ it.first }, { it.second })
-        return Plan(matched, missing, unmapped, changes, shelves, manualOrder, goalDays, goalSettings, shelfDisplay, readerDisplay)
+        return Plan(matched, missing, unmapped, changes, shelves, manualOrder, goalDays, goalSettings, shelfDisplay, readerDisplay, noteConflicts)
     }
 
     fun export(library: Library, goals: ReadingGoals? = null, zone: ZoneId = ZoneId.systemDefault(),
