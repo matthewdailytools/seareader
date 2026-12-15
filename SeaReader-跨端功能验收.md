@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 阅读数据导出范围
+
+中英日对话框说明文件包含私人笔记与书签位置，不含原书和单独设置的书签名称。手机模拟器运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --epub-system-exchange-only`，首轮安装后 ADB 连接关闭。仅对此错误在同一模拟器上重连一次，仍检查 UID。单独模拟重连成功、权限拒绝和非 root 三项结果符合预期。实际复跑无需重试，检查原生提示、导入取消、错误文件拒绝、重复合并、冷启动、位置与书签和 Windows v1 导出均通过。Release APK SHA-256 为 `50caff9bf6b14fcc8be390cb039a667ec310f240efbf94dd7d307338c091e63b`。
+
 ## 2026-12-16 iOS 阅读数据导出范围
 
 中英日界面说明 JSON 会包含私人笔记、保留书签位置，不含原书和独立书签名称。Windows v1 的书签行只包含 ID、书籍 ID、位置和创建时间，未改变文件协议。三份资源通过 plutil。iPhone 16 Pro 模拟器运行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --epub-exchange-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 通过。中文原生界面进入交换页时核对私人笔记与书签名称提示，取消导入、重复合并、重开和导出均通过。可执行文件 SHA-256 为 `ed97e4c9d2c8a44164ecc1135b69ee5043f605512d870570c0fb0b295d547bc0`。

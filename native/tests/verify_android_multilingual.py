@@ -541,7 +541,14 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
 
 def verify_epub_system_exchange(adb, work, exchange_output=None):
     ui = AndroidUI(adb)
-    run(*adb, "root", timeout=15)
+    try:
+        run(*adb, "root", timeout=15, stderr=subprocess.PIPE, text=True)
+    except subprocess.CalledProcessError as error:
+        if "unable to connect for root: closed" not in error.stderr:
+            raise RuntimeError(error.stderr.strip()) from error
+        print("ADB closed the root request after install, reconnecting to the same emulator", flush=True)
+        run(*adb, "wait-for-device", timeout=30)
+        run(*adb, "root", timeout=15)
     run(*adb, "wait-for-device", timeout=30)
     if not ui.shell("id").startswith("uid=0"):
         raise RuntimeError("The isolated emulator must support reading the Release database")
@@ -588,6 +595,9 @@ def verify_epub_system_exchange(adb, work, exchange_output=None):
         ui.launch()
         ui.button("Settings", "设置")
         ui.button("Reading Data Transfer", "阅读数据交换")
+        ui.wait_for(lambda node: any(
+            ("personal notes" in label and "custom bookmark names" in label)
+            or ("私人笔记" in label and "书签名称" in label) for label in ui.labels(node)))
 
     def open_exchange_file(filename):
         open_exchange_settings()
