@@ -31,6 +31,7 @@
     <string name="ok">好</string>
     <string name="back">返回</string>
     <string name="return_to_origin">返回原位</string>
+    <string name="forward_to_destination">回到跳转位置</string>
     <string name="reading_tools">阅读工具</string>
     <string name="reader_more">更多</string>
     <string name="reader_book_update_failed">无法更新书籍</string>

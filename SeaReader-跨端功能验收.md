@@ -8285,3 +8285,11 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 全新 Pixel 6 Android 15 AVD，用 `1a4e9533` 加两个 Android 账号节点的代码，复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-offline-sign-out-only` 对应的 Release 仪器流程。401 时将凭据目录设为只读，确认隐藏资料，写入摘要，恢复权限后仅清本机。409 时同时阻断偏好读写，重建面板仍不展示旧资料。替换新会话再清理旧记录，新凭据仍在。两条拒绝路径各仅发出最初的一次受控请求，未重用失效会话。
 - 若连偏好写入也被系统拒绝，摘要只在当前应用进程内有效。未验证这种情况下进程被系统终止后的行为。未向线上账号发送请求。
 - Release APK `0db41d9688810508779b184889ddbe8c91d8960a38a9e583332de3ecaf48aa2d`，临签 `c83ded68f29fded154389bdddeaf7ff818f19788190bb3b6f2fc3b0208c984cd`，仪器包 `f1af8df4aec04f35c567720d5d01ca5736cf90974108ad175b901407c189a2cc`。16 KiB 对齐和完整离线退出专项通过，AVD、临时安装包及测试数据已回收。
+
+### Android 阅读器双向历史、跨书隔离与最终合并构建（2026-12-15）
+
+- 为手机和平板加入「回到跳转位置」，与「返回原位」共用 32 条记录。支持 Alt+Page Up 和 Alt+Page Down，输入文字时不拦截。重新跳转会截断旧分支，关闭查找会消除两侧的临时选区，保留原有书签和标注。系统重建和切换 TXT 编码时保留历史游标。
+- 在独立 Android 15 Pixel 6 API 35 AVD 用同一临签应用跑完三个专项 3／3。未签名 Release APK `cfa5708ed411b19d9a9b68f60ec528ff393bd0d070f44c0feacc2c8bcd27b942`，临签应用 `2750c777e14a446fe2bc17cfd5085318398c33d76f3312d51236f34ce707fd0d`。入口为 `python3 -B native/tests/verify_android_multilingual.py --device phone` 后追加下列单项模式。
+- `--pdf-find-step-only` 通过 250／251 跨批次、跨页、255 到 OCR 命中、精确矩形、Activity 重建后前进、草稿和清除。另用 `--epub-printed-find-only` 验证日文竖排 NCX 原文锚点、同页固定版式放大视口 0.8 → 0.2 → 0.8 → 0.2 → 0.8。两项使用仪器 `6b1e28313cf0f7277b9668913334faa09b407d62369e6ad569fc7c31d6149ac3`。
+- `--reader-find-continuity-only` 首次跨书误触同前缀的 Library Appearance，改用精确的 Library 导航按钮，等书架布局完成再移到书目行。仅重编仪器为 `746620e166b0084fc30da35901bf172be02ee337152f8f81cebcf838bead7f5a`。一次启动未获窗口焦点而超时，同包在新 AVD 复验通过。覆盖 TXT 两次往返、32 条上限、UTF-8 重映射、换书后查找和双向历史清空、EPUB 第 250／251 项、触摸与模拟键盘事件、清除查找不重绘高亮及新目标舍弃前进分支。
+- 阅读器和账户专项分别在独立源码副本实测。全部 Android 更改合并后，执行 `python3 -B native/android/check.py --no-parallel --max-workers=2 --console=plain -PseaReaderTestBuildType=release :app:verifyReleaseApkAlignment :app:assembleReleaseAndroidTest`，74 项任务执行成功，Release、仪器包和 16 KiB 对齐均通过。合并构建前后八个源文件与资源文件逐一核对未变。此合并包未重复运行全部设备用例。

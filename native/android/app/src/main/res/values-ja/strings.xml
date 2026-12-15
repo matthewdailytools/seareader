@@ -31,6 +31,7 @@
     <string name="ok">OK</string>
     <string name="back">戻る</string>
     <string name="return_to_origin">元の位置に戻る</string>
+    <string name="forward_to_destination">移動先に進む</string>
     <string name="reading_tools">読書ツール</string>
     <string name="reader_more">その他</string>
     <string name="reader_book_update_failed">書籍を更新できませんでした</string>

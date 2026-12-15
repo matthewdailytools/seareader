@@ -36,7 +36,7 @@ internal class ReaderFindBatch(val page: ReaderFindPage, val matches: ReaderFind
 internal class RetainedPdfFind(
     val book: String?, val preview: Long?, val pages: Int, val draft: String,
     val queryId: Long, val term: String, val recognized: Map<Int, String>,
-    val occurrence: ReaderFindOccurrence?, val hit: AndroidPdfSearch.Hit?, val history: List<ReaderOrigin>,
+    val occurrence: ReaderFindOccurrence?, val hit: AndroidPdfSearch.Hit?, val history: ReaderJumpHistory,
     val batches: List<Batch>
 ) {
     class Batch(val page: ReaderFindPage, val matches: ReaderFindMatches, val selected: Int,

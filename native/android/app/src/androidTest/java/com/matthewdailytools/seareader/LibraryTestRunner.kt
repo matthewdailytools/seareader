@@ -6271,11 +6271,12 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun sendReaderShortcut(activity: Activity, code: Int, shift: Boolean = false, repeat: Boolean = false,
-                                   control: Boolean = false) {
+                                   control: Boolean = false, alt: Boolean = false) {
         waitForReaderView(activity, "focused reader for native keyboard event") { activity.takeIf { it.hasWindowFocus() } }
         val time = SystemClock.uptimeMillis()
         val modifiers = (if (control) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0) or
-            (if (shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+            (if (shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0) or
+            (if (alt) KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON else 0)
         fun event(action: Int, count: Int) = KeyEvent(time, SystemClock.uptimeMillis(), action, code,
             count, modifiers, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
         check(uiAutomation.injectInputEvent(event(KeyEvent.ACTION_DOWN, 0), true))
@@ -6284,7 +6285,39 @@ class LibraryTestRunner : Instrumentation() {
         waitForIdleSync()
     }
 
+    private fun tapJumpControl(activity: Activity, forward: Boolean) {
+        val label = activity.getString(if (forward) R.string.forward_to_destination else R.string.return_to_origin)
+        val button = waitForAccessibilityNode(label) {
+            it.isVisibleToUser && it.isClickable && it.isEnabled &&
+                (it.text?.toString() == label || it.contentDescription?.toString() == label)
+        }
+        val bounds = Rect().also(button::getBoundsInScreen)
+        check(!bounds.isEmpty)
+        tapReaderScreenPoint(bounds.centerX(), bounds.centerY())
+        waitForIdleSync()
+    }
+
+    private fun expectNoJumpControl(activity: Activity, forward: Boolean) {
+        val label = activity.getString(if (forward) R.string.forward_to_destination else R.string.return_to_origin)
+        runOnMainSync {
+            val views = ArrayList<View>()
+            activity.window.decorView.findViewsWithText(views, label,
+                View.FIND_VIEWS_WITH_TEXT or View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+            check(views.none { it.isShown }) { "Stale jump control: $label" }
+        }
+    }
+
     private fun verifyReaderFindContinuity(): String {
+        var history = ReaderJumpHistory()
+        repeat(35) { history = history.recording(ReaderOrigin(it, it * 10)) }
+        check(history.points.size == 32 && history.points.first().page == 3)
+        for (page in 35 downTo 4) {
+            check(history.target(false)?.page == page - 1)
+            history = history.moving(false, ReaderOrigin(page, page * 10))
+        }
+        check(!history.canReturn && history.target(true)?.sourceOffset == 40)
+        history = history.moving(true, ReaderOrigin(3, 30)).recording(ReaderOrigin(4, 41))
+        check(!history.canAdvance && history.target(false)?.sourceOffset == 41)
         val name = "Find Continuity QA"
         val otherName = "Find Continuity Other"
         val opening = "The original reading position."
@@ -6347,6 +6380,16 @@ class LibraryTestRunner : Instrumentation() {
                 multilingualText(activity, firstHit)
                 clickMultilingualControl(activity, R.string.return_to_origin)
                 multilingualText(activity, opening)
+                expectNoJumpControl(activity, forward = false)
+                tapJumpControl(activity, forward = true)
+                multilingualText(activity, firstHit)
+                tapJumpControl(activity, forward = true)
+                multilingualText(activity, secondHit)
+                expectNoJumpControl(activity, forward = true)
+                tapJumpControl(activity, forward = false)
+                multilingualText(activity, firstHit)
+                tapJumpControl(activity, forward = false)
+                multilingualText(activity, opening)
 
                 openMultilingualSearch(activity)
                 waitForAccessibilityNode(activity.getString(R.string.clear_search)) {
@@ -6373,6 +6416,10 @@ class LibraryTestRunner : Instrumentation() {
                         .textEncodingOverride == TextEncoding.UTF8.name }
                 }
                 multilingualText(activity, opening)
+                tapJumpControl(activity, forward = true)
+                multilingualText(activity, firstHit)
+                tapJumpControl(activity, forward = false)
+                multilingualText(activity, opening)
                 openMultilingualSearch(activity)
                 expectQuery("")
                 check(!hasSavedResults())
@@ -6382,19 +6429,34 @@ class LibraryTestRunner : Instrumentation() {
 
                 clickMultilingualControl(activity, R.string.back)
                 clickMultilingualControl(activity, R.string.back)
-                clickMultilingualControl(activity, R.string.library)
+                // The compact home toolbar also contains "Library Appearance".
+                // A prefix match opens that dialog instead of the Library tab.
+                val tab = activity.getString(R.string.library)
+                val navigation = waitForAccessibilityNode(tab) {
+                    it.isClickable && it.isVisibleToUser && it.text?.toString() == tab
+                }
+                check(navigation.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                val shelf = waitForReaderView(activity, "populated library after leaving the first book") { view ->
+                    (view as? android.widget.ListView)?.takeIf {
+                        it.isLaidOut && it.headerViewsCount > 0 && it.count > it.headerViewsCount && activity.hasWindowFocus()
+                    }
+                }
+                runOnMainSync { shelf.setSelectionFromTop(shelf.headerViewsCount, 0) }
                 val card = waitForAccessibilityNode(otherName) {
                     it.isVisibleToUser && it.isClickable && it.contentDescription?.startsWith(otherName) == true
                 }
                 check(card.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 multilingualText(activity, "Another book opens here.")
+                expectNoJumpControl(activity, forward = false)
+                expectNoJumpControl(activity, forward = true)
                 openMultilingualSearch(activity)
                 expectQuery("")
                 check(!hasSavedResults())
                 find(R.string.cancel)
             }
             return "PASS: Android Find restored the second batch and selected hit, preserved two source returns, " +
-                "retained an unsubmitted draft and cleared search on user request, encoding change and book change"
+                "retained an unsubmitted draft and cleared search on user request, encoding change and book change\n" +
+                "PASS: 32 shared jump slots, TXT two-way history, UTF-8 remap and book isolation"
         } finally {
             library.writableDatabase.delete("books", "id = ?", arrayOf(other.id))
             library.file(other).delete()
@@ -6547,6 +6609,12 @@ class LibraryTestRunner : Instrumentation() {
                     tapReaderMatch(activity, -1)
                     expect(250, checkList = true)
                     backTo(251)
+                    recreate()
+                    expect(251, checkList = true)
+                    tapJumpControl(activity, forward = true)
+                    expect(250, checkList = true)
+                    expectNoJumpControl(activity, forward = true)
+                    backTo(251)
                     backTo(250)
                     backTo(null)
 
@@ -6554,6 +6622,7 @@ class LibraryTestRunner : Instrumentation() {
                     scrollResultsTo(0)
                     check(result(1).performAction(AccessibilityNodeInfo.ACTION_CLICK))
                     expect(1)
+                    expectNoJumpControl(activity, forward = true)
                     sendReaderShortcut(activity, KeyEvent.KEYCODE_F3)
                     expect(2)
                     sendReaderShortcut(activity, KeyEvent.KEYCODE_F3, shift = true)
@@ -6571,6 +6640,9 @@ class LibraryTestRunner : Instrumentation() {
                     tapReaderMatch(activity, -1)
                     expect(255, checkList = true)
                     backTo(256)
+                    backTo(255)
+                    tapJumpControl(activity, forward = true)
+                    expect(256, checkList = true)
                     backTo(255)
                     backTo(1)
                     enterMultilingualSearch(activity, "queryX")
@@ -6617,7 +6689,8 @@ class LibraryTestRunner : Instrumentation() {
                 check(library.recognizedPages(bookId) == recognized && library.file(book).readBytes().contentEquals(fixture))
             }
         }
-        return "PASS: Android PDF adjacent matches 250↔251, F3/Shift+F3 1↔2, 255↔OCR, exact paint, recreation, drafts, clear and new query history"
+        return "PASS: Android PDF adjacent matches 250↔251, F3/Shift+F3 1↔2, 255↔OCR, exact paint, recreation, drafts, clear and new query history\n" +
+            "PASS: PDF forward after recreation restores the selected hit, exact rectangles and OCR destination"
     }
 
     private inner class PrintedFindUi(val activity: Activity, val epub: Epub) {
@@ -6828,6 +6901,11 @@ class LibraryTestRunner : Instrumentation() {
             checkAnchor(1)
             back()
             library.exact(book)
+            tapJumpControl(activity, forward = true)
+            checkAnchor(1)
+            tapJumpControl(activity, forward = true)
+            checkAnchor(0)
+            expectNoJumpControl(activity, forward = true)
         }
         edition("printed-find-fixed", "Fixed Tide Ledger") { library, book ->
             val entries = epub.printedPages
@@ -6852,12 +6930,16 @@ class LibraryTestRunner : Instrumentation() {
             fixedCenter(.2f)
             back()
             fixedCenter(.8f)
+            tapJumpControl(activity, forward = true)
+            fixedCenter(.2f)
+            back()
+            fixedCenter(.8f)
             back()
             multilingualFolio(activity, 1)
             library.exact(book)
         }
         return "PASS: Android EPUB printed Find distinguishes original labels, screen pages and text, exact case and whitespace, " +
-            "out-of-layout labels and cancellation, repeat titles, vertical NCX and zoomed fixed fragments with return history"
+            "out-of-layout labels and cancellation, repeat titles, vertical NCX and zoomed fixed fragments with return and forward history"
     }
 
     private fun verifyReflowAdjacentFind(): String {
@@ -6905,14 +6987,17 @@ class LibraryTestRunner : Instrumentation() {
                 val label = waitForAccessibilityNode(caption) { it.isVisibleToUser && it.text?.endsWith(" · $caption") == true }
                 return generateSequence(label) { it.parent }.first { it.isClickable }
             }
-            fun checkMatch(number: Int) {
+            fun checkMatch(number: Int, painted: Boolean = true) {
                 val label = passage(number)
-                waitForReaderView(activity, "painted native match for $label") { view ->
-                    val text = (view as? TextView)?.text as? android.text.Spanned ?: return@waitForReaderView null
+                waitForReaderView(activity, "native match for $label painted=$painted") { view ->
+                    val text = (view as? TextView)?.text ?: return@waitForReaderView null
                     val start = text.indexOf(label)
                     if (start < 0 || !activity.hasWindowFocus()) return@waitForReaderView null
-                    val marks = text.getSpans(start, start + term.length, android.text.style.UnderlineSpan::class.java)
-                    Unit.takeIf { marks.any { text.getSpanStart(it) == start && text.getSpanEnd(it) == start + term.length } }
+                    val visible = text is android.text.Spanned &&
+                        text.getSpans(start, start + term.length, android.text.style.UnderlineSpan::class.java).any {
+                            text.getSpanStart(it) == start && text.getSpanEnd(it) == start + term.length
+                        }
+                    Unit.takeIf { visible == painted }
                 }
                 val hit = expected[if (number <= 250) number - 1 else number]
                 Library(targetContext).use { library ->
@@ -6944,12 +7029,27 @@ class LibraryTestRunner : Instrumentation() {
             checkMatch(250)
             click(R.string.return_to_origin)
             multilingualText(activity, opening)
+            expectNoJumpControl(activity, forward = false)
+            tapJumpControl(activity, forward = true)
+            checkMatch(250)
+            sendReaderShortcut(activity, KeyEvent.KEYCODE_PAGE_DOWN, repeat = true, alt = true)
+            checkMatch(251)
+            tapJumpControl(activity, forward = true)
+            checkMatch(250)
+            expectNoJumpControl(activity, forward = true)
+            sendReaderShortcut(activity, KeyEvent.KEYCODE_PAGE_UP, repeat = true, alt = true)
+            checkMatch(251)
+            tapJumpControl(activity, forward = false)
+            checkMatch(250)
+            tapJumpControl(activity, forward = false)
+            multilingualText(activity, opening)
             openMultilingualSearch(activity)
             click(R.string.search_results)
             click(R.string.more_search_results)
             val ocr = generateSequence(entry(ocrMarker)) { it.parent }.first { it.isClickable }
             check(ocr.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             multilingualText(activity, ocrSource)
+            expectNoJumpControl(activity, forward = true)
             fun absent() = check(listOf(R.string.previous_search_match, R.string.next_search_match).none { resource ->
                 uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(activity.getString(resource)).orEmpty().any { it.isVisibleToUser }
             })
@@ -6968,12 +7068,19 @@ class LibraryTestRunner : Instrumentation() {
             waitForAccessibilityNode(activity.getString(R.string.no_matches)) { it.isVisibleToUser }
             click(R.string.ok)
             absent()
+            checkMatch(1, painted = false)
+            tapJumpControl(activity, forward = false)
+            multilingualText(activity, opening)
+            tapJumpControl(activity, forward = true)
+            checkMatch(1, painted = false)
+            absent()
             Library(targetContext).use { library ->
                 val book = library.books().single { it.id == bookId }
                 check(library.file(book).readBytes().contentEquals(fixture))
             }
         }
-        return "PASS: Native reflow EPUB match touch steps 250↔251 across batches skip available OCR; exact paint, selected row, history and query reset"
+        return "PASS: Native reflow EPUB match touch steps 250↔251 across batches skip available OCR; exact paint, selected row, history and query reset\n" +
+            "PASS: three jumps each way, touch and Alt+PageUp/Down, exact source ranges, new OCR branch discards forward history"
     }
 
     private fun verifyOcrFindInvalidation(): String {

@@ -31,6 +31,7 @@
     <string name="ok">OK</string>
     <string name="back">Back</string>
     <string name="return_to_origin">Return to Previous Location</string>
+    <string name="forward_to_destination">Return to Jump Destination</string>
     <string name="reading_tools">Reading Tools</string>
     <string name="reader_more">More</string>
     <string name="reader_book_update_failed">Could not update the book</string>

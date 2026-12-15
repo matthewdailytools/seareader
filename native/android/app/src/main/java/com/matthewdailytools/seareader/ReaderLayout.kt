@@ -79,6 +79,25 @@ internal data class ReaderOrigin(
         continuousOffset?.takeIf { continuousWidth == width && continuousTypography == typography }
 }
 
+// The current viewport is live. Points before the cursor are behind it and the
+// rest are ahead. Both directions share the same bounded saved-state budget.
+internal data class ReaderJumpHistory(val points: List<ReaderOrigin> = emptyList(), val cursor: Int = points.size) {
+    val canReturn get() = cursor > 0
+    val canAdvance get() = cursor < points.size
+
+    fun recording(current: ReaderOrigin) = ReaderJumpHistory((points.take(cursor) + current).takeLast(CAPACITY))
+
+    private fun index(forward: Boolean) = if (forward) cursor else cursor - 1
+    fun target(forward: Boolean) = points.getOrNull(index(forward))
+
+    fun moving(forward: Boolean, current: ReaderOrigin): ReaderJumpHistory {
+        val slot = index(forward)
+        return ReaderJumpHistory(points.toMutableList().apply { this[slot] = current }, if (forward) cursor + 1 else cursor - 1)
+    }
+
+    companion object { const val CAPACITY = 32 }
+}
+
 internal data class PagedTextScroll(val y: Int, val width: Int, val typography: String) {
     fun offsetForLayout(width: Int, typography: String): Int? =
         y.takeIf { this.width == width && this.typography == typography }

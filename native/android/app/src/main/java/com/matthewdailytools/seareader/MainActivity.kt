@@ -105,7 +105,7 @@ class MainActivity : Activity() {
     private class EncodingSwitch {
         val finished = CountDownLatch(1)
         var preserveForRestore = false
-        var mappedOrigins: List<ReaderOrigin>? = null
+        var mappedOrigins: ReaderJumpHistory? = null
     }
 
     private data class Palette(
@@ -266,7 +266,7 @@ class MainActivity : Activity() {
     private var readerFindStep: Future<*>? = null
     private var readerFindControls: LinearLayout? = null
     private var readerFindSelectionMode: ActionMode? = null
-    private val jumpHistory = ArrayDeque<ReaderOrigin>()
+    private var jumpHistory = ReaderJumpHistory()
     private var readerBody: View? = null
     private var readerUiMode = Configuration.UI_MODE_TYPE_UNDEFINED
     private var restoringReaderTextFocus: Pair<String, String>? = null
@@ -678,6 +678,7 @@ class MainActivity : Activity() {
         }
         val historyPages = state?.getIntArray("jumpHistoryPages") ?: intArrayOf()
         val historyOffsets = state?.getIntArray("jumpHistoryOffsets") ?: intArrayOf()
+        val historyPoints = mutableListOf<ReaderOrigin>()
         if (historyPages.size == historyOffsets.size) {
             historyPages.indices.forEach { index ->
                 val fixedOrigin = FixedReaderViewport.restore(state?.getBundle("jumpFixedViewport$index"))
@@ -685,14 +686,17 @@ class MainActivity : Activity() {
                 val origin = restored ?: ReaderOrigin(historyPages[index], historyOffsets[index].takeIf { it >= 0 },
                     pdfHit = restorePdfMatch(state?.getBundle("jumpPdfMatch$index")), fixedViewport = fixedOrigin,
                     continuousFraction = state?.getFloat("jumpContinuousFraction$index", -1f)?.takeIf { it in 0f..1f })
-                jumpHistory.add(origin.copy(textMatch = restoreTextMatch(state?.getBundle("jumpTextMatch$index"))))
+                historyPoints.add(origin.copy(textMatch = restoreTextMatch(state?.getBundle("jumpTextMatch$index"))))
             }
         }
         checkpoint?.optJSONArray("history")?.let { history ->
-            for (index in maxOf(0, history.length() - 32) until history.length()) {
-                history.optJSONObject(index)?.let(::restoreOriginCheckpoint)?.let(jumpHistory::addLast)
+            for (index in maxOf(0, history.length() - ReaderJumpHistory.CAPACITY) until history.length()) {
+                history.optJSONObject(index)?.let(::restoreOriginCheckpoint)?.let(historyPoints::add)
             }
         }
+        val cursor = state?.getInt("jumpCursor", historyPoints.size)
+            ?: checkpoint?.optInt("jumpCursor", historyPoints.size) ?: historyPoints.size
+        jumpHistory = ReaderJumpHistory(historyPoints, cursor.coerceIn(0, historyPoints.size))
         val restoredTools = state?.getBoolean("readerTools") ?: checkpoint?.optBoolean("tools") ?: false
         dockedContents = state?.getBoolean("readerContents") ?: checkpoint?.optBoolean("contents") ?: false
         directoryViewport = state?.getIntArray("readerDirectoryViewport")?.takeIf { it.size == 2 }
@@ -911,9 +915,10 @@ class MainActivity : Activity() {
                 putInt("queueY", preview.queueY)
             })
         }
-        out.putIntArray("jumpHistoryPages", jumpHistory.map { it.page }.toIntArray())
-        out.putIntArray("jumpHistoryOffsets", jumpHistory.map { it.sourceOffset ?: -1 }.toIntArray())
-        jumpHistory.forEachIndexed { index, origin ->
+        out.putInt("jumpCursor", jumpHistory.cursor)
+        out.putIntArray("jumpHistoryPages", jumpHistory.points.map { it.page }.toIntArray())
+        out.putIntArray("jumpHistoryOffsets", jumpHistory.points.map { it.sourceOffset ?: -1 }.toIntArray())
+        jumpHistory.points.forEachIndexed { index, origin ->
             out.putString("jumpOrigin$index", origin.saveCheckpoint().toString())
             origin.textMatch.saveTextMatch()?.let { out.putBundle("jumpTextMatch$index", it) }
         }
@@ -1110,6 +1115,14 @@ class MainActivity : Activity() {
                 stepReaderFind(if (event.isShiftPressed) -1 else 1)
             }
             return true
+        }
+        if ((event.keyCode == KeyEvent.KEYCODE_PAGE_UP || event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN) &&
+            event.hasModifiers(KeyEvent.META_ALT_ON) && currentFocus !is EditText && hasWindowFocus()) {
+            val forward = event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN
+            if (jumpHistory.target(forward) != null) {
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) revisitJump(forward)
+                return true
+            }
         }
         if (!event.hasNoModifiers() || currentFocus is EditText) return super.dispatchKeyEvent(event)
         when (event.keyCode) {
@@ -3768,7 +3781,7 @@ class MainActivity : Activity() {
                 runCatching { actions[index].second() }.onSuccess {
                     reload()
                     if (restart) {
-                        jumpHistory.clear()
+                        jumpHistory = ReaderJumpHistory()
                         pdfSearchHit = null
                         fixedZoom = 1f
                         recordPage(0)
@@ -3777,7 +3790,7 @@ class MainActivity : Activity() {
                         val opened = document ?: return@onSuccess
                         val restored = books.firstOrNull { it.id == book.id } ?: return@onSuccess
                         current = restored
-                        jumpHistory.clear()
+                        jumpHistory = ReaderJumpHistory()
                         pdfSearchHit = null
                         page = (restored.sourceOffset?.let(opened::pageAtOffset) ?: restored.page)
                             .coerceIn(0, opened.pageCount - 1)
@@ -3989,7 +4002,7 @@ class MainActivity : Activity() {
         fixedZoom = 1f
         dockedContents = false
         directoryViewport = null
-        jumpHistory.clear()
+        jumpHistory = ReaderJumpHistory()
     }
 
     private fun openReader(title: String, book: Book?, restoredViewport: ShelfViewport? = null,
@@ -4083,10 +4096,7 @@ class MainActivity : Activity() {
                     shelfItems = emptyList()
                     current = readerBook
                     if (book != null && encodingSwitch != null && encodingSwitches.remove(book.id, encodingSwitch)) {
-                        encodingSwitch.mappedOrigins?.let {
-                            jumpHistory.clear()
-                            jumpHistory.addAll(it)
-                        }
+                        encodingSwitch.mappedOrigins?.let { jumpHistory = it }
                     }
                     previewTitle = if (book == null) title else null
                     previewFile = temporary
@@ -4244,7 +4254,8 @@ class MainActivity : Activity() {
             .put("tools", tools)
             .put("contents", dockedContents)
             .put("zoom", fixedZoom.toDouble())
-            .put("history", JSONArray(jumpHistory.map { it.saveCheckpoint() }))
+            .put("history", JSONArray(jumpHistory.points.map { it.saveCheckpoint() }))
+            .put("jumpCursor", jumpHistory.cursor)
         if (preview != null && queue == null) {
             val path = catalogPath()
             if (path.isNotEmpty()) checkpoint.put("catalog", JSONArray(path.map { it.previewCheckpoint() }))
@@ -4407,7 +4418,7 @@ class MainActivity : Activity() {
         dockedContents = false
         directoryViewport = null
         readerSwipe = null
-        jumpHistory.clear()
+        jumpHistory = ReaderJumpHistory()
         current = null
         sampleReading()
         reload()
@@ -4451,8 +4462,8 @@ class MainActivity : Activity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val header = row().apply {
-            fun action(title: String, icon: Int, onClick: () -> Unit) {
-                if (compactChrome) {
+            fun action(title: String, icon: Int, compact: Boolean = compactChrome, onClick: () -> Unit) {
+                if (compact) {
                     addView(readerIcon(title, icon, onClick), LinearLayout.LayoutParams(dp(48), dp(48)))
                 } else {
                     addView(button(title, onClick))
@@ -4461,8 +4472,12 @@ class MainActivity : Activity() {
             action(getString(R.string.back), R.drawable.ic_reader_back) { handleBack() }
             if (compactChrome) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 0, 1f))
             else addView(titleView, LinearLayout.LayoutParams(0, dp(48), 1f))
-            if (jumpHistory.isNotEmpty()) {
-                action(getString(R.string.return_to_origin), R.drawable.ic_reader_return, ::returnToOrigin)
+            val compactHistory = configuration.screenWidthDp < 840 || configuration.fontScale > 1.15f
+            if (jumpHistory.canReturn) {
+                action(getString(R.string.return_to_origin), R.drawable.ic_reader_return, compactHistory) { revisitJump(false) }
+            }
+            if (jumpHistory.canAdvance) {
+                action(getString(R.string.forward_to_destination), R.drawable.ic_reader_forward, compactHistory) { revisitJump(true) }
             }
             if (previewFile != null) {
                 addView(readerIcon(getString(R.string.add_to_library), android.R.drawable.ic_input_add, ::addPreviewToLibrary),
@@ -7218,12 +7233,9 @@ class MainActivity : Activity() {
             }
             return
         }
-        if (jumpHistory.size == 32) jumpHistory.removeFirst()
-        val fixedViewport = captureFixedViewport()
-        val continuous = if (fixedViewport == null) captureContinuousViewport() else null
-        val pagedOrigin = if (fixedViewport == null && continuous == null) capturePagedTextViewport(doc) else null
-        val origin = continuous ?: pagedOrigin ?: ReaderOrigin(page, readerSourceOffset, fixedViewport = fixedViewport)
-        jumpHistory.addLast(origin.copy(pdfHit = pdfSearchHit, textMatch = textSearchMatch, findOccurrence = readerFindOccurrence))
+        val origin = captureJumpOrigin(doc)
+        jumpHistory = jumpHistory.recording(origin)
+        val fixedViewport = origin.fixedViewport
         val destination = fixedPosition?.let { position ->
             val previousCenter = fixedViewport?.centers?.get(target)
             val center = PointF(position.x ?: previousCenter?.x ?: .5f, position.y ?: previousCenter?.y ?: .5f)
@@ -7262,11 +7274,19 @@ class MainActivity : Activity() {
         return ((list.paddingTop - firstPage.top).toFloat() / firstPage.height).coerceIn(0f, 1f)
     }
 
-    private fun returnToOrigin() {
+    private fun captureJumpOrigin(doc: NativeDocument): ReaderOrigin {
+        val fixed = captureFixedViewport()
+        val text = if (fixed == null) captureContinuousViewport() ?: capturePagedTextViewport(doc) else null
+        val origin = text ?: ReaderOrigin(page, readerSourceOffset, fixedViewport = fixed)
+        return origin.copy(pdfHit = pdfSearchHit, textMatch = textSearchMatch, findOccurrence = readerFindOccurrence)
+    }
+
+    private fun revisitJump(forward: Boolean) {
         val doc = document ?: return
-        val origin = jumpHistory.removeLastOrNull() ?: return
+        val origin = jumpHistory.target(forward) ?: return
         val target = origin.sourceOffset?.let(doc::pageAtOffset) ?: origin.page
         if (target !in 0 until doc.pageCount) return
+        jumpHistory = jumpHistory.moving(forward, captureJumpOrigin(doc))
         pdfSearchHit = origin.pdfHit
         textSearchMatch = origin.textMatch
         readerFindOccurrence = origin.findOccurrence
@@ -8628,7 +8648,7 @@ class MainActivity : Activity() {
                         results = null
                         query = null
                     }
-                    clearPdfFindMatches()
+                    clearReaderFindMatches()
                     cancelReaderFindStep()
                 }
                 clear.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
@@ -8719,7 +8739,7 @@ class MainActivity : Activity() {
         val session = readerFind?.takeIf { it.document === document && it.document.pdfSource != null } ?: return null
         val query = session.query ?: return null
         return RetainedPdfFind(current?.id, previewResume?.id, session.document.pageCount, session.draft,
-            query.id, query.term, query.recognized, readerFindOccurrence, pdfSearchHit, jumpHistory.toList(),
+            query.id, query.term, query.recognized, readerFindOccurrence, pdfSearchHit, jumpHistory,
             query.batches.values.map { batch ->
                 val rows = batch.results
                 RetainedPdfFind.Batch(batch.page, batch.matches, rows.selected, rows.firstVisible, rows.top, rows === session.results)
@@ -8744,21 +8764,23 @@ class MainActivity : Activity() {
         }
         readerFindOccurrence = saved.occurrence
         pdfSearchHit = saved.hit
-        jumpHistory.clear()
-        jumpHistory.addAll(saved.history)
+        jumpHistory = saved.history
     }
 
-    private fun clearPdfFindMatches() {
-        if (document?.pdfSource == null) return
+    private fun clearReaderFindMatches() {
         // A saved preview can contain a search rectangle without a live result row.
-        // Keep every return location, including separate jumps to user annotations.
-        for (index in jumpHistory.indices) {
-            val origin = jumpHistory[index]
-            if (origin.pdfHit?.annotation == false || origin.findOccurrence != null) {
-                jumpHistory[index] = origin.copy(pdfHit = null, findOccurrence = null)
-            }
-        }
+        // Keep locations in both directions, including separate jumps to user annotations.
+        jumpHistory = jumpHistory.copy(points = jumpHistory.points.map { origin ->
+            if (origin.pdfHit?.annotation == false || origin.findOccurrence != null || origin.textMatch.isNotEmpty()) {
+                origin.copy(pdfHit = origin.pdfHit?.takeIf { it.annotation }, textMatch = emptyList(), findOccurrence = null)
+            } else origin
+        })
         readerFindOccurrence = null
+        if (textSearchMatch.isNotEmpty()) {
+            textSearchMatch = emptyList()
+            pendingFixedSearchFocus = null
+            refreshReaderLayout()
+        }
         val hit = pdfSearchHit?.takeUnless { it.annotation } ?: return
         pdfSearchHit = null
         val host = (readerBody as? FrameLayout)?.getChildAt(0) as? ViewGroup ?: return
@@ -8778,7 +8800,7 @@ class MainActivity : Activity() {
             ++readerFindSequence, term, current?.let { library.recognizedPages(it.id) }.orEmpty(),
             canRenderFixedEpub(doc), doc.pdfSource
         ).also {
-            clearPdfFindMatches()
+            clearReaderFindMatches()
             session.query = it
             updateReaderFindControls()
         }
@@ -8804,7 +8826,7 @@ class MainActivity : Activity() {
         val clear = readerIcon(getString(R.string.clear_search), android.R.drawable.ic_menu_close_clear_cancel) {
             session.results = null
             session.query = null
-            clearPdfFindMatches()
+            clearReaderFindMatches()
             updateReaderFindControls()
             input.requestFocus()
             input.text.clear()
@@ -9366,7 +9388,7 @@ class MainActivity : Activity() {
                 val choice = options[index]
                 if (choice == selected || encodingChanging) return@setSingleChoiceItems
                 val offset = captureContinuousViewport()?.sourceOffset ?: readerSourceOffset ?: previous.sourceOffset(page) ?: 0
-                val origins = jumpHistory.toList()
+                val origins = jumpHistory
                 val stored = choice.name.takeUnless { choice == TextEncoding.AUTOMATIC }
                 encodingChanging = true
                 val encodingSwitch = book?.id?.let { id -> EncodingSwitch().also { encodingSwitches[id] = it } }
@@ -9382,11 +9404,11 @@ class MainActivity : Activity() {
                         try {
                             val anchor = replacement.remapTextOffset(previous, offset)
                             val newPage = replacement.pageAtOffset(anchor) ?: 0
-                            val mappedOrigins = origins.map { origin ->
+                            val mappedOrigins = origins.copy(points = origins.points.map { origin ->
                                 val original = origin.sourceOffset ?: previous.sourceOffset(origin.page) ?: 0
                                 val moved = replacement.remapTextOffset(previous, original)
                                 ReaderOrigin(replacement.pageAtOffset(moved) ?: 0, moved)
-                            }
+                            })
                             if (book != null) library.remapTextEncoding(book.id, stored, previous, replacement, newPage, anchor)
                             Pair(Triple(replacement, anchor, newPage), mappedOrigins)
                         } catch (error: Exception) {
@@ -9419,8 +9441,7 @@ class MainActivity : Activity() {
                             document = replacement
                             page = newPage
                             readerSourceOffset = anchor
-                            jumpHistory.clear()
-                            jumpHistory.addAll(mappedOrigins)
+                            jumpHistory = mappedOrigins
                             showReader()
                         }.onFailure { alert(getString(R.string.encoding_failed), documentError(it)) }
                     }
