@@ -863,6 +863,22 @@ internal fun verifyCloudBookmarkConflicts(
             check(mark(7)?.let { it.bookmarkLabel == "Native cloud version" && it.cloudBookmarkOwner == owner } == true)
             check(sync.savedReviews(first).bookmarks.isEmpty())
 
+            // A local note deletion and a remote label change are independent edits.
+            val combined = checkNotNull(mark(17))
+            val writesBeforeNote = cloud.writes.size
+            check(library.savePageNote(original.id, combined, creating = false, note = ""))
+            val cleared = combined.copy(note = "")
+            check(mark(17) == cleared)
+            cloud.renameBookmark(book, 17, "Renamed while offline")
+            clean(sync.synchronize(first))
+            val renamed = cleared.copy(bookmarkLabel = "Renamed while offline")
+            check(mark(17) == renamed)
+            check(!library.removeBookmark(original.id, cleared))
+            check(library.savePageNote(original.id, renamed, creating = false, note = combined.note))
+            clean(sync.synchronize(first))
+            check(mark(17) == renamed.copy(note = combined.note))
+            check(cloud.writes.size == writesBeforeNote && cloud.bookmarkLabel(book, 17) == renamed.bookmarkLabel)
+
             remove(17)
             cloud.renameBookmark(book, 17, "Cloud version to remove")
             val removal = review(17)

@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 本地删除私人笔记，另一台设备同时修改书签名
+
+使用带独立私人笔记的云端书签。本地仅删除笔记，模拟另一端在下次同步之前修改同一书签名。同步后新名称保留，私人笔记为空，没有新增冲突。使用改名前的记录移除书签时，存储层拒绝过期操作。重新写入私人笔记并同步，书签名称和位置不变。两次同步均未产生额外的书签上传或删除。
+
+- iPhone 16 Pro、iOS 18.1 模拟器运行 `native/ios/check.sh -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=18.1' -only-testing:SeaReaderTests/MobileCloudSyncTests`，28 项通过。使用 TXT 偏移 32，重新加载书库核对标注 ID、名称及偏移 40 的另一条笔记。
+- Android 15 Pixel 6 模拟器运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-account-switch-only` 通过。Release APK SHA-256 为 `23eedbcfede9e6d22028ad3ea178432e3bcb0aa50145f4f1281ca6c393d6aa42`。核对 TXT 偏移 17 的完整记录及模拟服务写入次数，随后通过原生冲突界面选择删除云端书签，私人笔记仍保留。
+
+两端均使用隔离书库与模拟服务。此次未修改真实账户数据，未在两台实体设备间联调。
+
 ## 2026-12-16 Android 分开删除页笔记与书签
 
 原先「全部标注」和「笔记」的删除操作直接删除整个页标注，连带移除同一位置的书签。现与 iOS 对齐，「全部标注」中分别提供「删除笔记」与「移除书签」，各分类只显示对应操作。删除前在数据库事务中核对当前记录与用户看到的版本，记录已变化时拒绝操作并提示重新打开。新增中、英、日文案。

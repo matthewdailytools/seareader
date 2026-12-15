@@ -1364,6 +1364,28 @@ final class MobileCloudSyncTests: XCTestCase {
         originNote.bookmarkLabel = "Remote marker"
         XCTAssertEqual(library.books.first?.marks, [originNote, destination])
         let key = SeaReaderCloudAnchor.txt(offset: 32, encoding: "utf-8").bookmarkID(bookId: id)
+        // Deleting a private note must not compete with another device's bookmark rename.
+        let anchor = ReadingPosition(chapter: 0, offset: 32)
+        let writesBefore = await relay.bookmarkPushes.count
+        let cleared = try XCTUnwrap(library.editPageMark(bookID: book.id, at: anchor, expected: originNote, edit: .note("")))
+        XCTAssertEqual(cleared.id, originNote.id)
+        XCTAssertEqual(cleared.cloudLabel, "Remote marker")
+        try await relay.changeBookmark(key, label: "Renamed while offline")
+        await mobile.synchronize()
+        XCTAssertTrue(mobile.bookmarkReviews.isEmpty)
+        var renamed = cleared
+        renamed.bookmarkLabel = "Renamed while offline"
+        XCTAssertEqual(MobileLibrary(directory: library.directory).books.first?.marks, [renamed, destination])
+        XCTAssertThrowsError(try library.editPageMark(bookID: book.id, at: anchor, expected: cleared,
+                                                      edit: .bookmark(false))) { error in
+            guard case MobileLibrary.PageMarkError.changed = error else { return XCTFail("Unexpected error: \(error)") }
+        }
+        originNote = try XCTUnwrap(library.editPageMark(bookID: book.id, at: anchor, expected: renamed,
+                                                       edit: .note("Private at 32")))
+        await mobile.synchronize()
+        let writesAfter = await relay.bookmarkPushes.count
+        XCTAssertEqual(writesAfter, writesBefore)
+        XCTAssertEqual(library.books.first?.marks, [originNote, destination])
         originNote.bookmarkLabel = "My local name"
         library.update(book.id) { $0.marks?[0] = originNote }
         try await relay.changeBookmark(key, label: "Name from another device")
