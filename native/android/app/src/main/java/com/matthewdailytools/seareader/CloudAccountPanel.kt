@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
@@ -70,6 +71,7 @@ internal class CloudAccountPanel(
     private val poll = Runnable { pollWorkOs() }
     private var dialog: AlertDialog? = null
     private var body: LinearLayout? = null
+    private var pendingFocus: Int? = null
     private var session: CloudSession? = null
     private var recoverySession: Recovery? = null
     private var flow: CloudWorkOsFlow? = null
@@ -135,6 +137,7 @@ internal class CloudAccountPanel(
         cancelTask()
         dialog = null
         body = null
+        pendingFocus = null
         session = null
         recoverySession = null
         lastSync = null
@@ -612,6 +615,9 @@ internal class CloudAccountPanel(
 
     private fun render() {
         val content = body ?: return
+        val focused = (0 until content.childCount).map { content.getChildAt(it) }
+            .firstOrNull { it.isAccessibilityFocused }
+        if (focused != null) pendingFocus = focused.tag as? Int
         content.removeAllViews()
         val current = session
         if (current != null) {
@@ -655,6 +661,19 @@ internal class CloudAccountPanel(
             content.addView(button(R.string.cloud_devices, !busy) { showDevices(current) })
             content.addView(button(R.string.cloud_sign_out, !busy) { signOut(current) })
         }
+        // A redemption may rebuild the form twice before the session is saved.
+        // Keep the user's action until its replacement has been laid out.
+        val previous = pendingFocus ?: return
+        val buttons = (0 until content.childCount).map { content.getChildAt(it) }
+            .filterIsInstance<Button>().filter { it.isEnabled }
+        val target = buttons.firstOrNull { it.tag == previous } ?: buttons.firstOrNull() ?: return
+        target.post {
+            if (target.parent !== content || pendingFocus != previous) return@post
+            pendingFocus = null
+            if (target.isShown && (0 until content.childCount).none { content.getChildAt(it).isAccessibilityFocused }) {
+                target.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+            }
+        }
     }
 
     private fun text(value: String) = TextView(activity).apply {
@@ -666,6 +685,7 @@ internal class CloudAccountPanel(
 
     private fun button(label: Int, enabled: Boolean, action: () -> Unit) = Button(activity).apply {
         setText(label)
+        tag = label
         setAllCaps(false)
         isEnabled = enabled
         setOnClickListener { action() }

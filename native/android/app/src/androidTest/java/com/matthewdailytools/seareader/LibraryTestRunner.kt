@@ -2737,7 +2737,20 @@ class LibraryTestRunner : Instrumentation() {
                         addDataPath("/auth/native", android.os.PatternMatcher.PATTERN_LITERAL)
                     }
                     val browser = addMonitor(filter, null, true)
+                    val info = uiAutomation.serviceInfo
+                    val oldFlags = info.flags
                     try {
+                        info.flags = oldFlags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE
+                        uiAutomation.serviceInfo = info
+                        val accessibility = checkNotNull(activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java))
+                        waitForReaderView(activity, "enabled touch exploration for account actions") {
+                            it.takeIf { accessibility.isTouchExplorationEnabled }
+                        }
+                        fun focusAction(label: String) {
+                            val button = waitForAccessibilityNode(label) { it.isEnabled && it.isVisibleToUser }
+                            check(button.isAccessibilityFocused || button.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+                            waitForAccessibilityNode(label) { it.isAccessibilityFocused }
+                        }
                         val signIn = activity.getString(R.string.cloud_sign_in)
                         val reopen = activity.getString(R.string.cloud_reopen_browser)
                         val cancel = activity.getString(R.string.cloud_cancel_sign_in)
@@ -2754,8 +2767,9 @@ class LibraryTestRunner : Instrumentation() {
                         clickAccessibilityNode(reopen)
                         waitForIdleSync()
                         check(browser.hits == 2 && authorizationStarts.get() == 1)
+                        focusAction(cancel)
                         clickAccessibilityNode(cancel)
-                        waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled }
+                        waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled && it.isAccessibilityFocused }
                         clickAccessibilityNode(signIn)
                         waitForAccessibilityNode(reopen) { it.isVisibleToUser }
                         waitForIdleSync()
@@ -2767,10 +2781,11 @@ class LibraryTestRunner : Instrumentation() {
                             try {
                                 check(gate.started.await(10, TimeUnit.SECONDS))
                                 val before = opened.size
+                                focusAction(reopen)
                                 clickAccessibilityNode(reopen)
                                 waitForAccessibilityNode(activity.getString(R.string.cloud_opening_browser)) { it.isVisibleToUser }
                                 waitForAccessibilityNode(reopen) { it.isVisibleToUser && !it.isEnabled }
-                                waitForAccessibilityNode(cancel) { it.isVisibleToUser && it.isEnabled }
+                                waitForAccessibilityNode(cancel) { it.isVisibleToUser && it.isEnabled && it.isAccessibilityFocused }
                                 waitForIdleSync()
                                 check(opened.size == before) { "Reopened before knowing whether authorization succeeded" }
                                 if (cancelBeforeReply) {
@@ -2795,10 +2810,15 @@ class LibraryTestRunner : Instrumentation() {
                         waitForIdleSync()
                         check(opened.size == 5 && opened[4] != opened[3] && authorizationStarts.get() == 3)
                         reopenDuringPoll(success = true)
+                        waitForAccessibilityNode(activity.getString(R.string.cloud_sync_now)) {
+                            it.isVisibleToUser && it.isEnabled && it.isAccessibilityFocused
+                        }
                         waitForAccessibilityNode(devices) { it.isVisibleToUser && it.isEnabled }
                         waitForIdleSync()
                         check(store.load()?.token == session.token && opened.size == 5 && browser.hits == 5)
                     } finally {
+                        info.flags = oldFlags
+                        uiAutomation.serviceInfo = info
                         removeMonitor(browser)
                     }
                 } finally {
@@ -2813,7 +2833,8 @@ class LibraryTestRunner : Instrumentation() {
         return "ANDROID CLOUD DEVICE REVOCATION PASS cancel preserved peer; confirmed DELETE removed peer; " +
             "401 cleared local session; browser reopened the same flow and cancel allowed a new flow\n" +
             "PASS: Android locked credentials after 401 and 409, local retry and replacement session protection\n" +
-            "PASS: Android WorkOS single reopen during pending redemption, no reopen after cancellation or success"
+            "PASS: Android WorkOS single reopen during pending redemption, no reopen after cancellation or success\n" +
+            "PASS: WorkOS accessibility focus on cancel, sign-in and sync"
     }
 
     private fun verifyLocalizedPreviewRecovery(): String {

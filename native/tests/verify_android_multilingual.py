@@ -2613,7 +2613,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
             short_ui_test = version == "android-35" and (
-                cloud_browser_only or
+                cloud_browser_only or cloud_offline_sign_out_only or
                 shelf_sidebar_only or reading_goals_only or home_shortcuts_assets is not None or cloud_account_switch_only or
                 catalog_offline_only or shelf_arrival_expiry_only or
                 continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or
@@ -2650,7 +2650,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             for apk in signed:
                 run(*adb, "install", *install_options, str(apk))
             if short_ui_test:
-                wait_for_test_launcher(ui, wait_for_fonts=key == "tablet35" and (reader_bookmark_controls_only or cloud_browser_only))
+                wait_for_test_launcher(ui, wait_for_fonts=key == "tablet35" and (
+                    reader_bookmark_controls_only or cloud_browser_only or cloud_offline_sign_out_only))
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
@@ -2689,7 +2690,10 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     raise RuntimeError(f"{key} did not verify shelf progress after cloud sync")
                 return
             if cloud_offline_sign_out_only:
-                instrument(adb, "-e", "multilingual_reader_mode", "cloud-offline-sign-out")
+                output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-offline-sign-out")
+                if "PASS: WorkOS accessibility focus on cancel, sign-in and sync" not in output:
+                    raise RuntimeError(f"{key} did not verify WorkOS accessibility focus")
+                check_reader_anr(adb)
                 return
             if cloud_browser_only:
                 verify_hosted_workos_browser(adb, use_system_browser=key == "api26")

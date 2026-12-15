@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## Android 账户页的读屏焦点
+
+Android 15 Pixel 6 与 Pixel Tablet 模拟器分别运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-offline-sign-out-only` 和 `--device tablet35 --cloud-offline-sign-out-only`。两次 Release APK SHA-256 均为 `6fef50c77a6d750ae1fe04765b64e0feb03fc1b88d1b69c88e0922093563a591`。
+
+原生账户面板重建控件时保留已聚焦的操作。通过 UiAutomation 启用触摸探索并检查系统无障碍节点。聚焦取消并执行后，焦点回到 WorkOS 登录入口。在授权兑换期间请求重开，重开暂时禁用，焦点移到可用的取消按钮。模拟授权成功并保存设备会话后，焦点移到立即同步。两端均通过，另测离线退出、撤销和过期凭据。手机通过后增加独立焦点结果标记和无响应事件检查，平板复跑包含这两项。测试使用模拟服务，实体设备 TalkBack 播报待验。
+
 ## 移动原型的 WorkOS 返回与重开
 
 在 Chrome 中打开 `SeaReader-四端原型.html`，分别选择 iOS、Android，手机视口 320 × 568、平板视口 820 × 1024，各测标准字号与辅助字号。八组均验证设备和字号选择生效，登录演示弹窗未横向溢出。点「返回 SeaReader」后焦点回到「重新打开登录网页」，重开再按 Escape 仍可继续。取消后焦点回到登录入口，无同步按钮。重新开始并模拟授权完成后，焦点落在「立即同步」，执行同步显示示例结果，退出后回到登录入口。仅验证原型交互，未连接认证服务。
