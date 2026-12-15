@@ -331,6 +331,8 @@ document.addEventListener('keydown', event => {
 .mobile-demo .reading-head { background:var(--bg); flex:none; padding:3px 9px; }
 .mobile-demo .reading-head strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mobile-demo .reading-head button { border-color:transparent; background:transparent; color:var(--accent); padding-inline:8px; }
+.mobile-demo .reading-head.has-history { gap:2px; flex-wrap:nowrap; }
+.mobile-demo .reading-head .reader-icon { min-width:var(--tap,44px); padding:0; font-size:21px; }
 .mobile-demo .demo-reading { background:var(--bg); color:var(--ink); padding:10px; }
 .mobile-demo.phone .demo-reading { flex:1; min-height:0; overflow:visible; }
 .mobile-demo.phone .demo-reading > div { display:grid; grid-template-rows:minmax(0,1fr) auto; min-height:0; overflow:hidden; }
@@ -391,7 +393,7 @@ document.addEventListener('keydown', event => {
   const accept = '.txt,.epub,.pdf,.fb2,.zip,.html,.htm,.xhtml,.docx,.odt,.cbz,.mobi,.azw,.azw3,.azw4,.prc';
   const state = {books:seed,next:6,view:'首页', device:'手机', windowSize:'宽窗', textSize:'标准字号', libraryRoute:'全部书籍', sourceRoute:'订阅', offsets:{},
     mode:'浅色', mobileTheme:'跟随系统', readerTheme:'跟随书库', format:'全部格式', downloadPolicy:'任何网络', layout:'自动', zoom:100, size:100, flow:'分页', language:'简体中文', goal:15, annual:12, minutes:6, booksView:'封面',
-    sort:'最近', tools:false, panel:'', placement:'浮动', mark:{}, note:{}, subscriptions:[], jobs:[], history:[], query:'', feedDraft:'', message:''};
+    sort:'最近', tools:false, panel:'', placement:'浮动', mark:{}, note:{}, subscriptions:[], jobs:[], history:[], future:[], query:'', feedDraft:'', message:''};
   let platform = 'windows', gesture;
   const contacts = new Map();
   const cloudSession = () => ({phase:'signed-out', synced:false, uploaded:false, downloaded:false,
@@ -427,14 +429,25 @@ document.addEventListener('keydown', event => {
   }
   function open(book) {
     state.book=book.id; state.tools=false; state.panel=''; state.preview=null; state.zoom=100;
-    state.full=false; state.history=[]; state.opened=book.id; book.lastOpened=Date.now();
+    state.full=false; state.history=[]; state.future=[]; state.opened=book.id; book.lastOpened=Date.now();
+  }
+  const checkpoint = book => ({page:book.page,pageOffset:book.pageOffset||0});
+  function revisit(forward) {
+    const book=active(), from=forward?state.future:state.history, to=forward?state.history:state.future;
+    if (!book || !from.length) return;
+    to.push(checkpoint(book));
+    Object.assign(book,from.pop());
   }
   function turn(page, jump=false) {
     const book=active();
     if (!book || !Number.isFinite(page) || page===book.page) return;
     const target=Math.max(1,Math.min(chapters.length,page));
     if(target===book.page)return;
-    if (jump) state.history.push(book.page);
+    if (jump) {
+      state.history.push(checkpoint(book));
+      if (state.history.length>32) state.history.shift();
+      state.future=[];
+    }
     book.page=target;
     book.pageOffset=0;
   }
@@ -644,20 +657,27 @@ document.addEventListener('keydown', event => {
       '" aria-label="'+title+'"><div class="demo-head"><strong>'+title+'</strong>'+button('close-panel','关闭')+'</div>'+body+'</aside>';
   }
   function reader(book,mobile) {
+    const icon=(action,glyph,label,attrs='')=>button(action,'<span aria-hidden="true">'+glyph+'</span>',
+      'class="reader-icon" title="'+label+'" aria-label="'+label+'" '+attrs);
+    const historyControls=(state.history.length?icon('return','↶','返回原位'):'')+
+      (state.future.length?icon('forward','↷','回到跳转位置'):'');
     const count=state.flow==='滚动'?1:pages();
     const dock=isDocked();
     const indices=state.flow==='滚动'?chapters.map((_,i)=>i):Array.from({length:count},(_,i)=>book.page-1+i).filter(i=>i<chapters.length);
     const leaves=indices.map(i=>'<article class="demo-page" style="font-size:'+state.size*state.zoom/100+'%" data-page="'+(i+1)+'"><h3>第 '+(i+1)+' 章　'+chapters[i]+'</h3><p>'+excerpts[i]+'</p></article>').join('');
     if (mobile) {
       const readerTheme=state.readerTheme==='跟随书库'?shelfTheme():state.readerTheme;
-      return '<div class="demo-head reading-head">'+button('back',models[platform].back)+'<strong>'+escape(book.title)+'</strong>'+
-        button('toggle-tools',state.tools?'收起工具':'阅读工具','aria-expanded="'+state.tools+'"')+'</div>'+
+      const compact=historyControls && (state.device==='手机'||state.textSize==='辅助字号'||area.clientWidth<560);
+      const toolLabel=state.tools?'收起工具':'阅读工具', expanded='aria-expanded="'+state.tools+'"';
+      return '<div class="demo-head reading-head'+(historyControls?' has-history':'')+'">'+
+        (compact?icon('back',platform==='ios'?'‹':'←','返回书库'):button('back',models[platform].back))+
+        '<strong>'+escape(book.title)+'</strong>'+historyControls+
+        (compact?icon('toggle-tools','⋯',toolLabel,expanded):button('toggle-tools',toolLabel,expanded))+'</div>'+
         '<div class="demo-reading '+(dock?'docked':'')+'" data-theme="'+readerTheme+'">'+(dock?panel(book,true):'')+
         '<div><div class="demo-pages '+(count===2?'spread':state.flow==='滚动'?'scroll':'')+'" data-pages>'+leaves+'</div>'+
         '<div class="demo-toolbar '+(state.tools?'':'quiet')+'">'+['目录','排版','查找','书签与标注','更多'].map(x=>
           button('panel',x==='书签与标注'?'书签':x,'data-value="'+x+'"')).join('')+
-        '<div class="reader-progress"><input aria-label="阅读进度" type="range" min="1" max="'+chapters.length+'" value="'+book.page+'" data-setting="progress">'+
-          (state.history.length?button('return','返回原位置'):'')+'</div></div>'+
+        '<div class="reader-progress"><input aria-label="阅读进度" type="range" min="1" max="'+chapters.length+'" value="'+book.page+'" data-setting="progress"></div></div>'+
         (state.panel&&!dock?panel(book,true):'')+
         '<div class="demo-folio">'+button('previous','‹ 上一页','aria-label="上一页" '+(book.page===1?'disabled':''))+
         button('panel',book.page+(count===2&&book.page<chapters.length?'–'+(book.page+1):'')+' / '+chapters.length,'data-value="页码" aria-label="跳转页码"')+
@@ -675,7 +695,7 @@ document.addEventListener('keydown', event => {
       button('panel',book.page+(count===2&&book.page<chapters.length?'–'+(book.page+1):'')+' / '+chapters.length,'data-value="页码"')+' '+
       button('next','下一页 ›','aria-label="下一页" '+(book.page+count>chapters.length?'disabled':''))+'<br><small class="page-status" data-chapter>章 '+book.page+' / '+chapters.length+'</small> · <small><span data-zoom>'+state.zoom+'%</span></small></div>'+
       (state.tools?'<div class="demo-actions" style="justify-content:center"><input aria-label="阅读进度" type="range" min="1" max="'+chapters.length+'" value="'+book.page+'" data-setting="progress">'+
-        (state.history.length?button('return','返回原位置'):'')+'</div>':'')+'</div></div>';
+        historyControls+'</div>':'')+'</div></div>';
   }
   function editorFocus(el) {
     if (!area.contains(el) || !el.matches('form input, textarea[data-setting="note"]')) return null;
@@ -876,7 +896,8 @@ document.addEventListener('keydown', event => {
       case 'panel': state.panel=value;state.tools=true;state.result='';break;
       case 'close-panel': state.panel='';break;
       case 'jump': turn(number,true);state.panel='';break;
-      case 'return': turn(state.history.pop());break;
+      case 'return': revisit(false);break;
+      case 'forward': revisit(true);break;
       case 'mark': state.mark[book.id+':'+book.page]=!state.mark[book.id+':'+book.page];break;
       case 'finish': if(book.finished){book.finished=0;book.reread=(book.reread||0)+1;book.page=1;}else{book.finished=1;}break;
       case 'want': book.want=!book.want;break;
@@ -1004,6 +1025,15 @@ document.addEventListener('keydown', event => {
     if(platform!=='windows' && state.full && !document.fullscreenElement){state.full=false;render();}
   });
   document.addEventListener('keydown',event=>{
+    if (active() && !state.panel && !event.target.matches('input,select,textarea') && !event.shiftKey && !event.ctrlKey) {
+      const keys=platform==='ios' && event.metaKey && !event.altKey ? ['[',']'] :
+        platform==='android' && event.altKey && !event.metaKey ? ['PageUp','PageDown'] : [];
+      if (keys.includes(event.key)) {
+        event.preventDefault();
+        if (!event.repeat) { revisit(event.key===keys[1]); render(); }
+        return;
+      }
+    }
     if(platform!=='windows' && (event.ctrlKey||event.metaKey) && event.key.toLowerCase()==='f') {
       event.preventDefault();
       if (cloudDemo[platform] && state.view==='首页' && !active() && state.preview==null) {
