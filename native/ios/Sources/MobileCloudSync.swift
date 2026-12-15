@@ -15,9 +15,12 @@ extension MobileCloudSync {
             // Isolate simulated reading conflicts from both hosted WorkOS and its Keychain service.
             origin = URL(string: "http://127.0.0.1:\(port)")!
             credentials = SeaReaderCloudKeychain(service: "com.matthewdailytools.seareader.cloud.review-qa.v1")
-            let identity = SeaReaderCloudIdentity(accountId: environment["SEAREADER_REVIEW_FIXTURE_ACCOUNT"]!,
-                                                   deviceId: "simulator", email: "reader@example.test")
-            try! credentials.save(.init(identity: identity, token: String(repeating: "a", count: 64), expiresAt: .now.addingTimeInterval(3600)))
+            if environment["SEAREADER_REVIEW_REOPEN"] != "1" {
+                let identity = SeaReaderCloudIdentity(accountId: environment["SEAREADER_REVIEW_FIXTURE_ACCOUNT"]!,
+                                                       deviceId: "simulator", email: "reader@example.test")
+                try! credentials.save(.init(identity: identity, token: String(repeating: "a", count: 64),
+                                            expiresAt: .now.addingTimeInterval(3600)))
+            }
         } else {
             credentials = SeaReaderCloudKeychain(service: "com.matthewdailytools.seareader.cloud.simulator-qa.v1")
             if environment["SEAREADER_WORKOS_DEFAULT_STAGING"] == "1" {

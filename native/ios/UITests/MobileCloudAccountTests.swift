@@ -218,6 +218,64 @@ final class MobileCloudAccountTests: XCTestCase {
         print("APPLE_LIVE_WORKOS_KEYCHAIN_SIGN_OUT \(stage)")
     }
 
+    func testColdStartSessionRecovery() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let outcome = env["SEAREADER_RECOVERY_OUTCOME"] else {
+            throw XCTSkip("Run verify_apple_workos.py --session-recovery on disposable simulators")
+        }
+        continueAfterFailure = false
+        let online = outcome == "restored"
+        let app = XCUIApplication()
+        app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        for key in ["SEAREADER_REVIEW_FIXTURE_ACCOUNT", "SEAREADER_REVIEW_FIXTURE_PORT"] {
+            app.launchEnvironment[key] = try XCTUnwrap(env[key])
+        }
+        app.launchArguments = ["-AppleLanguages", online ? "(ja)" : "(en)", "-resumeOnLaunch", "NO"]
+        defer { app.terminate() }
+        func openAccount() {
+            app.launch()
+            let settings = app.buttons[online ? "設定" : "Settings"].firstMatch
+            XCTAssertTrue(settings.waitForExistence(timeout: 25))
+            settings.tap()
+            let account = app.buttons[online ? "アカウントとクラウド同期" : "Account and Cloud Sync"].firstMatch
+            XCTAssertTrue(account.waitForExistence(timeout: 15))
+            account.tap()
+        }
+        let retry = app.buttons["cloud-retry-restore"].firstMatch
+        let signOut = app.buttons["cloud-sign-out"].firstMatch
+        let login = app.buttons["cloud-workos-sign-in"].firstMatch
+        let identity = app.staticTexts["reader@example.test"].firstMatch
+        let devices = app.buttons["cloud-signed-in-devices"].firstMatch
+        openAccount()
+        XCTAssertTrue(retry.waitForExistence(timeout: 15))
+        XCTAssertEqual(retry.label, online ? "もう一度サインイン状態を復元" : "Retry Session Restore")
+        XCTAssertTrue(retry.isHittable && signOut.isHittable)
+        XCTAssertFalse(identity.exists || devices.exists || login.exists)
+        retry.tap()
+        if online {
+            XCTAssertTrue(identity.waitForExistence(timeout: 15))
+            XCTAssertTrue(devices.exists)
+            XCTAssertFalse(retry.exists || login.exists)
+        } else {
+            XCTAssertTrue(retry.isEnabled && signOut.isEnabled)
+            XCTAssertFalse(identity.exists || devices.exists || login.exists)
+        }
+        signOut.tap()
+        XCTAssertTrue(login.waitForExistence(timeout: 15))
+        let message = online ? "サインアウトしました。" :
+            "Signed out on this device. Could not confirm that the server session ended."
+        XCTAssertTrue(app.staticTexts[message].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertFalse(retry.exists || signOut.exists || identity.exists || devices.exists)
+        app.terminate()
+        // Use the same Keychain service without installing another test credential.
+        app.launchEnvironment["SEAREADER_REVIEW_REOPEN"] = "1"
+        openAccount()
+        XCTAssertTrue(login.waitForExistence(timeout: 15))
+        XCTAssertTrue(login.isEnabled)
+        XCTAssertFalse(retry.exists || signOut.exists || identity.exists || devices.exists)
+        print("APPLE_CLOUD_RECOVERY_PASS \(outcome)")
+    }
+
     func testBookmarkReview() throws {
         let environment = ProcessInfo.processInfo.environment
         guard environment["SEAREADER_BOOKMARK_ID_14"] != nil else {

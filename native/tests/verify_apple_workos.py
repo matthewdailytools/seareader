@@ -136,14 +136,17 @@ def main():
                         help="Exercise conflict review and system sharing into an open account on iPhone SE and iPad using loopback")
     target.add_argument("--bookmark-review", action="store_true",
                         help="Review same-name bookmarks and confirm local and cloud deletions on isolated iPhone SE and iPad")
+    target.add_argument("--session-recovery", action="store_true",
+                        help="Retry an unavailable account and sign out on isolated iPhone SE and iPad using loopback")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
     parser.add_argument("--preflight", action="store_true",
                         help="Open and cancel the hosted sign-in form without supplying an identity")
     parser.add_argument("--stage", choices=("both", "publish", "retrieve"), default="both",
                         help="Rerun only the selected stage against the same environment")
     args = parser.parse_args()
-    if (args.progress_review or args.bookmark_review) and (args.preflight or args.stage != "both"):
-        parser.error("Local conflict reviews are independent of WorkOS preflight and handoff stages")
+    local = args.progress_review or args.bookmark_review or args.session_recovery
+    if local and (args.preflight or args.stage != "both"):
+        parser.error("Local account tests are independent of WorkOS preflight and handoff stages")
     certificate = args.root_certificate.resolve(strict=True) if args.root_certificate else None
     work = Path(os.environ["SEAREADER_SCRATCH"]) / "native-workos"
     work.mkdir()
@@ -151,11 +154,13 @@ def main():
     ios, fixtures = qa.prepare_project(work)
     sample = reading_fixture(fixtures)
     app, plan = build_candidate(ios, work)
-    if args.progress_review or args.bookmark_review:
-        from apple_cloud_review import verify_bookmark_review, verify_review
+    if local:
+        from apple_cloud_review import verify_bookmark_review, verify_review, verify_session_recovery
         if args.progress_review:
             qa.build_exchange_fixture_provider(work)
-        verify = verify_bookmark_review if args.bookmark_review else verify_review
+            verify = verify_review
+        else:
+            verify = verify_session_recovery if args.session_recovery else verify_bookmark_review
         for key in ("iphone-se", "ipad"):
             label, device_type = qa.DEVICES[key]
             with qa.booted_simulator(f"SeaReader Cloud Review {label}", device_type, args.runtime) as device:

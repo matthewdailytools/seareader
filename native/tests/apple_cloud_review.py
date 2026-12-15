@@ -11,6 +11,65 @@ import uuid
 import verify_apple_multilingual as qa
 
 
+def verify_session_recovery(device, key, app, plan, sample, work):
+    qa.prepare_shelf_fixtures(device, key, app, [sample])
+    identity = dict(accountId=str(uuid.uuid4()), deviceId="simulator", email="reader@example.test")
+    online = key == "ipad"
+    outcome = "restored" if online else "unavailable"
+    requests = []
+
+    class Fixture(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def reply(self, status, data):
+            requests.append((self.command, self.path, status))
+            payload = json.dumps(data).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def do_GET(self):
+            if online and requests:
+                self.reply(200, identity)
+            else:
+                self.reply(503, {"error": "service_unavailable"})
+
+        def do_POST(self):
+            self.reply(200 if online else 503, {} if online else {"error": "service_unavailable"})
+
+    log = work / f"{key}.log"
+    with HTTPServer(("127.0.0.1", 0), Fixture) as server:
+        test_plan = qa.test_plan_with_environment(plan, key, {
+            "SEAREADER_REVIEW_FIXTURE_ACCOUNT": identity["accountId"],
+            "SEAREADER_REVIEW_FIXTURE_PORT": str(server.server_port),
+            "SEAREADER_RECOVERY_OUTCOME": outcome,
+        })
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            qa.recorded_run([
+                "xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
+                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                "-collect-test-diagnostics", "never", "-resultBundlePath", str(work / f"{key}.xcresult"),
+                "-only-testing:SeaReaderMultilingualUITests/MobileCloudAccountTests/testColdStartSessionRecovery",
+            ], log, label=key)
+        finally:
+            server.shutdown()
+            thread.join()
+    final = 200 if online else 503
+    if requests != [("GET", "/api/v1/me", 503), ("GET", "/api/v1/me", final),
+                    ("POST", "/api/v1/auth/logout", final)] or f"APPLE_CLOUD_RECOVERY_PASS {outcome}" not in log.read_text():
+        raise RuntimeError(f"{key} unexpected session recovery: {requests}")
+    shelf = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+    book, = json.loads((shelf / "library.json").read_text())["books"]
+    if book["id"] != hashlib.sha256(sample.read_bytes()).hexdigest() or (shelf / book["filename"]).read_bytes() != sample.read_bytes():
+        raise RuntimeError(f"{key} session recovery altered the local book")
+    print(f"{key} verified {outcome} session, sign-out, relaunch and original SHA-256", flush=True)
+
+
 def verify_review(device, key, app, plan, sample, work):
     sender = work / "ExchangeFixtures.app"
     qa.sim("install", device, str(sender))
