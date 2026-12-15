@@ -8084,16 +8084,25 @@ class MainActivity : Activity() {
                 val mark = marks[index - 1]
                 val bookmarkList = types[type.selectedItemPosition.coerceAtLeast(0)] == R.string.annotation_bookmarks
                 val remove = if (bookmarkList) R.string.annotation_remove_bookmark else R.string.annotation_delete
-                val actions = listOf(R.string.annotation_jump, R.string.annotation_edit_note, remove).map { getString(it) }
-                val options = if (mark.note.isBlank()) actions else actions + getString(R.string.annotation_share)
+                val excerpt = AnnotationExcerpt(mark.page, mark.sourceOffset ?: 0, note = mark.note)
+                val actions = buildList {
+                    add(R.string.annotation_jump)
+                    add(R.string.annotation_edit_note)
+                    if (mark.note.isNotBlank()) {
+                        add(R.string.annotation_copy)
+                        add(R.string.annotation_share)
+                    }
+                    add(remove)
+                }
                 AlertDialog.Builder(this).setTitle(bookmarkTitle(mark, doc.bookmarkExcerpt(mark)))
-                    .setItems(options.toTypedArray()) { _, option ->
-                        when (option) {
-                            0 -> jumpToMark(mark)
-                            1 -> editMark(book, mark.page, mark)
-                            2 -> if (bookmarkList) library.removeBookmark(book.id, mark)
+                    .setItems(actions.map { getString(it) }.toTypedArray()) { _, option ->
+                        when (actions[option]) {
+                            R.string.annotation_jump -> jumpToMark(mark)
+                            R.string.annotation_edit_note -> editMark(book, mark.page, mark)
+                            R.string.annotation_copy -> copyAnnotation(book, excerpt)
+                            R.string.annotation_share -> shareAnnotation(book, excerpt)
+                            remove -> if (bookmarkList) library.removeBookmark(book.id, mark)
                                 else library.deleteMark(book.id, mark.page, mark.slot)
-                            3 -> shareAnnotation(book, AnnotationExcerpt(mark.page, mark.sourceOffset ?: 0, note = mark.note))
                         }
                     }.setNegativeButton(getString(R.string.close), null).show()
             } else if (index <= marks.size + highlights.size) {
@@ -8165,7 +8174,8 @@ class MainActivity : Activity() {
                 if (content.isNotEmpty()) addView(label(content, 16), LinearLayout.LayoutParams(-1, -2))
                 if (onJump != null) addView(button(getString(R.string.annotation_jump)) { dialog.dismiss(); onJump() })
                 addView(button(getString(editLabel)) { dialog.dismiss(); onEdit() })
-                addView(annotationShareButton(book, excerpt))
+                addView(button(getString(R.string.annotation_copy)) { copyAnnotation(book, excerpt) })
+                addView(button(getString(R.string.annotation_share)) { shareAnnotation(book, excerpt) })
                 if (onClearHighlight != null) addView(button(getString(R.string.annotation_clear_highlight)) {
                     try {
                         onClearHighlight()
@@ -8271,11 +8281,19 @@ class MainActivity : Activity() {
             doc.pdfSource != null || doc is Epub && page in doc.fixedSheets.indices -> getString(R.string.physical_page, page + 1)
             else -> return
         }
-        val text = annotationCitationText(this, book, location, quote)
-        runCatching {
+        copyCitation(annotationCitationText(this, book, location, quote), R.string.copy_selection_failed)
+    }
+
+    private fun copyCitation(text: String, failure: Int) {
+        try {
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text))
-        }.onFailure {
-            android.widget.Toast.makeText(this, R.string.copy_selection_failed, android.widget.Toast.LENGTH_SHORT).show()
+        } catch (_: RuntimeException) {
+            android.widget.Toast.makeText(this, failure, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        // Android 13 and later already show a system clipboard confirmation.
+        if (Build.VERSION.SDK_INT < 33) {
+            android.widget.Toast.makeText(this, R.string.annotation_copied, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -8411,8 +8429,8 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    private fun annotationShareButton(book: Book, excerpt: AnnotationExcerpt): View =
-        button(getString(R.string.annotation_share)) { shareAnnotation(book, excerpt) }
+    private fun copyAnnotation(book: Book, excerpt: AnnotationExcerpt) =
+        copyCitation(excerpt.shareText(this, book), R.string.annotation_copy_failed)
 
     private fun shareAnnotation(book: Book, excerpt: AnnotationExcerpt) {
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {

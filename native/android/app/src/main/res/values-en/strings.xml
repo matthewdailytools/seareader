@@ -430,6 +430,9 @@
     <string name="annotation_export">Export Book Annotations</string>
     <string name="annotation_exported">Book annotations exported.</string>
     <string name="annotation_export_failed">Could not export the annotations for this book.</string>
+    <string name="annotation_copy">Copy Excerpt</string>
+    <string name="annotation_copied">Excerpt copied.</string>
+    <string name="annotation_copy_failed">Could not copy the excerpt.</string>
     <string name="annotation_share">Share Annotation</string>
     <string name="annotation_filename">Annotations</string>
     <string name="annotation_excerpt">Excerpt</string>

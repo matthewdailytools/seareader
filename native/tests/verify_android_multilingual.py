@@ -2504,6 +2504,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    directory_scroll_only=False, reader_bookmark_controls_only=False,
                    reader_interactions=False,
                    selected_text_find_only=False, selection_copy_with_source_only=False,
+                   saved_excerpt_copy_only=False,
                    ocr_find_invalidation_only=False,
                    reflowable_note_retry_only=False, annotation_drafts_only=False,
                    reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
@@ -2547,7 +2548,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                       or vertical_authored_scroll_note_only or fixed_epub_geometry_note_only or fixed_epub_selection_note_only
                       or fixed_epub_fragments_only
                       or fixed_svg_viewport_only or fixed_svg_selection_note_only or fixed_svg_vertical_decoration_only
-                      or talkback_fixed_note_actions_only)
+                      or talkback_fixed_note_actions_only or saved_excerpt_copy_only)
                      and version == "android-35")):
                 # Controller crashes can steal Files and Launcher focus on this headless image.
                 # Stop the guest from restarting the controller for background scans during this run.
@@ -2693,6 +2694,14 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 completed = set(re.findall(r"^COPY WITH SOURCE PASS (\S+) ", output, re.MULTILINE))
                 if completed != {"TXT", "EPUB", "VERTICAL", "PDF"}:
                     raise RuntimeError(f"{key} did not verify all selection citation and plain Copy formats")
+                if not reader_interactions:
+                    return
+                run(*adb, "shell", "pm", "clear", APP)
+            if saved_excerpt_copy_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "saved-excerpt-copy")
+                completed = set(re.findall(r"^SAVED EXCERPT PASS (\S+) ", output, re.MULTILINE))
+                if completed != {"TXT", "EPUB", "FIXED", "PDF", "PAGE"}:
+                    raise RuntimeError(f"{key} did not verify all saved excerpts: {completed}")
                 return
             if ocr_find_invalidation_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "ocr-find-invalidation")
@@ -3283,7 +3292,7 @@ def main():
     modes.add_argument("--shelf-arrival-expiry-only", action="store_true",
                        help="Verify manual order and the 24-hour home badge across idle expiry and cold launches")
     modes.add_argument("--reader-interactions-only", action="store_true",
-                       help="Verify Find, bookmarks, selected-text Find and copy with source in one build")
+                       help="Verify Find, bookmarks, selected-text Find, copy with source and saved excerpts in one build")
     modes.add_argument("--reader-find-continuity-only", action="store_true",
                        help="Verify in-book query and selected result batch survive reopening Find")
     modes.add_argument("--epub-printed-find-only", action="store_true",
@@ -3298,6 +3307,8 @@ def main():
                        help="Verify literal native selected-text Find and exact return for text, EPUB and PDF")
     modes.add_argument("--selection-copy-with-source-only", action="store_true",
                        help="Verify exact citation and plain copy from native TXT, EPUB and PDF selections")
+    modes.add_argument("--saved-excerpt-copy-only", action="store_true",
+                       help="Read back saved text, fixed EPUB, PDF and page notes copied from native annotation menus")
     modes.add_argument("--ocr-find-invalidation-only", action="store_true",
                        help="Verify clearing or replacing saved OCR invalidates cached results without losing the query")
     modes.add_argument("--reflowable-note-retry-only", action="store_true",
@@ -3347,6 +3358,7 @@ def main():
         args.reader_bookmark_controls_only = True
         args.selected_text_find_only = True
         args.selection_copy_with_source_only = True
+        args.saved_excerpt_copy_only = True
     if args.cloud_browser_only and args.device not in {"phone", "tablet35", "api26"}:
         parser.error("--cloud-browser-only requires --device phone, tablet35, or api26")
     if args.epub_exchange_output is not None:
@@ -3461,7 +3473,7 @@ def main():
         study_assets = None
         if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
                 or args.reader_bookmark_controls_only or args.home_resume_cards_only or args.reader_find_continuity_only
-                or args.cloud_account_switch_only
+                or args.cloud_account_switch_only or args.saved_excerpt_copy_only
                 or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.epub_footnote_styles_only
                 or args.pdf_outline_position_only
                 or args.authored_epub_direction_only or args.epub_illustration_viewer_only
@@ -3586,6 +3598,7 @@ def main():
                            reader_bookmark_controls_only=args.reader_bookmark_controls_only,
                            selected_text_find_only=args.selected_text_find_only,
                            selection_copy_with_source_only=args.selection_copy_with_source_only,
+                           saved_excerpt_copy_only=args.saved_excerpt_copy_only,
                            ocr_find_invalidation_only=args.ocr_find_invalidation_only,
                            reflowable_note_retry_only=args.reflowable_note_retry_only,
                            annotation_drafts_only=args.annotation_drafts_only,

@@ -343,6 +343,7 @@ class LibraryTestRunner : Instrumentation() {
                     "reader-bookmark-controls" -> verifyReaderBookmarkControls()
                     "selected-text-find" -> verifySelectedTextFind()
                     "selection-copy-with-source" -> verifySelectionCopyWithSource()
+                    "saved-excerpt-copy" -> verifySavedExcerptCopy()
                     "authored-epub-direction" -> verifyAuthoredParagraphDirections()
                     "epub-illustration-viewer" -> verifyEpubIllustrationViewer()
                     "ocr-find-invalidation" -> verifyOcrFindInvalidation()
@@ -5982,6 +5983,65 @@ class LibraryTestRunner : Instrumentation() {
             }
         }
         return "PASS: exact citation and plain Copy from native TXT, horizontal EPUB, vertical EPUB and PDF selections without saving marks or moving the reader"
+    }
+
+    private fun verifySavedExcerptCopy(): String {
+        forEachSavedExcerpt { sample ->
+            lateinit var quote: String
+            lateinit var id: String
+            withResumedTestBook(sample.file, sample.bytes, "OFF", ReaderLayout.SINGLE, prepare = { library, imported ->
+                id = imported.id
+                quote = sample.seed(library, imported)
+            }) { activity ->
+                Library(targetContext).use { library ->
+                    fun position() = library.books().single { it.id == id }.let { it.page to it.sourceOffset }
+                    fun marks() = Triple(library.marks(id), library.highlightEntries(id), library.pdfHighlights(id))
+                    val opening = multilingualFolio(activity, 1)
+                    val before = position() to marks()
+                    clickMultilingualControl(activity, R.string.reading_tools)
+                    fun openList() {
+                        clickMultilingualControl(activity, R.string.annotations)
+                        waitForAccessibilityNode(activity.getString(R.string.annotation_record_position)) { it.isVisibleToUser }
+                    }
+                    fun activate(label: String) {
+                        val text = waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.contains(label) == true }
+                        val row = generateSequence(text) { it.parent }.first { it.isClickable }
+                        check(row.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { label }
+                    }
+                    openList()
+                    val share = activity.getString(R.string.annotation_share)
+                    if (sample.kind == "PAGE") {
+                        activate("Plain bookmark")
+                        waitForAccessibilityNode(activity.getString(R.string.annotation_edit_note)) { it.isVisibleToUser }
+                        val menu = checkNotNull(uiAutomation.rootInActiveWindow)
+                        check(menu.findAccessibilityNodeInfosByText(share).isEmpty())
+                        check(menu.findAccessibilityNodeInfosByText(sample.copyLabel).isEmpty())
+                        clickAccessibilityNode(activity.getString(R.string.close))
+                        openList()
+                    }
+                    activate(sample.note.ifBlank { quote }.substringBefore('\n'))
+                    waitForAccessibilityNode(share) { it.isVisibleToUser }
+                    activate(sample.copyLabel)
+                    if (sample.kind != "PAGE") clickAccessibilityNode(activity.getString(R.string.close))
+                    val expected = sample.expected(quote)
+                    waitForReaderView(activity, "${sample.kind} native excerpt clipboard") { view ->
+                        if (view.id != android.R.id.content || !activity.hasWindowFocus()) return@waitForReaderView null
+                        val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip
+                        Unit.takeIf {
+                            clip != null && clip.itemCount == 1 && clip.description.hasMimeType("text/plain") &&
+                                clip.getItemAt(0).htmlText == null && clip.getItemAt(0).text?.toString() == expected
+                        }
+                    }
+                    check(multilingualFolio(activity, 1) == opening && before == (position() to marks())) {
+                        "${sample.kind} excerpt copy changed the reading position or an annotation"
+                    }
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nSAVED EXCERPT PASS ${sample.kind} language=${sample.language} pages=${sample.pages}\n")
+                    })
+                }
+            }
+        }
+        return "PASS: saved annotation clipboard content, source and notes across three interface languages"
     }
 
     private fun verifyBookmarkExcerpts() {

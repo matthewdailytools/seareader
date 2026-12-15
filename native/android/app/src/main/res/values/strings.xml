@@ -429,6 +429,9 @@
     <string name="annotation_export">导出本书标注</string>
     <string name="annotation_exported">已导出本书标注。</string>
     <string name="annotation_export_failed">无法导出本书标注。</string>
+    <string name="annotation_copy">复制摘录</string>
+    <string name="annotation_copied">已复制摘录。</string>
+    <string name="annotation_copy_failed">无法复制摘录。</string>
     <string name="annotation_share">共享标注</string>
     <string name="annotation_filename">阅读标注</string>
     <string name="annotation_excerpt">摘录</string>
