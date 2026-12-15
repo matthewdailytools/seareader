@@ -672,6 +672,8 @@ def verify_update(device, label, app, test_plan, previous, samples, work):
             rows = re.findall(rf"^APPLE_MULTILINGUAL_UPDATE_{phase} (\S+) (.+)$", log.read_text(), re.MULTILINE)
             if len(rows) != 1 or rows[0][0] != sample.name:
                 raise RuntimeError(f"{label} did not verify {sample.name} in upgrade phase {phase}")
+            if phase == "AFTER" and f"APPLE_UPGRADE_NOTE_PASS {sample.name}" not in log.read_text().splitlines():
+                raise RuntimeError(f"{label} did not reopen the upgraded note for {sample.name}")
             result[sample.name] = rows[0][1]
         return result
 
@@ -688,6 +690,11 @@ def verify_update(device, label, app, test_plan, previous, samples, work):
     print(f"{label} imported {len(samples)} files into the previous app with matching SHA-256", flush=True)
     before = test_phase(previous_plan, "testPrepareReadingForInPlaceUpdate", "BEFORE")
     previous_positions = saved_books()
+    for sample in samples:
+        _, marks = previous_positions[hashlib.sha256(sample.read_bytes()).hexdigest()]
+        expected_note = "UpgradeMemo" + "".join(c for c in sample.stem if c.isalpha())
+        if len(marks) != 1 or marks[0].get("note") != expected_note:
+            raise RuntimeError(f"{label} did not persist the opening note for {sample.name}")
     expected_ids = {hashlib.sha256(source.read_bytes()).hexdigest() for source in samples}
     if set(previous_positions) != expected_ids or not all(
         anchor and len(marks) == 1 and marks[0].get("id") and not marks[0].get("noteOnly")

@@ -3333,6 +3333,7 @@ final class MultilingualReadingTests: XCTestCase {
                 if let updatePhase {
                     let updateSample = try XCTUnwrap(ProcessInfo.processInfo.environment["SEAREADER_TEST_UPDATE_SAMPLE"])
                     guard filename == updateSample else { continue }
+                    let memo = "UpgradeMemo" + sample.name.filter { $0.isLetter }
                     open(title, format: format)
                     if updatePhase == "BEFORE" {
                         let opening = waitForStatus { totalPages($0) != nil }
@@ -3341,6 +3342,11 @@ final class MultilingualReadingTests: XCTestCase {
                         tap(app.buttons["添加书签"].firstMatch)
                         let savedLabel = try XCTUnwrap(ProcessInfo.processInfo.environment["SEAREADER_TEST_BOOKMARK_LABEL"])
                         XCTAssertTrue(app.buttons[savedLabel].firstMatch.waitForExistence(timeout: 8))
+                        let multiline = app.textViews["页笔记"].firstMatch
+                        let field = multiline.exists ? multiline : app.textFields["页笔记"].firstMatch
+                        tap(field)
+                        field.typeText(memo)
+                        tap(app.buttons["保存笔记"].firstMatch)
                         tap(app.buttons["完成"].firstMatch)
                         try jump(to: XCTUnwrap(totalPages(opening)))
                     }
@@ -3359,6 +3365,22 @@ final class MultilingualReadingTests: XCTestCase {
                         try jump(to: XCTUnwrap(totalPages(ending)))
                         waitForMarker(sample.last)
                         _ = waitForStatus { $0 == ending }
+                        openSavedMarks()
+                        let search = app.textFields["搜索摘录或笔记"].firstMatch
+                        tap(search)
+                        search.typeText("AbsentMemo")
+                        XCTAssertTrue(app.staticTexts["没有匹配的标注"].firstMatch.waitForExistence(timeout: 8))
+                        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "AbsentMemo".count) + memo)
+                        let result = app.buttons.matching(NSPredicate(
+                            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "bookmark-row-", memo
+                        )).firstMatch
+                        tap(result)
+                        XCTAssertTrue(search.waitForNonExistence(timeout: 8))
+                        waitForMarker(sample.first)
+                        try jump(to: XCTUnwrap(totalPages(ending)))
+                        waitForMarker(sample.last)
+                        _ = waitForStatus { $0 == ending }
+                        print("APPLE_UPGRADE_NOTE_PASS \(filename)")
                     }
                     app.terminate()
                     print("APPLE_MULTILINGUAL_UPDATE_\(updatePhase) \(filename) \(ending)")

@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 iPhone 与 iPad 旧版页笔记搜索和返回原文 6／6
+
+运行 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref edffc3ab`，退出码 0。旧版在各书首页添加书签并保存各自的英文测试笔记，读取书库核对内容。覆盖安装后核对原书 SHA-256、锚点与书签完整记录。冷开恢复末页，经旧书签回到开篇再跳末页。另打开标注面板，输入 AbsentMemo 核对空结果，改搜对应笔记，点击命中行并核对首页原文，再返回末页核对末句与页章。
+
+按繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 的顺序，iPhone 16 Pro 末页为 16、14、20，iPad Pro 11 M4 为 9–10、7–8、9–10，日文原书均为 23。此项覆盖带书签的页笔记，未覆盖独立选区笔记或签名真机升级。
+
 ## 2026-12-16 Android 14 平板升级复验
 
 Pixel Tablet 使用同一组 APK 和最低版本覆盖命令，指定 `--device tablet`，复跑增加 `--cold-failure-evidence-dir` 指向临时目录。首轮旧包准备日文竖排 EPUB 时进度为 10／10，UIAutomator 一次抓取超时，最终节点列表没有末段文字。复跑未修改应用或放宽断言，旧包与新包均读取日文末句「日本語の読み終わり。」并保持 10／10，另外两本 TXT 保持 13–14／14。三本的书签与搜索笔记跳转均返回 1–2 跨页，退出码 0。未再次触发现场采集，首轮超时原因未定。
