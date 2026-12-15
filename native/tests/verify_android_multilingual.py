@@ -2448,6 +2448,24 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
             if not re.match(r"^1(?:[–-]\d+)? / ", opening):
                 raise RuntimeError(f"{filename}: bookmark returned to {opening}, expected the opening page")
             print(f"UPDATE BOOKMARK PASS {filename} {opening}", flush=True)
+        if verify_upgrade_annotations:
+            # Exercise the note independently of the bookmark on the same page.
+            if verify_upgrade_bookmarks:
+                progress, _ = show_folio()
+                ui.go_to_page(progress, restored.split(" / ")[-1])
+                show_folio(last_marker, last=True)
+            open_reader_action("Annotations", "标注")
+            ui.tap(ui.wait_for(lambda node: node.get("class") == "android.widget.EditText"))
+            ui.shell("input", "text", "Upgrade")
+            note = f"Upgrade annotation QA · {title}"
+            ui.exact("Upgrade")
+            ui.tap(ui.wait_for(lambda node: note in node.get("text", "")))
+            ui.wait_for(lambda node: node.get("text", "").endswith("\n\n" + note))
+            ui.button("Go to Original", "跳转")
+            _, located = show_folio()
+            if not re.match(r"^1(?:[–-]\d+)? / ", located):
+                raise RuntimeError(f"{filename}: upgraded note returned to {located}, expected the opening page")
+            print(f"UPDATE NOTE PASS {filename} {located}", flush=True)
         ui.shell("am", "force-stop", APP)
 
     samples = json.loads((assets / "manifest.json").read_text())
