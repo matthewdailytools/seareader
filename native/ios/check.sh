@@ -35,6 +35,9 @@ exec "$root/scripts/with-scratch.sh" bash -c '
     ln -s "$root/native/macos" "$native/macos"
     ln -s "$root/native/SeaReader.Native" "$native/SeaReader.Native"
     python3 -B "$root/native/tests/FormatFeed/mobile_fixtures.py" --native-root "$native"
+    if [[ -n "${SEAREADER_ANDROID_EXCHANGE_DIR:-}" ]]; then
+        cp "$SEAREADER_ANDROID_EXCHANGE_DIR"/cross-page-txt-android.{txt,json} "$native/ios/Tests/Fixtures/"
+    fi
     cd "$native/ios"
     xcodegen generate
     exec xcodebuild -scheme SeaReader -derivedDataPath "$SEAREADER_SCRATCH/DerivedData" "$@" test

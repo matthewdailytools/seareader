@@ -426,6 +426,16 @@ final class MobileExchangeTests: XCTestCase {
             XCTAssertEqual(plan.unmapped, 0)
             return plan
         }
+        for conflict in [false, true] {
+            var alias = input
+            let first = input.annotations[0]
+            alias.annotations.append(.init(id: 99, bookId: txt.id, position: #"{"lineFraction":0,"offset":8}"#,
+                                           quotation: "", note: conflict ? "Different note" : first.note,
+                                           updatedAt: 1, highlight: "none"))
+            let preview = try prepare(alias)
+            XCTAssertEqual(preview.noteConflicts, conflict ? 1 : 0)
+            XCTAssertEqual(preview.changes[txt.id]?.marks.map(\.note), [first.note])
+        }
         let notes = try prepare(input)
         try library.applyExchange(notes.changes)
         let reopened = MobileLibrary(directory: directory)
@@ -975,12 +985,15 @@ final class MobileExchangeTests: XCTestCase {
     }
 
     func testCrossPageTXTExchangeFromAndroid() async throws {
-        guard ProcessInfo.processInfo.environment["SEAREADER_ANDROID_CROSS_PAGE_TXT"] == "1" else {
-            throw XCTSkip("Set SEAREADER_ANDROID_CROSS_PAGE_TXT and stage the Android export in the app cache.")
-        }
         let caches = URL.cachesDirectory
-        let fixture = caches.appendingPathComponent("cross-page-txt-android.txt")
-        let exchange = caches.appendingPathComponent("cross-page-txt-android.json")
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let bundled = FileManager.default.fileExists(atPath: fixtures.appendingPathComponent("cross-page-txt-android.json").path)
+        guard bundled || ProcessInfo.processInfo.environment["SEAREADER_ANDROID_CROSS_PAGE_TXT"] == "1" else {
+            throw XCTSkip("Provide SEAREADER_ANDROID_EXCHANGE_DIR to check.sh or stage the Android export in the app cache.")
+        }
+        let inputFolder = bundled ? fixtures : caches
+        let fixture = inputFolder.appendingPathComponent("cross-page-txt-android.txt")
+        let exchange = inputFolder.appendingPathComponent("cross-page-txt-android.json")
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let library = MobileLibrary(directory: directory)

@@ -78,6 +78,9 @@ struct MobileExchangeView: View {
                 NavigationStack {
                     Form {
                         Text("匹配 \(prepared.matched) 本，缺少原书 \(prepared.missing) 本，无法定位 \(prepared.unmapped) 条，文件含 \(prepared.goalDays.count) 天阅读统计。")
+                        if prepared.noteConflicts > 0 {
+                            Text("文件中同一位置有不同的页笔记。仅导入每处的第一条，跳过 \(prepared.noteConflicts) 条。已有本机笔记不会被覆盖。")
+                        }
                     }
                     .navigationTitle("导入阅读数据")
                     .navigationBarTitleDisplayMode(.inline)

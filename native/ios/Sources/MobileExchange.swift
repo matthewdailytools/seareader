@@ -296,6 +296,7 @@ enum MobileExchange {
         let matched: Int
         let missing: Int
         let unmapped: Int
+        let noteConflicts: Int
         let changes: [String: Change]
         let collections: [MobileCollection]
         let manualOrder: [String: [String]]
@@ -330,6 +331,7 @@ enum MobileExchange {
         var missing = 0
         var matched = 0
         var unmapped = 0
+        var noteConflicts = 0
         for incoming in data.books {
             try Task.checkCancellation()
             guard let book = indexed[incoming.id], book.format.rawValue.lowercased() == incoming.format,
@@ -431,7 +433,7 @@ enum MobileExchange {
                         continue
                     }
                     if let existing = marks[anchor], !existing.note.isEmpty {
-                        if existing.note != row.note { unmapped += 1 }
+                        if existing.note != row.note { noteConflicts += 1 }
                     } else {
                         marks[anchor] = (marks[anchor]?.bookmarked == true, row.note)
                     }
@@ -486,7 +488,7 @@ enum MobileExchange {
                 manualOrder[row.shelf, default: []].append(row.bookId)
             }
         }
-        return Plan(matched: matched, missing: missing, unmapped: unmapped, changes: changes, collections: collections,
+        return Plan(matched: matched, missing: missing, unmapped: unmapped, noteConflicts: noteConflicts, changes: changes, collections: collections,
                     manualOrder: manualOrder,
                     goalDays: data.readingGoals.days, goalPreferences: data.preferences["reading-goals"],
                     shelfPreferences: MobileShelfPreferences(exchange: data.preferences),
