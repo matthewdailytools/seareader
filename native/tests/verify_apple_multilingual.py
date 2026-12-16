@@ -1823,8 +1823,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         return
     if mode == "batch-shelf":
         if not all(marker in output for marker in ("APPLE_MULTILINGUAL_BATCH_SHELF_PASS",
-                                                    "APPLE_MULTILINGUAL_BATCH_READD_PASS")):
-            raise RuntimeError(f"{label} did not verify batch organization and the manual order after rejoining")
+                                                    "APPLE_MULTILINGUAL_BATCH_READD_PASS",
+                                                    "APPLE_MULTILINGUAL_BATCH_NAME_RETRY_PASS")):
+            raise RuntimeError(f"{label} did not verify batch organization, manual order and duplicate name retry")
         return
     if mode == "book-details":
         languages = re.findall(r"^APPLE_MULTILINGUAL_BOOK_DETAILS_RETRY_PASS (\S+)$", output, re.MULTILINE)

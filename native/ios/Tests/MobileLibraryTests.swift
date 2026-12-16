@@ -1638,6 +1638,46 @@ final class MobileLibraryTests: XCTestCase {
                        now.addingTimeInterval(86_401))
     }
 
+    func testCollectionNameRetryDoesNotPublishPartialNamesOrOrder() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let library = MobileLibrary(directory: root)
+        let sample = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures/harbor-notes.pdf")
+        let book = try await library.importFile(sample)
+        try library.saveCollection(named: "Tides", bookIDs: [book.id])
+        let original = try XCTUnwrap(library.collections.first)
+        let order = library.manualOrder
+        let index = root.appendingPathComponent("library.json")
+        let backup = root.appendingPathComponent("library-backup.json")
+        let before = try Data(contentsOf: index)
+        XCTAssertThrowsError(try library.saveCollection(named: "  TIDES  ", bookIDs: [book.id]))
+        XCTAssertThrowsError(try library.saveCollection(named: "收藏", id: original.id))
+        XCTAssertEqual(try Data(contentsOf: index), before)
+
+        try files.moveItem(at: index, to: backup)
+        try files.createDirectory(at: index, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try library.saveCollection(named: "Harbor", bookIDs: [book.id]))
+        XCTAssertThrowsError(try library.saveCollection(named: "Tides II", id: original.id))
+        XCTAssertEqual(library.collections, [original])
+        XCTAssertEqual(library.manualOrder, order)
+        try files.removeItem(at: index)
+        try files.moveItem(at: backup, to: index)
+
+        try library.saveCollection(named: "Harbor", bookIDs: [book.id])
+        XCTAssertThrowsError(try library.saveCollection(named: "harbor", id: original.id))
+        try library.saveCollection(named: "Tides II", id: original.id)
+        let reopened = MobileLibrary(directory: root)
+        XCTAssertEqual(reopened.collections.count, 2)
+        XCTAssertEqual(reopened.collections.first { $0.id == original.id }?.name, "Tides II")
+        let added = try XCTUnwrap(reopened.collections.first { $0.name == "Harbor" })
+        XCTAssertNotEqual(added.id, original.id)
+        for shelf in reopened.collections {
+            XCTAssertEqual(shelf.bookIDs, [book.id])
+            XCTAssertEqual(reopened.manualOrder[shelf.orderKey], [book.id])
+        }
+    }
+
     func testCollectionMembershipKeepsSelectionOrderAcrossRemovalReentryAndRestart() throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)

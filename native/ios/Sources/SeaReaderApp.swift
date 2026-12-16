@@ -295,8 +295,7 @@ private struct MobileShelf: View {
     @State private var visibleLibraryBookIDs: [String] = []
     @State private var managingShelves = false
     @State private var shelfSelection: Set<String>?
-    @State private var namingSelectionShelf = false
-    @State private var selectionShelfName = ""
+    @State private var selectionDraft: CollectionNameDraft?
     @State private var editingOrder = false
     @State private var orderDraft: [MobileBook] = []
     @State private var finishDateBook: MobileBook?
@@ -1221,15 +1220,8 @@ private struct MobileShelf: View {
                     }
                 }
             }
-            .alert("新建书架", isPresented: $namingSelectionShelf) {
-                TextField("书架名称", text: $selectionShelfName)
-                Button("取消", role: .cancel) {}
-                Button("保存") {
-                    guard let shelfSelection, !shelfSelection.isEmpty else { return }
-                    let ordered = books.map(\.id).filter(shelfSelection.contains)
-                    organizeSelection { try library.saveCollection(named: selectionShelfName, bookIDs: ordered) }
-                }
-                .disabled(selectionShelfName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .sheet(item: $selectionDraft) { draft in
+                CollectionNameEditor(draft: draft)
             }
         }
     }
@@ -1463,8 +1455,7 @@ private struct MobileShelf: View {
                     }
                 }
                 Button("新建书架并加入", systemImage: "folder.badge.plus") {
-                    selectionShelfName = ""
-                    namingSelectionShelf = true
+                    selectionDraft = CollectionNameDraft(bookIDs: selectedBooks.map(\.id))
                 }
                 if let shelf = selectedCollection {
                     Button("移出当前书架", systemImage: "folder.badge.minus") {
@@ -8305,23 +8296,86 @@ struct NativePDFPage: UIViewRepresentable {
     }
 }
 
+private struct CollectionNameDraft: Identifiable {
+    let id = UUID()
+    var shelf: MobileCollection?
+    var bookIDs: [String] = []
+}
+
+private struct CollectionNameEditor: View {
+    @EnvironmentObject private var library: MobileLibrary
+    @Environment(\.dismiss) private var dismiss
+    let draft: CollectionNameDraft
+    @State private var name: String
+    @State private var failure: String?
+    @FocusState private var focused: Bool
+
+    init(draft: CollectionNameDraft) {
+        self.draft = draft
+        _name = State(initialValue: draft.shelf?.name ?? "")
+    }
+
+    private var isBlank: Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("书架名称", text: $name)
+                        .focused($focused)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .onSubmit(save)
+                        .onChange(of: name) { failure = nil }
+                } footer: {
+                    if let failure {
+                        Text(failure).foregroundStyle(.red)
+                    }
+                }
+                if !draft.bookIDs.isEmpty {
+                    Text("已选 \(draft.bookIDs.count) 本")
+                }
+            }
+            .navigationTitle(draft.shelf == nil ? String(localized: "新建书架") : String(localized: "重命名书架"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("保存", action: save).disabled(isBlank) }
+            }
+            .onAppear { focused = true }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        guard !isBlank else { return }
+        do {
+            try library.saveCollection(named: name, id: draft.shelf?.id, bookIDs: draft.bookIDs)
+            dismiss()
+        } catch {
+            failure = error.localizedDescription
+            focused = true
+            UIAccessibility.post(notification: .announcement, argument: error.localizedDescription)
+        }
+    }
+}
+
 private struct MobileCollectionsView: View {
     @EnvironmentObject private var library: MobileLibrary
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var editing = false
-    @State private var editingID: UUID?
-    @State private var name = ""
+    @State private var draft: CollectionNameDraft?
     @State private var pendingRemoval: MobileCollection?
-    @State private var error: String?
 
     var body: some View {
         NavigationStack {
             List {
-                Button("新建书架", systemImage: "folder.badge.plus") { edit(nil) }
+                Button("新建书架", systemImage: "folder.badge.plus") { draft = CollectionNameDraft() }
                 ForEach(library.collections) { shelf in
                     HStack {
-                        Button { edit(shelf) } label: {
+                        Button { draft = CollectionNameDraft(shelf: shelf) } label: {
                             LabeledContent {
                                 Text("\(shelf.bookIDs.count) 本")
                             } label: {
@@ -8347,13 +8401,8 @@ private struct MobileCollectionsView: View {
             }
             .navigationTitle("管理书架")
             .toolbar { Button("完成") { dismiss() } }
-            .alert(editingID == nil ? String(localized: "新建书架") : String(localized: "重命名书架"), isPresented: $editing) {
-                TextField("书架名称", text: $name)
-                Button("取消", role: .cancel) {}
-                Button("保存") {
-                    do { try library.saveCollection(named: name, id: editingID) }
-                    catch { self.error = error.localizedDescription }
-                }
+            .sheet(item: $draft) { draft in
+                CollectionNameEditor(draft: draft)
             }
             .confirmationDialog("删除书架", isPresented: Binding(
                 get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
@@ -8362,21 +8411,9 @@ private struct MobileCollectionsView: View {
             } message: { _ in
                 Text("书籍会保留在书库中。")
             }
-            .alert("无法保存书架", isPresented: Binding(
-                get: { error != nil }, set: { if !$0 { error = nil } }
-            )) {
-                Button("好", role: .cancel) {}
-            } message: { Text(error ?? "") }
         }
     }
-
-    private func edit(_ shelf: MobileCollection?) {
-        editingID = shelf?.id
-        name = shelf?.name ?? ""
-        editing = true
-    }
 }
-
 
 private struct MobileCollectionMembersView: View {
     @EnvironmentObject private var library: MobileLibrary

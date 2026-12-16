@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 LIB-02 iPhone 与 iPad 书架名称草稿、取消和重试
+
+批量新建、管理页新建和重命名共用 SwiftUI 表单。旧弹窗按保存即关闭，失败后需要重新输入。新表单在保存成功后关闭，失败时保留名称、显示并播报错误，重新编辑时清除旧提示。批量新建按进入表单时的可见顺序固定所选 ID。纯空白不可提交。
+
+`python3 -B native/tests/verify_apple_multilingual.py --batch-shelf-only --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 对应的两项 Release UI 流程通过。本次运行另含 26.4，单独记录。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 两台 18.1 模拟器实装可执行文件 SHA-256 均为 `95bf2e9dedf45564a0d7f98f880d221715acb114eefdae5a1343cbb1280fb20d`。三份 TXT 样书 `en`、`ko`、`zh-hans` 通过摘要核对。封面多选、收藏、列表加入、移出、冷启动、重加及手工顺序均通过。在重名提示出现后核对输入原文，取消后两本仍勾选且索引逐字节相同。再次重名，原地补上后缀并保存。原架为 en、zh-hans、ko，新架仅有 zh-hans、ko，顺序与界面一致。
+
+另在 18.1 隔离模拟器用 `native/ios/check.sh` 跑 32 项 XCTest，全部通过。包括 `MobileCloudSyncTests` 29 项（模拟服务）、`MobileExchangeTests/testValidatedDesktopExchangeMapsPDFAndTextAndKeepsLocalChanges`、`MobileLibraryTests/testCollectionMembershipKeepsSelectionOrderAcrossRemovalReentryAndRestart` 和 `MobileLibraryTests/testCollectionNameRetryDoesNotPublishPartialNamesOrOrder`。最后一项验证大小写及首尾空格重名、保留名、索引路径不可写时新建和重命名失败，恢复路径重试后按原 ID、成员及顺序重载。管理页重命名验证到存储层，界面重试走批量新建。
+
 ## 2026-12-17 LIB-02 Android 书架重名修正与取消
 
 用旧候选 `a1514ac4…` 在 Android 15 Pixel 6 模拟器复现，重名后改成可用名称，保存前仍显示原错误。新建和重命名共用的原生对话框现在随文字变更清除过期提示。未修改重名判定。

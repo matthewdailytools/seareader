@@ -91,10 +91,13 @@ final class MultilingualReadingTests: XCTestCase {
         tap(book(names[0]))
         XCTAssertTrue(app.staticTexts["已选 2 本"].exists)
         organize("新建书架并加入")
-        let name = app.alerts.textFields.firstMatch
+        let name = app.textFields["书架名称"].firstMatch
+        let save = app.navigationBars["新建书架"].buttons["保存"].firstMatch
         tap(name)
+        XCTAssertFalse(save.isEnabled)
         name.typeText(newShelf)
-        tap(app.alerts.buttons["保存"].firstMatch)
+        tap(save)
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5))
         XCTAssertEqual(try snapshot(index).collections.first?.bookIDs, pairs)
         try assertOrder(Array(names.prefix(2)))
         organize("加入收藏")
@@ -169,6 +172,41 @@ final class MultilingualReadingTests: XCTestCase {
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [ordered], timeout: 12), .completed, app.debugDescription)
         print("APPLE_MULTILINGUAL_BATCH_READD_PASS")
+
+        startSelecting()
+        tap(book(names[1]))
+        tap(book(names[2]))
+        let before = try Data(contentsOf: index)
+        let duplicate = app.staticTexts["书架名称已存在。"].firstMatch
+        for cancel in [true, false] {
+            organize("新建书架并加入")
+            tap(name)
+            XCTAssertFalse(save.isEnabled)
+            name.typeText(newShelf)
+            tap(save)
+            XCTAssertTrue(duplicate.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertEqual(name.value as? String, newShelf)
+            XCTAssertEqual(try Data(contentsOf: index), before)
+            if cancel {
+                tap(app.navigationBars["新建书架"].buttons["取消"].firstMatch)
+            } else {
+                name.typeText(" 2")
+                XCTAssertEqual(name.value as? String, newShelf + " 2")
+                XCTAssertFalse(duplicate.exists)
+                tap(save)
+            }
+            XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["已选 2 本"].waitForExistence(timeout: 5))
+            if cancel { XCTAssertEqual(try Data(contentsOf: index), before) }
+        }
+        try assertOrder([names[0], names[2], names[1]])
+        let result = try snapshot(index)
+        XCTAssertEqual(result.collections.count, 2)
+        let added = try XCTUnwrap(result.collections.first { $0.name == newShelf + " 2" })
+        let expected = try [names[2], names[1]].map { try XCTUnwrap(ids[$0]) }
+        XCTAssertEqual(added.bookIDs, Set(expected))
+        XCTAssertEqual(result.manualOrder?["collection:" + added.id.uuidString], expected)
+        print("APPLE_MULTILINGUAL_BATCH_NAME_RETRY_PASS")
         print("APPLE_MULTILINGUAL_BATCH_SHELF_PASS")
     }
 
