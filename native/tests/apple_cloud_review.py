@@ -43,6 +43,11 @@ def verify_original_download(device, key, app, plan, sample, work):
     books = [dict(id=f"txt:{digest}", bookId=f"txt:{digest}", rev=1, title=sample.stem, author="", format="txt",
                   sha256=digest, hasOriginal=True) for digest in (cancelled, selected)]
     path = f"/api/v1/books/txt:{selected}/original"
+    earlier = books[0]["id"]
+    position = dict(id=earlier, bookId=earlier, rev=1, percent=37.5,
+                    anchor=dict(type="txt", offset=46, encoding="utf-8"))
+    marks = [dict(id=key, bookId=earlier, rev=1, label=label, anchor=dict(type="txt", offset=offset, encoding="utf-8"))
+             for key, label, offset in [("a", "", 83), ("z", "海港 · 항구 · ميناء", 23)]]
     requests = []
 
     class Fixture(BaseHTTPRequestHandler):
@@ -59,7 +64,7 @@ def verify_original_download(device, key, app, plan, sample, work):
             if url.path == "/api/v1/me":
                 data = identity
             elif url.path == "/api/v1/sync/snapshot":
-                data = dict(books=books, progress=[], conflicts=[], bookmarks=[], cursor=1)
+                data = dict(books=books, progress=[position], conflicts=[], bookmarks=marks, cursor=1)
             elif url.path == "/api/v1/sync/pull" and parse_qs(url.query).get("cursor") == ["1"]:
                 changes = [dict(kind="book", id=books[1]["id"], entity=books[1])] if books[1]["rev"] > 1 else []
                 data = dict(changes=changes, cursor=books[1]["rev"], hasMore=False)
@@ -107,7 +112,7 @@ def verify_original_download(device, key, app, plan, sample, work):
     expected = [("GET", route, 200) for route in ("/api/v1/me", "/api/v1/sync/snapshot", "/api/v1/sync/pull", path)]
     expected.extend([("GET", "/api/v1/sync/pull", 200), ("DELETE", path + "/revisions/1", 200),
                      ("GET", "/api/v1/sync/pull", 200), ("PUT", path, 200)])
-    if requests != expected or "APPLE_CLOUD_DOWNLOAD_PASS" not in log.read_text():
+    if requests != expected or any(flag not in log.read_text() for flag in ("APPLE_CLOUD_SHELF_PASS", "APPLE_CLOUD_DOWNLOAD_PASS")):
         raise RuntimeError(f"{key} unexpected original requests: {requests}")
     shelf = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
     book, = json.loads((shelf / "library.json").read_text())["books"]

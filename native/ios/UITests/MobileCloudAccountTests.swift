@@ -263,6 +263,31 @@ final class MobileCloudAccountTests: XCTestCase {
         func download(_ digest: String) -> XCUIElement {
             app.descendants(matching: .any)["cloud-download-original-" + digest].firstMatch
         }
+        func verifyShelfReading() {
+            let marks = app.buttons["cloud-bookmarks-" + cancelled].firstMatch
+            if !marks.isHittable { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
+            XCTAssertTrue(marks.waitForExistence(timeout: 10))
+            XCTAssertTrue(marks.label.contains(String(cancelled.prefix(8))) && marks.label.contains("2"), marks.label)
+            XCTAssertFalse(app.buttons["cloud-bookmarks-" + selected].exists)
+            let progress = app.descendants(matching: .any)["cloud-progress-" + cancelled].firstMatch
+            let prefix = japanese ? "本文の位置 " : "Text position "
+            XCTAssertTrue(progress.label.contains(prefix + "46") && progress.label.contains("37.5%"), progress.label)
+            tap(marks)
+            let done = app.buttons["cloud-bookmarks-done"].firstMatch
+            XCTAssertTrue(done.waitForExistence(timeout: 10))
+            func entry(_ label: String, _ offset: String) -> XCUIElement {
+                app.descendants(matching: .any).matching(
+                    NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", label, prefix + offset)).firstMatch
+            }
+            let named = entry("海港 · 항구 · ميناء", "23")
+            let unnamed = entry(japanese ? "名前のないしおり" : "Unnamed Bookmark", "83")
+            XCTAssertTrue(named.exists && unnamed.exists)
+            XCTAssertLessThan(named.frame.minY, unnamed.frame.minY)
+            tap(done)
+            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+        }
+        verifyShelfReading()
+        print("APPLE_CLOUD_SHELF_PASS")
         let confirmation = app.alerts[japanese ? "元ファイルをダウンロード" : "Download Original"].firstMatch
         for digest in [cancelled, selected] {
             let action = download(digest)

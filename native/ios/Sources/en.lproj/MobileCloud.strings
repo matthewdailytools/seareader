@@ -89,3 +89,5 @@
 "确认移除" = "Confirm Removal";
 "已移除云端原书。" = "Cloud original removed.";
 "从 %@ 的私有云书架移除《%@》的原书？各设备上的本地文件、云端书目、进度和书签都会保留。" = "Remove “%2$@” from the private cloud storage for %1$@? Local files on all devices, the cloud listing, progress and bookmarks will remain.";
+"云端书签列表" = "Cloud Bookmarks";
+"云端书签（%lld）" = "Cloud Bookmarks (%lld)";

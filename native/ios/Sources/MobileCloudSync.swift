@@ -321,6 +321,8 @@ final class MobileCloudSync: ObservableObject {
     var reopeningBrowser: Bool { reopenAttempt != nil }
     @Published private(set) var message: Message?
     @Published private(set) var shelf: [SeaReaderCloudBook] = []
+    @Published private(set) var shelfProgress: [String: SeaReaderCloudProgress] = [:]
+    @Published private(set) var shelfBookmarks: [String: [SeaReaderCloudBookmark]] = [:]
     @Published private(set) var conflicts: [ProgressReview] = []
     @Published private(set) var bookmarkReviews: [BookmarkReview] = []
     @Published private(set) var unavailable: [String] = []
@@ -668,6 +670,7 @@ final class MobileCloudSync: ObservableObject {
                 ledger.remote?.bookmarks[key] = remote.bookmarks[key]
             }
             try files.save(ledger, account: account)
+            showShelfReading(ledger.remote)
             message = applied.unavailable || applied.deferred ? .attention : .originalDownloaded
         }
     }
@@ -714,7 +717,22 @@ final class MobileCloudSync: ObservableObject {
         shelf = remote?.books.values.sorted {
             $0.title == $1.title ? $0.id < $1.id : $0.title.localizedStandardCompare($1.title) == .orderedAscending
         } ?? []
+        showShelfReading(remote)
         conflicts = progressReviews(remote)
+    }
+
+    private func showShelfReading(_ remote: MobileCloudRemote?) {
+        // Use the account snapshot, never unsent edits or private note text from the local library.
+        shelfProgress = remote?.progress ?? [:]
+        func order(_ mark: SeaReaderCloudBookmark) -> (Int, Int, String) {
+            switch mark.anchor {
+            case .txt(let offset, _): (0, offset, mark.id)
+            case .epub(let chapter, let offset, _): (chapter, offset, mark.id)
+            case .pdf(let page): (page, 0, mark.id)
+            }
+        }
+        let marks = remote?.bookmarks.values.sorted { order($0) < order($1) } ?? []
+        shelfBookmarks = Dictionary(grouping: marks, by: \.bookId)
     }
 
     private func localProgress(_ id: String, account: String) -> MobileCloudLocalPosition? {

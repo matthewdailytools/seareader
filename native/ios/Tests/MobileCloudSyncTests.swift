@@ -552,6 +552,10 @@ final class MobileCloudSyncTests: XCTestCase {
         try bytes.write(to: file)
         await mobile.removeOriginal(incoming, confirmedBy: owner)
         XCTAssertEqual(mobile.message, .originalRemoved)
+        XCTAssertEqual(mobile.shelfProgress[incoming.id]?.anchor, .txt(offset: 25, encoding: "utf-8"))
+        XCTAssertEqual(mobile.shelfBookmarks[incoming.id]?.map(\.label), ["Remote marker"])
+        XCTAssertNil(mobile.shelfProgress[otherID])
+        XCTAssertNil(mobile.shelfBookmarks[otherID])
         XCTAssertEqual(mobile.shelf.first { $0.id == incoming.id }?.hasOriginal, false)
         XCTAssertEqual(try Data(contentsOf: file), bytes)
         XCTAssertEqual(mobile.localBook(for: incoming)?.sourcePosition, imported.sourcePosition)
@@ -571,6 +575,8 @@ final class MobileCloudSyncTests: XCTestCase {
         await reopened.prepare()
         XCTAssertEqual(reopened.shelf.first { $0.id == outgoing.id }?.hasOriginal, true)
         XCTAssertEqual(reopened.localBook(for: incoming)?.marks, imported.marks)
+        XCTAssertEqual(reopened.shelfBookmarks[incoming.id]?.map(\.label), ["Remote marker"])
+        XCTAssertEqual(reopened.shelfProgress[incoming.id]?.percent, 70)
         let removed = try XCTUnwrap(reopened.shelf.first { $0.id == incoming.id })
         XCTAssertFalse(removed.hasOriginal)
         await reopened.upload(removed, accountID: account)
@@ -588,6 +594,9 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(reopenedLibrary.books.first { $0.id == other.id }?.sourcePosition, ReadingPosition(offset: 25))
         let pushes = await relay.bookmarkPushes
         XCTAssertEqual(pushes.prefix(2).map(\.opId), [queuedID, queuedID])
+        XCTAssertEqual(reopened.shelfBookmarks[otherID]?.map(\.label), ["Queued bookmark"])
+        await reopened.signOut()
+        XCTAssertTrue(reopened.shelfProgress.isEmpty && reopened.shelfBookmarks.isEmpty)
     }
 
     func testWorkOSStartUsesTheAppLocalizationAndMapsRegionalTags() async throws {

@@ -26,6 +26,7 @@ struct MobileCloudAccountView: View {
     @EnvironmentObject private var cloud: MobileCloudSync
     @EnvironmentObject private var library: MobileLibrary
     @State private var prompt: Prompt?
+    @State private var bookmarkBook: SeaReaderCloudBook?
 
     private enum Prompt: Identifiable {
         case removeOriginal(SeaReaderCloudBook, SeaReaderCloudIdentity)
@@ -257,7 +258,13 @@ struct MobileCloudAccountView: View {
                              dismissButton: .default(Text("好")))
             }
         }
-        .onChange(of: cloud.identity) { _, _ in prompt = nil }
+        .onChange(of: cloud.identity) { _, _ in
+            prompt = nil
+            bookmarkBook = nil
+        }
+        .sheet(item: $bookmarkBook) { book in
+            shelfBookmarkList(book, title: titles[book.id] ?? book.title)
+        }
         .onChange(of: cloud.message) { _, message in
             if message == .progressChanged {
                 prompt = .stalePosition
@@ -343,6 +350,36 @@ struct MobileCloudAccountView: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func shelfBookmarkList(_ book: SeaReaderCloudBook, title: String) -> some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(cloud.shelfBookmarks[book.id] ?? []) { mark in
+                        VStack(alignment: .leading, spacing: 4) {
+                            if mark.label.isEmpty {
+                                Text("未命名书签", tableName: "MobileCloud")
+                            } else {
+                                Text(verbatim: mark.label)
+                            }
+                            locationText(mark.anchor).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                } header: {
+                    Text(verbatim: title).textCase(nil)
+                }
+            }
+            .navigationTitle(Text("云端书签列表", tableName: "MobileCloud"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { bookmarkBook = nil }
+                        .accessibilityIdentifier("cloud-bookmarks-done")
+                }
+            }
+        }
+    }
+
     private func shelf(_ titles: [String: String]) -> some View {
         // A system share can add a local file while this form stays open and the cloud shelf is unchanged.
         let localBooks = Dictionary(uniqueKeysWithValues: library.books.map { ($0.id, $0) })
@@ -351,8 +388,30 @@ struct MobileCloudAccountView: View {
                 let title = titles[book.id] ?? book.title
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: title).font(.headline)
-                    if !book.author.isEmpty {
-                        Text(verbatim: book.author).foregroundStyle(.secondary)
+                    let metadata = [titles[book.id] == nil ? book.format.rawValue.uppercased() : "", book.author]
+                        .filter { !$0.isEmpty }.joined(separator: " · ")
+                    if !metadata.isEmpty {
+                        Text(verbatim: metadata).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    if let progress = cloud.shelfProgress[book.id] {
+                        Label {
+                            location(progress.anchor, percent: progress.percent)
+                        } icon: {
+                            Image(systemName: "book").accessibilityLabel(Text("云端阅读位置", tableName: "MobileCloud"))
+                        }
+                        .font(.subheadline)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("cloud-progress-\(book.sha256)")
+                    }
+                    if let marks = cloud.shelfBookmarks[book.id], !marks.isEmpty {
+                        let label = Text("云端书签（\(marks.count)）", tableName: "MobileCloud")
+                        Button { bookmarkBook = book } label: {
+                            Label { label } icon: { Image(systemName: "bookmark") }
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(label + Text(verbatim: " · " + title))
+                        .accessibilityIdentifier("cloud-bookmarks-\(book.sha256)")
                     }
                     if cloud.originalBelongsToAnotherAccount(book) {
                         Text(MobileCloudSync.Message.originalOtherAccount.title)
