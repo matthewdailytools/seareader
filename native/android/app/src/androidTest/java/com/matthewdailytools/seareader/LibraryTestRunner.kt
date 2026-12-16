@@ -9529,14 +9529,18 @@ class LibraryTestRunner : Instrumentation() {
             .putString(ReaderDisplaySettings.TXT_LAYOUT_KEY, ReaderLayout.SINGLE.name)
             .putString(ReaderDisplaySettings.EPUB_LAYOUT_KEY, ReaderLayout.SINGLE.name).commit())
         Library(targetContext).use { library ->
-            val formats = if (inline) listOf("TXT", "EPUB", "BIG5", "ARABIC") else listOf("TXT", "EPUB", "VERTICAL")
+            val formats = if (inline) listOf("TXT", "EPUB", "BIG5", "ARABIC", "CHINESE", "KOREAN") else listOf("TXT", "EPUB", "VERTICAL")
             for (format in formats) {
                 val quote = when (format) {
+                    "CHINESE" -> "雾"
+                    "KOREAN" -> "새벽"
                     "BIG5" -> "霧"
                     "ARABIC" -> "الأول"
                     else -> "ExactSelectionNote"
                 }
                 val sample = when (format) {
+                    "CHINESE" -> "zh-hans.txt"
+                    "KOREAN" -> "ko.txt"
                     "BIG5" -> "zh-hant-big5.txt"
                     "ARABIC" -> "ar-rtl.txt"
                     else -> null
@@ -9565,8 +9569,8 @@ class LibraryTestRunner : Instrumentation() {
                     (0 until doc.pageCount).mapNotNull { index ->
                         val body = doc.text(index) ?: return@mapNotNull null
                         // The same character occurs in the body. Target only the opening title.
-                        val start = if (format == "BIG5") {
-                            body.indexOf("晨霧").let { if (it < 0) -1 else it + 1 }
+                        val start = if (format == "BIG5" || format == "CHINESE") {
+                            body.indexOf("晨$quote").let { if (it < 0) -1 else it + 1 }
                         } else body.indexOf(quote)
                         if (start < 0) null else TextHighlight(index, start, start + quote.length, quote, noteOnly = true)
                     }.single()
@@ -9599,9 +9603,9 @@ class LibraryTestRunner : Instrumentation() {
                     }
                     fun tapOriginalNote(note: String) {
                         val action = activity.getString(R.string.annotation_open_selection_note, quote)
-                        waitForAccessibilityNode(quote) { node ->
+                        val readerWindow = waitForAccessibilityNode(quote) { node ->
                             node.isVisibleToUser && node.actionList.any { it.label?.toString() == action }
-                        }
+                        }.windowId
                         waitForIdleSync()
                         var x = 0
                         var y = 0
@@ -9649,6 +9653,13 @@ class LibraryTestRunner : Instrumentation() {
                         }
                         try {
                             val before = windows()
+                            val covering = uiAutomation.windows.firstOrNull { window ->
+                                window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
+                                    Rect().also(window::getBoundsInScreen).contains(x, y)
+                            }
+                            check(covering?.id == readerWindow) {
+                                "Expected reader $readerWindow at ($x,$y) for '$quote', found $before"
+                            }
                             tapReaderScreenPoint(x, y)
                             if (events.isEmpty()) events.add("windows=$before -> ${windows()}")
                             // A dialog's accessibility content can appear before

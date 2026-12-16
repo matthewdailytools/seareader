@@ -3000,7 +3000,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if direct_selection_note_only or inline_selection_note_only or annotation_drafts_only:
                 selection_mode = "inline-selection-note" if inline_selection_note_only else "direct-selection-note"
-                formats = {"TXT", "EPUB", "BIG5", "ARABIC"} if inline_selection_note_only else {"TXT", "EPUB", "VERTICAL"}
+                formats = {"TXT", "EPUB", "BIG5", "ARABIC", "CHINESE", "KOREAN"} if inline_selection_note_only else {"TXT", "EPUB", "VERTICAL"}
                 pids = []
                 for phase, mode in (("live", selection_mode), ("cold", f"{selection_mode}-cold")):
                     run(*adb, "shell", "am", "force-stop", APP)

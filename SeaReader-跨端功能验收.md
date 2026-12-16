@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 简体中文和韩文原文选区、编辑器浮窗
+
+新增简体 TXT「雾」[5,6) 和韩文 TXT「새벽」[4,6)。在 19a50ebb7c76 候选平板上，第一次修改「雾」后，原文坐标 (270,235) 被浮窗 (32,186)–(520,282) 遮挡，阅读窗口未收到事件，系统出现分享「irst」的界面，未选择目标。仅在对话框跟踪操作模式仍不足。改为在编辑框启动浮动操作模式时跟踪，拒绝窗口关闭中或已分离时的启动请求，关闭时清除选择及焦点并结束浮动模式。
+
+运行 `python3 -B native/tests/verify_android_multilingual.py --device both --inline-selection-note-only`，Android 15 手机和 Android 14 平板各 6／6，退出 0。除新增样书外覆盖 Big5、阿拉伯文、英文 TXT 与英文 EPUB。点击前检查目标位置最上层应用窗口属于正文，随后实际点按，核对笔记和引文。每书三次重建编辑器后保存，共 36 次。冷启动及连续滚动均可点按重开。保留异常窗口诊断，尚未真机验证。
+
 ## 2026-12-16 Apple 简体中文与韩文选区笔记
 
 运行 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --direct-selection-note-only`，退出 0。iPhone 16 Pro 与 iPad Pro 11 M4 各 7／7。新增简体中文和韩文 TXT，连同英文 TXT、英文 EPUB、Big5 TXT、阿拉伯文 TXT 和日文竖排 EPUB，逐本实测长按原文、取消不写入、索引拒写后保留草稿、重试及冷启动原位点按，标注列表均保持无高亮。

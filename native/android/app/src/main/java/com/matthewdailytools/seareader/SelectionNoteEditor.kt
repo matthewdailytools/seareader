@@ -36,7 +36,19 @@ internal class SelectionNoteEditor(
         draft.target is PdfHighlight -> R.string.annotation_edit
         else -> R.string.annotation_edit_note
     }
-    private val field = EditText(activity).apply {
+    // Selection action modes can be requested asynchronously after a restored
+    // EditText has lost its window. Track the mode at its source so it cannot
+    // leave a floating menu above the reader when the dialog closes.
+    private var closing = false
+    private var selectionMode: ActionMode? = null
+    private val field = object : EditText(activity) {
+        override fun startActionMode(callback: ActionMode.Callback, type: Int): ActionMode? {
+            if (closing || !isAttachedToWindow) return null
+            return super.startActionMode(callback, type)?.also {
+                if (type == ActionMode.TYPE_FLOATING) selectionMode = it
+            }
+        }
+    }.apply {
         setHint(R.string.annotation_note)
         setText(draft.text)
         if (draft.start in 0..length() && draft.end in 0..length()) setSelection(draft.start, draft.end)
@@ -44,22 +56,13 @@ internal class SelectionNoteEditor(
         gravity = Gravity.TOP or Gravity.START
     }
     private val dialog = object : AlertDialog(activity) {
-        private var selectionMode: ActionMode? = null
-
-        override fun onActionModeStarted(mode: ActionMode) {
-            super.onActionModeStarted(mode)
-            if (mode.type == ActionMode.TYPE_FLOATING) selectionMode = mode
-        }
-
         override fun onActionModeFinished(mode: ActionMode) {
             if (selectionMode === mode) selectionMode = null
             super.onActionModeFinished(mode)
         }
 
         override fun dismiss() {
-            // A restored selection's floating toolbar can otherwise intercept
-            // the next tap on the reader after this window has gone away.
-            selectionMode?.hide(1000)
+            closing = true
             if (field.hasSelection()) field.setSelection(field.selectionEnd)
             field.clearFocus()
             selectionMode?.finish()
@@ -69,8 +72,8 @@ internal class SelectionNoteEditor(
     }.apply {
         setTitle(this@SelectionNoteEditor.title)
         setView(form(field))
-        setButton(AlertDialog.BUTTON_NEGATIVE, activity.getString(R.string.cancel), null as android.content.DialogInterface.OnClickListener?)
-        setButton(AlertDialog.BUTTON_POSITIVE, activity.getString(R.string.save), null as android.content.DialogInterface.OnClickListener?)
+        setButton(AlertDialog.BUTTON_NEGATIVE, activity.getString(R.string.cancel)) { _, _ -> }
+        setButton(AlertDialog.BUTTON_POSITIVE, activity.getString(R.string.save)) { _, _ -> }
     }
     private var failure: AlertDialog? = null
 
