@@ -48,6 +48,14 @@ internal class PageNoteEditor(
     fun show(library: Library, onClosed: () -> Unit, onSaved: () -> Unit) {
         dialog.setOnDismissListener { onClosed() }
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        // Older floating windows can stay centered partly under a tall IME.
+        // Keep a scrollable multiline field and reserve room for both actions.
+        if (activity.resources.configuration.fontScale >= 1.5f &&
+            activity.resources.configuration.smallestScreenWidthDp < 600) {
+            field.maxLines = 2
+            field.isVerticalScrollBarEnabled = true
+            dialog.window?.setGravity(android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL)
+        }
         dialog.show()
         // A default positive listener always dismisses the dialog, even when SQLite rejects the edit.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
