@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 解除固定后的候选清理
+
+移除旧包 .keep 后，目录时间变新，旧逻辑预览误列当前和回退包，未执行错误删除。改按 SHA256SUMS 的时间排序，重新发布相同包时在验证后刷新。新增隔离测试先复现再通过，`scripts/with-scratch.sh python3 -B -m unittest scripts.test_with_scratch` 共 3／3。重新预览确认范围后执行独立清理，保留 8 个原有固定版本。当前与回退的 APK、AAB 共四个文件在清理后重新校验通过。
+
 ## 2026-12-16 Android 15 当前 AAB 在 16 KB 模拟器上覆盖安装
 
 运行 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/2690daf9975a-d129dab5c8b5/SeaReader-Android-unsigned.aab --upgrade-from release/android/19a50ebb7c76-7c60363664ee/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations`。SDK 管理器曾报镜像压缩包错误，改按官方镜像清单校验 arm64-v8a-ps16k-35_r05.zip（1778788352 字节，SHA-1 9d834fe640beff22d25025a8028b98ab4366be4d），按清单包名安装在临时 SDK。模拟器实测 PAGE_SIZE 16384。首轮旧 APK 准备时日文 14／14 页未读到末段，未安装新包。增加失败截图参数完整重跑，退出 0，期间日文笔记一次 UIAutomator 根节点为空，后续取得节点并通过原断言。
@@ -452,7 +456,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-16 以 `c1ac130f` 加原生 EditText 局部 lint 声明重建 Android 归档，包含选区编辑器关闭修复，Apple 两份归档基于 `09644c16` 重建，包含标注搜索键盘和正文笔记点按修复。四份归档均未签名，包含移动端账户同名设备识别、阅读数据冲突提示和大字号页笔记保存修复。两端均包含[单本原书传输](#mobile-single-original-dec14)、[阅读目标](#apple-local-reading-goals-dec14)和回执丢失时的进度恢复（[Apple](#apple-progress-receipt-dec14) · [Android](#android-progress-receipt-dec14)）。下表 APK 与手机、平板模拟器实测包在临时签名前哈希一致。IPA、ZIP 和 AAB 已验证打包，未做正式签名真机验收。
 
-运行 `bash native/ios/build-ios.sh` 和 `python3 -B native/android/check.py --package-release` 均成功。主应用和扩展通过 App Group、arm64 和 iOS 18.0 目标检查，设备归档中 20 个文件逐一匹配。Android Release lint 通过，APK 和 AAB 各四个原生库通过 16 KB ELF 对齐，另验 APK ZIP 对齐、最低 API 26 与目标 API 35。四份归档和两份设备样书包的 ZIP 完整性均通过，两份样书清单核对 12 和 17 个文件哈希。Android 回退候选为 `19a50ebb7c76-7c60363664ee`。用 .keep 保留 `d77941b00d82-6136ed0cab23` 和 `3c94594a8ef7-99fab4c33572` 复现本文 API 26 和 16 KB 升级，更新这两项基线后由发布维护者解除固定。
+运行 `bash native/ios/build-ios.sh` 和 `python3 -B native/android/check.py --package-release` 均成功。主应用和扩展通过 App Group、arm64 和 iOS 18.0 目标检查，设备归档中 20 个文件逐一匹配。Android Release lint 通过，APK 和 AAB 各四个原生库通过 16 KB ELF 对齐，另验 APK ZIP 对齐、最低 API 26 与目标 API 35。四份归档和两份设备样书包的 ZIP 完整性均通过，两份样书清单核对 12 和 17 个文件哈希。Android 回退候选为 `19a50ebb7c76-7c60363664ee`。API 26 和 16 KB 升级均已切换至上述回退包。旧包 d77941b00d82 和 3c94594a8ef7 已清理，此前命令中的旧包路径仅作历史记录。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |

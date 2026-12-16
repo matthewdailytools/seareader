@@ -13,6 +13,43 @@ spec = importlib.util.spec_from_file_location("scratch", Path(__file__).with_nam
 scratch = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(scratch)
 
+android_spec = importlib.util.spec_from_file_location("android_check", Path(__file__).resolve().parents[1] / "native/android/check.py")
+android = importlib.util.module_from_spec(android_spec)
+android_spec.loader.exec_module(android)
+
+
+class AndroidRetentionTests(unittest.TestCase):
+    def test_unpin_does_not_promote_and_republish_does(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            release = root / "release"
+            release.mkdir()
+            versions = []
+            for index in range(4):
+                sources = {name: root / name for name in android.CANDIDATE_FILES}
+                for name, path in sources.items():
+                    path.write_bytes(f"{index}-{name}".encode())
+                hashes = {name: android.sha256(path) for name, path in sources.items()}
+                android.promote_candidate(release, root, sources, hashes)
+                package = release / "-".join(value[:12] for value in hashes.values())
+                versions.append((package, hashes))
+                past = time.time() - 500 + index
+                for item in (package / "SHA256SUMS", package):
+                    os.utime(item, (past, past))
+
+            old, rollback, current, pinned = [pair[0] for pair in versions]
+            (pinned / ".keep").touch()
+            (old / ".keep").touch()
+            (old / ".keep").unlink()
+            self.assertEqual(android.prune_candidates(release, apply=False, minimum_age=0), 1)
+            self.assertTrue(old.exists())
+            self.assertEqual(android.prune_candidates(release, minimum_age=0), 1)
+            self.assertEqual(set(release.iterdir()), {rollback, current, pinned})
+            android.promote_candidate(release, root, sources, versions[1][1])
+            (pinned / ".keep").unlink()
+            self.assertEqual(android.prune_candidates(release, minimum_age=0), 1)
+            self.assertEqual(set(release.iterdir()), {rollback, pinned})
+
 
 @unittest.skipUnless(os.name == "posix", "POSIX lease recovery")
 class ScratchCleanupTests(unittest.TestCase):

@@ -52,7 +52,8 @@ def prune_candidates(release, current=None, *, apply=True, minimum_age=24 * 60 *
                 pinned_count += 1
                 pinned_bytes += sum(entries[name].stat().st_size for name in CANDIDATE_FILES)
                 continue
-            candidates.append((directory.stat().st_mtime, directory, tuple(match[1] for match in hashes)))
+            # Adding or removing .keep changes the directory time, not the publication.
+            candidates.append((manifest.stat().st_mtime, directory, tuple(match[1] for match in hashes)))
         except (FileNotFoundError, UnicodeError):
             continue
 
@@ -201,13 +202,14 @@ def promote_candidate(release, scratch, artifacts, hashes):
             source.rename(staged / name)
         (staged / "SHA256SUMS").write_bytes(checksums.encode("ascii"))
         staged.rename(destination)
-    if (destination / "SHA256SUMS").read_text(encoding="ascii") != checksums:
+    manifest = destination / "SHA256SUMS"
+    if destination.is_symlink() or manifest.is_symlink() or manifest.read_text(encoding="ascii") != checksums:
         raise RuntimeError(f"Published Android checksum manifest differs: {destination}")
     for name, digest in hashes.items():
         if sha256(destination / name) != digest:
             raise RuntimeError(f"Published Android archive differs: {destination / name}")
         print(f"{digest}  {destination / name}")
-    os.utime(destination, None)
+    os.utime(manifest, None)
     prune_candidates(release, destination)
 
 

@@ -163,7 +163,7 @@ iOS 脚本用 `project.yml` 在临时目录生成工程，构建 arm64 Release�
 
 iPhone／iPad 真机内测使用 Xcode 的 Release Testing 分发。用 `project.yml` 在临时源码目录生成工程，为 `SeaReader` 和 `SeaReaderShare` 选择同一 Apple Developer 团队。两个 App ID 的配置描述文件均需允许 `group.com.matthewdailytools.seareader`，并覆盖本次登记的设备。以 `SeaReader` scheme 和通用 iOS 设备目标归档，再由 Xcode Organizer 导出签名 IPA。工程、归档及 DerivedData 都放在本次临时目录中，只将交付的签名 IPA 留在 `release/ios/`。安装后按[真机验收表](SeaReader-跨端功能验收.md#真机验收所用的本地候选包)记录签名包哈希，实际验证分享扩展和主应用可通过 App Group 交接文件。[Apple 注册设备分发指南](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)
 
-Android 脚本在临时目录构建 Release APK、AAB 并运行 lint。通过后将两个未签名包和 SHA-256 校验清单一同发布到 `release/android/` 下的哈希目录。每次成功发布后保留当前候选及最近一个回退候选，自动清理超过 24 小时且目录内容和校验清单符合发布格式的旧候选。需要长期保留某个候选时，在该候选目录内创建 `.keep` 文件。真机安装和分发需要对应签名。
+Android 脚本在临时目录构建 Release APK、AAB 并运行 lint。通过后将两个未签名包和 SHA-256 校验清单一同发布到 `release/android/` 下的哈希目录。每次成功发布后保留当前候选及最近一个回退候选，自动清理超过 24 小时且目录内容和校验清单符合发布格式的旧候选。候选按 `SHA256SUMS` 的修改时间排序，重新发布相同包时通过校验后刷新该时间。添加和移除固定标记不会改变发布顺序。需要长期保留某个候选时，在该候选目录内创建 `.keep` 文件。真机安装和分发需要对应签名。
 
 Android 真机直接安装使用分发签名的 APK。先对未签名 APK 执行 `zipalign -c -P 16 4`。如需重新对齐，在签名之前完成。用对应分发密钥执行 `apksigner sign --ks <密钥库> --out <签名APK> <未签名APK>`，在提示时输入密码。再用 `apksigner verify --verbose --min-sdk-version 26` 和 `zipalign -c -P 16 4` 检查签名 APK。覆盖安装前确认签名证书与设备上的版本匹配，以保留书库和阅读数据。[APK 签名](https://developer.android.com/tools/apksigner) · [16 KB ZIP 对齐](https://developer.android.com/tools/zipalign)
 
