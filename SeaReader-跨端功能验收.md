@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 LIB-02 iOS 26.4 手机和平板系列搜索与返回
+
+`python3 -B native/tests/verify_apple_multilingual.py --series-overview-only --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 退出 0。iPhone 16 Pro 与 iPad Pro 11 英寸 M4 在 18.1、26.4 各完成一次原生 Release 界面流程。四次安装后核对的可执行文件 SHA-256 均为 `e6575f10da341d4078d82b34468f89c8c894a0bd91c2f3b25004016b549120ad`。18.1 结果见下方同日记录。
+
+26.4 两端均通过仅空格、带空格的系列名及卷名筛选、详情跨卷、冷启动、返回两层列表和原查询文字检查。iPhone 第一个可点系列为 21，打开 24，保存锚点为 21。iPad 第一个可点系列为 18，打开 21，保存锚点为 20。锚点按至少半行可见计算，可点行与锚点分开记录。两次返回都验证目标可点、首个可点行与进入前相差不超过一行，至少两个原有可见行仍然可见。iPad 切卷时 XCTest 曾报告暂时无法读取远端界面层级，随后正文、书名和返回断言均通过，未跳过用例。四台临时模拟器及本轮构建目录已回收。
+
 ## 2026-12-17 iOS 系列与卷册搜索修订后的设备候选
 
 `bash native/ios/build-ios.sh` 重新构建[未签名 IPA 与应用 ZIP](#mobile-sync-packages-dec14)，已更新二者的 SHA-256。主应用与分享扩展的 App Group 相同，均为 arm64、最低 iOS 18.0。检查 iPhone、iPad 的十类文档和三种语言资源，另独立逐文件比对两个归档中的 20 个文件，内容一致。复核 Android 现有 APK 与 AAB 的摘要及压缩包完整性、APK 的 16 KB ZIP 对齐。
