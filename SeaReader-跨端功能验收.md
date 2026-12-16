@@ -4,6 +4,21 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iPad 术语表键盘事件核对与四组复测
+
+<a id="ipad-glossary-keyboard-recheck"></a>
+
+**复现与定位**　iPadOS 18.1 的临时诊断版记录应用收到的按键和第一响应者。XCTest 同一进程首轮 ⌘L 收到 Command 按下（HID 227）和 L（HID 15，flags 为 1048576）。重启后即使 KeyView 已取得焦点，第一次合成 ⌘L 时应用只收到 flags 为 0 的 L。重新激活或等待 12 秒仍可复现。临时诊断代码随测次清除。
+
+**修订**　仅在 iPad 模拟器上，启动后在书库单独按下并释放一次 ⌘，再打开书。诊断确认此后应用收到带 Command 的 L。阅读器只发一次 ⌘L，必须打开列表。关闭后单按 L 必须保持关闭。XCTest 和外层脚本逐本检查结果，任一本失败则整项失败。应用未增加对裸字母的响应。未初始化模拟键盘的原路径仍可复现，真机不执行这一步，实物键盘待验。
+
+| Release 模拟器 | 竖排与固定版学习卡片 | 冷启动清除、筛选、跳转和返回 | 同进程快捷键开关 | 重启后首次 ⌘L 与普通 L 对照 |
+| --- | --- | --- | --- | --- |
+| iPad Pro 11 英寸 M4，18.1 和 26.4 | 4／4 | 4／4 | 4／4 | 4／4 |
+| iPhone 16 Pro，18.1 和 26.4 | 4／4 | 4／4 | 未测 | 未测 |
+
+`python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --study-cards-only` 和相同参数的 `--device iphone` 均退出 0。iPad 18.1 首次竖排书文件交接中断后重试成功。四组均核对两份导入文件哈希。安装的模拟器可执行文件 SHA-256，iPad 为 `2b2636cf8bc5d44335ebbe9975232e41e75177d22c4b1c72031a3a25398ac421`，iPhone 为 `e8c48088c2c8a61088629249a25f838895ecf590c5f5a2a096144a9fafba44d9`。
+
 ## 2026-12-17 Apple 术语表清除与多语言检索
 
 术语和释义在建立搜索列表时统一空白并转换为 NFC，展示和定位仍使用原始词条。搜索框关闭自动纠错，输入后提供 44 pt 的清除按钮。重名词条保留各自位置，选词匹配到多个同名词条时保留列表。
@@ -18,7 +33,9 @@ Android 15 手机和 Android 14 平板模拟器运行 `python3 -B native/tests/v
 
 横排和竖排 EPUB 各实测两种查询。通过无障碍节点输入无结果的文字，点击输入框旁的 48 dp 清除按钮，核对词条重新出现、字段为空且获得输入焦点、按钮消失。再分别按多空格的英文术语和分解韩文释义检索，清除与重新检索合计 8／8。选词释义、快捷键开关、前往原文及返回共 4／4，另复验 TXT、横排和竖排 EPUB、PDF 的选词查找及返回共 8／8。
 
-## 2026-12-17 iPad 术语表入口与冷启动快捷键
+## 2026-12-17 iPad 术语表入口与冷启动快捷键初测
+
+此处保留首轮失败结果。模拟器复测见[键盘事件核对](#ipad-glossary-keyboard-recheck)。
 
 iPhone 保留目录入口，iPad 宽屏为有术语表的 EPUB 增加顶栏按钮。正文的 ⌘L 打开术语表，列表内同键关闭。术语表与书签列表各自注册关闭命令，保持原有的 ⌘⇧D 书签操作。iOS 18.1 的 `MobileLayoutTests/testBookmarkPanelOnlyRoutesCloseAndReleasesResponder`、`testReaderBodyRespondersRouteFindEscapeAndPaging` 及 `MobileExchangeTests/testEPUBGlossaryTermsPointToTheBookText` 通过 3／3。
 

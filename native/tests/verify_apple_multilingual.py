@@ -2013,6 +2013,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if mode == "study-cards" and label.startswith("iPad") and re.findall(
                 r"^APPLE_MULTILINGUAL_GLOSSARY_KEY_PASS (\S+)$", output, re.MULTILINE) != ["vertical", "fixed"]:
             raise RuntimeError(f"{label} did not open, dismiss and reopen both glossaries by keyboard")
+        if mode == "study-cards" and label.startswith("iPad") and re.findall(
+                r"^APPLE_MULTILINGUAL_GLOSSARY_COLD_KEY_PASS (\S+)$", output, re.MULTILINE) != ["vertical", "fixed"]:
+            raise RuntimeError(f"{label} did not distinguish Command-L from L after both cold launches")
         if mode == "search":
             rotated = re.findall(r"^APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS (\S+)", output, re.MULTILINE)
             if sorted(rotated) != expected:

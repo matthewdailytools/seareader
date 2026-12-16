@@ -1251,6 +1251,13 @@ final class MultilingualReadingTests: XCTestCase {
             if cold {
                 app.launch()
                 tap("书库")
+                #if targetEnvironment(simulator)
+                // On relaunch XCTest can drop the first modifier-down event and deliver a plain L.
+                // Attach the simulated keyboard at the shelf without sending any shortcut.
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    app.typeKey(XCUIKeyboardKey.command.rawValue, modifierFlags: [])
+                }
+                #endif
             }
             let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@",
                                                          "Harbor Notes (\(layout))")).firstMatch
@@ -1321,14 +1328,15 @@ final class MultilingualReadingTests: XCTestCase {
             if UIDevice.current.userInterfaceIdiom == .pad {
                 let button = app.buttons["术语表"].firstMatch
                 XCTAssertTrue(button.waitForExistence(timeout: 10) && button.isHittable)
-                // Send a physical modifier down, a single L, then modifier up on the new app process.
-                XCUIElement.perform(withKeyModifiers: .command) {
-                    app.typeKey("l", modifierFlags: [])
-                }
+                XCTAssertFalse(search.exists)
+                app.typeKey("l", modifierFlags: .command)
                 if search.waitForExistence(timeout: 10) {
                     coldKeyboardLayouts.append(layout)
                     tap("关闭")
                     XCTAssertTrue(search.waitForNonExistence(timeout: 10))
+                    app.typeKey("l", modifierFlags: [])
+                    XCTAssertFalse(search.waitForExistence(timeout: 1), "A plain L opened the glossary")
+                    print("APPLE_MULTILINGUAL_GLOSSARY_COLD_KEY_PASS \(layout)")
                 } else {
                     print("APPLE_GLOSSARY_COLD_KEY_MISSING \(layout)")
                 }
