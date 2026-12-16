@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Apple 简体中文与韩文选区笔记
+
+运行 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --direct-selection-note-only`，退出 0。iPhone 16 Pro 与 iPad Pro 11 M4 各 7／7。新增简体中文和韩文 TXT，连同英文 TXT、英文 EPUB、Big5 TXT、阿拉伯文 TXT 和日文竖排 EPUB，逐本实测长按原文、取消不写入、索引拒写后保留草稿、重试及冷启动原位点按，标注列表均保持无高亮。
+
 ## 2026-12-16 Android 8.0 选区笔记编辑器 4／4
 
 Pixel 2 模拟器运行 `python3 -B native/tests/verify_android_multilingual.py --device api26 --inline-selection-note-only --apk release/android/19a50ebb7c76-7c60363664ee/SeaReader-Android-unsigned.apk` 退出 0。英文 TXT 与 EPUB、Big5 TXT 和阿拉伯文 TXT 各连续三次编辑后保持选区与页码，强停前后进程 3927→4794，四本均可从原文打开笔记、返回、通过无障碍动作重开，再切至连续滚动重开。

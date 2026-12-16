@@ -476,6 +476,14 @@ final class MultilingualReadingTests: XCTestCase {
         try verifySelectionNoteRetry(title: "Harbor Reading Log", format: "EPUB")
     }
 
+    func testChineseDirectSelectionNote() throws {
+        try verifyDirectSelectionNote(title: "zh-hans", format: "TXT", marker: "第一章 晨雾", key: "chinese")
+    }
+
+    func testKoreanDirectSelectionNote() throws {
+        try verifyDirectSelectionNote(title: "ko", format: "TXT", marker: "제1장 새벽 안개", key: "korean")
+    }
+
     func testBig5DirectSelectionNote() throws {
         try verifyDirectSelectionNote(title: "zh-hant-big5", format: "TXT", marker: "第一章 晨霧", key: "big5")
     }
@@ -666,7 +674,9 @@ final class MultilingualReadingTests: XCTestCase {
         func openBook() {
             app.launch()
             tap(app.buttons["Library"].firstMatch)
-            tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, format)).firstMatch)
+            let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, format)).firstMatch
+            for _ in 0..<4 where !book.isHittable { app.swipeUp() }
+            tap(book)
             XCTAssertTrue(progress.waitForExistence(timeout: 15))
         }
         func openAnnotations() {
