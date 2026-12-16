@@ -14,6 +14,11 @@ import java.util.UUID
 internal data class CloudOriginal(val id: String, val title: String, val original: Boolean, val author: String? = null,
                                  val restoredAt: Long? = null, val revision: Long = 0)
 
+internal data class CloudShelfBook(
+    val book: CloudOriginal, val position: CloudReadingAnchor?, val percent: Double?,
+    val bookmarks: List<CloudBookmarkVersion>,
+)
+
 internal data class CloudLocalOriginals(val available: Set<String>, val foreign: Set<String>)
 
 internal data class CloudLocalPosition(val page: Int, val offset: Int?, val encoding: String?)
@@ -200,6 +205,29 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     private fun requireTransferSession(session: CloudSession) {
         checkInterrupted()
         if (sessionStore.load()?.token != session.token) throw CloudApiFailure("session_changed")
+    }
+
+    // Reading the shelf does not run sync or change this device's outbox and cursor.
+    fun shelf(session: CloudSession): List<CloudShelfBook> {
+        requireTransferSession(session)
+        val remote = Remote.from(api.snapshot(session))
+        val marks = remote.bookmarks.values.groupBy { it.getString("bookId") }
+        val order = compareBy<CloudBookmarkVersion>(
+            { (it.anchor as? CloudReadingAnchor.Chapter)?.chapter ?: 0 },
+            { when (val anchor = it.anchor) {
+                is CloudReadingAnchor.Chapter -> anchor.offset
+                is CloudReadingAnchor.Txt -> anchor.offset
+                is CloudReadingAnchor.Pdf -> anchor.page
+            } },
+            { it.label },
+        )
+        val rows = remote.books.map { (id, row) ->
+            val reading = remote.progress[id]?.takeIf { it.optString("bookId") == id }
+            val bookmarks = marks[id].orEmpty().mapNotNull { it.bookmarkVersion() }.sortedWith(order)
+            CloudShelfBook(row.original(), reading?.anchor(), reading?.percent(), bookmarks)
+        }.sortedWith(compareBy({ it.book.title.lowercase() }, { it.book.id }))
+        requireTransferSession(session)
+        return rows
     }
 
     fun originals(session: CloudSession): List<CloudOriginal> {

@@ -127,16 +127,24 @@ internal class CloudAccountPanel(
         if (flow != null && status != R.string.cloud_browser_unavailable) waitingForBrowser = true
     }
 
+    // Android can detach a window during Activity teardown before Dialog.isShowing changes.
+    // Always invalidate callbacks and clear session state, even when the window is already gone.
+    private fun AlertDialog?.dismissAttached() {
+        if (this?.window?.peekDecorView()?.isAttachedToWindow == true) dismiss()
+    }
+
     fun close() {
-        dialog?.dismiss()
+        dialog.dismissAttached()
         dismissPanel()
         worker.shutdown()
     }
 
     private fun dismissPanel() {
         cancelTask()
-        deviceDialog?.dismiss()
-        deviceDialog = null
+        bookmarkDialog.dismissAttached()
+        bookmarkDialog = null
+        accountDialog.dismissAttached()
+        accountDialog = null
         dialog = null
         body = null
         pendingFocus = null
@@ -396,6 +404,57 @@ internal class CloudAccountPanel(
         is CloudReadingAnchor.Pdf -> activity.getString(R.string.cloud_page_position, anchor.page)
     }
 
+    private fun showShelf(current: CloudSession) {
+        status = R.string.cloud_loading
+        runTask({ sync.shelf(current) }) { books ->
+            status = 0
+            render()
+            val shelf = AlertDialog.Builder(activity).setTitle(R.string.cloud_shelf)
+                .setNegativeButton(R.string.close, null)
+            if (books.isEmpty()) {
+                showAccountDialog(shelf.setMessage(R.string.cloud_shelf_empty))
+                return@runTask
+            }
+            val titles = reviewTitles(books.associate { it.book.id to it.book.title })
+            val percent = NumberFormat.getPercentInstance(activity.resources.configuration.locales[0]).apply {
+                maximumFractionDigits = 1
+            }
+            val labels = books.map { item ->
+                buildString {
+                    append(titles.getValue(item.book.id))
+                    item.book.author?.takeIf { it.isNotBlank() }?.let { append("\n").append(it) }
+                    item.position?.let { anchor ->
+                        append("\n").append(describe(anchor))
+                        item.percent?.let { append(" · ").append(percent.format(it / 100)) }
+                    }
+                    append("\n").append(activity.getString(if (item.book.original)
+                        R.string.cloud_shelf_original else R.string.cloud_shelf_waiting))
+                    if (item.bookmarks.isNotEmpty()) {
+                        append(" · ").append(activity.getString(R.string.cloud_shelf_bookmarks, item.bookmarks.size))
+                    }
+                }
+            }
+            val adapter = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, labels) {
+                override fun areAllItemsEnabled() = false
+                override fun isEnabled(position: Int) = books[position].bookmarks.isNotEmpty()
+            }
+            // Keep the scroll position underneath the native bookmark list.
+            val list = showAccountDialog(shelf.setAdapter(adapter, null))
+            list.listView.setOnItemClickListener { _, _, index, _ ->
+                val selected = books[index]
+                if (selected.bookmarks.isEmpty() || current != session || !list.isShowing) return@setOnItemClickListener
+                val entries = selected.bookmarks.map { mark ->
+                    mark.label.ifBlank { activity.getString(R.string.cloud_bookmark_untitled) } + "\n" + describe(mark.anchor)
+                }
+                val details = AlertDialog.Builder(activity).setTitle(titles.getValue(selected.book.id))
+                    .setAdapter(ArrayAdapter(activity, android.R.layout.simple_list_item_1, entries), null)
+                    .setNegativeButton(R.string.close, null).show()
+                bookmarkDialog = details
+                details.setOnDismissListener { if (bookmarkDialog === details) bookmarkDialog = null }
+            }
+        }
+    }
+
     private fun showOriginals(current: CloudSession) {
         val openedGeneration = generation
         status = R.string.cloud_loading
@@ -514,13 +573,15 @@ internal class CloudAccountPanel(
         }
     }
 
-    private var deviceDialog: AlertDialog? = null
+    private var bookmarkDialog: AlertDialog? = null
+    private var accountDialog: AlertDialog? = null
 
-    private fun showDeviceDialog(builder: AlertDialog.Builder) {
+    private fun showAccountDialog(builder: AlertDialog.Builder): AlertDialog {
         val next = builder.create()
-        deviceDialog = next
-        next.setOnDismissListener { if (deviceDialog === next) deviceDialog = null }
+        accountDialog = next
+        next.setOnDismissListener { if (accountDialog === next) accountDialog = null }
         next.show()
+        return next
     }
 
     private fun showDevices(current: CloudSession) {
@@ -560,12 +621,12 @@ internal class CloudAccountPanel(
                     return row
                 }
             }
-            showDeviceDialog(AlertDialog.Builder(activity).setTitle(R.string.cloud_devices)
+            showAccountDialog(AlertDialog.Builder(activity).setTitle(R.string.cloud_devices)
                 .setAdapter(rows) { _, index ->
                     val device = devices[index]
                     if (device.isCurrent || !active()) return@setAdapter
                     val question = activity.getString(R.string.cloud_revoke_device_confirmation, device.name)
-                    showDeviceDialog(AlertDialog.Builder(activity).setTitle(R.string.cloud_revoke_device)
+                    showAccountDialog(AlertDialog.Builder(activity).setTitle(R.string.cloud_revoke_device)
                         .setMessage("$question\n\n${details[index]}")
                         .setNegativeButton(R.string.cancel, null)
                         .setPositiveButton(R.string.cloud_revoke_device) { _, _ ->
@@ -718,6 +779,7 @@ internal class CloudAccountPanel(
                 content.addView(button(R.string.cloud_bookmark_conflicts, !busy) { showBookmarkReviews(current, reviews.bookmarks) })
             }
             content.addView(button(R.string.cloud_originals, !busy) { showOriginals(current) })
+            content.addView(button(R.string.cloud_shelf, !busy) { showShelf(current) })
             content.addView(button(R.string.cloud_devices, !busy) { showDevices(current) })
             content.addView(button(R.string.cloud_sign_out, !busy) { signOut(current) })
         }

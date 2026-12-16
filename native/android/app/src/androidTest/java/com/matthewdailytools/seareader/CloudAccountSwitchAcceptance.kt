@@ -227,7 +227,8 @@ internal data class CloudTransferStep(val title: String, val scenario: CloudTran
                                       val edition: String? = null, val beforeAction: () -> Unit = {})
 
 internal fun verifyScopedOriginalTransfers(context: Context,
-    transfer: (Context, Library, CloudApiClient, CloudTransferStep) -> Unit): String {
+    transfer: (Context, Library, CloudApiClient, CloudTransferStep) -> Unit,
+    readShelf: (Context, Library, CloudApiClient, String, String) -> Unit): String {
     val name = "cloud-transfer-${UUID.randomUUID()}"
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
     val scratch = object : ContextWrapper(context) {
@@ -318,6 +319,37 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             check(cloud.writes.size == 1)
             check(cloud.originalRequests == listOf("PUT" to upload.id, "GET" to download.id, "GET" to download.id))
             val beforeRemoval = path.readText()
+            val reader = SwitchServer(session, second)
+            val shelfApi = CloudApiClient(reader::connect)
+            val shelfSync = CloudLibrarySync(scratch, library, shelfApi)
+            val earlier = SwitchBook("Atlas", "Earlier edition".toByteArray(), "epub")
+            val latest = SwitchBook("Atlas", "Later edition".toByteArray(), "epub")
+            val chart = SwitchBook("Chart", "PDF chart".toByteArray(), "pdf")
+            val remote = reader.accountA
+            check(shelfSync.shelf(session).isEmpty())
+            remote.seed(earlier, author = "Mira")
+            remote.seed(latest, original = true)
+            remote.seed(chart)
+            remote.peerProgress(earlier, CloudReadingAnchor.Chapter(1, 46, null), 37.5)
+            remote.peerProgress(chart, CloudReadingAnchor.Pdf(6))
+            remote.peerBookmark(earlier, CloudReadingAnchor.Chapter(1, 7, null), "")
+            remote.peerBookmark(earlier, CloudReadingAnchor.Chapter(0, 83, null), "海港 · 항구 · ميناء")
+            val shelf = shelfSync.shelf(session)
+            check(shelf.single { it.book.id == earlier.id }.bookmarks.map { it.label } == listOf("海港 · 항구 · ميناء", ""))
+            check(shelf.single { it.book.id == latest.id }.bookmarks.isEmpty())
+            check(shelf.single { it.book.id == chart.id }.position == CloudReadingAnchor.Pdf(6))
+            val previousBooks = library.books()
+            readShelf(scratch, library, shelfApi, earlier.sha256.take(8), latest.sha256.take(8))
+            check(remote.writes.isEmpty() && remote.originalRequests.isEmpty() && reader.accountB.requestCount == 0)
+            check(library.books() == previousBooks && library.marks(download.sha256) == marks && path.readText() == beforeRemoval)
+            val changed = CloudApiClient({ url ->
+                if (url.path.endsWith("/sync/snapshot")) store.save(second)
+                reader.connect(url)
+            })
+            val staleShelf = runCatching { CloudLibrarySync(scratch, library, changed).shelf(session) }.exceptionOrNull()
+            check(staleShelf is CloudApiFailure && staleShelf.code == "session_changed")
+            check(store.load()?.token == second.token)
+            store.save(session)
             val selectedCopy = sync.originals(session).single { it.id == download.id }
             expectNoTransfer(CloudTransferCase.CANCEL_REMOVE)
             expectNoTransfer(CloudTransferCase.REMOVE_SESSION_CHANGED) { store.save(second) }
@@ -385,6 +417,7 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             }
         }
         return "PASS: Android download confirmation, same-title editions, cancel, sign-out and account switch before transfer\n" +
+            "PASS: Android read-only cloud shelf, missing originals, EPUB positions, PDF and account switch\n" +
             "PASS: Android revision-bound removal, cancel, switched account, damaged copy and reupload\n" +
             "PASS: Android single-original upload, download, repair, pending queue and unrelated books isolated until explicit sync"
     } finally {
@@ -1094,8 +1127,9 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
             changes.add(JSONObject().put("kind", "conflict").put("id", id).put("entity", row))
         }
 
-        fun peerProgress(book: SwitchBook, anchor: CloudReadingAnchor) {
+        fun peerProgress(book: SwitchBook, anchor: CloudReadingAnchor, percent: Double? = null) {
             val entity = anchoredRow(book.id, book.id, anchor, (positions[book.id]?.getLong("rev") ?: 0) + 1)
+            if (percent != null) entity.put("percent", percent)
             positions[book.id] = entity
             changes.add(JSONObject().put("kind", "progress").put("id", book.id).put("entity", entity))
         }

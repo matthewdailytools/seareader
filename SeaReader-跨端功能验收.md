@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 只读云端书架与账号窗口清理
+
+Pixel 6 API 35 和 Pixel Tablet API 34 临时模拟器分别通过以下两组验收。两次构建的临时签名前 Release APK SHA-256 均为 `540614a0ca996949137d119a59d29fde27f96d869363af350dacf5a3e00c55fd`，临时签名后均通过 16 KB ZIP 对齐检查。两条命令都退出 0。
+
+- `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only` 在隔离服务上验证空书架、同名同格式的两个版本、尚无原书的图书、作者、EPUB 第 2 章位置 46 和 37.5%、混合文字与未命名书签的先后顺序、返回列表。模型检查 PDF 第 6 页、读取过程中切换账号拒绝旧结果。查看前后本机书库、书签、同步记录和待发队列不变，未请求原书或写入云端。原书移除和重传、位置与书签冲突也通过。
+- `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only` 首轮手机在已脱离窗口的 Dialog 上重复执行 dismiss，主线程抛出 IllegalArgumentException。修订后只关闭仍附着的窗口，始终清除账号引用和待处理回调。新增用例先由窗口管理器移除视图，再两次关闭面板，双端通过。另验离线退出、同步文件损坏恢复、401 和 409 处理、同名设备撤销及 WorkOS 焦点回归。
+
+中途曾复用离线退出的测试 APK 跑书架复测，因该测试包不带 `harbor-notes.pdf` 中断。已通过上面的标准入口重建带样书的测试包，检查资源后完整复跑，不计入通过次数。未替换发布归档。
+
 ## 2026-12-17 iOS 云端书架的进度与书签
 
 iPhone 16 Pro 模拟器 iOS 18.1 的 MobileCloudSyncTests 28/28 通过，含下载后更新当前书、移除原书后保留记录、未发送的位置和书签不混入云端列表、冷启动保留、退出登录清空。通过 `python3 -B native/tests/verify_apple_workos.py --original-download` 在英文 iPhone SE 3 和日文 iPad Pro 11 英寸 M4 的 18.1 模拟器双端复验。两本同名 TXT 都没有下载时，旧版显示位置 46、37.5% 和两条书签，另一本未串入旧版书签。混合文字书签排在未命名书签之前，原文位置依次为 23、83。关闭列表后继续验证取消、下载、移除与重传。隔离服务核对请求序列，查看书签未发生额外读写。

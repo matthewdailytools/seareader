@@ -298,7 +298,7 @@ class LibraryTestRunner : Instrumentation() {
                     }
                     "cloud-account-switch" -> listOf(
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
-                        verifyScopedOriginalTransfers(targetContext, ::exerciseSingleOriginalTransfer),
+                        verifyScopedOriginalTransfers(targetContext, ::exerciseSingleOriginalTransfer, ::exerciseRemoteShelf),
                         verifyCloudProgressChoices(targetContext, ::exerciseProgressReviewPanel),
                         verifyCloudProgressLocations(targetContext, context.assets.open("harbor-notes.pdf").use { it.readBytes() },
                             ::exerciseProgressLocations),
@@ -2190,6 +2190,41 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
+    private fun exerciseRemoteShelf(storage: Context, library: Library, api: CloudApiClient,
+                                    earlier: String, latest: String) = withTransferShelf(library) { activity ->
+        var refreshed = false
+        val panel = CloudAccountPanel(activity, library, api, storage) { refreshed = true }
+        try {
+            runOnMainSync(panel::show)
+            clickAccessibilityNode(activity.getString(R.string.cloud_shelf))
+            val position = activity.getString(R.string.cloud_chapter_offset, 2, 46)
+            val percent = java.text.NumberFormat.getPercentInstance(activity.resources.configuration.locales[0])
+                .apply { maximumFractionDigits = 1 }.format(0.375)
+            val earlierTitle = "EPUB · Atlas · $earlier"
+            val label = "$earlierTitle\nMira\n$position · $percent\n" + activity.getString(R.string.cloud_shelf_waiting) +
+                " · " + activity.getString(R.string.cloud_shelf_bookmarks, 2)
+            val newer = "EPUB · Atlas · $latest\n" + activity.getString(R.string.cloud_shelf_original)
+            waitForAccessibilityNode(latest) { it.isVisibleToUser && it.text?.toString() == newer }
+            val row = waitForAccessibilityNode(earlier) { it.isVisibleToUser && it.text?.toString() == label }
+            check(row.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            val first = "海港 · 항구 · ميناء\n" + activity.getString(R.string.cloud_chapter_offset, 1, 83)
+            val second = activity.getString(R.string.cloud_bookmark_untitled) + "\n" +
+                activity.getString(R.string.cloud_chapter_offset, 2, 7)
+            waitForAccessibilityNode(earlierTitle) { it.text?.toString() == earlierTitle }
+            val top = waitForAccessibilityNode("海港") { it.isVisibleToUser && it.text?.toString() == first }
+            val bottom = waitForAccessibilityNode(activity.getString(R.string.cloud_bookmark_untitled)) {
+                it.isVisibleToUser && it.text?.toString() == second
+            }
+            check(android.graphics.Rect().also(top::getBoundsInScreen).top <
+                android.graphics.Rect().also(bottom::getBoundsInScreen).top)
+            clickAccessibilityNode(activity.getString(R.string.close))
+            waitForAccessibilityNode(earlier) { it.isVisibleToUser && it.text?.toString() == label }
+            runOnMainSync { check(!refreshed) }
+        } finally {
+            runOnMainSync(panel::close)
+        }
+    }
+
     private fun exerciseSingleOriginalTransfer(storage: Context, library: Library, api: CloudApiClient,
                                                step: CloudTransferStep) = withTransferShelf(library) { activity ->
         val (title, scenario) = step
@@ -2496,6 +2531,17 @@ class LibraryTestRunner : Instrumentation() {
                     waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled }
                     check(credentials.load() == null && requests.get() == 1)
                     check(journal.readText() == damaged)
+                    runOnMainSync {
+                        // Reproduce the interval between system window removal and Activity cleanup.
+                        val field = CloudAccountPanel::class.java.getDeclaredField("dialog").apply { isAccessible = true }
+                        val alert = field.get(reopened) as android.app.AlertDialog
+                        val decor = checkNotNull(alert.window).decorView
+                        check(decor.isAttachedToWindow)
+                        activity.windowManager.removeViewImmediate(decor)
+                        check(!decor.isAttachedToWindow)
+                        reopened.close()
+                        check(field.get(reopened) == null)
+                    }
                 } finally {
                     runOnMainSync(reopened::close)
                 }
@@ -2507,7 +2553,7 @@ class LibraryTestRunner : Instrumentation() {
             runOnMainSync(activity::finish)
             waitForIdleSync()
         }
-        return "ANDROID CLOUD STORAGE RECOVERY PASS restored the same device, then signed out offline with the damaged journal intact"
+        return "ANDROID CLOUD STORAGE RECOVERY PASS restored the same device, then signed out offline with the damaged journal intact and closed a detached window"
     }
 
     private fun verifyCloudOfflineSignOut(): String {
@@ -2598,7 +2644,7 @@ class LibraryTestRunner : Instrumentation() {
             waitForAccessibilityNode(signOut) { it.isVisibleToUser && it.isEnabled }
             val window = checkNotNull(uiAutomation.rootInActiveWindow)
             val hidden = listOf(R.string.cloud_sign_in, R.string.cloud_retry_restore, R.string.cloud_sync_now,
-                R.string.cloud_devices, R.string.cloud_originals).map { activity.getString(it) } + session.identity.email
+                R.string.cloud_devices, R.string.cloud_originals, R.string.cloud_shelf).map { activity.getString(it) } + session.identity.email
             check(hidden.all { window.findAccessibilityNodeInfosByText(it).isEmpty() })
             check(credentials.load()?.token == session.token)
         }

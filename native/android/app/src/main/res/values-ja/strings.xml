@@ -550,6 +550,11 @@
     <string name="cloud_text_offset">テキスト位置 %1$d</string>
     <string name="cloud_chapter_offset">第 %1$d 章、テキスト位置 %2$d</string>
     <string name="cloud_page_position">%1$d ページ</string>
+    <string name="cloud_shelf">クラウド本棚</string>
+    <string name="cloud_shelf_empty">クラウド本棚にはまだ本がありません。</string>
+    <string name="cloud_shelf_original">クラウドに原本あり</string>
+    <string name="cloud_shelf_waiting">原本のアップロード待ち</string>
+    <string name="cloud_shelf_bookmarks">しおりを表示（%1$d）</string>
     <string name="cloud_originals">原本を転送</string>
     <string name="cloud_original_other_account">%1$s：この原本は別のアカウントに関連付けられています。</string>
     <string name="cloud_no_original_transfer">転送できる原本はありません。</string>

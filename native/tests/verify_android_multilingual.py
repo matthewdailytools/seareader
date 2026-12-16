@@ -2756,6 +2756,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-account-switch")
                 if "PASS: Android download confirmation, same-title editions, cancel, sign-out and account switch" not in output:
                     raise RuntimeError(f"{key} did not verify account-bound original downloads")
+                if "PASS: Android read-only cloud shelf" not in output:
+                    raise RuntimeError(f"{key} did not verify cloud shelf reading details")
                 if "PASS: Android revision-bound removal" not in output:
                     raise RuntimeError(f"{key} did not verify cloud original removal")
                 if "PASS: Android conflict locations EPUB" not in output or "PASS: Android bookmark review UI" not in output:
@@ -2765,6 +2767,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if cloud_offline_sign_out_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-offline-sign-out")
+                if "closed a detached window" not in output:
+                    raise RuntimeError(f"{key} did not verify detached account window cleanup")
                 if "PASS: Same-name device revocation by sign-in time" not in output:
                     raise RuntimeError(f"{key} did not verify same-name device revocation")
                 if "PASS: Device activity time, current row protection and confirmation dismissal" not in output:
