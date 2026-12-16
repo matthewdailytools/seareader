@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iOS 26.4 首次同步前浏览与下载复验
+
+`python3 -B native/tests/verify_apple_workos.py --browse-original --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 退出 0。英文 iPhone SE 三代和日文 iPad Pro 11 英寸 M4 模拟器均通过，使用预置会话和回环服务。先刷新空书架，再刷新两本同名书，核对进度与书签。取消第一本下载并选取第二本，移除云端原书后仍可打开本机副本，重传后续读到第二章。两端都只保存了选中版本的基准，游标为 0。退出后本轮临时模拟器及构建目录均已回收。
+
 ## 2026-12-17 本机 WorkOS 预览与四端授权逆序取消
 
 通过 `scripts/with-scratch.sh node website/workflow.mjs preview` 使用本机临时数据库。简体中文、英语、日语账户页均为 200，注册开放，WorkOS 可用，旧邮件验证码关闭。网页和四个原生授权地址均指向本地配置对应的 WorkOS 应用，使用 AuthKit、S256 和 `https://localhost:8787/auth/callback`，五个 state 互不相同。
