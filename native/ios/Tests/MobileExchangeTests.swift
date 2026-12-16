@@ -638,6 +638,23 @@ final class MobileExchangeTests: XCTestCase {
         }
     }
 
+    func testGlossarySearchRetainsOriginalSpellingAndDistinctLocations() {
+        let korean = "항구".decomposedStringWithCanonicalMapping
+        let harbor = ReaderGlossaryItem(term: korean + "　登記", definition: "Port\n  Register", chapter: 2,
+                                        offset: 11, fixedFragment: "port")
+        let homonym = ReaderGlossaryItem(term: "항구 登記", definition: "سجل الميناء", chapter: 4, offset: 7)
+        let index = MobileGlossarySearch([harbor, homonym])
+        XCTAssertEqual(index.results(for: "  항구   登記 ").map(\.id), [0, 1])
+        XCTAssertEqual(index.results(for: "port register").map(\.entry), [harbor])
+        XCTAssertEqual(index.results(for: "الميناء").first?.id, 1)
+        XCTAssertEqual(index.results(for: korean).first?.entry.term.utf8.map { $0 }, Array(harbor.term.utf8))
+        XCTAssertTrue(index.results(for: "lighthouse").isEmpty)
+        XCTAssertEqual(index.results(for: "\n ").map(\.entry), [harbor, homonym])
+        XCTAssertNil(index.uniqueDefinition(for: "항구 登記"))
+        XCTAssertNil(index.uniqueDefinition(for: "port register"))
+        XCTAssertEqual(MobileGlossarySearch([harbor]).uniqueDefinition(for: "항구 登記")?.fixedFragment, "port")
+    }
+
     func testEPUBGlossaryTermsPointToTheBookText() throws {
         let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
         for variant in ["", "-vertical", "-fixed"] {

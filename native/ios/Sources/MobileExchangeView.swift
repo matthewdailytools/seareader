@@ -418,49 +418,85 @@ struct MobileStudyCards: View {
     }
 }
 
+struct MobileGlossarySearch {
+    struct Row: Identifiable {
+        let id: Int
+        let entry: ReaderGlossaryItem
+        fileprivate let term: String
+        fileprivate let definition: String
+    }
+
+    private let rows: [Row]
+
+    private static func key(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ").precomposedStringWithCanonicalMapping
+    }
+
+    init(_ entries: [ReaderGlossaryItem]) {
+        rows = entries.enumerated().map { index, entry in
+            Row(id: index, entry: entry, term: Self.key(entry.term), definition: Self.key(entry.definition))
+        }
+    }
+
+    func uniqueDefinition(for selection: String) -> ReaderGlossaryItem? {
+        let key = Self.key(selection)
+        guard !key.isEmpty else { return nil }
+        let matches = rows.lazy.filter { $0.term.caseInsensitiveCompare(key) == .orderedSame }.prefix(2)
+        return matches.count == 1 ? matches.first?.entry : nil
+    }
+
+    func results(for query: String) -> [Row] {
+        let key = Self.key(query)
+        if key.isEmpty { return rows }
+        return rows.filter { $0.term.localizedCaseInsensitiveContains(key) ||
+            $0.definition.localizedCaseInsensitiveContains(key) }
+    }
+}
+
 struct MobileGlossary: View {
-    let entries: [ReaderGlossaryItem]
+    private let index: MobileGlossarySearch
     let locate: (ReaderGlossaryItem) -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var searchFocused: Bool
     @State private var query: String
     private let selectedDefinition: ReaderGlossaryItem?
 
-    private static func searchText(_ text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    }
-
     init(entries: [ReaderGlossaryItem], initialQuery: String = "", locate: @escaping (ReaderGlossaryItem) -> Void) {
-        self.entries = entries
+        let index = MobileGlossarySearch(entries)
+        self.index = index
         self.locate = locate
         _query = State(initialValue: initialQuery)
-        let selection = Self.searchText(initialQuery)
-        let exactMatches = selection.isEmpty ? [] : entries.filter {
-            Self.searchText($0.term).caseInsensitiveCompare(selection) == .orderedSame
-        }
-        selectedDefinition = exactMatches.count == 1 ? exactMatches.first : nil
+        selectedDefinition = index.uniqueDefinition(for: initialQuery)
     }
 
     var body: some View {
-        let term = Self.searchText(query)
-        let matches = entries.enumerated().filter { _, entry in
-            term.isEmpty || Self.searchText(entry.term).localizedCaseInsensitiveContains(term)
-                || Self.searchText(entry.definition).localizedCaseInsensitiveContains(term)
-        }
         List {
             if let selectedDefinition {
                 definitionRow(selectedDefinition)
             } else {
-                TextField("搜索术语或释义", text: $query)
-                    .textInputAutocapitalization(.never)
-                    .focused($searchFocused)
-                    .submitLabel(.search)
-                    .onSubmit { searchFocused = false }
+                let matches = index.results(for: query)
+                HStack {
+                    TextField("搜索术语或释义", text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($searchFocused)
+                        .submitLabel(.search)
+                        .onSubmit { searchFocused = false }
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Label("清除搜索", systemImage: "xmark.circle.fill")
+                                .labelStyle(.iconOnly)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
                 if matches.isEmpty {
                     Text("没有匹配的术语").foregroundStyle(.secondary)
                 }
-                ForEach(matches, id: \.offset) { _, entry in
-                    definitionRow(entry)
+                ForEach(matches) { row in
+                    definitionRow(row.entry)
                 }
             }
         }

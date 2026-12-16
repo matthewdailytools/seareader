@@ -1340,6 +1340,14 @@ final class MultilingualReadingTests: XCTestCase {
             }
             XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
             search.tap()
+            search.typeText("NoHit123")
+            expect("没有匹配的术语")
+            XCTAssertEqual(app.buttons.matching(identifier: "前往原文").count, 0)
+            tap("清除搜索")
+            XCTAssertTrue(app.buttons["清除搜索"].firstMatch.waitForNonExistence(timeout: 10))
+            expect("Tide Ledger")
+            XCTAssertEqual(app.buttons.matching(identifier: "前往原文").count, 3)
+            search.tap()
             let query = layout == "vertical" ? "harbor   register" : "measurement   of"
             search.typeText(query)
             XCTAssertEqual(search.value as? String, query)

@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Apple 术语表清除与多语言检索
+
+术语和释义在建立搜索列表时统一空白并转换为 NFC，展示和定位仍使用原始词条。搜索框关闭自动纠错，输入后提供 44 pt 的清除按钮。重名词条保留各自位置，选词匹配到多个同名词条时保留列表。
+
+iOS 18.1 模拟器运行 `native/ios/check.sh` 的四项 XCTest，均通过。新增 `MobileExchangeTests/testGlossarySearchRetainsOriginalSpellingAndDistinctLocations` 验证分解韩文、繁中同名词条、全角空格、跨行英文、阿拉伯语释义、原文 UTF-8 和固定页片段。另测 EPUB 术语锚点、正文键盘命令和列表焦点释放。
+
+iPhone 16 Pro 18.1 Release 模拟器在 `--study-cards-only` 下实测竖排及固定版 EPUB。无匹配时跳转按钮为零，点击清除后按钮恢复为三个，清除图标消失。再次筛选结果为一条，可前往原文并返回。固定版核对 `chapter = 1` 和 `fixedFragment = sounding`。
+
 ## 2026-12-17 Android 术语表清除搜索与焦点恢复
 
 Android 15 手机和 Android 14 平板模拟器运行 `python3 -B native/tests/verify_android_multilingual.py --device both --selected-text-find-only`，退出 0。临时签名前 Release APK 的 SHA-256 为 `84fda71a669031ca2e1f706cf266c2f36cb71fefdfbdd72ef1d3773a449c1339`。
