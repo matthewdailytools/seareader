@@ -4,6 +4,21 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iPad Pro 11 英寸 M4 云端书架改动后双页阅读复验
+
+<a id="ipad26-cloud-shelf-multilingual"></a>
+
+`python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 整轮退出 0。与[同轮 iPhone](#iphone26-cloud-shelf-multilingual) 安装的模拟器 Release 可执行文件 SHA-256 相同，均为 `df5d2407037f4f68b38e46d725fd0c90583924fc09056c1208e7f45f75880539`。iPadOS 26.4 模拟器核验 12 个文件的入库哈希，三种书架外观在标准和辅助字号下通过。简中、英语、韩文、繁中 Big5、日文、阿拉伯文 TXT 与 EPUB 共 12／12，逐本检查第二章、末段、重开恢复与返回开篇。日语界面的 TXT 薄荷绿与 EPUB 下划线从选字、保存、重开到删除后再打开均通过。两台设备共 24 次阅读、4 次高亮通过。
+
+| 冷启动后 | TXT | EPUB |
+| --- | --- | --- |
+| 韩文 | 9–10／10 | 7–8／8 |
+| 繁中 Big5 | 9–10／10 | 7–8／8 |
+| 日文 | 9–10／10 | 竖排 7–8／8，原书 23 |
+| 阿拉伯文 | 9–10／10 | 7–8／8 |
+
+本次检查本机阅读。两种屏幕的日文竖排 EPUB 都恢复到原书 23，未在此用例中交换账号数据。
+
 ## 2026-12-17 iPhone 16 Pro 云端书架改动后多语言与跳页复验
 
 <a id="iphone26-cloud-shelf-multilingual"></a>
@@ -664,7 +679,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `6d3a6efd` arm64 Release。[最新 macOS 回归](#macos-dec15-multilingual) · [排版方向复验](#macos-dec14-direction) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 18.1 iPhone 16 Pro 原生 Release 模拟器 | 12／12。导入时校验哈希，验证章节、末段及冷启动续读，另验两种高亮与筛选后的混合导入。 | 合并目录与复制摘录 `01348311…`。[最新 iPhone 回归](#iphone-dec15-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 实测 Release `df5d2407…`。[云端书架改动后复验](#iphone26-cloud-shelf-multilingual) · [此前 26.4 回归](#iphone26-dec13-complete-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。在最大辅助字号下通过系统分屏 4／4。 | 实测 Release `091f1599…`。[26.4 回归](#ipad26-dec14-complete-multilingual) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#ipad-current-split-dec13-language) · [18.1 实测](#apple-18-1-current-full-regression) · [18.1 最大辅助字号翻页](#ipad18-dec14-direction) |
+| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。在最大辅助字号下通过系统分屏 4／4。 | 实测 Release `df5d2407…`。[云端书架改动后复验](#ipad26-cloud-shelf-multilingual) · [此前 26.4 回归](#ipad26-dec14-complete-multilingual) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#ipad-current-split-dec13-language) · [18.1 实测](#apple-18-1-current-full-regression) · [18.1 最大辅助字号翻页](#ipad18-dec14-direction) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 实测 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种，横排段内语种专项通过。实测 AAB 在 16 KB 环境通过覆盖安装及十二份样书冷启动。实测 APK 在 Android 15 平板通过系统分屏 4／4。 | [实测 APK](#android-dec14-current-phone-and-tablet-multilingual) · [实测 AAB 覆盖安装](#android16kb-accessible-links-upgrade-dec14) · [实测 AAB 冷启动](#android16kb-accessible-links-cold-dec14) · [平板系统分屏](#android-tablet-split-accessible-epub-dec14) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 实测 APK 完整多语言 12／12、旧编码 5／5，日文竖排英文引文独立节点通过。此前候选冷启动 12／12。12 月 16 日候选覆盖安装续读与书签 3／3。 | [当前升级](#api26-upgrade-dec16) · [实测 APK](#android-api26-accessible-epub-links-dec14) · [此前最低系统复验](#android-epub-reading-language-api26) · [此前候选](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 合并书架和摘录的 APK 通过 12／12、旧编码 5／5、六份 EPUB 语种和 RTL 固定版旋转。 | [最新平板回归](#android-tablet-dec15-multilingual) · [此前 APK](#android-dec14-current-phone-and-tablet-multilingual) · [此前片段定位实测](#android-tablet-fragment-return) |
