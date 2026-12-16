@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 本机 WorkOS 配置与四端取消授权复核
+
+`scripts/with-scratch.sh node website/workflow.mjs check` 通过 28／28，无跳过，Wrangler HTTP 冒烟和部署预演通过。另运行 `scripts/with-scratch.sh node website/workflow.mjs preview` 在临时 D1 应用四项迁移，使用本地开发证书。账户页 200，匿名身份 401，允许注册，WorkOS 启用，旧邮件验证码关闭。
+
+网页和四个原生协议请求使用本地应用标识、AuthKit、S256 及 `https://localhost:8787/auth/callback`。iOS、Android、macOS、Windows 分别取得独立的 600 秒请求，浏览器入口均为 302。授权前兑换为 202 且无会话，模拟取消后回调为 303，再次兑换为 410，最终匿名身份仍为 401。预览已退出，8787 端口释放。本轮没有提交真实身份或部署。上次四端用同一真实账号联调时[显式指定了内测 Worker 版本](#workos-public-all-four-native)。
+
 ## 2026-12-16 Android 分包升级后恢复原书、书签与笔记
 
 使用 bundletool 1.17.2 和临时签名运行 `python3 -B native/tests/verify_android_multilingual.py --device both --bundle release/android/54320f4d34e9-241e64ad29e8/SeaReader-Android-unsigned.aab --upgrade-from release/android/2690daf9975a-d129dab5c8b5/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations`，退出码 0。两台模拟器的测试会话均由测试程序预置。Big5 繁体 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 在 Android 15 手机保持第 15、14、18 页，在 Android 14 平板保持第 13–14、10、13–14 页。逐一核对末行、从旧书签和笔记搜索结果跳回第 1 页所在页组，6／6 通过。UiAutomator 偶发空节点，重读后完成全部断言。本组针对双重筛选修复前的构建，旧 APK 路径随候选轮换过期。
