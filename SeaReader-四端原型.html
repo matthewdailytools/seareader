@@ -413,7 +413,7 @@ document.addEventListener('keydown', event => {
     sort:'最近', tools:false, panel:'', placement:'浮动', mark:{}, note:{}, subscriptions:[], jobs:[], history:[], future:[], query:'', feedDraft:'', message:''};
   let platform = 'windows', gesture;
   const contacts = new Map();
-  const cloudSession = () => ({phase:'signed-out', synced:false, uploaded:false, downloaded:false,
+  const cloudSession = () => ({phase:'signed-out', synced:false, uploaded:false, downloaded:false, pdfRemoved:false,
     peers:[{id:'mac1',signedIn:'今天 08:15'},{id:'mac2',signedIn:'昨天 18:45'}], confirmation:''});
   const cloudDemo = {ios:cloudSession(), android:cloudSession()};
   const shelfOpen = {ios:true, android:true};
@@ -628,11 +628,22 @@ document.addEventListener('keydown', event => {
     if (phase==='signed-out' || phase==='expired') return '<section class="demo-card">'+
       (phase==='expired'?'<p role="status">设备会话已结束，请重新登录。</p>':'')+button('cloud-start',signIn)+
       syncScope+'<p class="demo-status">原型使用示例账户。</p></section>';
+    function originalRow(id,title,local,cloud) {
+      const action = !local?'download':cloud?'remove':'upload';
+      const label = {download:'下载原书', remove:'移除云端原书', upload:'上传原书'}[action];
+      const value = id+'-'+action;
+      const target = '《'+title+'》';
+      const prompt = {download:'从 reader@example.com 下载'+target+'的示例原书？',
+        upload:'将'+target+'的示例原书上传到 reader@example.com 的私有云书架？',
+        remove:'从 reader@example.com 的私有云书架移除'+target+'的原书？保留本地文件、云端书目、进度和书签。'}[action];
+      const status = cloud && local ? (id==='epub'?'原书已上传':'本机和云端均有原书') : local?'仅本机有原书':'仅云端有原书';
+      return '<section data-original="'+id+'"><h4>'+title+'</h4><p role="status">'+status+'</p>'+
+        (confirmation===value ? cloudConfirmation(prompt,'确认'+label.slice(0,2)) :
+          button('cloud-confirm',label,'data-value="'+value+'" aria-label="'+label+'，'+title+'"'))+'</section>';
+    }
     const transfer = synced?'<section class="demo-card"><h3>'+(platform==='ios'?'云端书架':'原书传输')+'</h3>'+
-      '<p>潮汐手记 · EPUB</p>'+(uploaded?'<p role="status">原书已上传</p>':button('cloud-confirm','上传原书','data-value="upload"'))+
-      '<p>海港测绘 · PDF</p>'+(downloaded?'<p role="status">原书已下载</p>':button('cloud-confirm','下载原书','data-value="download"'))+
-      (confirmation==='upload'?cloudConfirmation('将《潮汐手记》的示例原书上传到此云账号？','确认上传'):
-        confirmation==='download'?cloudConfirmation('下载《海港测绘》的示例原书？','确认下载'):'')+'</section>':'';
+      originalRow('epub','潮汐手记 · EPUB',true,uploaded)+
+      originalRow('pdf','海港测绘 · PDF',downloaded,!cloudDemo[platform].pdfRemoved)+'</section>':'';
     return '<section class="demo-card"><h3>WorkOS 账户</h3><p>reader@example.com</p><div class="demo-actions">'+
       button('route',cloudDevicesTitle(),'data-value="cloud-devices"')+button('cloud-reset','退出登录')+'</div></section>'+
       '<section class="demo-card"><h3>阅读数据</h3>'+syncScope+
@@ -948,6 +959,7 @@ document.addEventListener('keydown', event => {
     }
     const {action,value,id}=btn.dataset; const book=active(); const number=Number(id);
     const peer = btn.closest('[data-peer]')?.dataset.peer;
+    const original = btn.closest('[data-original]')?.dataset.original;
     rememberShelfOffset();
     switch(action) {
       case 'cloud-start':
@@ -969,8 +981,11 @@ document.addEventListener('keydown', event => {
       case 'cloud-confirm': cloudDemo[platform].confirmation=value; break;
       case 'cloud-apply': {
         const account = cloudDemo[platform];
-        if (account.confirmation==='upload') account.uploaded=true;
-        if (account.confirmation==='download') account.downloaded=true;
+        if (account.confirmation==='epub-upload') account.uploaded=true;
+        if (account.confirmation==='epub-remove') account.uploaded=false;
+        if (account.confirmation==='pdf-download') account.downloaded=true;
+        if (account.confirmation==='pdf-remove') account.pdfRemoved=true;
+        if (account.confirmation==='pdf-upload') account.pdfRemoved=false;
         const selected = account.peers.find(item=>item.id===account.confirmation);
         if (selected && selected.id===peer) selected.revoked=true;
         account.confirmation='';
@@ -1039,6 +1054,10 @@ document.addEventListener('keydown', event => {
       case 'retry': state.jobs[number].status='已完成';break;
     }
     render();
+    if (original) {
+      area.querySelector('[data-original="'+original+'"] [data-action="cloud-confirm"]').focus();
+      return;
+    }
     if (peer) {
       const row=area.querySelector('[data-peer="'+peer+'"]');
       row.querySelector('[tabindex="-1"],[data-action="cloud-confirm"]').focus();
