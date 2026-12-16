@@ -613,6 +613,32 @@ document.addEventListener('keydown', event => {
     },{once:true});
     dialog.showModal();
   }
+  const cloudReading = {
+    epub:{title:'潮汐手记 · EPUB', progress:'第 2 章，章内位置 46 · 37.5%',
+      marks:[['潮位表','第 1 章，章内位置 83'],['未命名书签','第 2 章，章内位置 7']]},
+    pdf:{title:'海港测绘 · PDF', progress:'第 6 页', marks:[['航线','第 4 页']]}
+  };
+  function readingSummary(id) {
+    const entry=cloudReading[id];
+    return '<p class="demo-caption">'+entry.progress+'</p>'+
+      button('cloud-marks','查看书签（'+entry.marks.length+'）','data-value="'+id+'" aria-label="查看书签，'+entry.title+'"');
+  }
+  function showCloudReading(id) {
+    const dialog=area.querySelector(id?'[data-cloud-marks]':'[data-cloud-shelf]');
+    const entry=cloudReading[id];
+    const title=entry?entry.title+' · 云端书签':'云端书架';
+    const heading='<div class="demo-actions"><h3>'+title+'</h3>'+button('cloud-return','关闭')+'</div>';
+    const account=cloudDemo[platform];
+    dialog.setAttribute('aria-label',title);
+    dialog.innerHTML=heading+(entry?entry.marks.map(([label,at])=>
+      '<section class="demo-card"><strong>'+label+'</strong><p class="demo-caption">'+at+'</p></section>').join(''):
+      Object.keys(cloudReading).map(key=>{
+        const file=key==='epub'?account.uploaded:!account.pdfRemoved;
+        return '<section class="demo-card"><strong>'+cloudReading[key].title+'</strong><p>'+
+          (file?'云端已有原书':'等待原书上传')+'</p>'+readingSummary(key)+'</section>';
+      }).join(''));
+    dialog.showModal();
+  }
   function cloudAccount() {
     const {phase,synced,uploaded,downloaded,confirmation} = cloudDemo[platform];
     if (phase==='pending') return '<section class="demo-card"><p role="status">等待在浏览器中完成 WorkOS 登录</p>'+
@@ -638,16 +664,19 @@ document.addEventListener('keydown', event => {
         remove:'从 reader@example.com 的私有云书架移除'+target+'的原书？保留本地文件、云端书目、进度和书签。'}[action];
       const status = cloud && local ? (id==='epub'?'原书已上传':'本机和云端均有原书') : local?'仅本机有原书':'仅云端有原书';
       return '<section data-original="'+id+'"><h4>'+title+'</h4><p role="status">'+status+'</p>'+
+        (platform==='ios'?readingSummary(id):'')+
         (confirmation===value ? cloudConfirmation(prompt,'确认'+label.slice(0,2)) :
           button('cloud-confirm',label,'data-value="'+value+'" aria-label="'+label+'，'+title+'"'))+'</section>';
     }
     const transfer = synced?'<section class="demo-card"><h3>'+(platform==='ios'?'云端书架':'原书传输')+'</h3>'+
-      originalRow('epub','潮汐手记 · EPUB',true,uploaded)+
-      originalRow('pdf','海港测绘 · PDF',downloaded,!cloudDemo[platform].pdfRemoved)+'</section>':'';
+      originalRow('epub',cloudReading.epub.title,true,uploaded)+
+      originalRow('pdf',cloudReading.pdf.title,downloaded,!cloudDemo[platform].pdfRemoved)+'</section>':'';
     return '<section class="demo-card"><h3>WorkOS 账户</h3><p>reader@example.com</p><div class="demo-actions">'+
       button('route',cloudDevicesTitle(),'data-value="cloud-devices"')+button('cloud-reset','退出登录')+'</div></section>'+
       '<section class="demo-card"><h3>阅读数据</h3>'+syncScope+
       button('cloud-sync','立即同步')+'<p class="demo-status" role="status">'+(synced?'示例书目、阅读位置与书签已同步。':'')+'</p></section>'+transfer+
+      (platform==='android'?button('cloud-shelf','云端书架')+'<dialog class="home-dialog" data-cloud-shelf></dialog>':'')+
+      '<dialog class="home-dialog" data-cloud-marks></dialog>'+
       '<details class="demo-card"><summary>模拟登录异常</summary><div class="demo-actions">'+
       button('cloud-offline','模拟离线重启')+button('cloud-expire','模拟会话失效')+'</div></details>';
   }
@@ -967,6 +996,8 @@ document.addEventListener('keydown', event => {
         render();
         showCloudBrowser();
         return;
+      case 'cloud-shelf': showCloudReading(); return;
+      case 'cloud-marks': showCloudReading(value); return;
       case 'cloud-reopen': showCloudBrowser(); return;
       case 'cloud-return': btn.closest('dialog').close(); return;
       case 'cloud-offline':

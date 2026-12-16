@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 移动端云端书架与书签原型
+
+在独立 Chrome 配置下分别以 390×844、1194×834 窗口实测 iOS 和 Android。iOS 从云端书架的书目打开书签，Android 从独立「云端书架」进入。检查 EPUB 的章内位置和百分比、PDF 页码、命名和未命名书签的顺序、关闭后焦点回到原按钮。分别在原书传输前和确认重传后复查，模拟退出后回到登录入口。两次运行均退出 0。
+
 ## 2026-12-17 Android 移除云端原书与 WorkOS 入口复验
 
 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only`。Pixel 6 API 35 与 Pixel Tablet API 34 临时模拟器共用 Release APK `4a238eba85b8b2b5c770e73f2a25935052761a43d6b8be73e62bf6c7912c194a`，签名后 16 KB ZIP 对齐通过。两端均在隔离账号服务验证同名书版本、取消、切换账号、本地内容损坏、旧确认保护、移除和重传。本地 TXT、未发送书签、位置及同步队列保留。进度与书签冲突、跨账号隔离回归通过。测试包随临时目录清理，本轮没有替换发布归档。
