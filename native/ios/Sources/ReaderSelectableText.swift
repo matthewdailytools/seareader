@@ -307,12 +307,19 @@ struct MobileReaderKeyActions {
     let turn: (Int) -> Void
     var stepFind: ((Int) -> Void)? = nil
     var bookmark: ((Bool) -> Void)? = nil
+    var glossary: (() -> Void)? = nil
 
     func addingCommands(to inherited: [UIKeyCommand]?, action: Selector) -> [UIKeyCommand] {
         let findCommand = UIKeyCommand(input: "f", modifierFlags: .command, action: action)
         findCommand.discoverabilityTitle = String(localized: "查找")
         findCommand.wantsPriorityOverSystemBehavior = true
         var commands = [findCommand]
+        if glossary != nil {
+            let command = UIKeyCommand(input: "l", modifierFlags: .command, action: action)
+            command.discoverabilityTitle = String(localized: "术语表")
+            command.wantsPriorityOverSystemBehavior = true
+            commands.append(command)
+        }
         if bookmark != nil {
             for list in [false, true] {
                 let command = UIKeyCommand(input: "d", modifierFlags: list ? [.command, .shift] : .command, action: action)
@@ -348,6 +355,10 @@ struct MobileReaderKeyActions {
     }
 
     func perform(_ command: UIKeyCommand) {
+        if command.input == "l", command.modifierFlags == .command {
+            glossary?()
+            return
+        }
         if command.input == "d" {
             if command.modifierFlags == .command { bookmark?(false) }
             else if command.modifierFlags == [.command, .shift] { bookmark?(true) }
@@ -375,14 +386,21 @@ struct MobileReaderKeyActions {
 struct MobileReaderKeyboardResponder: UIViewRepresentable {
     var actions: MobileReaderKeyActions?
     var focusRevision: Int
-    var closeBookmarks: (() -> Void)? = nil
+    var closeList: ListShortcut? = nil
+
+    struct ListShortcut {
+        let input: String
+        let modifiers: UIKeyModifierFlags
+        let title: String
+        let dismiss: () -> Void
+    }
 
     func makeUIView(context: Context) -> KeyView { KeyView() }
 
     func updateUIView(_ view: KeyView, context: Context) {
         let shouldUpdate = (view.actions == nil) != (actions == nil) || view.focusRevision != focusRevision
-            || (view.closeBookmarks == nil) != (closeBookmarks == nil)
-        view.closeBookmarks = closeBookmarks
+            || view.closeList?.input != closeList?.input
+        view.closeList = closeList
         view.actions = actions
         view.focusRevision = focusRevision
         if shouldUpdate { view.updateResponder() }
@@ -392,13 +410,13 @@ struct MobileReaderKeyboardResponder: UIViewRepresentable {
         var actions: MobileReaderKeyActions?
         var focusRevision = 0
 
-        var closeBookmarks: (() -> Void)?
-        override var canBecomeFirstResponder: Bool { actions != nil || closeBookmarks != nil }
+        var closeList: ListShortcut?
+        override var canBecomeFirstResponder: Bool { actions != nil || closeList != nil }
 
         override var keyCommands: [UIKeyCommand]? {
-            if closeBookmarks != nil {
-                let close = UIKeyCommand(input: "d", modifierFlags: [.command, .shift], action: #selector(dismissList))
-                close.discoverabilityTitle = String(localized: "完成")
+            if let closeList {
+                let close = UIKeyCommand(input: closeList.input, modifierFlags: closeList.modifiers, action: #selector(dismissList))
+                close.discoverabilityTitle = closeList.title
                 close.wantsPriorityOverSystemBehavior = true
                 return [close] + (super.keyCommands ?? [])
             }
@@ -422,7 +440,7 @@ struct MobileReaderKeyboardResponder: UIViewRepresentable {
             }
         }
 
-        @objc private func dismissList() { closeBookmarks?() }
+        @objc private func dismissList() { closeList?.dismiss() }
         @objc private func handle(_ command: UIKeyCommand) { actions?.perform(command) }
     }
 }

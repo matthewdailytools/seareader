@@ -1226,7 +1226,7 @@ final class MultilingualReadingTests: XCTestCase {
         }
     }
 
-    func testEPUBStudyCardsAcrossLayouts() {
+    func testEPUBStudyCardsAcrossLayouts() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
@@ -1247,13 +1247,24 @@ final class MultilingualReadingTests: XCTestCase {
                            .completed, app.debugDescription, file: file, line: line)
         }
 
-        for layout in ["vertical", "fixed"] {
-            app.launch()
-            tap("书库")
+        func openBook(_ layout: String, cold: Bool) {
+            if cold {
+                app.launch()
+                tap("书库")
+            }
             let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@",
                                                          "Harbor Notes (\(layout))")).firstMatch
             XCTAssertTrue(book.waitForExistence(timeout: 15), app.debugDescription)
             book.tap()
+        }
+        func stopReader() {
+            app.terminate()
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
+        }
+        let layouts = ["vertical", "fixed"]
+        // Switch books through the shelf, then cold-launch each book for the touch and search checks.
+        for (index, layout) in layouts.enumerated() {
+            openBook(layout, cold: index == 0)
             waitForPage(1)
             if !app.buttons["标注"].firstMatch.exists { tap("阅读工具") }
             tap("标注")
@@ -1277,8 +1288,85 @@ final class MultilingualReadingTests: XCTestCase {
             waitForPage(2)
             tap("返回原位")
             waitForPage(1)
-            app.terminate()
+            let search = app.textFields["搜索术语或释义"].firstMatch
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                if layout == "fixed" {
+                    // The progress label can change before the new WebKit page has rendered.
+                    expect("Harbor ledger marker EPUB 1.")
+                }
+                let glossaryButton = app.buttons["术语表"].firstMatch
+                XCTAssertTrue(glossaryButton.waitForExistence(timeout: 10) && glossaryButton.isHittable)
+                app.typeKey("l", modifierFlags: .command)
+                XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
+                app.typeKey("l", modifierFlags: .command)
+                XCTAssertTrue(search.waitForNonExistence(timeout: 10))
+                waitForPage(1)
+                app.typeKey("l", modifierFlags: .command)
+                XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
+                tap("关闭")
+                XCTAssertTrue(search.waitForNonExistence(timeout: 10))
+                waitForPage(1)
+                print("APPLE_MULTILINGUAL_GLOSSARY_KEY_PASS \(layout)")
+            }
+            tap("返回")
+            XCTAssertTrue(progress.waitForNonExistence(timeout: 10), app.debugDescription)
             print("APPLE_MULTILINGUAL_STUDY_CARDS_PASS mobile-epub-glossary-\(layout).epub")
+        }
+        stopReader()
+        var coldKeyboardLayouts: [String] = []
+        for layout in layouts {
+            openBook(layout, cold: true)
+            waitForPage(1)
+            let search = app.textFields["搜索术语或释义"].firstMatch
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                let button = app.buttons["术语表"].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 10) && button.isHittable)
+                // Send a physical modifier down, a single L, then modifier up on the new app process.
+                XCUIElement.perform(withKeyModifiers: .command) {
+                    app.typeKey("l", modifierFlags: [])
+                }
+                if search.waitForExistence(timeout: 10) {
+                    coldKeyboardLayouts.append(layout)
+                    tap("关闭")
+                    XCTAssertTrue(search.waitForNonExistence(timeout: 10))
+                } else {
+                    print("APPLE_GLOSSARY_COLD_KEY_MISSING \(layout)")
+                }
+                tap("术语表")
+            } else {
+                if !app.buttons["目录"].firstMatch.exists { tap("阅读工具") }
+                tap("目录")
+                tap("术语表")
+            }
+            XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
+            search.tap()
+            let query = layout == "vertical" ? "harbor   register" : "measurement   of"
+            search.typeText(query)
+            XCTAssertEqual(search.value as? String, query)
+            search.typeText("\n")
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
+            expect(layout == "vertical" ? "Harbor Register" : "Sounding")
+            XCTAssertFalse(app.staticTexts["Tide Ledger"].exists)
+            XCTAssertEqual(app.buttons.matching(identifier: "前往原文").count, 1)
+            tap("前往原文")
+            waitForPage(2)
+            if layout == "fixed" {
+                let index = try requestShelfDirectory("files").appendingPathComponent("library.json")
+                let shelf = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: index)) as? [String: Any])
+                let books = try XCTUnwrap(shelf["books"] as? [[String: Any]])
+                let book = try XCTUnwrap(books.first { $0["title"] as? String == "Harbor Notes (fixed)" })
+                let position = try XCTUnwrap(book["sourcePosition"] as? [String: Any])
+                XCTAssertEqual(position["chapter"] as? Int, 1)
+                XCTAssertEqual(position["fixedFragment"] as? String, "sounding")
+            }
+            tap("返回原位")
+            waitForPage(1)
+            print("APPLE_MULTILINGUAL_GLOSSARY_BROWSE_PASS \(layout)")
+            stopReader()
+        }
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // Collect touch results for both books even when a keyboard assertion fails.
+            XCTAssertEqual(coldKeyboardLayouts, layouts, "The first shortcut must open each glossary after relaunch")
         }
     }
 

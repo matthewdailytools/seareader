@@ -551,7 +551,7 @@ final class MobileLayoutTests: XCTestCase {
         let view = MobileReaderKeyboardResponder.KeyView()
         var closed = 0
         XCTAssertFalse(view.canBecomeFirstResponder)
-        view.closeBookmarks = { closed += 1 }
+        view.closeList = .init(input: "d", modifiers: [.command, .shift], title: "完成", dismiss: { closed += 1 })
         XCTAssertTrue(view.canBecomeFirstResponder)
         let commands = view.keyCommands ?? []
         let close = try XCTUnwrap(commands.first { $0.input == "d" && $0.modifierFlags == [.command, .shift] })
@@ -559,7 +559,12 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertFalse(commands.contains { $0.input == "f" && $0.modifierFlags == .command })
         XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(close.action), to: view, from: close, for: nil))
         XCTAssertEqual(closed, 1)
-        view.closeBookmarks = nil
+        view.closeList = .init(input: "l", modifiers: .command, title: "关闭", dismiss: { closed += 1 })
+        let glossary = try XCTUnwrap(view.keyCommands?.first { $0.input == "l" && $0.modifierFlags == .command })
+        XCTAssertFalse((view.keyCommands ?? []).contains { $0.input == "d" })
+        XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(glossary.action), to: view, from: glossary, for: nil))
+        XCTAssertEqual(closed, 2)
+        view.closeList = nil
         XCTAssertFalse(view.canBecomeFirstResponder)
         XCTAssertFalse((view.keyCommands ?? []).contains { $0.action == close.action })
     }
@@ -623,6 +628,15 @@ final class MobileLayoutTests: XCTestCase {
         text.readerKeyActions = readOnly
         XCTAssertFalse((text.keyCommands ?? []).contains { $0.action == readerSelector && $0.input == "d" })
         XCTAssertTrue((text.keyCommands ?? []).contains { $0.action == readerSelector && $0.input == "f" })
+        XCTAssertFalse((text.keyCommands ?? []).contains { $0.action == readerSelector && $0.input == "l" })
+        readOnly.glossary = { actions.append("glossary") }
+        fixedPublication.readerKeyActions = readOnly
+        let shortcut = try XCTUnwrap(fixedPublication.keyCommands?.first {
+            $0.input == "l" && $0.modifierFlags == .command
+        })
+        XCTAssertTrue(shortcut.wantsPriorityOverSystemBehavior)
+        XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(shortcut.action), to: fixedPublication, from: shortcut, for: nil))
+        XCTAssertEqual(actions.last, "glossary")
         text.readerKeyActions = nil
         XCTAssertFalse((text.keyCommands ?? []).contains { $0.action == readerSelector })
     }

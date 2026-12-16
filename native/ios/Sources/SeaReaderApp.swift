@@ -2364,7 +2364,8 @@ struct MobileReader: View {
             ? stepFind : nil
         return MobileReaderKeyActions(find: { panel = .find }, escape: close, turn: { direction in
             moveFromReaderControl(direction, layout: viewport.layout)
-        }, stepFind: searchStep, bookmark: item.book == nil || hasPageDraft ? nil : handleBookmarkCommand)
+        }, stepFind: searchStep, bookmark: item.book == nil || hasPageDraft ? nil : handleBookmarkCommand,
+           glossary: document?.glossary.isEmpty == false ? { panel = .glossary } : nil)
     }
 
     private func handleBookmarkCommand(showList: Bool) {
@@ -2581,6 +2582,12 @@ struct MobileReader: View {
                 if jumpHistory.canGoForward {
                     readerControl("回到跳转位置", symbol: "arrow.uturn.forward", compact: true) { navigateHistory(.forward) }
                         .keyboardShortcut(panel == nil && !importingPreview ? KeyboardShortcut("]") : nil)
+                        .disabled(importingPreview)
+                }
+                if usesNativeToolbarFocus, !compactControls, document?.glossary.isEmpty == false, pages != nil {
+                    readerControl("术语表", symbol: "text.book.closed", compact: true) { panel = .glossary }
+                        .keyboardShortcut(panel == nil && !importingPreview
+                                          ? KeyboardShortcut("l") : nil)
                         .disabled(importingPreview)
                 }
                 if !tools, pages != nil {
@@ -3851,7 +3858,18 @@ struct MobileReader: View {
                 if let document {
                     MobileGlossary(entries: document.glossary, locate: locateGlossaryTerm)
                         .toolbar {
-                            ToolbarItem(placement: .confirmationAction) { Button("关闭") { panel = nil } }
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("关闭") { panel = nil }
+                                    .keyboardShortcut("l")
+                            }
+                        }
+                        .background {
+                            if usesNativeToolbarFocus {
+                                MobileReaderKeyboardResponder(actions: nil, focusRevision: 0,
+                                    closeList: .init(input: "l", modifiers: .command, title: String(localized: "关闭"), dismiss: { panel = nil }))
+                                    .frame(width: 0, height: 0)
+                                    .accessibilityHidden(true)
+                            }
                         }
                 }
             case .annotationStyle:
@@ -4168,7 +4186,8 @@ struct MobileReader: View {
                 }
                 .background {
                     if annotationFilter == .bookmarks && UIDevice.current.userInterfaceIdiom == .pad {
-                        MobileReaderKeyboardResponder(actions: nil, focusRevision: 0, closeBookmarks: finishAnnotations)
+                        MobileReaderKeyboardResponder(actions: nil, focusRevision: 0,
+                            closeList: .init(input: "d", modifiers: [.command, .shift], title: String(localized: "完成"), dismiss: finishAnnotations))
                             .frame(width: 0, height: 0)
                             .accessibilityHidden(true)
                     }

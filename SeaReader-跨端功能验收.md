@@ -4,6 +4,21 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iPad 术语表入口与冷启动快捷键
+
+iPhone 保留目录入口，iPad 宽屏为有术语表的 EPUB 增加顶栏按钮。正文的 ⌘L 打开术语表，列表内同键关闭。术语表与书签列表各自注册关闭命令，保持原有的 ⌘⇧D 书签操作。iOS 18.1 的 `MobileLayoutTests/testBookmarkPanelOnlyRoutesCloseAndReleasesResponder`、`testReaderBodyRespondersRouteFindEscapeAndPaging` 及 `MobileExchangeTests/testEPUBGlossaryTermsPointToTheBookText` 通过 3／3。
+
+| Release 模拟器 | 学习卡片与回跳 | 冷启动触屏筛选与定位 | 同次运行键盘开、关、再开 | 重启后首次 ⌘L |
+| --- | --- | --- | --- | --- |
+| iPhone 16 Pro，18.1 和 26.4 | 4／4 | 4／4 | 未测 | 未测 |
+| iPad Pro 11 英寸 M4，18.1 和 26.4 | 4／4 | 4／4 | 4／4 | 0／4，失败 |
+
+每个系统各用竖排与固定版两本书。竖排按词条筛选，固定版按释义筛选，检查结果唯一、跳到第 2 页、返回第 1 页。固定版同时从书库 JSON 核对 chapter 为 1、fixedFragment 为 sounding。iPhone 签名模拟器可执行文件哈希为 `30222a3661f25dc2186eb08e50946eab5da49d0a1d177dfa802eaa10090dfb58`，最终 iPad 模拟器构建为 `627215eaa3ac77e0cd00c873a5b2b80c78a5d9ff9420c6c5a952c9e89fd423f4`。
+
+**未通过的步骤**　运行 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --study-cards-only` 可复现。单一系统可只保留对应的 runtime 参数。本轮按系统分别运行同一套检查，均返回失败。用键盘打开两本书的术语表后终止应用，重新进入书库，打开任一本书，确认第 1 页和术语表按钮可点。首次 ⌘L 后 10 秒未出现搜索框。测试保留 `APPLE_GLOSSARY_COLD_KEY_MISSING` 及最终断言，继续核对两本书的触屏操作。点顶栏图标可打开列表。
+
+原先 ⌘⇧G 的临时诊断构建中，有一次模拟器合成按键后窗口没有收到对应按键事件。改为 ⌘L、先回主屏再退出及单独按住修饰键均未消除复现。尚未确认系统与应用各自的原因，实物键盘待验。
+
 ## 2026-12-17 iPhone 真实 WorkOS 托管表单回程
 
 iPhone 16 Pro 模拟器 iOS 26.4 使用模拟器签名的 Release，安装后核对可执行文件 SHA-256 `30222a3661f25dc2186eb08e50946eab5da49d0a1d177dfa802eaa10090dfb58`。首次打开、返回应用、重新打开 Safari 中的真实托管表单及取消均通过。取消后注册登录按钮可用，保留同步范围说明，不显示重开或立即同步。未向表单提交账号。

@@ -58,6 +58,8 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 Android 阅读含术语表的 EPUB 时，可从「目录」进入术语表，或用外接键盘按 Ctrl+Shift+G 打开和关闭。词条与释义都可搜索，点选词条后选择前往原文。用 `python3 -B native/tests/verify_android_multilingual.py --device both --selected-text-find-only` 复验横排和竖排，将最后一项换成 `--fixed-epub-fragments-only` 可核对放大后的固定版式定位。
 
+iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶栏的书本图标。使用外接键盘可按 ⌘L 开关术语表。iPad 模拟器上重启应用后首次按键可能无响应，此时可点顶栏图标。运行 `python3 -B native/tests/verify_apple_multilingual.py --device both --study-cards-only` 复验两种 EPUB 的学习卡片、术语筛选和原文位置。iPad 在同一次运行中从书库切换两本书来验证键盘操作，再分别冷启动验证键盘和触屏入口。iPhone 冷启动验证目录入口。
+
 使用 `--device both --chapter-reading-order-only` 可复验三章 EPUB。单页、双页分别按屏核对 208 个正文标记，翻回时逐屏比对。连续滚动检查只有一行的中间章和前后两章能否双向衔接。
 
 两个多语言脚本都支持 `--device both --directory-scroll-only`。用 52 章 TXT 验证目录能显示当前章节、再次打开时恢复上次浏览的章节，滚动目录不改变正文位置。Android 平板还会在停靠目录和窄窗弹窗之间切换。

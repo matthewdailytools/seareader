@@ -1344,7 +1344,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                         sourcePosition=dict(chapter=0 if txt else 2, offset=1963 if txt else 563))
         index.write_text(json.dumps(library, ensure_ascii=False))
     shelf_exchange = None
-    if mode in ("book-details", "batch-shelf", "bookmark-previews", "selection-note-retry", "direct-selection-note", "authored-vertical-note",
+    if mode in ("book-details", "batch-shelf", "bookmark-previews", "study-cards", "selection-note-retry", "direct-selection-note", "authored-vertical-note",
                 "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note", "fixed-svg-note",
                 "fixed-svg-accessibility", "fixed-epub-selection", "shelf-arrival-expiry", "continuous-source-sync",
                 "vertical-find-rotation", "vertical-finish"):
@@ -2007,6 +2007,12 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         expected = sorted(sample.name for sample in samples)
         if sorted(result) != expected:
             raise RuntimeError(f"{label} did not pass the {mode} checks")
+        if mode == "study-cards" and re.findall(
+                r"^APPLE_MULTILINGUAL_GLOSSARY_BROWSE_PASS (\S+)$", output, re.MULTILINE) != ["vertical", "fixed"]:
+            raise RuntimeError(f"{label} did not filter and locate both authored glossaries")
+        if mode == "study-cards" and label.startswith("iPad") and re.findall(
+                r"^APPLE_MULTILINGUAL_GLOSSARY_KEY_PASS (\S+)$", output, re.MULTILINE) != ["vertical", "fixed"]:
+            raise RuntimeError(f"{label} did not open, dismiss and reopen both glossaries by keyboard")
         if mode == "search":
             rotated = re.findall(r"^APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS (\S+)", output, re.MULTILINE)
             if sorted(rotated) != expected:
