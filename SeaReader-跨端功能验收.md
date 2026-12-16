@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 LIB-02b Android 管理书架保留列表位置，删除失败可重试
+
+在 Pixel Tablet（Android 14）用原 APK `6e6d9c38…` 进入 31 本书的自定义书架，把列表滚至第 14 行，顶部 −11 px。另建空架后第一本可见书从样书 17 跳到 30，顶部变为 120 px。现在创建、改名、编辑成员及删除其他书架时，先记录可见书籍 ID 和位置，再按变更后的列表恢复。删除当前书架成功时才退出该书架，SQLite 写入失败时提供重试和取消。
+
+第一轮 Release APK `ae9f6ed98b8044409460ef059cb2cbfeb322a3f33ef6f79097502383e96248cc` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 均通过。新建、重名失败后修正名称，并比对操作前后全部可见书目及纵坐标。手机为 9 行，首行 158 px，平板为 9 行，首行 −11 px。用隔离数据库触发器在清除手工排序后中止书架删除，检查整笔事务回滚，原 ID、名称、31 个成员及顺序不变。撤除触发器后在原界面重试，回到全部书籍，重开数据库检查原架及其排序已移除，另建空架仍在，32 份原书内容均与导入时一致。两次仪器码均为 −1。扩展用例及复跑记录单列。
+
 ## 2026-12-17 LIB-02 四种 Apple 模拟器配置的批量书架重试验收
 
 `python3 -B native/tests/verify_apple_multilingual.py --batch-shelf-only --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 退出 0。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 在 18.1、26.4 各一次，共 4／4 通过，四次实装的可执行文件均为 `95bf2e9dedf45564a0d7f98f880d221715acb114eefdae5a1343cbb1280fb20d`。26.4 手机与平板均完成移出、冷启动、重加后的手工顺序核对，再验证重名保留草稿、取消不写入、原地改名后按显示顺序保存。每台均返回 `BATCH_READD_PASS`、`BATCH_NAME_RETRY_PASS`、`BATCH_SHELF_PASS` 三个标记。临时模拟器和本轮构建目录已回收。

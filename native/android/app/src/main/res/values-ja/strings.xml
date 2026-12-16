@@ -304,6 +304,7 @@
     <string name="shelf_assign">所属する本棚を変更</string>
     <string name="shelf_invalid_name">本棚の名前を 1 行、1〜80 文字で入力してください。</string>
     <string name="shelf_duplicate_name">この名前の本棚はすでにあります。</string>
+    <string name="shelf_delete_failed">「%1$s」を削除できませんでした。本棚と本はそのまま残っています。</string>
     <string name="shelf_save_failed">本棚を保存できません。</string>
     <string name="shelf_select_books">本を選択</string>
     <string name="shelf_organize_selection">選んだ本を整理</string>

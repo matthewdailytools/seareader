@@ -3535,12 +3535,13 @@ class MainActivity : Activity() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
                 isEnabled = false
                 setOnClickListener {
+                    val viewport = captureShelf()
                     runCatching {
                         val additions = CollectionOrder.selected(candidates, selected - shelf.bookIDs)
                         library.updateCollectionMembers(shelf.id, additions, shelf.bookIDs - selected)
                     }.onSuccess {
                         dialog.dismiss()
-                        showShelf()
+                        showShelf(viewport)
                         manageCollections()
                     }.onFailure {
                         AlertDialog.Builder(this@MainActivity).setMessage(R.string.shelf_save_failed)
@@ -3579,7 +3580,7 @@ class MainActivity : Activity() {
             .setPositiveButton(getString(R.string.save), null).setNegativeButton(getString(R.string.cancel), null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val viewport = if (adding.isEmpty()) null else captureShelf()
+                val viewport = captureShelf()
                 runCatching { library.saveCollection(input.text.toString(), shelf?.id, adding) }.onSuccess {
                     dialog.dismiss()
                     showShelf(viewport)
@@ -3596,11 +3597,25 @@ class MainActivity : Activity() {
     private fun confirmCollectionRemoval(shelf: CollectionShelf) {
         AlertDialog.Builder(this).setTitle(getString(R.string.shelf_delete_title, shelf.name)).setMessage(R.string.shelf_delete_message)
             .setNegativeButton(getString(R.string.cancel), null).setPositiveButton(R.string.shelf_delete) { _, _ ->
-                library.removeCollection(shelf.id)
-                if (selectedCollectionID == shelf.id) selectedCollectionID = null
-                showShelf()
-                manageCollections()
+                removeCollection(shelf)
             }.show()
+    }
+
+    private fun removeCollection(shelf: CollectionShelf) {
+        val active = selectedCollectionID == shelf.id
+        val viewport = if (active) null else captureShelf()
+        try {
+            library.removeCollection(shelf.id)
+        } catch (_: android.database.sqlite.SQLiteException) {
+            AlertDialog.Builder(this).setMessage(getString(R.string.shelf_delete_failed, shelf.name))
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.retry) { _, _ -> removeCollection(shelf) }
+                .show()
+            return
+        }
+        if (active) selectedCollectionID = null
+        showShelf(viewport)
+        manageCollections()
     }
 
     private fun chooseBookCollection(book: Book) {

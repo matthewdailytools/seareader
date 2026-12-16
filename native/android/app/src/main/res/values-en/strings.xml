@@ -305,6 +305,7 @@
     <string name="shelf_assign">Manage Book Membership</string>
     <string name="shelf_invalid_name">Enter a single-line bookshelf name of 1 to 80 characters.</string>
     <string name="shelf_duplicate_name">This bookshelf name already exists.</string>
+    <string name="shelf_delete_failed">Could not delete “%1$s”. The bookshelf and its books are unchanged.</string>
     <string name="shelf_save_failed">Could not save the bookshelf.</string>
     <string name="shelf_select_books">Select Books</string>
     <string name="shelf_organize_selection">Organize Selection</string>
