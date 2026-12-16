@@ -35,7 +35,11 @@
 "将《%@》的原书上传到 %@ 的私有云书架？" = "Upload the original file for “%@” to the private cloud library for %@?";
 "原书已上传。" = "Original uploaded.";
 "原书已下载。" = "Original downloaded.";
-"云端书目已更新，请先轻点「立即同步」。" = "The cloud entry changed. Tap Sync Now before transferring the original.";
+"刷新云端书架" = "Refresh Cloud Library";
+"刷新只查看云端记录，不会上传本机修改。" = "Refreshing shows cloud data without uploading local changes.";
+"已刷新云端书架。" = "Cloud library refreshed.";
+"云端书架还没有书籍。" = "Your cloud library is empty.";
+"云端书目已更新，请刷新云端书架后再试。" = "The cloud entry changed. Refresh the cloud library and try again.";
 "下载原书" = "Download Original";
 "从 %@ 的私有云书架下载《%@》到此设备？" = "Download “%2$@” from the private cloud library for %1$@ to this device?";
 "确认下载" = "Confirm Download";

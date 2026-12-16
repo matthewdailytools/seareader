@@ -78,6 +78,10 @@ private struct MobileCloudRemote: Codable {
     var removedBooks: Set<String> = []
     var removedBookmarks: Set<String> = []
 
+    // An original downloaded before the first sync establishes a baseline for just
+    // that book. Pull from the beginning on the next sync, not from the browse cursor.
+    init() { cursor = 0 }
+
     init(_ snapshot: SeaReaderCloudSnapshot) {
         cursor = snapshot.cursor
         for book in snapshot.books { books[book.id] = book }
@@ -211,6 +215,7 @@ private struct MobileCloudFiles {
 final class MobileCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
+        case shelfRefreshed, shelfEmpty
         case browserUnavailable, signInRetrying, originalTooLarge, originalMismatch, originalOtherAccount, storage, deviceRevoked
         case originalUploaded, originalRemoved, originalDownloaded, originalChanged, progressChanged, bookmarkChanged
         case keychainUnavailable, signOutUnconfirmed, signOutStorageFailed
@@ -222,6 +227,8 @@ final class MobileCloudSync: ObservableObject {
             case .signOutUnconfirmed: String(localized: "已在此设备退出登录，暂无法确认服务器上的会话已结束。", table: "MobileCloud")
             case .signOutStorageFailed: String(localized: "无法清除本机登录凭据，请重试退出登录。", table: "MobileCloud")
             case .complete: String(localized: "同步完成。", table: "MobileCloud")
+            case .shelfRefreshed: String(localized: "已刷新云端书架。", table: "MobileCloud")
+            case .shelfEmpty: String(localized: "云端书架还没有书籍。", table: "MobileCloud")
             case .attention: String(localized: "部分阅读数据需要处理。", table: "MobileCloud")
             case .retry: String(localized: "连接失败，请稍后重试。", table: "MobileCloud")
             case .expired: String(localized: "会话已失效，请重新登录。", table: "MobileCloud")
@@ -235,7 +242,7 @@ final class MobileCloudSync: ObservableObject {
             case .originalRemoved: String(localized: "已移除云端原书。", table: "MobileCloud")
             case .originalUploaded: String(localized: "原书已上传。", table: "MobileCloud")
             case .originalDownloaded: String(localized: "原书已下载。", table: "MobileCloud")
-            case .originalChanged: String(localized: "云端书目已更新，请先轻点「立即同步」。", table: "MobileCloud")
+            case .originalChanged: String(localized: "云端书目已更新，请刷新云端书架后再试。", table: "MobileCloud")
             case .progressChanged: String(localized: "阅读位置已变化，本次选择未生效。请重新核对。", table: "MobileCloud")
             case .bookmarkChanged: String(localized: "书签已变化，本次选择未生效。请重新核对。", table: "MobileCloud")
             case .storage: String(localized: "无法保存同步状态，请检查书库和磁盘空间。", table: "MobileCloud")
@@ -316,10 +323,13 @@ final class MobileCloudSync: ObservableObject {
     var canRecoverSession: Bool { sessionRecovery == .restore }
     @Published private(set) var busy = false
     @Published private(set) var signingIn = false
+    @Published private(set) var refreshingShelf = false
     @Published private(set) var browserURL: URL?
     @Published private var reopenAttempt: UUID?
     var reopeningBrowser: Bool { reopenAttempt != nil }
     @Published private(set) var message: Message?
+    // A read-only preview must not advance the sync cursor or drain pending edits.
+    private var browsedShelf: MobileCloudRemote?
     @Published private(set) var shelf: [SeaReaderCloudBook] = []
     @Published private(set) var shelfProgress: [String: SeaReaderCloudProgress] = [:]
     @Published private(set) var shelfBookmarks: [String: [SeaReaderCloudBookmark]] = [:]
@@ -513,6 +523,20 @@ final class MobileCloudSync: ObservableObject {
         return owner != account
     }
 
+    func refreshShelf() async {
+        guard let account = identity else { return }
+        await perform {
+            refreshingShelf = true
+            defer { refreshingShelf = false }
+            let preview = MobileCloudRemote(try await client.snapshot())
+            try Task.checkCancellation()
+            guard identity == account else { return }
+            browsedShelf = preview
+            showShelf(preview)
+            message = preview.books.isEmpty ? .shelfEmpty : .shelfRefreshed
+        }
+    }
+
     func synchronize(resolving resolution: Resolution? = nil) async {
         guard let account = identity?.accountId else { return }
         if let resolution, resolution.review.accountID != account || !conflicts.contains(resolution.review) ||
@@ -537,7 +561,7 @@ final class MobileCloudSync: ObservableObject {
 
     // A transfer may inspect newer events, but only an explicit sync consumes the account cursor and pending edits.
     private func currentOriginal(_ book: SeaReaderCloudBook, ledger: MobileCloudLedger) async throws -> MobileCloudRemote? {
-        guard let cached = ledger.remote, cached.books[book.id] == book else {
+        guard let cached = browsedShelf ?? ledger.remote, cached.books[book.id] == book else {
             message = .originalChanged
             return nil
         }
@@ -590,8 +614,11 @@ final class MobileCloudSync: ObservableObject {
                 message = .originalChanged
                 return
             }
-            ledger.remote?.books[book.id] = updated
-            try files.save(ledger, account: account.accountId)
+            if ledger.remote?.books[book.id] == book {
+                ledger.remote?.books[book.id] = updated
+                try files.save(ledger, account: account.accountId)
+            }
+            browsedShelf?.books[book.id] = updated
             shelf[index] = updated
             message = .originalRemoved
         }
@@ -610,8 +637,11 @@ final class MobileCloudSync: ObservableObject {
                 message = .originalChanged
                 return
             }
-            ledger.remote?.books[book.id] = updated
-            try files.save(ledger, account: accountID)
+            if ledger.remote?.books[book.id] == book {
+                ledger.remote?.books[book.id] = updated
+                try files.save(ledger, account: accountID)
+            }
+            browsedShelf?.books[book.id] = updated
             shelf[index] = updated
             message = .originalUploaded
         }
@@ -665,12 +695,22 @@ final class MobileCloudSync: ObservableObject {
                                           expected: capture.local, declined: ledger.declinedBookmarks)
             ledger.observed[book.id] = applied.observed
             // Retain the revisions used for this book if the reader edits it before the next sync.
+            if ledger.remote == nil { ledger.remote = MobileCloudRemote() }
+            ledger.remote?.books[book.id] = book
             ledger.remote?.progress[book.id] = remote.progress[book.id]
             for key in applied.observed.bookmarks.keys {
                 ledger.remote?.bookmarks[key] = remote.bookmarks[key]
             }
             try files.save(ledger, account: account)
-            showShelfReading(ledger.remote)
+            if var preview = browsedShelf {
+                preview.progress[book.id] = remote.progress[book.id]
+                preview.bookmarks = preview.bookmarks.filter { $0.value.bookId != book.id }
+                for (key, mark) in remote.bookmarks where mark.bookId == book.id {
+                    preview.bookmarks[key] = mark
+                }
+                browsedShelf = preview
+            }
+            showShelfReading(browsedShelf ?? ledger.remote)
             message = applied.unavailable || applied.deferred ? .attention : .originalDownloaded
         }
     }
@@ -714,11 +754,16 @@ final class MobileCloudSync: ObservableObject {
     }
 
     private func show(_ remote: MobileCloudRemote?) {
+        browsedShelf = nil
+        showShelf(remote)
+        conflicts = progressReviews(remote)
+    }
+
+    private func showShelf(_ remote: MobileCloudRemote?) {
         shelf = remote?.books.values.sorted {
             $0.title == $1.title ? $0.id < $1.id : $0.title.localizedStandardCompare($1.title) == .orderedAscending
         } ?? []
         showShelfReading(remote)
-        conflicts = progressReviews(remote)
     }
 
     private func showShelfReading(_ remote: MobileCloudRemote?) {

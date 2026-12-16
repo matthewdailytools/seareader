@@ -478,6 +478,74 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(mobile.shelf.first?.hasOriginal, false)
     }
 
+    func testBrowseBeforeFirstSyncKeepsPrivateDataAndOnlyBaselinesTheDownloadedBook() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = MobileLibrary(directory: folder.appendingPathComponent("Library"))
+        let source = folder.appendingPathComponent("Private.txt")
+        try Data("This document has not been shared.".utf8).write(to: source)
+        let local = try await library.importFile(source)
+        library.update(local.id) { $0.sourcePosition = ReadingPosition(offset: 7) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        let account = try XCTUnwrap(mobile.identity?.accountId)
+        let ledger = library.directory.appendingPathComponent("CloudReading/\(account.lowercased())-v1.json")
+        await mobile.refreshShelf()
+        XCTAssertEqual(mobile.message, .shelfEmpty)
+        let bytes = Data("Downloaded manuscript.\nAnother chapter of the fixture.".utf8)
+        await relay.seedOriginal(bytes)
+        let first = await relay.snapshot
+        let selected = try XCTUnwrap(first.books.first)
+        await relay.seedOriginal(Data("Other edition.\nNo changes on this device.".utf8))
+        await relay.addReadingFromAnotherDevice(bookID: selected.id)
+        await mobile.refreshShelf()
+        XCTAssertEqual(mobile.message, .shelfRefreshed)
+        XCTAssertEqual(mobile.shelf.count, 2)
+        XCTAssertEqual(mobile.shelfProgress[selected.id]?.anchor, .txt(offset: 25, encoding: "utf-8"))
+        XCTAssertEqual(mobile.shelfBookmarks[selected.id]?.map(\.label), ["Remote marker"])
+        XCTAssertEqual(library.books.map(\.id), [local.id])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ledger.path))
+        await mobile.download(selected, accountID: account)
+        XCTAssertEqual(mobile.message, .originalDownloaded)
+        XCTAssertEqual(mobile.shelf.count, 2)
+        let imported = try XCTUnwrap(mobile.localBook(for: selected))
+        XCTAssertEqual(imported.sourcePosition, ReadingPosition(offset: 25))
+        XCTAssertEqual(imported.marks?.map(\.cloudLabel), ["Remote marker"])
+        let preview = await relay.snapshot
+        XCTAssertFalse(preview.books.contains { $0.id == local.cloudID })
+        let state = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: ledger)) as? [String: Any])
+        let cached = try XCTUnwrap(state["remote"] as? [String: Any])
+        XCTAssertEqual(cached["cursor"] as? Int, 0)
+        let reopenedLibrary = MobileLibrary(directory: library.directory)
+        let reopened = MobileCloudSync(library: reopenedLibrary, client: client)
+        await reopened.prepare()
+        XCTAssertEqual(reopened.shelf.map(\.id), [selected.id])
+        reopenedLibrary.update(imported.id) { $0.sourcePosition = ReadingPosition(offset: 31) }
+        await reopened.synchronize()
+        XCTAssertEqual(reopened.message, .complete)
+        let after = await relay.snapshot
+        XCTAssertEqual(after.books.count, 3)
+        XCTAssertEqual(after.progress.first { $0.id == selected.id }?.anchor, .txt(offset: 31, encoding: "utf-8"))
+        XCTAssertEqual(after.progress.first { $0.id == selected.id }?.rev, 2)
+        XCTAssertEqual(after.progress.first { $0.id == local.cloudID }?.anchor, .txt(offset: 7, encoding: "utf-8"))
+        XCTAssertTrue(after.conflicts.isEmpty)
+        await reopened.refreshShelf()
+        XCTAssertEqual(reopened.shelf.count, 3)
+        await relay.rejectSession(401)
+        await reopened.refreshShelf()
+        XCTAssertNil(reopened.identity)
+        XCTAssertTrue(reopened.shelf.isEmpty && reopened.shelfBookmarks.isEmpty && reopened.shelfProgress.isEmpty)
+        XCTAssertEqual(reopened.message, .expired)
+    }
+
     func testOriginalTransfersDoNotSyncOtherBooksOrDrainThePendingQueue() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -569,6 +637,15 @@ final class MobileCloudSyncTests: XCTestCase {
         let state = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: ledger)) as? [String: Any])
         let cached = try XCTUnwrap(state["remote"] as? [String: Any])
         XCTAssertEqual(cached["cursor"] as? Int64, cursor)
+
+        let beforeBrowsing = try Data(contentsOf: ledger)
+        await mobile.refreshShelf()
+        XCTAssertEqual(mobile.message, .shelfRefreshed)
+        XCTAssertEqual(mobile.shelfProgress[otherID]?.anchor, .txt(offset: 25, encoding: "utf-8"))
+        XCTAssertNil(library.books.first { $0.id == other.id }?.sourcePosition)
+        XCTAssertEqual(try Data(contentsOf: ledger), beforeBrowsing)
+        let afterBrowsing = await relay.bookmarkPushes
+        XCTAssertEqual(afterBrowsing.map(\.opId), pending.map(\.opId))
 
         let reopenedLibrary = MobileLibrary(directory: library.directory)
         let reopened = MobileCloudSync(library: reopenedLibrary, client: client)
@@ -2135,12 +2212,15 @@ private actor MockMobileCloud {
                 try changeBookmark(operation.id, label: nil)
                 return .init(opId: operation.opId, status: .applied, code: nil, rev: revision + 1, entity: nil)
             }
+        } else if operation.type == .progressSet {
+            XCTAssertEqual(operation.baseRev, progress[operation.id]?.rev ?? 0)
         } else {
             XCTAssertEqual(operation.baseRev, 0)
         }
         let value = try XCTUnwrap(operation.value)
         let entity: SeaReaderCloudEntity
-        let rev = (prior?.rev ?? 0) + 1
+        let rev = (operation.type == .progressSet ? progress[operation.id]?.rev : prior?.rev) ?? 0
+        let nextRevision = rev + 1
         switch operation.type {
         case .bookUpsert:
             let book = SeaReaderCloudBook(id: operation.id, bookId: operation.id, rev: 1,
@@ -2150,12 +2230,12 @@ private actor MockMobileCloud {
             books[operation.id] = book
             entity = .book(book)
         case .progressSet:
-            let item = SeaReaderCloudProgress(id: operation.id, bookId: operation.id, rev: 1,
+            let item = SeaReaderCloudProgress(id: operation.id, bookId: operation.id, rev: nextRevision,
                                               anchor: try XCTUnwrap(value.anchor), percent: value.percent)
             progress[operation.id] = item
             entity = .progress(item)
         case .bookmarkUpsert:
-            let mark = SeaReaderCloudBookmark(id: operation.id, bookId: try XCTUnwrap(value.bookId), rev: rev,
+            let mark = SeaReaderCloudBookmark(id: operation.id, bookId: try XCTUnwrap(value.bookId), rev: nextRevision,
                                               anchor: try XCTUnwrap(value.anchor), label: value.label ?? "")
             bookmarks[operation.id] = mark
             entity = .bookmark(mark)
@@ -2163,7 +2243,7 @@ private actor MockMobileCloud {
             throw SeaReaderCloudError.invalidRequest
         }
         events.append(.init(kind: entity.kind, id: entity.id, entity: entity))
-        return SeaReaderCloudPushResult(opId: operation.opId, status: .applied, code: nil, rev: rev, entity: entity)
+        return SeaReaderCloudPushResult(opId: operation.opId, status: .applied, code: nil, rev: nextRevision, entity: entity)
     }
 
     private func object(from request: URLRequest) throws -> [String: String] {

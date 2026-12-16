@@ -138,6 +138,8 @@ def main():
                         help="Review same-name bookmarks and confirm local and cloud deletions on isolated iPhone SE and iPad")
     target.add_argument("--session-recovery", action="store_true",
                         help="Retry an unavailable account and sign out on isolated iPhone SE and iPad using loopback")
+    target.add_argument("--browse-original", action="store_true",
+                        help="Browse and transfer a cloud original without the first sync on iPhone SE and iPad")
     target.add_argument("--original-download", action="store_true",
                         help="Cancel and confirm downloads of same-title editions on isolated iPhone SE and iPad using loopback")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
@@ -146,7 +148,7 @@ def main():
     parser.add_argument("--stage", choices=("both", "publish", "retrieve"), default="both",
                         help="Rerun only the selected stage against the same environment")
     args = parser.parse_args()
-    local = args.progress_review or args.bookmark_review or args.session_recovery or args.original_download
+    local = args.progress_review or args.bookmark_review or args.session_recovery or args.original_download or args.browse_original
     if local and (args.preflight or args.stage != "both"):
         parser.error("Local account tests are independent of WorkOS preflight and handoff stages")
     certificate = args.root_certificate.resolve(strict=True) if args.root_certificate else None
@@ -161,8 +163,9 @@ def main():
         if args.progress_review:
             qa.build_exchange_fixture_provider(work)
             verify = verify_review
-        elif args.original_download:
-            verify = verify_original_download
+        elif args.original_download or args.browse_original:
+            from functools import partial
+            verify = partial(verify_original_download, browse=args.browse_original)
         else:
             verify = verify_session_recovery if args.session_recovery else verify_bookmark_review
         for key in ("iphone-se", "ipad"):

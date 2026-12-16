@@ -34,7 +34,7 @@ def run_account_test(device, key, plan, work, fixture, identity, test, environme
     return log
 
 
-def verify_original_download(device, key, app, plan, sample, work):
+def verify_original_download(device, key, app, plan, sample, work, *, browse=False):
     qa.sim("install", device, str(app))
     identity = dict(accountId=str(uuid.uuid4()), deviceId="simulator", email="reader@example.test")
     original = sample.read_bytes()
@@ -64,7 +64,9 @@ def verify_original_download(device, key, app, plan, sample, work):
             if url.path == "/api/v1/me":
                 data = identity
             elif url.path == "/api/v1/sync/snapshot":
-                data = dict(books=books, progress=[position], conflicts=[], bookmarks=marks, cursor=1)
+                first = not any(route == url.path for _, route, _ in requests)
+                data = (dict(books=[], progress=[], conflicts=[], bookmarks=[], cursor=0) if browse and first else
+                        dict(books=books, progress=[position], conflicts=[], bookmarks=marks, cursor=1))
             elif url.path == "/api/v1/sync/pull" and parse_qs(url.query).get("cursor") == ["1"]:
                 changes = [dict(kind="book", id=books[1]["id"], entity=books[1])] if books[1]["rev"] > 1 else []
                 data = dict(changes=changes, cursor=books[1]["rev"], hasMore=False)
@@ -105,11 +107,16 @@ def verify_original_download(device, key, app, plan, sample, work):
     try:
         log = run_account_test(device, key, plan, work, Fixture, identity, "testConfirmOriginalDownload", {
             "SEAREADER_DOWNLOAD_SHA256": selected, "SEAREADER_DOWNLOAD_CANCEL_SHA256": cancelled,
+            "SEAREADER_BROWSE_FIRST": "1" if browse else "0",
         })
     except RuntimeError:
         print(f"{key} original requests: {requests}", flush=True)
         raise
     expected = [("GET", route, 200) for route in ("/api/v1/me", "/api/v1/sync/snapshot", "/api/v1/sync/pull", path)]
+    if browse:
+        expected.insert(1, ("GET", "/api/v1/sync/snapshot", 200))
+        if "APPLE_CLOUD_BROWSE_FIRST" not in log.read_text():
+            raise RuntimeError(f"{key} did not browse before syncing")
     expected.extend([("GET", "/api/v1/sync/pull", 200), ("DELETE", path + "/revisions/1", 200),
                      ("GET", "/api/v1/sync/pull", 200), ("PUT", path, 200)])
     if requests != expected or any(flag not in log.read_text() for flag in ("APPLE_CLOUD_SHELF_PASS", "APPLE_CLOUD_READ_PASS", "APPLE_CLOUD_DOWNLOAD_PASS")):
@@ -120,6 +127,11 @@ def verify_original_download(device, key, app, plan, sample, work):
         raise RuntimeError(f"{key} did not import the confirmed edition")
     if book["sourcePosition"]["offset"] < original.index(b"Chapter 2: The Return"):
         raise RuntimeError(f"{key} lost the local reader position on return to the cloud shelf")
+    if browse:
+        ledger = json.loads((shelf / "CloudReading" / (identity["accountId"] + "-v1.json")).read_text())
+        if ledger["remote"]["cursor"] != 0 or list(ledger["remote"]["books"]) != [books[1]["id"]]:
+            raise RuntimeError(f"{key} consumed another title or the account cursor before sync")
+        print(f"{key} browsed empty then populated cloud library, kept cursor 0 and the selected edition only", flush=True)
     print(f"{key} cancelled {cancelled[:8]}, downloaded, removed, read locally, reuploaded and resumed chapter 2 for {selected}", flush=True)
 
 

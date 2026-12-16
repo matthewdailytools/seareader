@@ -256,9 +256,27 @@ final class MobileCloudAccountTests: XCTestCase {
         tap(app.buttons[japanese ? "アカウントとクラウド同期" : "Account and Cloud Sync"].firstMatch)
         let email = "reader@example.test"
         XCTAssertTrue(app.staticTexts[email].firstMatch.waitForExistence(timeout: 20))
-        tap(app.buttons[japanese ? "今すぐ同期" : "Sync Now"].firstMatch)
-        let complete = app.staticTexts[japanese ? "同期が完了しました。" : "Sync complete."].firstMatch
-        XCTAssertTrue(complete.waitForExistence(timeout: 20))
+        let browsing = env["SEAREADER_BROWSE_FIRST"] == "1"
+        let synced = app.staticTexts[japanese ? "同期が完了しました。" : "Sync complete."].firstMatch
+        let complete: XCUIElement
+        if browsing {
+            let refresh = app.buttons["cloud-refresh-shelf"].firstMatch
+            XCTAssertTrue(refresh.waitForExistence(timeout: 10))
+            XCTAssertEqual(refresh.label, japanese ? "クラウドライブラリを更新" : "Refresh Cloud Library")
+            tap(refresh)
+            let empty = app.staticTexts[japanese ? "クラウドライブラリに本がありません。" : "Your cloud library is empty."].firstMatch
+            XCTAssertTrue(empty.waitForExistence(timeout: 15))
+            XCTAssertFalse(synced.exists)
+            tap(refresh)
+            complete = app.staticTexts[japanese ? "クラウドライブラリを更新しました。" : "Cloud library refreshed."].firstMatch
+            XCTAssertTrue(empty.waitForNonExistence(timeout: 10))
+            XCTAssertFalse(synced.exists)
+            print("APPLE_CLOUD_BROWSE_FIRST")
+        } else {
+            tap(app.buttons[japanese ? "今すぐ同期" : "Sync Now"].firstMatch)
+            complete = synced
+        }
+        XCTAssertTrue(complete.waitForExistence(timeout: 20), app.debugDescription)
 
         func download(_ digest: String) -> XCUIElement {
             app.descendants(matching: .any)["cloud-download-original-" + digest].firstMatch
@@ -268,8 +286,10 @@ final class MobileCloudAccountTests: XCTestCase {
         func verifyShelfReading() {
             XCTAssertFalse(read.exists || unavailable.exists)
             let marks = app.buttons["cloud-bookmarks-" + cancelled].firstMatch
-            if !marks.isHittable { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
+            let form = app.collectionViews.firstMatch
+            if !marks.isHittable || !form.frame.contains(marks.frame) { form.swipeUp(velocity: .slow) }
             XCTAssertTrue(marks.waitForExistence(timeout: 10))
+            XCTAssertTrue(form.frame.contains(marks.frame), app.debugDescription)
             XCTAssertTrue(marks.label.contains(String(cancelled.prefix(8))) && marks.label.contains("2"), marks.label)
             XCTAssertFalse(app.buttons["cloud-bookmarks-" + selected].exists)
             let progress = app.descendants(matching: .any)["cloud-progress-" + cancelled].firstMatch
@@ -277,7 +297,7 @@ final class MobileCloudAccountTests: XCTestCase {
             XCTAssertTrue(progress.label.contains(prefix + "46") && progress.label.contains("37.5%"), progress.label)
             tap(marks)
             let done = app.buttons["cloud-bookmarks-done"].firstMatch
-            XCTAssertTrue(done.waitForExistence(timeout: 10))
+            XCTAssertTrue(done.waitForExistence(timeout: 10), app.debugDescription)
             func entry(_ label: String, _ offset: String) -> XCUIElement {
                 app.descendants(matching: .any).matching(
                     NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", label, prefix + offset)).firstMatch
@@ -306,6 +326,8 @@ final class MobileCloudAccountTests: XCTestCase {
                 tap(confirmation.buttons[japanese ? "キャンセル" : "Cancel"].firstMatch)
                 XCTAssertTrue(confirmation.waitForNonExistence(timeout: 10))
                 XCTAssertTrue(complete.exists && action.isEnabled)
+                XCTAssertTrue(app.windows.firstMatch.frame.intersects(complete.frame))
+                XCTAssertTrue(complete.isHittable, "The shelf status must be visible after cancelling a transfer")
             } else {
                 tap(confirmation.buttons[japanese ? "ダウンロードする" : "Confirm Download"].firstMatch)
                 XCTAssertTrue(action.waitForNonExistence(timeout: 20))

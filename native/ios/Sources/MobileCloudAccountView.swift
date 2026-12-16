@@ -79,14 +79,26 @@ struct MobileCloudAccountView: View {
         .accessibilityFocused($focusedAction, equals: .signOut)
     }
 
+    // Keep short shelf results visible even when the account header has scrolled offscreen.
+    // Larger text uses a normal form row so the status never occupies the whole viewport.
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    private var shelfFeedback: MobileCloudSync.Message? {
+        guard !dynamicType.isAccessibilitySize, cloud.identity != nil, !cloud.shelf.isEmpty else { return nil }
+        switch cloud.message {
+        case .complete, .shelfRefreshed, .originalDownloaded, .originalRemoved, .originalUploaded,
+             .originalChanged, .originalMismatch, .originalTooLarge, .retry, .storage, .attention, .rateLimited:
+            return cloud.message
+        default: return nil
+        }
+    }
+
     private var syncScope: some View {
         Text("同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可逐本上传或下载。", tableName: "MobileCloud")
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    var body: some View {
-        let titles = editionTitles
-        return Form {
+    private func accountForm(_ titles: [String: String]) -> some View {
+        Form {
             Section {
                 if let account = cloud.identity {
                     LabeledContent {
@@ -157,7 +169,7 @@ struct MobileCloudAccountView: View {
                 if cloud.identity == nil { syncScope }
             }
 
-            if let message = cloud.message {
+            if let message = cloud.message, shelfFeedback == nil {
                 Text(message.title)
                     .foregroundStyle(.secondary)
             }
@@ -170,16 +182,31 @@ struct MobileCloudAccountView: View {
                         Label {
                             Text("立即同步", tableName: "MobileCloud")
                         } icon: {
-                            if cloud.busy { ProgressView() }
+                            if cloud.busy && !cloud.refreshingShelf { ProgressView() }
                             else { Image(systemName: "arrow.triangle.2.circlepath") }
                         }
                     }
                     .disabled(cloud.busy)
                     .accessibilityFocused($focusedAction, equals: .sync)
+                    Button {
+                        Task { await cloud.refreshShelf() }
+                    } label: {
+                        Label {
+                            Text("刷新云端书架", tableName: "MobileCloud")
+                        } icon: {
+                            if cloud.refreshingShelf { ProgressView() }
+                            else { Image(systemName: "books.vertical") }
+                        }
+                    }
+                    .disabled(cloud.busy)
+                    .accessibilityIdentifier("cloud-refresh-shelf")
                 } header: {
                     Text("阅读数据", tableName: "MobileCloud")
                 } footer: {
-                    syncScope
+                    VStack(alignment: .leading, spacing: 4) {
+                        syncScope
+                        Text("刷新只查看云端记录，不会上传本机修改。", tableName: "MobileCloud")
+                    }
                 }
 
                 if !cloud.conflicts.isEmpty {
@@ -200,6 +227,23 @@ struct MobileCloudAccountView: View {
                 if !cloud.shelf.isEmpty {
                     shelf(titles)
                 }
+            }
+        }
+    }
+
+    var body: some View {
+        let titles = editionTitles
+        return VStack(spacing: 0) {
+            accountForm(titles)
+            if let feedback = shelfFeedback {
+                Text(feedback.title)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity)
+                    .background(.regularMaterial)
             }
         }
         .navigationTitle(Self.title)
