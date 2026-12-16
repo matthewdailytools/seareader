@@ -165,6 +165,14 @@ internal class CloudApiClient(
 
     fun uploadOriginal(session: CloudSession, bookId: String, source: File): JSONObject {
         val path = originalPath(bookId)
+        val size = verifyOriginal(bookId, source)
+        return request("PUT", path, session, size, "application/octet-stream",
+            send = { output -> source.inputStream().use { it.copyOriginal(output) } }) { response ->
+            response.readJson().optJSONObject("book") ?: throw CloudApiFailure("invalid_response")
+        }
+    }
+
+    fun verifyOriginal(bookId: String, source: File): Long {
         val size = source.length()
         if (size !in 1..MAX_ORIGINAL_BYTES) throw CloudApiFailure("file_too_large")
         val expected = bookId.substringAfter(':')
@@ -173,10 +181,7 @@ internal class CloudApiClient(
             val count = input.copyOriginal(null, hash)
             if (count != size || hash.hexDigest() != expected) throw CloudApiFailure("file_mismatch")
         }
-        return request("PUT", path, session, size, "application/octet-stream",
-            send = { output -> source.inputStream().use { it.copyOriginal(output) } }) { response ->
-            response.readJson().optJSONObject("book") ?: throw CloudApiFailure("invalid_response")
-        }
+        return size
     }
 
     fun downloadOriginal(session: CloudSession, bookId: String, destination: File) {
@@ -200,8 +205,11 @@ internal class CloudApiClient(
         }
     }
 
-    fun deleteOriginal(session: CloudSession, bookId: String): JSONObject =
-        writeJson("DELETE", originalPath(bookId), session).optJSONObject("book") ?: throw CloudApiFailure("invalid_response")
+    fun deleteOriginal(session: CloudSession, bookId: String, revision: Long): JSONObject {
+        require(revision > 0)
+        return writeJson("DELETE", originalPath(bookId) + "/revisions/$revision", session)
+            .optJSONObject("book") ?: throw CloudApiFailure("invalid_response")
+    }
 
     private fun get(path: String, session: CloudSession? = null): JSONObject =
         request("GET", path, session, read = HttpsURLConnection::readJson)

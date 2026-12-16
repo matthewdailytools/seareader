@@ -2756,6 +2756,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-account-switch")
                 if "PASS: Android download confirmation, same-title editions, cancel, sign-out and account switch" not in output:
                     raise RuntimeError(f"{key} did not verify account-bound original downloads")
+                if "PASS: Android revision-bound removal" not in output:
+                    raise RuntimeError(f"{key} did not verify cloud original removal")
                 if "PASS: Android conflict locations EPUB" not in output or "PASS: Android bookmark review UI" not in output:
                     raise RuntimeError(f"{key} did not verify native conflict details and choices")
                 if "PASS: cloud shelf hides unmeasured TXT and EPUB pages" not in output:

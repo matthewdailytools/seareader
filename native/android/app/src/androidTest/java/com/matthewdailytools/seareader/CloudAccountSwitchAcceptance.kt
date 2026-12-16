@@ -222,7 +222,7 @@ private fun verifyCloudOriginalMetadata(context: Context): String {
     }
 }
 
-internal enum class CloudTransferCase { UPLOAD, CANCEL_DOWNLOAD, SESSION_CHANGED, DOWNLOAD, DOWNLOAD_PROGRESS_FAILURE }
+internal enum class CloudTransferCase { REMOVE, CANCEL_REMOVE, REMOVE_SESSION_CHANGED, UPLOAD, CANCEL_DOWNLOAD, SESSION_CHANGED, DOWNLOAD, DOWNLOAD_PROGRESS_FAILURE }
 internal data class CloudTransferStep(val title: String, val scenario: CloudTransferCase,
                                       val edition: String? = null, val beforeAction: () -> Unit = {})
 
@@ -317,6 +317,28 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             check(ledger().getJSONArray("pending").getJSONObject(0).getString("opId") == pending)
             check(cloud.writes.size == 1)
             check(cloud.originalRequests == listOf("PUT" to upload.id, "GET" to download.id, "GET" to download.id))
+            val beforeRemoval = path.readText()
+            val selectedCopy = sync.originals(session).single { it.id == download.id }
+            expectNoTransfer(CloudTransferCase.CANCEL_REMOVE)
+            expectNoTransfer(CloudTransferCase.REMOVE_SESSION_CHANGED) { store.save(second) }
+            check(store.load()?.token == second.token)
+            store.save(session)
+            val localFile = library.file(local(download))
+            localFile.writeText("damaged")
+            val mismatch = runCatching { sync.removeOriginal(session, selectedCopy) }.exceptionOrNull()
+            check(mismatch is CloudApiFailure && mismatch.code == "file_mismatch")
+            check(cloud.originalRequests.size == 3)
+            localFile.writeBytes(download.bytes)
+            island(CloudTransferCase.REMOVE)
+            check(cloud.originalRequests.drop(3) == listOf("DELETE" to download.id))
+            check(localFile.readBytes().contentEquals(download.bytes))
+            check(local(download).sourceOffset == 46 && library.marks(download.sha256) == marks)
+            check(path.readText() == beforeRemoval)
+            island(CloudTransferCase.UPLOAD)
+            val oldRemoval = runCatching { sync.removeOriginal(session, selectedCopy) }.exceptionOrNull()
+            check(oldRemoval is CloudApiFailure && oldRemoval.code == "original_changed")
+            check(cloud.originalRequests.drop(3) == listOf("DELETE" to download.id, "PUT" to download.id))
+            check(path.readText() == beforeRemoval && cloud.writes.size == 1)
             val explicit = CloudLibrarySync(scratch, library, api).synchronize(session)
             check(explicit.pending == 0 && explicit.rejected == 0 && local(queued).sourceOffset == 14)
             check(cloud.writes[1].getString("opId") == pending)
@@ -329,7 +351,7 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             val displayed = sync.originals(session).single { it.id == queued.id }
             cloud.restoreBook(queued, 3)
             val stale = runCatching { sync.transferOriginal(session, displayed) }.exceptionOrNull()
-            check(stale is CloudApiFailure && stale.code == "original_changed" && cloud.originalRequests.size == 3)
+            check(stale is CloudApiFailure && stale.code == "original_changed" && cloud.originalRequests.size == 5)
 
             // Simulate a progress write failure after the original has been committed.
             val partial = SwitchBook("Jetty", "The boats beside the jetty. ".repeat(40))
@@ -363,6 +385,7 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             }
         }
         return "PASS: Android download confirmation, same-title editions, cancel, sign-out and account switch before transfer\n" +
+            "PASS: Android revision-bound removal, cancel, switched account, damaged copy and reupload\n" +
             "PASS: Android single-original upload, download, repair, pending queue and unrelated books isolated until explicit sync"
     } finally {
         store.clear(session)
@@ -1134,16 +1157,21 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
                 }
                 "sync/push" -> push(JSONObject(sent.toString(Charsets.UTF_8)).getJSONArray("operations"))
                 else -> {
-                    check(route.startsWith("books/") && route.endsWith("/original"))
-                    val id = Uri.decode(route.removePrefix("books/").removeSuffix("/original"))
+                    val base = if (method == "DELETE") route.substringBefore("/revisions/") else route
+                    check(base.startsWith("books/") && base.endsWith("/original"))
+                    val id = Uri.decode(base.removePrefix("books/").removeSuffix("/original"))
                     originalRequests.add(method to id)
                     val book = books.getValue(id)
                     if (method == "GET") SwitchReply(originals.getValue(id), book.getString("sha256"))
-                    else {
+                    else if (method == "DELETE") {
+                        val revision = book.getLong("rev")
+                        check(route == "$base/revisions/$revision" && originals.remove(id) != null)
+                        reply(JSONObject().put("book", book.put("bookId", id).put("hasOriginal", false).put("rev", revision + 1)))
+                    } else {
                         check(method == "PUT")
                         check(sha256OfCloudString(sent.toString(Charsets.UTF_8)) == book.getString("sha256"))
                         originals[id] = sent
-                        reply(JSONObject().put("book", book.put("hasOriginal", true)))
+                        reply(JSONObject().put("book", book.put("hasOriginal", true).put("rev", book.getLong("rev") + 1)))
                     }
                 }
             }

@@ -2193,7 +2193,8 @@ class LibraryTestRunner : Instrumentation() {
     private fun exerciseSingleOriginalTransfer(storage: Context, library: Library, api: CloudApiClient,
                                                step: CloudTransferStep) = withTransferShelf(library) { activity ->
         val (title, scenario) = step
-        val download = scenario != CloudTransferCase.UPLOAD
+        val remove = scenario in listOf(CloudTransferCase.REMOVE, CloudTransferCase.CANCEL_REMOVE, CloudTransferCase.REMOVE_SESSION_CHANGED)
+        val download = !remove && scenario != CloudTransferCase.UPLOAD
         val failed = scenario == CloudTransferCase.DOWNLOAD_PROGRESS_FAILURE
         var refreshed = false
         val panel = CloudAccountPanel(activity, library, api, storage) {
@@ -2204,28 +2205,44 @@ class LibraryTestRunner : Instrumentation() {
             runOnMainSync(panel::show)
             clickAccessibilityNode(activity.getString(R.string.cloud_originals))
             val edition = "TXT · $title" + (step.edition?.let { " · $it" } ?: "")
-            val label = activity.getString(if (download) R.string.cloud_download_title else R.string.cloud_upload_title, edition)
+            val label = activity.getString(when {
+                remove -> R.string.cloud_remove_title
+                download -> R.string.cloud_download_title
+                else -> R.string.cloud_upload_title
+            }, edition)
             var row: AccessibilityNodeInfo? = waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.toString() == label }
             while (row != null && !row.isClickable) row = row.parent
             check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
             val email = checkNotNull(CloudSessionStore(storage).load()).identity.email
-            val prompt = if (download) R.string.cloud_download_confirmation else R.string.cloud_upload_confirmation
+            val prompt = when {
+                remove -> R.string.cloud_remove_confirmation
+                download -> R.string.cloud_download_confirmation
+                else -> R.string.cloud_upload_confirmation
+            }
             val confirmation = activity.getString(prompt, edition, email)
             waitForAccessibilityNode(email) { it.isVisibleToUser && it.text?.toString() == confirmation }
             step.beforeAction()
-            if (scenario == CloudTransferCase.CANCEL_DOWNLOAD) {
+            if (scenario == CloudTransferCase.CANCEL_DOWNLOAD || scenario == CloudTransferCase.CANCEL_REMOVE) {
                 clickAccessibilityNode(activity.getString(R.string.cancel))
                 waitForAccessibilityNode(activity.getString(R.string.cloud_originals)) { it.isClickable && it.isEnabled }
                 runOnMainSync { check(!refreshed) }
                 return@withTransferShelf
             }
-            clickAccessibilityNode(activity.getString(if (download) R.string.cloud_download_original else R.string.cloud_upload_original))
-            if (scenario == CloudTransferCase.SESSION_CHANGED) {
+            clickAccessibilityNode(activity.getString(when {
+                remove -> R.string.cloud_remove_original
+                download -> R.string.cloud_download_original
+                else -> R.string.cloud_upload_original
+            }))
+            if (scenario == CloudTransferCase.SESSION_CHANGED || scenario == CloudTransferCase.REMOVE_SESSION_CHANGED) {
                 waitForAccessibilityNode(activity.getString(R.string.cloud_session_ended)) { it.isVisibleToUser }
                 runOnMainSync { check(!refreshed) }
                 return@withTransferShelf
             }
-            val result = if (failed) R.string.cloud_operation_failed else R.string.cloud_transfer_complete
+            val result = when {
+                failed -> R.string.cloud_operation_failed
+                remove -> R.string.cloud_original_removed
+                else -> R.string.cloud_transfer_complete
+            }
             waitForAccessibilityNode(activity.getString(result)) { it.isVisibleToUser }
             runOnMainSync { check(refreshed == download) }
         } finally {

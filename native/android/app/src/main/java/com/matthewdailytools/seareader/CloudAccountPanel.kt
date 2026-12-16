@@ -403,7 +403,7 @@ internal class CloudAccountPanel(
             status = 0
             render()
             val books = originals.filter { book ->
-                book.id !in local.foreign && if (book.original) book.id !in local.available else book.id in local.available
+                book.id !in local.foreign && (book.original || book.id in local.available)
             }
             val blocked = originals.filter { it.id in local.foreign }
             if (books.isEmpty() && blocked.isEmpty()) {
@@ -412,9 +412,14 @@ internal class CloudAccountPanel(
                 return@runTask
             }
             val titles = reviewTitles(originals.associate { it.id to it.title })
+            fun removing(book: CloudOriginal) = book.original && book.id in local.available
             val labels = books.map { book ->
-                activity.getString(if (book.original) R.string.cloud_download_title else R.string.cloud_upload_title,
-                    titles.getValue(book.id))
+                val label = when {
+                    removing(book) -> R.string.cloud_remove_title
+                    book.original -> R.string.cloud_download_title
+                    else -> R.string.cloud_upload_title
+                }
+                activity.getString(label, titles.getValue(book.id))
             } + blocked.map { activity.getString(R.string.cloud_original_other_account, titles.getValue(it.id)) }
             val rows = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, labels) {
                 override fun areAllItemsEnabled() = blocked.isEmpty()
@@ -424,14 +429,29 @@ internal class CloudAccountPanel(
                 val book = books.getOrNull(index) ?: return@setAdapter
                 fun active() = generation == openedGeneration && session == current && dialog?.isShowing == true && !busy
                 if (!active()) return@setAdapter
-                val action = if (book.original) R.string.cloud_download_original else R.string.cloud_upload_original
-                val message = if (book.original) R.string.cloud_download_confirmation else R.string.cloud_upload_confirmation
+                val (action, message) = when {
+                    removing(book) -> R.string.cloud_remove_original to R.string.cloud_remove_confirmation
+                    book.original -> R.string.cloud_download_original to R.string.cloud_download_confirmation
+                    else -> R.string.cloud_upload_original to R.string.cloud_upload_confirmation
+                }
                 AlertDialog.Builder(activity).setTitle(action)
                     .setMessage(activity.getString(message, titles.getValue(book.id), current.identity.email))
                     .setNegativeButton(R.string.cancel, null)
-                    .setPositiveButton(action) { _, _ -> if (active()) transferOriginal(current, book) }
+                    .setPositiveButton(action) { _, _ ->
+                        if (active()) {
+                            if (removing(book)) removeOriginal(current, book) else transferOriginal(current, book)
+                        }
+                    }
                     .show()
             }.setNegativeButton(R.string.close, null).show()
+        }
+    }
+
+    private fun removeOriginal(current: CloudSession, book: CloudOriginal) {
+        status = R.string.cloud_transfer_running
+        runTask({ sync.removeOriginal(current, book) }) {
+            status = R.string.cloud_original_removed
+            render()
         }
     }
 
@@ -645,6 +665,7 @@ internal class CloudAccountPanel(
             failure?.code == "session_storage_unavailable" -> R.string.cloud_storage_failed
             error is CloudSyncStorageFailure -> R.string.cloud_sync_storage_failed
             failure?.code == "file_too_large" -> R.string.cloud_original_too_large
+            failure?.code == "file_mismatch" -> R.string.cloud_local_file_mismatch
             failure?.code == "original_changed" -> R.string.cloud_original_changed
             failure?.status == 503 -> R.string.cloud_service_unavailable
             else -> R.string.cloud_operation_failed

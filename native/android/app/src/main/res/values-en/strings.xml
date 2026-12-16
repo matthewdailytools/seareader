@@ -560,6 +560,11 @@
     <string name="cloud_originals">Transfer originals</string>
     <string name="cloud_original_other_account">%1$s: This original is associated with another account.</string>
     <string name="cloud_no_original_transfer">There are no originals available to transfer.</string>
+    <string name="cloud_remove_title">Remove cloud original · %1$s</string>
+    <string name="cloud_remove_original">Remove cloud original</string>
+    <string name="cloud_remove_confirmation">%1$s\n\nRemove the original from private cloud storage for %2$s? Local files on all devices, the cloud listing, progress and bookmarks will remain.</string>
+    <string name="cloud_original_removed">Cloud original removed.</string>
+    <string name="cloud_local_file_mismatch">The local file does not match the original. Operation cancelled.</string>
     <string name="cloud_upload_title">Upload %1$s</string>
     <string name="cloud_download_title">Download %1$s</string>
     <string name="cloud_upload_original">Upload original</string>

@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 移除云端原书与 WorkOS 入口复验
+
+运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only`。Pixel 6 API 35 与 Pixel Tablet API 34 临时模拟器共用 Release APK `4a238eba85b8b2b5c770e73f2a25935052761a43d6b8be73e62bf6c7912c194a`，签名后 16 KB ZIP 对齐通过。两端均在隔离账号服务验证同名书版本、取消、切换账号、本地内容损坏、旧确认保护、移除和重传。本地 TXT、未发送书签、位置及同步队列保留。进度与书签冲突、跨账号隔离回归通过。测试包随临时目录清理，本轮没有替换发布归档。
+
+使用 `scripts/with-scratch.sh node website/workflow.mjs preview` 复查本地注册开放状态。简中、英文、日文入口均使用本地配置的 WorkOS Client ID、HTTPS 回调和 PKCE S256，真实托管页均返回 HTTP 200。未提交注册、兑换会话或发布新版 Worker。
+
 ## 2026-12-17 iOS 移除云端原书
 
 iOS 18.1 临时模拟器 MobileCloudSyncTests 28/28 通过。增加了账号不符、本地文件损坏、旧版确认被拒绝、冷启动重传，以及书签、阅读位置、待发队列和游标不受影响的断言。运行 `python3 -B native/tests/verify_apple_workos.py --original-download`，英文 iPhone SE 3 和日文 iPad Pro 11 英寸 M4 在隔离服务通过。两本同名 TXT 中仅下载选定版本，移除确认显示账号与版本，取消未请求删除，确认只发送一次带版本的 DELETE，重新上传及本地留存的文件均与原文逐字节相同。共用的 Apple 客户端保留旧路径供现有桌面调用，本轮未重测 macOS。

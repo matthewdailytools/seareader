@@ -12,7 +12,7 @@ import java.io.InterruptedIOException
 import java.util.UUID
 
 internal data class CloudOriginal(val id: String, val title: String, val original: Boolean, val author: String? = null,
-                                 val restoredAt: Long? = null)
+                                 val restoredAt: Long? = null, val revision: Long = 0)
 
 internal data class CloudLocalOriginals(val available: Set<String>, val foreign: Set<String>)
 
@@ -205,6 +205,28 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     fun originals(session: CloudSession): List<CloudOriginal> {
         requireTransferSession(session)
         return api.snapshot(session).rows("books").map { it.original() }
+    }
+
+    // The picker always reads a fresh snapshot. Leave the journal, outbox and sync cursor untouched.
+    fun removeOriginal(session: CloudSession, selected: CloudOriginal) = synchronized(syncLock) {
+        requireTransferSession(session)
+        if (!selected.original || selected.revision <= 0 || selected !in originals(session)) {
+            throw CloudApiFailure("original_changed")
+        }
+        val book = library.books().firstOrNull { it.cloudId == selected.id && it.originalAvailableTo(session.accountKey) }
+            ?: throw CloudApiFailure("book_missing")
+        api.verifyOriginal(selected.id, library.file(book))
+        requireTransferSession(session)
+        val removed = try {
+            api.deleteOriginal(session, selected.id, selected.revision)
+        } catch (error: CloudApiFailure) {
+            if (error.status == 409 || error.status == 404) throw CloudApiFailure("original_changed")
+            throw error
+        }
+        requireTransferSession(session)
+        if (removed.optString("id") != selected.id || removed.optString("bookId") != selected.id ||
+            removed.opt("hasOriginal") != false || removed.cloudLong("rev") <= selected.revision ||
+            removed.restoration() != selected.restoredAt) throw CloudApiFailure("invalid_response")
     }
 
     // Transferring a file must never flush the outbox or consume another book's changes.
@@ -930,7 +952,7 @@ private fun checkInterrupted() {
 private fun JSONObject.restoration() = if (isNull("restoredAtRev")) null else cloudLong("restoredAtRev")
 private fun JSONObject.percent() = optDouble("percent").takeIf { it in 0.0..100.0 }
 private fun JSONObject.original() = CloudOriginal(getString("id"), getString("title"), optBoolean("hasOriginal"),
-    opt("author") as? String, restoration())
+    opt("author") as? String, restoration(), cloudLong("rev"))
 private fun JSONObject.anchor(key: String = "anchor") = optJSONObject(key)?.let(CloudReadingAnchor::parse)
 private fun JSONObject.bookmarkVersion() = anchor()?.let {
     CloudBookmarkVersion(it, (opt("label") as? String).orEmpty(), cloudLong("rev"))
