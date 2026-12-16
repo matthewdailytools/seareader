@@ -413,7 +413,7 @@ document.addEventListener('keydown', event => {
     sort:'最近', tools:false, panel:'', placement:'浮动', mark:{}, note:{}, subscriptions:[], jobs:[], history:[], future:[], query:'', feedDraft:'', message:''};
   let platform = 'windows', gesture;
   const contacts = new Map();
-  const cloudSession = () => ({phase:'signed-out', synced:false, uploaded:false, downloaded:false, pdfRemoved:false,
+  const cloudSession = () => ({phase:'signed-out', synced:false, browsed:false, uploaded:false, downloaded:false, pdfRemoved:false,
     peers:[{id:'mac1',signedIn:'今天 08:15'},{id:'mac2',signedIn:'昨天 18:45'}], confirmation:''});
   const cloudDemo = {ios:cloudSession(), android:cloudSession()};
   const shelfOpen = {ios:true, android:true};
@@ -658,7 +658,7 @@ document.addEventListener('keydown', event => {
     dialog.showModal();
   }
   function cloudAccount() {
-    const {phase,synced,uploaded,downloaded,confirmation} = cloudDemo[platform];
+    const {phase,synced,browsed,uploaded,downloaded,confirmation} = cloudDemo[platform];
     if (phase==='pending') return '<section class="demo-card"><p role="status">等待在浏览器中完成 WorkOS 登录</p>'+
       '<div class="demo-actions">'+button('cloud-reopen','重新打开登录网页')+button('cloud-reset','取消登录')+'</div></section>'+
       '<dialog class="home-dialog" data-cloud-browser aria-labelledby="cloud-browser-title">'+
@@ -680,13 +680,15 @@ document.addEventListener('keydown', event => {
         (confirmation===value ? cloudConfirmation(prompt,'确认'+label.slice(0,2)) :
           button('cloud-confirm',label,'data-value="'+value+'" aria-label="'+label+'，'+title+'"'))+'</section>';
     }
-    const transfer = synced?'<section class="demo-card"><h3>'+(platform==='ios'?'云端书架':'原书传输')+'</h3>'+
+    const transfer = synced || browsed?'<section class="demo-card"><h3>'+(platform==='ios'?'云端书架':'原书传输')+'</h3>'+
       originalRow('epub',cloudReading.epub.title,true,uploaded)+
       originalRow('pdf',cloudReading.pdf.title,downloaded,!cloudDemo[platform].pdfRemoved)+'</section>':'';
     return '<section class="demo-card"><h3>WorkOS 账户</h3><p>reader@example.com</p><div class="demo-actions">'+
       button('route',cloudDevicesTitle(),'data-value="cloud-devices"')+button('cloud-reset','退出登录')+'</div></section>'+
       '<section class="demo-card"><h3>阅读数据</h3>'+syncScope+
-      button('cloud-sync','立即同步')+'<p class="demo-status" role="status">'+(synced?'示例书目、阅读位置与书签已同步。':'')+'</p></section>'+transfer+
+      button('cloud-sync','立即同步')+
+      (platform==='ios'?button('cloud-refresh','刷新云端书架')+'<p class="demo-caption">刷新只查看云端记录，不会上传本机修改。</p>':'')+
+      '<p class="demo-status" role="status">'+(browsed?'已刷新云端书架。':synced?'示例书目、阅读位置与书签已同步。':'')+'</p></section>'+transfer+
       (platform==='android'?button('cloud-shelf','云端书架')+'<dialog class="home-dialog" data-cloud-shelf></dialog><dialog class="home-dialog" data-cloud-file></dialog>':'')+
       '<dialog class="home-dialog" data-cloud-marks></dialog>'+
       '<details class="demo-card"><summary>模拟登录异常</summary><div class="demo-actions">'+
@@ -1044,7 +1046,15 @@ document.addEventListener('keydown', event => {
       case 'cloud-expire': cloudDemo[platform]={...cloudSession(),phase:'expired'}; break;
       case 'cloud-retry':
       case 'cloud-complete': cloudDemo[platform].phase='signed-in'; break;
-      case 'cloud-sync': cloudDemo[platform].synced=true; break;
+      case 'cloud-refresh':
+        cloudDemo[platform].confirmation='';
+        cloudDemo[platform].browsed=true;
+        break;
+      case 'cloud-sync':
+        cloudDemo[platform].confirmation='';
+        cloudDemo[platform].browsed=false;
+        cloudDemo[platform].synced=true;
+        break;
       case 'cloud-reset': cloudDemo[platform]=cloudSession(); break;
       case 'cloud-confirm': cloudDemo[platform].confirmation=value; break;
       case 'cloud-apply': {
