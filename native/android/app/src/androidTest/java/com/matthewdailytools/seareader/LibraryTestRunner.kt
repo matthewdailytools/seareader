@@ -5937,6 +5937,13 @@ class LibraryTestRunner : Instrumentation() {
                         for (query in listOf("harbor   REGISTER", "\u1112\u1161\u11ab\u1100\u1173\u11af  harbor")) {
                             filterBy("missing term")
                             waitForAccessibilityNode(activity.getString(R.string.glossary_no_matches)) { it.isVisibleToUser }
+                            val clear = waitForAccessibilityNode(activity.getString(R.string.clear_search)) {
+                                it.isVisibleToUser && it.isClickable && it.isEnabled
+                            }
+                            check(clear.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                            resultRow("Harbor Register")
+                            check(filter.refresh() && filter.isFocused && (filter.isShowingHintText || filter.text.isNullOrEmpty()))
+                            check(!clear.refresh() || !clear.isVisibleToUser)
                             filterBy(query)
                             resultRow("Harbor Register")
                         }

@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 术语表清除搜索与焦点恢复
+
+Android 15 手机和 Android 14 平板模拟器运行 `python3 -B native/tests/verify_android_multilingual.py --device both --selected-text-find-only`，退出 0。临时签名前 Release APK 的 SHA-256 为 `84fda71a669031ca2e1f706cf266c2f36cb71fefdfbdd72ef1d3773a449c1339`。
+
+横排和竖排 EPUB 各实测两种查询。通过无障碍节点输入无结果的文字，点击输入框旁的 48 dp 清除按钮，核对词条重新出现、字段为空且获得输入焦点、按钮消失。再分别按多空格的英文术语和分解韩文释义检索，清除与重新检索合计 8／8。选词释义、快捷键开关、前往原文及返回共 4／4，另复验 TXT、横排和竖排 EPUB、PDF 的选词查找及返回共 8／8。
+
 ## 2026-12-17 iPad 术语表入口与冷启动快捷键
 
 iPhone 保留目录入口，iPad 宽屏为有术语表的 EPUB 增加顶栏按钮。正文的 ⌘L 打开术语表，列表内同键关闭。术语表与书签列表各自注册关闭命令，保持原有的 ⌘⇧D 书签操作。iOS 18.1 的 `MobileLayoutTests/testBookmarkPanelOnlyRoutesCloseAndReleasesResponder`、`testReaderBodyRespondersRouteFindEscapeAndPaging` 及 `MobileExchangeTests/testEPUBGlossaryTermsPointToTheBookText` 通过 3／3。

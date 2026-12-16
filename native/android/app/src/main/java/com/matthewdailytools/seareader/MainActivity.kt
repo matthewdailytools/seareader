@@ -7664,12 +7664,17 @@ class MainActivity : Activity() {
             isSingleLine = true
             configureLiveSearchKeyboard()
         }
+        val clear = readerIcon(getString(R.string.clear_search), android.R.drawable.ic_menu_close_clear_cancel) {
+            filter.requestFocus()
+            filter.text.clear()
+        }
         val empty = label(getString(R.string.glossary_no_matches), 15).apply { visibility = View.GONE }
         val fields = doc.glossary.map { searchText(it.term) to searchText(it.definition) }
         val matches = mutableListOf<EpubGlossaryEntry>()
         val adapter = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1)
         val list = ListView(this).apply { this.adapter = adapter }
         fun refresh(input: String) {
+            clear.visibility = if (input.isEmpty()) View.GONE else View.VISIBLE
             val term = searchText(input)
             matches.clear()
             doc.glossary.filterIndexedTo(matches) { index, _ ->
@@ -7685,7 +7690,11 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(this).setTitle(R.string.glossary_title)
             .setView(column().apply {
                 setPadding(dp(14), dp(4), dp(14), 0)
-                addView(filter)
+                addView(row().apply {
+                    setPadding(0, 0, 0, 0)
+                    addView(filter, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(clear, LinearLayout.LayoutParams(dp(48), dp(48)))
+                })
                 addView(empty)
                 addView(list, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.43f).roundToInt()))
             })
