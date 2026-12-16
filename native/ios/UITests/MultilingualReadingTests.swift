@@ -900,7 +900,7 @@ final class MultilingualReadingTests: XCTestCase {
             if item.isHittable { item.tap() }
             else { item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         }
-        func openNote() -> XCUIElement {
+        func openNote(painted: Bool = true) -> XCUIElement {
             app.launch()
             tap(app.buttons["Library"].firstMatch)
             let match = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, format)
@@ -911,6 +911,18 @@ final class MultilingualReadingTests: XCTestCase {
             tap(annotations)
             let quote = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Chapter")).firstMatch
             XCTAssertTrue(quote.waitForExistence(timeout: 10), app.debugDescription)
+            let filter = app.buttons["annotation-type-filter"].firstMatch
+            tap(filter)
+            tap(app.buttons["Highlights"].firstMatch)
+            if painted {
+                XCTAssertTrue(quote.waitForExistence(timeout: 8), app.debugDescription)
+            } else {
+                XCTAssertTrue(app.staticTexts["No matching annotations"].firstMatch.waitForExistence(timeout: 8))
+                XCTAssertFalse(quote.exists)
+            }
+            tap(filter)
+            tap(app.buttons["Note"].firstMatch)
+            XCTAssertTrue(quote.waitForExistence(timeout: 8))
             tap(app.buttons["Edit Note"].firstMatch)
             XCTAssertTrue(save.waitForExistence(timeout: 10), app.debugDescription)
             let multiline = app.textViews["Selection Note"].firstMatch
@@ -984,7 +996,7 @@ final class MultilingualReadingTests: XCTestCase {
         XCTAssertEqual(try highlight(at: index), expected)
 
         app.terminate()
-        let noteOnly = openNote()
+        let noteOnly = openNote(painted: false)
         XCTAssertEqual(noteOnly.value as? String, expected.note)
         chooseStyle("Mint")
         expected.noteOnly = nil

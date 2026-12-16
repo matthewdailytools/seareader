@@ -4005,13 +4005,10 @@ struct MobileReader: View {
                         || (!mark.note.isEmpty && matchesAnnotation(.notes, term: term, fields: fields))
                 }
                 let visibleHighlights = highlights.filter {
-                    let note = $0.note ?? ""
-                    return matchesAnnotation(note.isEmpty ? .highlights : .notes, term: term, fields: [$0.quote, note])
+                    matchesSelection(quote: $0.quote, note: $0.note, painted: $0.paintStyle != nil, term: term)
                 }
                 let visiblePageAnnotations = pageAnnotations.filter {
-                    let note = $0.note ?? ""
-                    let type: AnnotationFilter = note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .highlights : .notes
-                    return matchesAnnotation(type, term: term, fields: [$0.quote, note])
+                    matchesSelection(quote: $0.quote, note: $0.note, painted: $0.paintStyle != nil, term: term)
                 }
                 List {
                     pageMarkEditor
@@ -4046,6 +4043,7 @@ struct MobileReader: View {
                                     Text(LocalizedStringKey($0.rawValue)).tag($0)
                                 }
                             }
+                            .accessibilityIdentifier("annotation-type-filter")
                             if visibleMarks.isEmpty && visibleHighlights.isEmpty && visiblePageAnnotations.isEmpty {
                                 Text("没有匹配的标注").foregroundStyle(.secondary)
                             }
@@ -5537,6 +5535,14 @@ struct MobileReader: View {
     private var marks: [MobileMark] {
         guard let id = item.book?.id else { return [] }
         return library.books.first { $0.id == id }?.marks ?? []
+    }
+
+    private func matchesSelection(quote: String, note: String?, painted: Bool, term: String) -> Bool {
+        let text = note ?? ""
+        let fields = [quote, text]
+        return (painted && matchesAnnotation(.highlights, term: term, fields: fields))
+            || (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && matchesAnnotation(.notes, term: term, fields: fields))
     }
 
     private func matchesAnnotation(_ type: AnnotationFilter, term: String, fields: [String]) -> Bool {

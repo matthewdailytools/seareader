@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 iPhone 和 iPad 带笔记高亮的双重筛选
+
+原生标注列表对文字选区和原稿页选区分别检查是否有高亮样式、是否有非空笔记。着色笔记可通过任一筛选查到，全部列表仍只有一条。选区笔记清除颜色后只保留在笔记筛选。
+
+在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 模拟器运行 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --selection-note-retry-only` 和 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --pdf-selection-note-only`，均退出 0，三种格式共 6／6。TXT、EPUB 冷启动核对两种筛选，保存失败后重试，清除颜色后确认高亮筛选无结果，再从笔记重新打开并着色。PDF 先保存无色笔记，从第 1 页定位第 2 页原文，选薄荷绿后确认两种筛选都能查到，编辑后保留颜色。双指缩放至 131% 和 144% 后点按原文，另在 300% 和 295% 核对边缘裁切时的笔记入口。
+
 ## 2026-12-16 本机 WorkOS 配置与四端取消授权复核
 
 `scripts/with-scratch.sh node website/workflow.mjs check` 通过 28／28，无跳过，Wrangler HTTP 冒烟和部署预演通过。另运行 `scripts/with-scratch.sh node website/workflow.mjs preview` 在临时 D1 应用四项迁移，使用本地开发证书。账户页 200，匿名身份 401，允许注册，WorkOS 启用，旧邮件验证码关闭。

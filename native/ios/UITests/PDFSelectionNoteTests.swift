@@ -223,6 +223,13 @@ final class PDFSelectionNoteTests: XCTestCase {
         let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", mark.quote)).firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(saved.value as? String, "No Highlight")
+        let filter = app.buttons["annotation-type-filter"].firstMatch
+        tap(filter)
+        tap(app.buttons["Highlights"].firstMatch)
+        XCTAssertTrue(app.staticTexts["No matching annotations"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(saved.exists)
+        tap(filter)
+        tap(app.buttons["Note"].firstMatch)
         tap(saved)
         awaitPage(2)
         XCTAssertTrue(app.staticTexts["Original A5"].firstMatch.exists)
@@ -239,6 +246,13 @@ final class PDFSelectionNoteTests: XCTestCase {
         painted.style = "mint"
         painted.noteOnly = nil
         XCTAssertEqual(try marks(in: index), [painted])
+        tap(filter)
+        tap(app.buttons["Highlights"].firstMatch)
+        XCTAssertTrue(saved.waitForExistence(timeout: 10))
+        XCTAssertEqual(saved.value as? String, "Mint")
+        tap(filter)
+        tap(app.buttons["Note"].firstMatch)
+        XCTAssertTrue(saved.waitForExistence(timeout: 10))
         tap(app.buttons["Done"].firstMatch)
         let existing = openNoteEditor()
         XCTAssertEqual(try selectedQuote(), mark.quote)
