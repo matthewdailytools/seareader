@@ -2858,7 +2858,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                         return matches[0]
                     original = note_snapshot("large" if large_page_note_only else "seed")
                     ui.shell("am", "force-stop", APP)
-                    if note_snapshot("read") != original:
+                    if note_snapshot("read-large" if large_page_note_only else "read") != original:
                         raise RuntimeError(f"{key} changed the {kind} note anchor or original on cold start")
                     print(f"{key} {kind} cold note search and jump passed", flush=True)
                 if large_page_note_only:

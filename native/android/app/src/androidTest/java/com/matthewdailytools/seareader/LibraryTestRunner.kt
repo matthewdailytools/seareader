@@ -345,6 +345,8 @@ class LibraryTestRunner : Instrumentation() {
                         verifyColdPageNote(multilingual.substringAfterLast('-'), seed = true, large = true)
                     "seed-note-txt", "seed-note-epub", "seed-note-pdf" ->
                         verifyColdPageNote(multilingual.substringAfterLast('-'), seed = true)
+                    "read-large-note-txt", "read-large-note-epub", "read-large-note-pdf" ->
+                        verifyColdPageNote(multilingual.substringAfterLast('-'), seed = false, large = true)
                     "read-note-txt", "read-note-epub", "read-note-pdf" ->
                         verifyColdPageNote(multilingual.substringAfterLast('-'), seed = false)
                     "selected-text-find" -> verifySelectedTextFind()
@@ -6365,7 +6367,37 @@ class LibraryTestRunner : Instrumentation() {
                 }
                 query("missing-$format")
                 revealRow(activity.getString(R.string.annotation_no_matches))
-                query("cold note")
+                if (large) {
+                    check(activity.resources.configuration.fontScale == 2f)
+                    val flags = uiAutomation.serviceInfo.flags
+                    try {
+                        uiAutomation.serviceInfo = uiAutomation.serviceInfo.apply {
+                            this.flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                        }
+                        fun awaitKeyboard(visible: Boolean) {
+                            val deadline = SystemClock.uptimeMillis() + 8000
+                            while (uiAutomation.windows.any {
+                                it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD
+                            } != visible) {
+                                check(SystemClock.uptimeMillis() < deadline) { "$format search keyboard expected visible=$visible" }
+                                SystemClock.sleep(100)
+                            }
+                        }
+                        check(search.refresh() && search.isVisibleToUser)
+                        val bounds = Rect().also(search::getBoundsInScreen)
+                        tapReaderScreenPoint(bounds.centerX(), bounds.centerY())
+                        awaitKeyboard(true)
+                        query("cold note")
+                        check(search.refresh() && search.isFocused && search.text.toString() == "cold note")
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            check(search.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id))
+                        } else sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+                        awaitKeyboard(false)
+                        check(search.refresh() && search.text.toString() == "cold note")
+                    } finally {
+                        uiAutomation.serviceInfo = uiAutomation.serviceInfo.apply { this.flags = flags }
+                    }
+                } else query("cold note")
                 var row: AccessibilityNodeInfo? = revealRow(note)
                 while (row != null && !row.isClickable) row = row.parent
                 check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)

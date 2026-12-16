@@ -7626,8 +7626,14 @@ class MainActivity : Activity() {
     private fun EditText.configureLiveSearchKeyboard() {
         imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH or
             android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
-        setOnEditorActionListener { view, action, _ ->
-            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+        setOnEditorActionListener { view, action, event ->
+            if (event != null) {
+                if (!event.hasNoModifiers() || (event.keyCode != KeyEvent.KEYCODE_ENTER &&
+                        event.keyCode != KeyEvent.KEYCODE_NUMPAD_ENTER)) return@setOnEditorActionListener false
+                if (event.action != KeyEvent.ACTION_UP || event.isCanceled) return@setOnEditorActionListener true
+            } else if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                return@setOnEditorActionListener false
+            }
             getSystemService(android.view.inputmethod.InputMethodManager::class.java)
                 ?.hideSoftInputFromWindow(view.windowToken, 0)
             true
@@ -8020,6 +8026,7 @@ class MainActivity : Activity() {
         val search = EditText(this).apply {
             setHint(R.string.annotation_search)
             isSingleLine = true
+            configureLiveSearchKeyboard()
         }
         val type = Spinner(this).apply {
             contentDescription = getString(R.string.annotation_type)
