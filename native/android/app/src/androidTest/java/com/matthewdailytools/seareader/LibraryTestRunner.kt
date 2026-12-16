@@ -9627,6 +9627,14 @@ class LibraryTestRunner : Instrumentation() {
                             field.takeIf { stableSince != 0L && now - stableSince >= 350 }
                         }
                         val events = mutableListOf<String>()
+                        val oldService = uiAutomation.serviceInfo.flags
+                        uiAutomation.serviceInfo = uiAutomation.serviceInfo.apply {
+                            flags = oldService or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                        }
+                        fun windows() = uiAutomation.windows.map { window ->
+                            val bounds = Rect().also(window::getBoundsInScreen)
+                            "${window.title}:${window.type}:$bounds:${window.root?.className}"
+                        }
                         lateinit var previous: Window.Callback
                         runOnMainSync {
                             previous = checkNotNull(activity.window.callback)
@@ -9640,8 +9648,14 @@ class LibraryTestRunner : Instrumentation() {
                             }
                         }
                         try {
+                            val before = windows()
                             tapReaderScreenPoint(x, y)
-                            waitForAccessibilityNode(note) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$note" }
+                            if (events.isEmpty()) events.add("windows=$before -> ${windows()}")
+                            // A dialog's accessibility content can appear before
+                            // it owns Back. Wait for its window to take focus.
+                            waitForAccessibilityNode(note) {
+                                it.isVisibleToUser && it.text?.toString() == "$quote\n\n$note" && it.window?.isFocused == true
+                            }
                         } catch (failure: IllegalStateException) {
                             val labels = mutableListOf<String>()
                             fun collect(node: AccessibilityNodeInfo?) {
@@ -9653,6 +9667,7 @@ class LibraryTestRunner : Instrumentation() {
                             throw IllegalStateException("Tap at ($x,$y) for '$quote' events=$events showed $labels", failure)
                         } finally {
                             runOnMainSync { activity.window.callback = previous }
+                            uiAutomation.serviceInfo = uiAutomation.serviceInfo.apply { flags = oldService }
                         }
                     }
                     fun verifyNoteIndicator() {
@@ -9723,13 +9738,20 @@ class LibraryTestRunner : Instrumentation() {
                         click(R.string.save)
                         check(library.books().single { it.id == book.id }.let { it.page to it.sourceOffset } == position)
                         if (inline) {
-                            tapOriginalNote(draft)
-                            click(R.string.annotation_edit_note)
-                            editField(draft)
-                            changeDraft(savedNote)
-                            activity = recreateAnnotationEditor(activity, savedNote, R.string.annotation_no_highlight)
-                            click(R.string.save)
-                            check(library.books().single { it.id == book.id }.let { it.page to it.sourceOffset } == position)
+                            var currentNote = draft
+                            for (revision in listOf("First $format revision", "Second $format revision", savedNote)) {
+                                tapOriginalNote(currentNote)
+                                click(R.string.annotation_edit_note)
+                                editField(currentNote)
+                                changeDraft(revision)
+                                activity = recreateAnnotationEditor(activity, revision, R.string.annotation_no_highlight)
+                                click(R.string.save)
+                                waitForIdleSync()
+                                val updated = library.highlightEntries(book.id).single()
+                                check(updated.segments == listOf(expected) && updated.note == revision)
+                                check(library.books().single { it.id == book.id }.let { it.page to it.sourceOffset } == position)
+                                currentNote = revision
+                            }
                         }
                         sendStatus(1, Bundle().apply {
                             putString("stream", "\nANNOTATION DRAFT PASS $format new retry inline=$inline\n")

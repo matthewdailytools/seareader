@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 选区编辑关闭与返回复验
+
+Android 14 平板在连续编辑 Big5 标题的「霧」后，原文坐标 (270,235) 的点击未送达阅读窗口，系统分享面板显示了编辑框中选过的「econ」（Second BIG5 revision 的 [1,5)）。没有选择收件人或发送内容。关闭编辑器时主动隐藏并结束该窗口的浮动操作模式，收起选区并清除焦点。窗口重建仍从快照恢复选区。另一次返回键提前退到首页，测试现确认笔记详情拥有焦点后才发送 Back。
+
+运行 `python3 -B native/tests/verify_android_multilingual.py --device both --inline-selection-note-only`，Android 15 手机与 Android 14 平板返回 0。英文 TXT、英文 EPUB、Big5 和阿拉伯文 TXT 每本连续编辑三次，24 次保存逐次核对唯一记录、选区及阅读位置。强停重开、原文点按、返回键及连续滚动均通过。排查中曾见点击未到达且仍在阅读页，未证实所有漏点均来自分享工具栏，保留窗口诊断。
+
 ## 2026-12-16 Android 原文选区笔记与连续滚动 8／8
 
 执行 `python3 -B native/tests/verify_android_multilingual.py --device both --inline-selection-note-only`，Android 15 Pixel 6 与 Android 14 Pixel Tablet 模拟器退出码 0。英文 TXT、英文横排 EPUB、繁体 Big5 TXT、阿拉伯文 RTL TXT 各自实测原生长按、取消、拒写后恢复草稿、保存和点按原文编辑。强停后手机进程 2548→4997、平板 2272→2791，逐本核对无高亮、笔记提示点、无障碍动作、原文范围、导出与重复导入，切换连续滚动后再次点按并检查引文和笔记。

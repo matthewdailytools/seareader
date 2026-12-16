@@ -3,6 +3,7 @@ package com.matthewdailytools.seareader
 import android.app.Activity
 import android.app.AlertDialog
 import android.database.sqlite.SQLiteException
+import android.view.ActionMode
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
@@ -42,11 +43,35 @@ internal class SelectionNoteEditor(
         minLines = 3
         gravity = Gravity.TOP or Gravity.START
     }
-    private val dialog = AlertDialog.Builder(activity).setTitle(title)
-        .setView(form(field))
-        .setNegativeButton(R.string.cancel, null)
-        .setPositiveButton(R.string.save, null)
-        .create()
+    private val dialog = object : AlertDialog(activity) {
+        private var selectionMode: ActionMode? = null
+
+        override fun onActionModeStarted(mode: ActionMode) {
+            super.onActionModeStarted(mode)
+            if (mode.type == ActionMode.TYPE_FLOATING) selectionMode = mode
+        }
+
+        override fun onActionModeFinished(mode: ActionMode) {
+            if (selectionMode === mode) selectionMode = null
+            super.onActionModeFinished(mode)
+        }
+
+        override fun dismiss() {
+            // A restored selection's floating toolbar can otherwise intercept
+            // the next tap on the reader after this window has gone away.
+            selectionMode?.hide(1000)
+            if (field.hasSelection()) field.setSelection(field.selectionEnd)
+            field.clearFocus()
+            selectionMode?.finish()
+            selectionMode = null
+            super.dismiss()
+        }
+    }.apply {
+        setTitle(this@SelectionNoteEditor.title)
+        setView(form(field))
+        setButton(AlertDialog.BUTTON_NEGATIVE, activity.getString(R.string.cancel), null as android.content.DialogInterface.OnClickListener?)
+        setButton(AlertDialog.BUTTON_POSITIVE, activity.getString(R.string.save), null as android.content.DialogInterface.OnClickListener?)
+    }
     private var failure: AlertDialog? = null
 
     private val selectedStyle: PdfMarkStyle?
