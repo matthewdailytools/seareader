@@ -291,6 +291,8 @@ internal fun verifyCloudShelfTransfers(context: Context,
     }.sortedBy { it.id }
     cloud.seed(selected, original = true, progress = 20, bookmarks = listOf(24), labels = mapOf(24 to "夜航"))
     cloud.seed(foreign, original = true)
+    cloud.uploadFailures.addAll(listOf("quota_exceeded", "upload_in_progress"))
+    val transfers = listOf("GET" to selected.id, "DELETE" to selected.id) + List(3) { "PUT" to selected.id }
     try {
         store.save(session)
         Library(storage, name, File(directory, "books")).use { library ->
@@ -299,18 +301,19 @@ internal fun verifyCloudShelfTransfers(context: Context,
             exercise(storage, library, CloudApiClient(server::connect), selected.sha256.take(8), foreign.sha256.take(8), {
                 check(cloud.requestCount == 1 && cloud.originalRequests.isEmpty() && library.books() == initial)
             }, {
-                check(cloud.originalRequests == listOf("GET" to selected.id, "DELETE" to selected.id, "PUT" to selected.id))
+                check(cloud.originalRequests == transfers && cloud.uploadFailures.isEmpty())
                 store.save(second)
             })
             check(store.load()?.token == second.token && server.accountB.requestCount == 0)
-            check(cloud.writes.isEmpty() && cloud.originalRequests.size == 3)
+            check(cloud.writes.isEmpty() && cloud.originalRequests == transfers)
             val copy = library.books().single { it.id == selected.sha256 }
             check(copy.cloudOriginalOwner == sha256OfCloudString(session.identity.accountId) && copy.sourceOffset == 20)
             check(library.file(copy).readBytes().contentEquals(selected.bytes))
             check(library.marks(copy.id).single().sourceOffset == 24)
             check(library.file(locked).readBytes().contentEquals(foreign.bytes))
         }
-        return "PASS: Android shelf row download, remove, reupload, cancellation, foreign edition and stale confirmation"
+        return "PASS: Android shelf row download, remove, reupload, cancellation, foreign edition and stale confirmation\n" +
+            "PASS: Android upload quota, busy transfer and manual retry with local reading data intact"
     } finally {
         store.clear(session)
         store.clear(second)
@@ -1168,7 +1171,8 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
 
         override fun setRequestProperty(key: String, value: String) { headers[key] = value }
         override fun getOutputStream() = sent
-        override fun getResponseCode() = 200
+        override fun getResponseCode() = reply.status
+        override fun getErrorStream() = if (reply.status >= 400) reply.bytes.inputStream() else null
         override fun getInputStream() = reply.bytes.inputStream()
         override fun getContentType() = if (reply.hash == null) "application/json" else "application/octet-stream"
         override fun getContentLengthLong() = reply.bytes.size.toLong()
@@ -1191,6 +1195,7 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
         private val originals = mutableMapOf<String, ByteArray>()
         private val changes = mutableListOf<JSONObject>()
         val originalRequests = mutableListOf<Pair<String, String>>()
+        val uploadFailures = ArrayDeque<String>()
         val writes = mutableListOf<JSONObject>()
         var requestCount = 0
             private set
@@ -1297,6 +1302,10 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
                     } else {
                         check(method == "PUT")
                         check(sha256OfCloudString(sent.toString(Charsets.UTF_8)) == book.getString("sha256"))
+                        uploadFailures.removeFirstOrNull()?.let { code ->
+                            check(!book.getBoolean("hasOriginal") && id !in originals)
+                            return reply(JSONObject().put("error", code)).copy(status = 409)
+                        }
                         originals[id] = sent
                         reply(JSONObject().put("book", book.put("hasOriginal", true).put("rev", book.getLong("rev") + 1)))
                     }
@@ -1410,4 +1419,4 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
     }
 }
 
-private data class SwitchReply(val bytes: ByteArray, val hash: String? = null)
+private data class SwitchReply(val bytes: ByteArray, val hash: String? = null, val status: Int = 200)

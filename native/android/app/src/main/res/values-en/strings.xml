@@ -576,6 +576,8 @@
     <string name="cloud_upload_confirmation">%1$s\n\nUpload the original to the private cloud shelf for %2$s?</string>
     <string name="cloud_download_original">Download original</string>
     <string name="cloud_download_confirmation">%1$s\n\nDownload the original from the private cloud shelf for %2$s to this device?</string>
+    <string name="cloud_original_quota">Not enough cloud space. Remove unneeded cloud originals and try again.</string>
+    <string name="cloud_original_busy">This book is being transferred. Reopen the cloud library in a moment.</string>
     <string name="cloud_original_too_large">An original can be up to 25 MiB.</string>
     <string name="cloud_transfer_running">Transferring the original…</string>
     <string name="cloud_transfer_complete">Original transfer complete.</string>

@@ -569,6 +569,8 @@
     <string name="cloud_upload_confirmation">%1$s\n\n原本を %2$s の非公開クラウド本棚にアップロードしますか？</string>
     <string name="cloud_download_original">原本をダウンロード</string>
     <string name="cloud_download_confirmation">%1$s\n\n%2$s の非公開クラウド本棚からこの端末に原本をダウンロードしますか？</string>
+    <string name="cloud_original_quota">クラウドの空き容量が不足しています。不要なクラウドの元ファイルを削除してから再試行してください。</string>
+    <string name="cloud_original_busy">この本は転送中です。しばらくしてからクラウドライブラリを開き直してください。</string>
     <string name="cloud_original_too_large">原本の上限は 25 MiB です。</string>
     <string name="cloud_transfer_running">原本を転送しています…</string>
     <string name="cloud_transfer_complete">原本の転送が完了しました。</string>

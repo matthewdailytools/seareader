@@ -575,6 +575,8 @@
     <string name="cloud_upload_confirmation">%1$s\n\n将原书上传到 %2$s 的私有云书架？</string>
     <string name="cloud_download_original">下载原书</string>
     <string name="cloud_download_confirmation">%1$s\n\n从 %2$s 的私有云书架下载原书到此设备？</string>
+    <string name="cloud_original_quota">云端空间不足。请移除不再需要的云端原书后重试。</string>
+    <string name="cloud_original_busy">这本书正在传输中，请稍后重新打开云端书架。</string>
     <string name="cloud_original_too_large">每本原书最多 25 MiB。</string>
     <string name="cloud_transfer_running">正在传输原书…</string>
     <string name="cloud_transfer_complete">原书传输完成。</string>

@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 原书空间不足及并发传输提示
+
+`python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only` 在 Pixel 6 API 35 与 Pixel Tablet API 34 隔离模拟器均通过，分别返回 14 条 PASS 与 `INSTRUMENTATION_CODE: -1`。临时签名前 Release APK SHA-256 为 `a1514ac4b7dfe86112778c5c0438820100cc4126010bcb94502e6857161d8672`。
+
+原生面板使用预置会话与模拟 HTTP 响应。在两本同名书中下载所选版本，移除云端原书后重传。依次返回空间不足、同书传输占用，核对账户页具体提示和每次失败后的本地文件字节、书目、位置与书签。重新打开书架均可阅读并再次确认上传，第三次成功。随后切换账号，旧确认未发出移除请求。原书请求只有所选版本的一次下载、一次移除和三次上传，没有推送阅读数据。
+
 ## 2026-12-17 iOS 原书传输失败后的重试与阅读数据保护
 
 iPhone SE 三代英文和 iPad Pro 11 英寸 M4 日文模拟器（18.1）运行 `python3 -B native/tests/verify_apple_workos.py --browse-original` 退出 0。预置会话，从空书架开始，下载指定同名版本、移除云端原书并在本机读到第二章。回环服务对重传依次返回 409 `quota_exceeded`、409 `upload_in_progress`、200。三次确认均核对账号及版本。两种提示均完整可见，上传与阅读仍可用。核对请求顺序、原文内容、第二章续读位置与单书同步记录，未消费全局游标。

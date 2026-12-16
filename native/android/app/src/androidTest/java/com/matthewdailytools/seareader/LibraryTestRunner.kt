@@ -2291,7 +2291,20 @@ class LibraryTestRunner : Instrumentation() {
             clickAccessibilityNode(activity.getString(remove))
             rowButton(upload)
             rowButton(read)
-            check(library.file(library.books().single { it.id.startsWith(edition) }).isFile)
+            val local = library.books().single { it.id.startsWith(edition) }
+            val bytes = library.file(local).readBytes()
+            val marks = library.marks(local.id)
+            for (reason in listOf(R.string.cloud_original_quota, R.string.cloud_original_busy)) {
+                prompt(upload, R.string.cloud_upload_confirmation)
+                clickAccessibilityNode(activity.getString(upload))
+                val error = activity.getString(reason)
+                waitForAccessibilityNode(error) { it.isVisibleToUser && it.text?.toString() == error }
+                check(library.books().single { it.id == local.id } == local)
+                check(library.file(local).readBytes().contentEquals(bytes) && library.marks(local.id) == marks)
+                clickAccessibilityNode(activity.getString(R.string.cloud_shelf))
+                rowButton(read)
+                rowButton(upload)
+            }
             prompt(upload, R.string.cloud_upload_confirmation)
             clickAccessibilityNode(activity.getString(upload))
             rowButton(read)

@@ -830,7 +830,10 @@ internal class CloudAccountPanel(
             error is CloudSyncStorageFailure -> R.string.cloud_sync_storage_failed
             failure?.code == "file_too_large" -> R.string.cloud_original_too_large
             failure?.code == "file_mismatch" -> R.string.cloud_local_file_mismatch
-            failure?.code == "original_changed" -> R.string.cloud_original_changed
+            failure?.status == 409 && failure.code == "quota_exceeded" -> R.string.cloud_original_quota
+            failure?.status == 409 && failure.code == "upload_in_progress" -> R.string.cloud_original_busy
+            failure?.code == "original_changed" || (failure?.status == 409 &&
+                (failure.code == "book_replaced" || failure.code == "upload_cancelled")) -> R.string.cloud_original_changed
             failure?.status == 503 -> R.string.cloud_service_unavailable
             else -> R.string.cloud_operation_failed
         }

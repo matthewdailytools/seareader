@@ -248,6 +248,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         val removed = try {
             api.deleteOriginal(session, selected.id, selected.revision)
         } catch (error: CloudApiFailure) {
+            if (error.status == 409 && error.code == "upload_in_progress") throw error
             if (error.status == 409 || error.status == 404) throw CloudApiFailure("original_changed")
             throw error
         }
