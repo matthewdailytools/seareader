@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 云端书架传输候选在 16 KB 环境覆盖升级
+
+<a id="shelf-transfer-16kb"></a>
+
+`python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/e6ad7b9177b3-80e127c0ca03/SeaReader-Android-unsigned.aab --upgrade-from release/android/84fda71a6690-9a57a888ec3e/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations`，用 `--bundletool` 指定本机 Gradle 缓存中的 1.17.2 工具，退出 0。Android 15 模拟器实测页大小 16384 字节。按 SDK 清单校验 r05 arm64 镜像的文件大小和 SHA-1。初次生成的临时登记文件缺 XML 命名空间，修正后先解析清单再启动。ADB 增量安装受限，流式安装成功。自动化期间曾返回空界面树，后续正文、位置、书签和笔记断言全部完成。
+
+旧版 APK 预置隔离账号会话和标注，升级为新版 AAB 的 base、arm64 和 xxhdpi 三个分包，验证签名、16 KB 对齐与已安装分包的字节哈希。升级后会话和标注恢复，繁中 Big5 TXT 15／15、日文竖排 EPUB 14／14、阿拉伯文 TXT 18／18。逐本校验末句、首屏书签和笔记定位。此次验证使用临时签名和测试会话，没有发起真实 WorkOS 登录。
+
 ## 2026-12-17 Android 云端书架传输候选与归档复核
 
 `python3 -B native/android/check.py --package-release` 通过 Release lint、分享入口、APK 和 AAB 各 4 个原生库的 16 KB ELF 对齐。APK 与本轮书架测试的临时签名前哈希一致。另用 zipalign 复核 APK 的 16 KB ZIP 对齐，读取清单确认版本 0.1.0（1）、最低 API 26 和目标 API 35。四份移动端候选归档的 ZIP 完整性通过。两份真机样书包分别核对 12、17 个文件哈希。执行独立清理只删除了旧候选 `4b5b71588730-f7c786f4673a`，保留新候选、回退版和 8 个有固定标记的候选。
@@ -714,7 +722,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-17 Android `075d2445` 和 Apple `a39ee43d` 均包含术语表的多语言搜索、清除按钮和固定版式锚点定位。带笔记的高亮同时出现在「高亮」和「笔记」中，去掉颜色后只保留在「笔记」中。Android `293bf941` 支持等价 Unicode 写法的标注搜索。Apple `8c97c365` 从工具栏重开标注时显示全部内容，书签快捷键仍只显示书签。两端均保留标注搜索键盘修复、同名设备识别、阅读数据冲突提示、大字号页笔记保存、[单本原书传输](#mobile-single-original-dec14)、[阅读目标](#apple-local-reading-goals-dec14)和回执丢失时的进度恢复（[Apple](#apple-progress-receipt-dec14) · [Android](#android-progress-receipt-dec14)）。下表 APK 与手机、平板模拟器术语表实测包在临时签名前的哈希相同。Apple UI 测试使用模拟器 Release 构建。[iPad 冷启动键盘复测](#ipad-glossary-keyboard-recheck)已通过，实物外接键盘待验。四份归档均待正式签名和真机验收。
 
-运行 `bash native/ios/build-ios.sh` 和 `python3 -B native/android/check.py --package-release` 均成功。主应用和扩展通过 App Group、arm64 和 iOS 18.0 目标检查，设备归档中 20 个文件逐一匹配。Android Release lint 通过，APK 和 AAB 各四个原生库通过 16 KB ELF 对齐，另验 APK ZIP 对齐、最低 API 26 与目标 API 35。四份归档和两份设备样书包的 ZIP 完整性均通过，两份样书清单核对 12 和 17 个文件哈希。Android 回退候选为 `84fda71a6690-9a57a888ec3e`，已核对其 APK 与 AAB 的校验清单。更早的 `4b5b71588730-f7c786f4673a` 已按保留规则清理，之前的实测结果与命令仅作历史记录。
+运行 `bash native/ios/build-ios.sh` 和 `python3 -B native/android/check.py --package-release` 均成功。主应用和扩展通过 App Group、arm64 和 iOS 18.0 目标检查，设备归档中 20 个文件逐一匹配。Android Release lint 通过，APK 和 AAB 各四个原生库通过 16 KB ELF 对齐，另验 APK ZIP 对齐、最低 API 26 与目标 API 35。四份归档和两份设备样书包的 ZIP 完整性均通过，两份样书清单核对 12 和 17 个文件哈希。Android 回退候选为 `84fda71a6690-9a57a888ec3e`，已核对其 APK 与 AAB 的校验清单，并从该 APK [实测升级至新版 AAB 分包](#shelf-transfer-16kb)。更早的 `4b5b71588730-f7c786f4673a` 已按保留规则清理，之前的实测结果与命令仅作历史记录。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
