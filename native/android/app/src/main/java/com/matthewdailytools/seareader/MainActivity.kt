@@ -114,7 +114,7 @@ class MainActivity : Activity() {
         val progressTrack: Int = selected,
     )
     private lateinit var library: Library
-    private val cloudAccountPanel = lazy { CloudAccountPanel(this, library, libraryChanged = ::refreshTransferredBooks) }
+    private val cloudAccountPanel = lazy { CloudAccountPanel(this, library, openBook = ::openFromCloud, libraryChanged = ::refreshTransferredBooks) }
     private val worker = Executors.newSingleThreadExecutor()
     private val measuredTextWorker = Executors.newSingleThreadExecutor()
     private val measuredFolios by lazy { getSharedPreferences("measured_folios", MODE_PRIVATE) }
@@ -4006,10 +4006,27 @@ class MainActivity : Activity() {
         if (opening) return
         incomingBook = null
         if (current?.id == book.id) return
+        finishCloudReading(resumeShelf = false)
         if (document != null) leaveReader()
         tab = 1
         showShelf()
         open(book)
+    }
+
+    // A reader entered through the account panel returns there within this Activity only.
+    private var cloudReadingReturn: ((Boolean) -> Unit)? = null
+
+    internal fun openFromCloud(book: Book, onReturn: (Boolean) -> Unit): Boolean {
+        if (opening || document != null || isFinishing || isDestroyed) return false
+        cloudReadingReturn = onReturn
+        open(book)
+        return true
+    }
+
+    private fun finishCloudReading(resumeShelf: Boolean = true) {
+        val action = cloudReadingReturn
+        cloudReadingReturn = null
+        action?.invoke(resumeShelf)
     }
 
     private fun open(book: Book, restoreResumeFocus: ResumeFocus? = null) {
@@ -4032,6 +4049,7 @@ class MainActivity : Activity() {
         incomingBook = null
         resetUnopenedReader()
         updateSystemBack()
+        finishCloudReading()
     }
 
     private fun resetUnopenedReader() {
@@ -4205,6 +4223,7 @@ class MainActivity : Activity() {
                     resetUnopenedReader()
                     updateSystemBack()
                     if (preview != null) scheduleDownloadCheck()
+                    finishCloudReading(resumeShelf = false)
                     alert(getString(R.string.open_failed), documentError(it, title))
                 }
                 openIncomingBook()
@@ -4465,6 +4484,7 @@ class MainActivity : Activity() {
         resumeFocusOnReturn = null
         downloadReturn = null
         readerReturn = null
+        finishCloudReading()
     }
 
     private fun showReader(

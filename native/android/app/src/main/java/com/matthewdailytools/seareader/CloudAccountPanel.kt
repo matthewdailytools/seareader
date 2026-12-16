@@ -61,6 +61,7 @@ internal class CloudAccountPanel(
     private val api: CloudApiClient = CloudApiClient(),
     private val storageContext: Context = activity.applicationContext,
     private val launchBrowser: (Intent) -> Unit = activity::startActivity,
+    private val openBook: ((Book, (Boolean) -> Unit) -> Boolean)? = null,
     private val libraryChanged: () -> Unit,
 ) {
     private val sessionStore = CloudSessionStore(storageContext)
@@ -406,7 +407,7 @@ internal class CloudAccountPanel(
 
     private fun showShelf(current: CloudSession) {
         status = R.string.cloud_loading
-        runTask({ sync.shelf(current) }) { books ->
+        runTask({ sync.shelf(current) to sync.localOriginals(current) }) { (books, originals) ->
             status = 0
             render()
             val shelf = AlertDialog.Builder(activity).setTitle(R.string.cloud_shelf)
@@ -434,15 +435,9 @@ internal class CloudAccountPanel(
                     }
                 }
             }
-            val adapter = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, labels) {
-                override fun areAllItemsEnabled() = false
-                override fun isEnabled(position: Int) = books[position].bookmarks.isNotEmpty()
-            }
-            // Keep the scroll position underneath the native bookmark list.
-            val list = showAccountDialog(shelf.setAdapter(adapter, null))
-            list.listView.setOnItemClickListener { _, _, index, _ ->
+            fun showMarks(index: Int) {
                 val selected = books[index]
-                if (selected.bookmarks.isEmpty() || current != session || !list.isShowing) return@setOnItemClickListener
+                if (selected.bookmarks.isEmpty() || current != session || busy || accountDialog?.isShowing != true) return
                 val entries = selected.bookmarks.map { mark ->
                     mark.label.ifBlank { activity.getString(R.string.cloud_bookmark_untitled) } + "\n" + describe(mark.anchor)
                 }
@@ -451,6 +446,81 @@ internal class CloudAccountPanel(
                     .setNegativeButton(R.string.close, null).show()
                 bookmarkDialog = details
                 details.setOnDismissListener { if (bookmarkDialog === details) bookmarkDialog = null }
+            }
+
+            val adapter = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, labels) {
+                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                    val row = convertView as? LinearLayout ?: LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        val inset = (20 * resources.displayMetrics.density).roundToInt()
+                        setPaddingRelative(inset, inset / 3, inset, inset / 3)
+                        addView(text("").apply { textSize = 17f })
+                        addView(Button(context).apply { setText(R.string.open_downloaded_book); setAllCaps(false) })
+                    }
+                    val item = books[position]
+                    (row.getChildAt(0) as TextView).apply {
+                        text = labels[position]
+                        setOnClickListener { showMarks(position) }
+                        isClickable = item.bookmarks.isNotEmpty()
+                        isFocusable = isClickable
+                    }
+                    val id = item.book.id
+                    val title = titles.getValue(id)
+                    (row.getChildAt(1) as Button).apply {
+                        visibility = if (openBook != null && id in originals.available) View.VISIBLE else View.GONE
+                        contentDescription = "$text · $title"
+                        setOnClickListener { readLocal(current, id, this) }
+                    }
+                    return row
+                }
+            }
+            val list = showAccountDialog(shelf.setAdapter(adapter, null))
+            list.listView.setItemsCanFocus(true)
+        }
+    }
+
+    private fun readLocal(current: CloudSession, bookId: String, button: Button) {
+        val open = openBook ?: return
+        val parent = dialog ?: return
+        val shelf = accountDialog ?: return
+        if (busy || session != current || !shelf.isShowing) return
+        runTask({ sync.localShelfBook(current, bookId) }, updateControls = false, rejected = {
+            shelf.dismissAttached()
+            showError(it)
+        }) { book ->
+            if (!shelf.isShowing || accountDialog !== shelf || current != session) return@runTask
+            val owner = generation
+            if (!open(book) { resume ->
+                if (generation == owner && dialog === parent) {
+                    if (!resume) parent.dismissAttached()
+                    else restoreAfterReading(current, parent, shelf, button)
+                }
+            }) return@runTask
+            // Keep the native list and its scroll offset without fetching another snapshot on Back.
+            shelf.hide()
+            parent.hide()
+        }
+    }
+
+    private fun restoreAfterReading(current: CloudSession, parent: AlertDialog, shelf: AlertDialog, button: Button) {
+        val owner = generation
+        task = worker.submit {
+            val valid = runCatching { sessionStore.load()?.token == current.token }.getOrDefault(false)
+            handler.post {
+                if (owner != generation || dialog !== parent || activity.isDestroyed || activity.isFinishing) return@post
+                task = null
+                if (!valid || accountDialog !== shelf) {
+                    parent.dismissAttached()
+                    return@post
+                }
+                parent.show()
+                shelf.show()
+                button.post {
+                    if (button.isShown && button.isAttachedToWindow) {
+                        button.requestFocus()
+                        button.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+                    }
+                }
             }
         }
     }

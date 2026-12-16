@@ -322,6 +322,15 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         }
     }
 
+    fun localShelfBook(session: CloudSession, id: String): Book {
+        requireTransferSession(session)
+        val book = library.books().firstOrNull {
+            it.cloudId == id && it.originalAvailableTo(session.accountKey) && library.file(it).isFile
+        } ?: throw CloudApiFailure("book_missing")
+        requireTransferSession(session)
+        return book
+    }
+
     fun localOriginals(session: CloudSession): CloudLocalOriginals {
         val account = session.accountKey
         val available = mutableSetOf<String>()

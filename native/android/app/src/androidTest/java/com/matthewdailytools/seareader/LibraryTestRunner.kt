@@ -298,6 +298,7 @@ class LibraryTestRunner : Instrumentation() {
                     }
                     "cloud-account-switch" -> listOf(
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
+                        verifyCloudShelfReader(targetContext, ::exerciseCloudShelfReader),
                         verifyScopedOriginalTransfers(targetContext, ::exerciseSingleOriginalTransfer, ::exerciseRemoteShelf),
                         verifyCloudProgressChoices(targetContext, ::exerciseProgressReviewPanel),
                         verifyCloudProgressLocations(targetContext, context.assets.open("harbor-notes.pdf").use { it.readBytes() },
@@ -2012,8 +2013,20 @@ class LibraryTestRunner : Instrumentation() {
             uiAutomation.executeShellCommand("settings $command")
         ).bufferedReader().use { it.readText().trim() }
         val previousScale = settings("get system font_scale").toFloatOrNull()
+        val originalScale = targetContext.resources.configuration.fontScale
+        // A settings write may finish before the configuration reaches the app process.
+        // Do not start the next account Activity while Android is still recreating its window.
+        fun awaitScale(scale: Float) {
+            repeat(100) {
+                waitForIdleSync()
+                if (targetContext.resources.configuration.fontScale == scale) return
+                SystemClock.sleep(100)
+            }
+            error("Expected font scale $scale, found " + targetContext.resources.configuration.fontScale)
+        }
         settings("put system font_scale 2.0")
         try {
+            awaitScale(2f)
             val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             val panel = CloudAccountPanel(activity, library, api, storage) {}
@@ -2041,6 +2054,7 @@ class LibraryTestRunner : Instrumentation() {
         } finally {
             if (previousScale == null) settings("delete system font_scale")
             else settings("put system font_scale $previousScale")
+            awaitScale(originalScale)
         }
     }
 
@@ -2063,6 +2077,9 @@ class LibraryTestRunner : Instrumentation() {
                 activity.refreshTransferredBooks()
             }
             waitForIdleSync()
+            waitForReaderView(activity, "transfer host window before showing account") { view ->
+                view.takeIf { activity.hasWindowFocus() && it.isAttachedToWindow }
+            }
             test(activity)
         } finally {
             runOnMainSync { activity.finish() }
@@ -2187,6 +2204,40 @@ class LibraryTestRunner : Instrumentation() {
             val matches = arrayListOf<View>()
             view.findViewsWithText(matches, badge, View.FIND_VIEWS_WITH_TEXT)
             matches.firstOrNull { it is TextView && it.text == badge && it.isShown && it.getGlobalVisibleRect(Rect()) }
+        }
+    }
+
+    private fun exerciseCloudShelfReader(storage: Context, library: Library, api: CloudApiClient, local: String,
+                                         missing: String, changeAccount: () -> Unit) = withTransferShelf(library) { activity ->
+        val panel = CloudAccountPanel(activity, library, api, storage, openBook = activity::openFromCloud) {
+            error("Reading must not trigger a cloud transfer")
+        }
+        try {
+            runOnMainSync(panel::show)
+            waitForAccessibilityNode("a@example.test") { it.isVisibleToUser }
+            clickAccessibilityNode(activity.getString(R.string.cloud_shelf))
+            val action = activity.getString(R.string.open_downloaded_book) + " · TXT · Lighthouse · "
+            repeat(2) { attempt ->
+                val read = waitForAccessibilityNode(action + local) { it.isClickable && it.isVisibleToUser }
+                waitForAccessibilityNode(missing) { it.isVisibleToUser }
+                check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(action + missing).isEmpty())
+                check(read.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitForReaderView(activity, "local chapter 2 from the cloud shelf", attempts = 200) { view ->
+                    (view as? TextView)?.takeIf {
+                        activity.hasWindowFocus() && it.isTextSelectable && "Chapter 2: Return" in it.text &&
+                            "The harbor signal was restored." in it.text
+                    }
+                }
+                if (attempt == 1) changeAccount()
+                sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            }
+            expectResumeCard(activity, "Lighthouse", opened = true)
+            val field = CloudAccountPanel::class.java.getDeclaredField("dialog").apply { isAccessible = true }
+            waitForReaderView(activity, "previous account closed") { view ->
+                view.takeIf { activity.hasWindowFocus() && field.get(panel) == null }
+            }
+        } finally {
+            runOnMainSync(panel::close)
         }
     }
 

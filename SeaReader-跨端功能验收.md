@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 从云端书架阅读本机原书
+
+`python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only` 在 Pixel 6 API 35 和 Pixel Tablet API 34 临时模拟器退出 0。临时签名前 Release APK SHA-256 为 `d9e2bbf4f3fbc83f1b31c2f44084c1c24fa8b0715890895bcdf95743ffb9a868`，签名后 16 KB ZIP 对齐通过。两端均从原生云端书架两次打开同名 TXT 中的本地版本。另一版没有阅读按钮。本机进度在第二章，云端偏移 7。两次均在同一页正文中查到第二章标题和完整首句。首次返回原列表，第二次阅读期间切换会话再返回，旧账号窗口关闭。隔离服务只收到一次书架查询，原件字节不变，无额外传输或写入。另验撤销原书、重传、进度和书签冲突。
+
+平板初测在前一用例恢复 200% 系统字号后没有找到云端书架入口。现等待字号配置到达应用、窗口获得焦点和账号显示。复测一度显示第 7–8 页及第二章进度，找不到第二章完整首句。应用 `9f41c9ef` 的 TXT 分页修复并加强同页断言后，手机和平板完整流程都通过。
+
 ## 2026-12-17 Android TXT 分页保留章节开头
 
 `python3 -B native/tests/verify_android_multilingual.py --device both --measured-txt-only` 在 Pixel 6 API 35 与 Pixel Tablet API 34 模拟器通过。新增中、英、阿拉伯文用例先找到恰好把标题与首段分开的页高，再用章节原文位置重排，核对标题与首段同页、逐页拼接与源文一致。极小页高也必须完成分页。后台书目索引完成后用新标题位置重新测量。此调整仅用于 TXT 屏幕分页。

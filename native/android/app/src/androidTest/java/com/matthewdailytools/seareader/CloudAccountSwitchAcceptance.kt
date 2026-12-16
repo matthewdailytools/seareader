@@ -226,6 +226,52 @@ internal enum class CloudTransferCase { REMOVE, CANCEL_REMOVE, REMOVE_SESSION_CH
 internal data class CloudTransferStep(val title: String, val scenario: CloudTransferCase,
                                       val edition: String? = null, val beforeAction: () -> Unit = {})
 
+internal fun verifyCloudShelfReader(context: Context,
+    read: (Context, Library, CloudApiClient, String, String, () -> Unit) -> Unit): String {
+    val name = "cloud-reader-" + UUID.randomUUID()
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val expires = System.currentTimeMillis() + 120_000
+    val session = CloudSession(CloudIdentity("reader", "phone", "a@example.test", null), "a".repeat(64), expires)
+    val second = CloudSession(CloudIdentity("other", "tablet", "b@example.test", null), "b".repeat(64), expires)
+    val server = SwitchServer(session, second)
+    val api = CloudApiClient(server::connect)
+    val store = CloudSessionStore(scratch)
+    val first = "Chapter 1: Departure\n\n" + "At the harbor. ".repeat(480) + "\n\n"
+    val book = SwitchBook("Lighthouse", first + "Chapter 2: Return\n\nThe harbor signal was restored.\n\n")
+    val missing = SwitchBook(book.title, "Earlier edition")
+    try {
+        store.save(session)
+        server.accountA.seed(book, original = false, progress = 7, bookmarks = listOf(5))
+        server.accountA.seed(missing, original = true)
+        Library(scratch, name, File(directory, "books")).use { library ->
+            val local = library.importCloudBook(book.cloudOriginal, book.bytes.inputStream(), sha256OfCloudString("reader"))
+            val sync = CloudLibrarySync(scratch, library, api)
+            check(runCatching { sync.localShelfBook(session, missing.id) }.exceptionOrNull() is CloudApiFailure)
+            library.setPosition(local.id, 0, first.length, reopened = true)
+            read(scratch, library, api, book.sha256.take(8), missing.sha256.take(8)) { store.save(second) }
+            check(store.load()?.token == second.token)
+            val denied = runCatching { sync.localShelfBook(second, book.id) }.exceptionOrNull()
+            check(denied is CloudApiFailure && denied.code == "book_missing")
+            val stale = runCatching { sync.localShelfBook(session, book.id) }.exceptionOrNull()
+            check(stale is CloudApiFailure && stale.code == "session_changed")
+            check(library.books().single().sourceOffset != 7)
+            check(library.file(local).readBytes().contentEquals(book.bytes) && library.marks(local.id).isEmpty())
+            check(server.accountA.requestCount == 1 && server.accountA.originalRequests.isEmpty())
+            check(server.accountA.writes.isEmpty() && server.accountB.requestCount == 0)
+        }
+        return "PASS: Android cloud shelf opened the local edition twice at chapter 2, returned without network, hid old session"
+    } finally {
+        store.clear(session)
+        store.clear(second)
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
 internal fun verifyScopedOriginalTransfers(context: Context,
     transfer: (Context, Library, CloudApiClient, CloudTransferStep) -> Unit,
     readShelf: (Context, Library, CloudApiClient, String, String) -> Unit): String {
