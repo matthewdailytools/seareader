@@ -4,6 +4,17 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 云端书架与 TXT 分页改动后的六语回归
+
+在独立临时目录复用分页专项的签名 Release APK 和测试包，逐字节核对两个 APK 及测试包内的 12 本样书。签名后应用 SHA-256 为 `38315decd4979947b99bcfc57c69a666faa486f59ec6227343c31799ef0a404b`。使用 `native/tests/verify_android_multilingual.py` 的 `verify_profile` 默认阅读流程顺序运行手机和平板，退出 0。常规重建复验命令为 `python3 -B native/tests/verify_android_multilingual.py --device both`。
+
+| 临时模拟器 | TXT | EPUB | 续读位置举例 |
+| --- | --- | --- | --- |
+| Pixel 6 API 35 | 6／6 | 6／6 | 繁中 Big5 TXT 7／14、日文 EPUB 8／14、阿拉伯文 EPUB 8／14 |
+| Pixel Tablet API 34 | 6／6 | 6／6 | 繁中 Big5 TXT 5／9、日文 EPUB 3／4、阿拉伯文 EPUB 4／6 |
+
+简中、英文、韩文、繁中 Big5、日文和阿拉伯文逐本验证翻页、重开、末段和返回。日文 TXT 横排，EPUB 竖排含注音和直立字。阿拉伯文两种格式均包含拉丁文字，另验平板 RTL 固定版式封面、左右页、居中页、缩略图跳转和旋转保留选页。短 Big5 与 GB18030 TXT 解码，以及手选 Big5-HKSCS、EUC-KR、Windows-1256 后重开均通过。未替换发布归档。
+
 ## 2026-12-17 Android 从云端书架阅读本机原书
 
 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only` 在 Pixel 6 API 35 和 Pixel Tablet API 34 临时模拟器退出 0。临时签名前 Release APK SHA-256 为 `d9e2bbf4f3fbc83f1b31c2f44084c1c24fa8b0715890895bcdf95743ffb9a868`，签名后 16 KB ZIP 对齐通过。两端均从原生云端书架两次打开同名 TXT 中的本地版本。另一版没有阅读按钮。本机进度在第二章，云端偏移 7。两次均在同一页正文中查到第二章标题和完整首句。首次返回原列表，第二次阅读期间切换会话再返回，旧账号窗口关闭。隔离服务只收到一次书架查询，原件字节不变，无额外传输或写入。另验撤销原书、重传、进度和书签冲突。
