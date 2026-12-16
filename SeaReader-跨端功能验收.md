@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 8.0 云端原书提示修订后覆盖升级
+
+<a id="api26-upload-recovery-upgrade"></a>
+
+`python3 -B native/tests/verify_android_multilingual.py --device api26 --apk release/android/a1514ac4b7df-a2b71fe1d9da/SeaReader-Android-unsigned.apk --upgrade-from release/android/e6ad7b9177b3-80e127c0ca03/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations` 在 Pixel 2 API 26 模拟器退出 0。临时签名后安装的新版 APK SHA-256 为 `accaaa1ad6616107e1dec1fb6f00136db8345a28d113993a4bd7f36cff587967`。从回退包覆盖升级，预置的隔离账号会话和文字标注验证恢复，未发起真实 WorkOS 登录。
+
+升级前后均保留繁体 Big5 TXT 第 20／20 页「繁體中文舊編碼終點。」、日文竖排 EPUB 第 18／18 页「日本語の読み終わり。」、阿拉伯文 RTL TXT 第 25／25 页「خاتمة سجل الميناء.」。逐本从旧书签回到第 1 页，再从末页独立搜索笔记并定位到第 1 页。此轮覆盖三本升级样书，表中完整十二份样书的数据来自此前所列构建。
+
 ## 2026-12-17 移动端原书传输修订后的候选包
 
 运行 `bash native/ios/build-ios.sh` 与 `python3 -B native/android/check.py --package-release`，更新[四个本地未签名归档及校验值](#mobile-sync-packages-dec14)。IPA 与应用 ZIP 的 20 个文件内容逐一相同，主应用和分享扩展均为 arm64、最低 iOS 18.0，App Group 一致。Android Release lint、系统分享入口、APK 和 AAB 各四个库的 16 KB ELF 对齐通过。另验 APK 的 16 KB ZIP 对齐。APK 与 Pixel 6 和 Pixel Tablet 实测包在临时签名前的 SHA-256 相同。两份真机样书包的 12 和 17 项摘要均核对通过。
@@ -719,7 +727,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | SYS-01 | 中英日静态和动态文案、错误消息、键盘或触屏焦点、系统读屏。桌面测试全屏进出和窗口管理；移动端测试系统返回及平板分屏。 | 部分 | 部分 | 部分 | 部分。[TalkBack 英文播报及触摸](#android-talkback-english-audio) · [阿拉伯文正文播报](#android-talkback-arabic-audio) · [固定 SVG 正文播报](#android-fixed-svg-talkback-audio) |
 | SYS-02 | 设置持久化；阅读数据可导出和恢复，失败可提示且保护已有数据；重启后恢复书库与阅读位置。 | 部分 | 部分 | 部分 | 部分 |
 
-### 四端十二份多语言样书验收汇总（更新于 2026-12-15）
+### 四端十二份多语言样书验收汇总（更新于 2026-12-17）
 
 四端实际运行原生阅读器，使用同一脚本生成简体中文、英语、韩文、繁体中文、日文和阿拉伯文各一份 TXT 和一份 EPUB。繁体中文旧编码用 Big5 TXT 验证，同语种 EPUB 内文为 UTF-8。日文 TXT 验证横排，日文 EPUB 验证右起竖排、注音及直排数字。阿拉伯文样书包含从右往左的正文、拉丁字母和数字，EPUB 另声明右起翻页方向。[样书生成脚本](native/tests/FormatFeed/multilingual_fixtures.py)
 
@@ -731,7 +739,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 实测 Release `df5d2407…`。[云端书架改动后复验](#iphone26-cloud-shelf-multilingual) · [此前 26.4 回归](#iphone26-dec13-complete-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 双页阅读 12／12，核对入库哈希、章节、末段及冷启动续读。在最大辅助字号下通过系统分屏 4／4。 | 实测 Release `df5d2407…`。[云端书架改动后复验](#ipad26-cloud-shelf-multilingual) · [此前 26.4 回归](#ipad26-dec14-complete-multilingual) · [此前最大辅助字号多语言回归](#ipad-current-dec13-multilingual) · [26.4 分屏实测](#ipad-current-split-dec13-language) · [18.1 实测](#apple-18-1-current-full-regression) · [18.1 最大辅助字号翻页](#ipad18-dec14-direction) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 实测 APK 在 Pixel 6 通过 12／12，六份 EPUB 均向阅读界面提供原书语种，横排段内语种专项通过。实测 AAB 在 16 KB 环境通过覆盖安装及十二份样书冷启动。实测 APK 在 Android 15 平板通过系统分屏 4／4。 | [实测 APK](#android-dec14-current-phone-and-tablet-multilingual) · [实测 AAB 覆盖安装](#android16kb-accessible-links-upgrade-dec14) · [实测 AAB 冷启动](#android16kb-accessible-links-cold-dec14) · [平板系统分屏](#android-tablet-split-accessible-epub-dec14) |
-| Android 8.0 Pixel 2 原生 Release 模拟器 | 实测 APK 完整多语言 12／12、旧编码 5／5，日文竖排英文引文独立节点通过。此前候选冷启动 12／12。12 月 16 日候选覆盖安装续读与书签 3／3。 | [当前升级](#api26-upgrade-dec16) · [实测 APK](#android-api26-accessible-epub-links-dec14) · [此前最低系统复验](#android-epub-reading-language-api26) · [此前候选](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
+| Android 8.0 Pixel 2 原生 Release 模拟器 | 实测 APK 完整多语言 12／12、旧编码 5／5，日文竖排英文引文独立节点通过。此前候选冷启动 12／12。12 月 17 日候选覆盖安装续读、书签和笔记各 3／3。 | [当前升级](#api26-upload-recovery-upgrade) · [此前升级](#api26-upgrade-dec16) · [实测 APK](#android-api26-accessible-epub-links-dec14) · [此前最低系统复验](#android-epub-reading-language-api26) · [此前候选](#android-workos-current-api26) · [回退候选](#android-current-api26-full-multilingual) · [覆盖安装](#android-fragment-upgrade) · [选区验收](#android-fragment-selection) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 合并书架和摘录的 APK 通过 12／12、旧编码 5／5、六份 EPUB 语种和 RTL 固定版旋转。 | [最新平板回归](#android-tablet-dec15-multilingual) · [此前 APK](#android-dec14-current-phone-and-tablet-multilingual) · [此前片段定位实测](#android-tablet-fragment-return) |
 
 12 月 15 日分别复验了 Windows、macOS、iPhone 和 Android 平板的 12 本样书，共 48 次原生阅读。表中逐项列出实测环境和构建。下方[设备候选包](#mobile-sync-packages-dec14)的签名、版本和设备验收单独记录。
