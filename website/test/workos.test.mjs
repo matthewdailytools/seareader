@@ -158,6 +158,33 @@ test("native WorkOS return pages match the app language for regional locale tags
   }
 });
 
+test("cancelling a native WorkOS login leaves other devices free to finish in any order", async (t) => {
+  const { native, identity } = await fixture(t);
+  const flows = await Promise.all(["iOS", "Android", "macOS", "Windows"].map(async (deviceName) => {
+    const app = await native({ deviceName });
+    return { app, browser: await app.authorizeBrowser() };
+  }));
+  assert.equal(new Set(flows.map(({ browser }) => browser.state)).size, 4);
+  const { app, browser } = flows.splice(1, 1)[0];
+  const cancelled = await browser.callback({ error: "access_denied", state: browser.state });
+  assert.equal(cancelled.status, 303);
+  assert.equal(cookie(cancelled, sessionCookieName), undefined);
+  assert.equal((await app.redeem()).status, 410);
+
+  const sessions = [];
+  while (flows.length) {
+    for (const pending of flows) assert.equal((await pending.app.redeem()).status, 202);
+    const next = flows.pop();
+    assert.equal((await next.browser.callback()).status, 303);
+    const result = await next.app.redeem();
+    assert.equal(result.status, 200);
+    sessions.push(await identity(result));
+  }
+  assert.equal(new Set(sessions.map(({ accountId }) => accountId)).size, 1);
+  assert.equal(new Set(sessions.map(({ deviceId }) => deviceId)).size, 3);
+  assert.equal((await app.redeem()).status, 410);
+});
+
 test("native WorkOS authorization links the same account and issues exactly one app device", async (t) => {
   const { authorize, call, identity, native } = await fixture(t);
   const browser = await authorize();

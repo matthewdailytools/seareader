@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 WorkOS 同时发起四个授权后取消单端
+
+在 Chrome 切换到 SeaReader Staging，复核注册已开启、候补名单已关闭。应用标识末六位与本地一致。默认回调为 `https://seareader-staging.onlinefreetools.org/auth/callback`，另一个回调为 `https://localhost:8787/auth/callback`。未改动控制台设置。
+
+运行 `scripts/with-scratch.sh node website/workflow.mjs preview`，临时 D1 应用四项迁移。网页和四个设备名均核对 AuthKit、S256、本地应用标识和回调。iOS、Android、macOS、Windows 四个请求的 state 均不同。按逆序模拟取消，分别得到 303、对应中英日文返回页及兑换 410。其余设备每轮仍为 202，未签发会话，匿名用户仍为 401。预览结束，端口已释放。
+
+新增隔离回归，同时发起四个请求，取消 Android，其余三端逆序完成，核对同一账号、三个独立设备、已取消请求仍为 410。`scripts/with-scratch.sh node website/workflow.mjs check` 通过 29／29，HTTP 冒烟和部署预演通过。成功兑换使用模拟 WorkOS 响应。本轮未提交真实身份或部署，[曾在内测版本完成四端真实授权](#workos-public-all-four-native)。
+
 ## 2026-12-17 Apple 从工具栏重开标注恢复完整列表
 
 按移动原型打开「书签与标注」的行为，iPhone 和 iPad 点按阅读工具栏标注按钮时清空查询并显示全部。书签快捷键仍选择「书签」。不改页笔记草稿和原文位置。升级回归里的搜索步骤也改为直接断言旧查询已清空，移除代替用户清空旧词的操作。
