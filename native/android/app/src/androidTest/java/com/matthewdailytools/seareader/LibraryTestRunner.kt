@@ -9145,7 +9145,8 @@ class LibraryTestRunner : Instrumentation() {
         return "PASS: fixed EPUB Windows geometry, mint pixels, no paint, author link, precise return, edit and export"
     }
 
-    private fun verifySelectionFilters(activity: Activity, quote: String, note: String, painted: Boolean) {
+    private fun verifySelectionFilters(activity: Activity, quote: String, note: String, painted: Boolean,
+                                       equivalentQueries: List<String> = emptyList()) {
         waitForAccessibilityNode(activity.getString(R.string.annotation_type)) { it.isVisibleToUser }
         val search = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
         fun query(value: String) {
@@ -9176,6 +9177,12 @@ class LibraryTestRunner : Instrumentation() {
         }
         choose(R.string.annotation_note)
         expectNote()
+        for (term in equivalentQueries) {
+            query("없는메모")
+            waitForAccessibilityNode(activity.getString(R.string.annotation_no_matches)) { it.isVisibleToUser }
+            query(term)
+            expectNote()
+        }
         query("")
     }
 
@@ -10392,7 +10399,7 @@ class LibraryTestRunner : Instrumentation() {
         val retainedQuote = "KeepNoteAndClearPaint"
         val discardQuote = "PaintOnlySelection"
         val importedNote = "Imported selected text note"
-        val retainedNote = "Keep this exact selected note"
+        val retainedNote = "Keep this exact selected note · 한글 · Cafe\u0301"
         val terms = listOf(importedQuote, retainedQuote, discardQuote)
         val txt = ("Selected text note fixture.\n" + terms.joinToString(" / ") + "\n\n" + "éZ".repeat(2400))
             .toByteArray(TextEncoding.WINDOWS1252.charset)
@@ -10511,7 +10518,8 @@ class LibraryTestRunner : Instrumentation() {
                     expectPaint(retained = true, discard = true)
                     clickMultilingualControl(activity, R.string.reading_tools)
                     clickMultilingualControl(activity, R.string.annotations)
-                    verifySelectionFilters(activity, retainedQuote, retainedNote, painted = true)
+                    verifySelectionFilters(activity, retainedQuote, retainedNote, painted = true,
+                        equivalentQueries = listOf("\u1112\u1161\u11ab\u1100\u1173\u11af", "CAFÉ"))
                     openAnnotation(retainedNote)
                     click(R.string.annotation_clear_highlight)
                     val cleared = library.highlightEntries(book.id).single { it.quote == retainedQuote }

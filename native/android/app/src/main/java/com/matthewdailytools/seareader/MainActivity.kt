@@ -98,6 +98,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.io.File
+import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -8040,7 +8041,7 @@ class MainActivity : Activity() {
         val list = ListView(this)
         val visible = mutableListOf<Int>()
         fun refreshRows() {
-            val term = search.text.toString().trim()
+            val term = Normalizer.normalize(search.text.toString().trim(), Normalizer.Form.NFC)
             val selected = type.selectedItemPosition.coerceAtLeast(0)
             visible.clear()
             rows.forEachIndexed { index, row ->
@@ -8189,8 +8190,11 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    private data class AnnotationRow(val label: String, val kind: Int, val fields: List<String>,
-                                     val bookmarked: Boolean = false, val highlighted: Boolean = false)
+    private class AnnotationRow(val label: String, val kind: Int, fields: List<String>,
+                                val bookmarked: Boolean = false, val highlighted: Boolean = false) {
+        // Keep original labels and source offsets intact. Normalize once per row, not per keystroke.
+        val fields = fields.map { Normalizer.normalize(it, Normalizer.Form.NFC) }
+    }
 
     private fun showTextAnnotationDetails(book: Book, doc: NativeDocument, entry: HighlightEntry, inline: Boolean = false) {
         val supportsNotes = supportsTextSelectionNotes(doc)

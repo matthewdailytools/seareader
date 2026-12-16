@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 标注搜索支持韩文及重音字符的等价写法
+
+对照移动原型 `annotationRows`。Android 15 手机模拟器使用旧 APK 81f58e8e4d4f，运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --selected-text-note-only --apk release/android/81f58e8e4d4f-80cf1dc4d497/SeaReader-Android-unsigned.apk`。按原引文筛选能找到笔记，输入无匹配词后改用等价写法，目标行未恢复，测试退出 1。标注面板改为在生成各行时预先对搜索字段做 NFC 规范化，每次输入只处理搜索词，展示、原文位置及保存数据均保留原值。
+
+新 APK 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --selected-text-note-only --apk release/android/87b2a168467b-a53217bf25e6/SeaReader-Android-unsigned.apk` 退出 0。Android 15 手机和 Android 14 平板模拟器分别用 Windows-1252 TXT 和 EPUB，4／4 通过。测试笔记含合成音节「한글」和分解形式的 Café，用分解韩文字母及大写「CAFÉ」分别搜索，每次均先确认无结果状态。核对重新着色、原文跳转、跨段选区换编码、重复导入、原笔记逐字符导出和原书字节。
+
 ## 2026-12-16 双重筛选候选包及 Android 分包复验
 
 [当前四份归档及 SHA-256](#mobile-packages-dec16) 已更新。运行 `python3 -B native/tests/verify_android_multilingual.py --device both --bundle release/android/81f58e8e4d4f-80cf1dc4d497/SeaReader-Android-unsigned.aab --selected-text-note-only`，退出 0。bundletool 1.17.2 使用临时签名，Android 15 手机实装 base、arm64、xxhdpi，Android 14 平板实装 base、arm64、xhdpi。六份分包完成证书、ZIP 对齐和安装后字节校验。TXT、EPUB 共 4／4，通过双重筛选、清除和重设样式、原文跳转、重复导入和单条再导出。SDK XML 版本警告未中断分包或安装。PDF 使用相同源码的 APK 验证，未在分包中重跑。
