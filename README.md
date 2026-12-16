@@ -46,6 +46,8 @@ Apple 可用 `--book-details-only` 复验简体中文、英语和日语界面的
 
 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --home-shortcuts-only` 复验 Android 首页。使用 API 35 手机与平板模拟器，检查从系统文件选择器取消和导入、旧筛选下搜索全库、书库外观和设置。手机另在 320 dp 宽、200% 字号下切换中日英三种界面。首页按 Ctrl+F 后直接输入，回车提交。书库再次按 Ctrl+F 保留当前查询，在书内则打开正文查找。
 
+系列搜索和返回位置可用 `python3 -B native/tests/verify_apple_multilingual.py --device both --series-overview-only` 与 `python3 -B native/tests/verify_android_multilingual.py --device both --series-overview-viewport-only` 复验。测试输入只有空白和首尾带空白的关键词，从长列表中进入系列，再通过书籍详情切换卷册，核对恢复后的筛选和可见行。
+
 Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goals-only`，可在手机和平板上核对七个本地自然日、连续达标天数及更早的历史目标。Apple 另核对调整每日目标后的冷启动和闰日记录。Android 在进程内切换时区，核对日期边界和未保存的输入。
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --shelf-arrival-expiry-only` 或 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-arrival-expiry-only` 复验「今日上架」。测试只调整临时书库的首次入库时间。手机和平板分别检查冷启动、首页保持在前台跨过入库后第 24 小时的到期点时标签与置前同时取消，以及再次启动后的顺序。

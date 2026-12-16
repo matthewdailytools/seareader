@@ -2131,25 +2131,39 @@ final class MultilingualReadingTests: XCTestCase {
         if !overviewButton.isHittable { tap(app.buttons["library-shelf-filter"].firstMatch) }
         tap(overviewButton)
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 12), app.debugDescription)
-        func overviewSearch() -> XCUIElement {
+        func searchField() -> XCUIElement {
             let search = app.searchFields.firstMatch
-            return search.exists ? search : app.textFields["系列、书名或作者"].firstMatch
+            return search.exists ? search : app.textFields.matching(NSPredicate(
+                format: "label IN %@", ["系列、书名或作者", "书名或作者"])).firstMatch
         }
         let reveal = app.navigationBars.buttons.matching(NSPredicate(
-            format: "label IN %@", ["Search", "搜索", "系列、书名或作者"])).firstMatch
-        if !overviewSearch().isHittable {
-            if reveal.isHittable { reveal.tap() }
-            else {
-                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.34))
-                let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.76))
-                start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+            format: "label IN %@", ["Search", "搜索", "系列、书名或作者", "书名或作者"])).firstMatch
+        func beginSearch() -> XCUIElement {
+            if !searchField().isHittable {
+                if reveal.isHittable { reveal.tap() }
+                else {
+                    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.34))
+                    let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.76))
+                    start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+                }
             }
+            let search = searchField()
+            XCTAssertTrue(search.waitForExistence(timeout: 5), app.debugDescription)
+            tap(search)
+            return search
         }
-        let search = overviewSearch()
-        XCTAssertTrue(search.waitForExistence(timeout: 5), app.debugDescription)
-        tap(search)
-        search.typeText("h")
-        XCTAssertEqual(search.value as? String, "h")
+        let control = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Bay Series")).firstMatch
+        XCTAssertTrue(control.waitForExistence(timeout: 6))
+        let search = beginSearch()
+        let paddedQuery = " h "
+        search.typeText(" ")
+        XCTAssertEqual(search.value as? String, " ")
+        XCTAssertTrue(control.isHittable && rows.firstMatch.exists)
+        search.typeText("h ")
+        XCTAssertEqual(search.value as? String, paddedQuery)
+        XCTAssertTrue(control.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 6), "Padding must not hide matching series")
+        XCTAssertFalse(app.staticTexts["没有匹配的系列"].exists)
         let submit = app.keyboards.buttons.matching(NSPredicate(format: "label IN %@", ["Search", "搜索"])).firstMatch
         // A hardware keyboard can leave a software Search key below the simulator screen.
         if submit.exists && submit.isHittable && app.frame.contains(submit.frame) {
@@ -2175,6 +2189,15 @@ final class MultilingualReadingTests: XCTestCase {
         let volume = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", volumeName, "EPUB")).firstMatch
         tap(selected)
         XCTAssertTrue(volume.waitForExistence(timeout: 12))
+        let extra = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Interlude \(label)", "EPUB")).firstMatch
+        XCTAssertTrue(extra.waitForExistence(timeout: 8))
+        let volumeSearch = beginSearch()
+        volumeSearch.typeText(" dock ")
+        XCTAssertEqual(volumeSearch.value as? String, " dock ")
+        XCTAssertTrue(extra.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(volume.isHittable)
+        print("APPLE_SERIES_PADDED_SEARCH_PASS")
         restoreOverview(originalRows, selected: selected, path: "volume Back")
         tap(selected)
         XCTAssertTrue(volume.waitForExistence(timeout: 12), app.debugDescription)
@@ -2224,14 +2247,14 @@ final class MultilingualReadingTests: XCTestCase {
         tap(app.buttons["返回"].firstMatch)
         XCTAssertTrue(volume.waitForExistence(timeout: 12))
         restoreOverview(originalRows, selected: selected, path: "cold reader Back")
-        if !overviewSearch().exists && reveal.isHittable { reveal.tap() }
-        for _ in 0..<8 where !overviewSearch().exists {
+        if !searchField().exists && reveal.isHittable { reveal.tap() }
+        for _ in 0..<8 where !searchField().exists {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.30))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.81))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.16)
         }
-        XCTAssertTrue(overviewSearch().waitForExistence(timeout: 5))
-        XCTAssertEqual(overviewSearch().value as? String, "h")
+        XCTAssertTrue(searchField().waitForExistence(timeout: 5))
+        XCTAssertEqual(searchField().value as? String, paddedQuery)
         print("APPLE_MULTILINGUAL_SERIES_OVERVIEW_PASS first=\(originalRows.first ?? 0) opened=\(number)")
     }
 

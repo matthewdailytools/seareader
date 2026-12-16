@@ -254,7 +254,10 @@ private struct MobileShelf: View {
     @State private var homeListSelection: MobileBook?
     @State private var homeQuery = ""
     @State private var homeSearchPresented = false
-    @SceneStorage("mobileLibrarySearch") private var search = ""
+    // Bind UIKit's live search controller to local state. A scene restoration
+    // write can otherwise replay an older prefix while the next characters arrive.
+    @State private var search = ""
+    @SceneStorage("mobileLibrarySearch") private var savedSearch = ""
     @State private var librarySearchPresented = false
     @SceneStorage("mobileShelfFilter") private var shelfFilter = MobileShelfFilter.all
     @SceneStorage("mobileLibraryFormat") private var shelfFormatKey = ""
@@ -463,6 +466,7 @@ private struct MobileShelf: View {
         validateShelf()
         guard !didRestoreShelf else { return }
         didRestoreShelf = true
+        search = savedSearch
         guard reader == nil else { return }
         if let id = openBookID {
             if let book = library.bookForRestoration(id) {
@@ -715,7 +719,10 @@ private struct MobileShelf: View {
             libraryBookAtTop = nil
             shelfSelection = nil
         }
-        .onChange(of: shelfSearch) { libraryBookAtTop = nil }
+        .onChange(of: search) { _, value in
+            if MobileShelfSearch(savedSearch) != MobileShelfSearch(value) { libraryBookAtTop = nil }
+            savedSearch = value
+        }
         .task { restoreShelfSession() }
         .sheet(item: $finishDateBook) { book in
             NavigationStack {

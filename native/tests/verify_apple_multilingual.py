@@ -471,7 +471,7 @@ def prepare_series_overview(device, label, app, sample):
     books = []
     original = sample.read_bytes()
     def add_volume(number, position, volume):
-        title = f"Harbor Series {number:02}" if number else "Inland Series"
+        title = f"Harbor Series {number:02}" if number else "Bay Series"
         whole, _, fraction = position.partition(".")
         key = whole.zfill(10) + (".D" + fraction if fraction else "")
         data = io.BytesIO(original)
@@ -1798,13 +1798,14 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         return
     if mode == "series-overview":
         if ("APPLE_MULTILINGUAL_SERIES_OVERVIEW_PASS" not in output or
+                "APPLE_SERIES_PADDED_SEARCH_PASS" not in output or
                 "APPLE_SERIES_DETAILS_PASS" not in output):
             raise RuntimeError(f"{label} did not complete the native series viewport checks")
         container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
         preferences = container / "Library/Preferences" / f"{BUNDLE_ID}.plist"
         checkpoint = json.loads(plistlib.loads(preferences.read_bytes())["mobileLastReaderShelf"])
         anchor = checkpoint.get("seriesOverviewAtTop", "")
-        if checkpoint.get("seriesOverviewSearch") != "h" or not re.fullmatch(r"qa-series-[1-4]\d", anchor):
+        if checkpoint.get("seriesOverviewSearch") != " h " or not re.fullmatch(r"qa-series-[1-4]\d", anchor):
             raise RuntimeError(f"{label} did not persist the filtered series viewport with its resume checkpoint")
         print(f"{label} persisted filtered series viewport {anchor} in its resume checkpoint", flush=True)
         return

@@ -4,6 +4,17 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 LIB-02 iOS 输入、卷册筛选与冷启动后返回系列
+
+`python3 -B native/tests/verify_apple_multilingual.py --series-overview-only --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 对应的两项 Release UI 测试通过。实际运行还指定了 26.4，后者单独记录。第一次修订后，iPhone 16 Pro 的 `eb5abc7f…` 能匹配 48 个系列，但在卷内一次输入前后带空格的 `dock` 时，实际值只剩前后带空格的 `ck`，完整输入断言失败。改为用 SwiftUI 页面状态直接接收键入，场景存储负责保存和恢复。保留原来的输入方式与完整文本断言。
+
+两台 18.1 模拟器均实际安装 `e6575f10da341d4078d82b34468f89c8c894a0bd91c2f3b25004016b549120ad`。只输入空格时 Bay Series 和 Harbor 系列同时可见，补上字母 `h` 及尾部空格后对照系列消失。进入系列后另搜 `dock`，首尾各加一个空格，核对完整字段、保留 Dock 且排除 Interlude。返回总览并再次进入，打开第 1 卷，通过详情打开第 2 卷及下一卷 1.5。结束进程后重开，核对续读、返回列表的首行误差不超过一行、目标仍能点按、原始关键词及磁盘记录。
+
+| 设备 | 浏览时首个可点系列 | 打开系列 | 保存的顶部锚点 |
+| --- | --- | --- | --- |
+| iPhone 16 Pro | 14 | 17 | qa-series-15 |
+| iPad Pro 11 英寸 M4 | 19 | 22 | qa-series-20 |
+
 ## 2026-12-17 LIB-02 Android 系列搜索及跨卷返回
 
 `python3 -B native/tests/verify_android_multilingual.py --device both --series-overview-viewport-only --apk release/android/a1514ac4b7df-a2b71fe1d9da/SeaReader-Android-unsigned.apk`，Android 15 Pixel 6 和 Android 14 Pixel Tablet 临时模拟器均返回 `INSTRUMENTATION_CODE: -1`。使用当前 Release APK，临时签名前 SHA-256 为 `a1514ac4b7dfe86112778c5c0438820100cc4126010bcb94502e6857161d8672`。
@@ -14,7 +25,7 @@
 
 ## 2026-12-17 LIB-02 iOS 书库和系列搜索的首尾空白
 
-对照 Windows 的 `FilterLibrary`、macOS 的 `matchingSeries` 与 `filteredBooks`、移动原型的 `searchBooks`。在 iPhone 16 Pro 模拟器 18.1 上，用旧版 Release 可执行文件 `34856017b066a4dcf422d258ae3bfb2c550855d2a7e28effb862a6eb22b35474` 和加强后的输入检查复现。系列页输入 ` h `，输入框值正确，48 个 Harbor 系列却都没有出现。原生测试在 `Padding must not hide matching series` 失败。
+对照 Windows 的 `FilterLibrary`、macOS 的 `matchingSeries` 与 `filteredBooks`、移动原型的 `searchBooks`。在 iPhone 16 Pro 模拟器 18.1 上，用旧版 Release 可执行文件 `34856017b066a4dcf422d258ae3bfb2c550855d2a7e28effb862a6eb22b35474` 和加强后的输入检查复现。系列页输入字母 `h`，前后各加一个普通空格，输入框值正确，48 个 Harbor 系列却都没有出现。原生测试在 `Padding must not hide matching series` 失败。
 
 将首页、书库、系列与自定义书架成员搜索统一为同一匹配规则。仅对匹配词去掉首尾空白，保留搜索框与恢复记录里的原始输入。只增减首尾空白不会重置书库顶部书籍。使用 `native/ios/check.sh -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileExchangeTests/testBookMetadataExchangesWithoutReadingPosition -only-testing:SeaReaderTests/MobileLibraryTests/testSeriesGroupsOrderAndBackfillsExistingEPUBs` 在同型号、同系统隔离模拟器通过 2／2，覆盖全角空格、不换行空格、换行、仅空白、词内双空格、原书名、作者、重音字符和日文清浊音区分。
 
