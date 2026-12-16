@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 8.0 选区笔记编辑器 4／4
+
+Pixel 2 模拟器运行 `python3 -B native/tests/verify_android_multilingual.py --device api26 --inline-selection-note-only --apk release/android/19a50ebb7c76-7c60363664ee/SeaReader-Android-unsigned.apk` 退出 0。英文 TXT 与 EPUB、Big5 TXT 和阿拉伯文 TXT 各连续三次编辑后保持选区与页码，强停前后进程 3927→4794，四本均可从原文打开笔记、返回、通过无障碍动作重开，再切至连续滚动重开。
+
 ## 2026-12-16 Android 8.0 当前候选升级复验
 
 运行 `python3 -B native/tests/verify_android_multilingual.py --device api26 --apk release/android/19a50ebb7c76-7c60363664ee/SeaReader-Android-unsigned.apk --upgrade-from release/android/d77941b00d82-6136ed0cab23/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations`，Pixel 2 模拟器退出码 0。由 d77941b00d82 覆盖至 19a50ebb7c76，使用临时签名。Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 末页分别保持 20／20、18／18、25／25。三本均核对末段文字，旧书签和搜索笔记分别跳回第 1 页，选区及高亮内容通过。预置会话可恢复并进入账号界面，本次不含在线认证。
