@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 WorkOS 取消后重新发起与四端同时首次登录
+
+在本地 Worker 测试中同时创建 Windows、macOS、iOS 和 Android 四个授权请求。取消 Android，核对原请求兑换为 410，再发起一个使用新流程 ID 和新 state 的 Android 请求。四个有效回调并发完成，逐个检查没有向浏览器签发应用会话。四端同时兑换后得到同一账号和四个不同的设备 ID，每份设备列表都恰有四个名称、仅自己的 ID 标为当前设备。已取消请求仍为 410。
+
+`scripts/with-scratch.sh node website/workflow.mjs check` 连续两次退出 0，复跑记录 32／32 通过，跳过 0，包含原有四端书目、阅读进度、书签与撤销设备测试。HTTP 冒烟和内测部署预演通过。使用模拟 WorkOS 授权及临时 D1，无线上部署、真实注册或实体设备操作。
+
 ## 2026-12-17 LIB-02 iOS 26.4 手机和平板系列搜索与返回
 
 `python3 -B native/tests/verify_apple_multilingual.py --series-overview-only --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 退出 0。iPhone 16 Pro 与 iPad Pro 11 英寸 M4 在 18.1、26.4 各完成一次原生 Release 界面流程。四次安装后核对的可执行文件 SHA-256 均为 `e6575f10da341d4078d82b34468f89c8c894a0bd91c2f3b25004016b549120ad`。18.1 结果见下方同日记录。

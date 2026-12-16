@@ -224,6 +224,46 @@ test("cancelling a native WorkOS login leaves other devices free to finish in an
   assert.equal((await app.redeem()).status, 410);
 });
 
+test("a cancelled phone can retry during simultaneous first sign-ins without leaving an extra device", async (t) => {
+  const { native, identity, call } = await fixture(t);
+  const names = ["Windows", "macOS", "iOS", "Android"];
+  const flows = await Promise.all(names.map(async (deviceName) => {
+    const app = await native({ deviceName });
+    return { app, browser: await app.authorizeBrowser() };
+  }));
+  const cancelled = flows.pop();
+  const result = await cancelled.browser.callback({ error: "access_denied", state: cancelled.browser.state });
+  assert.equal(result.status, 303);
+  assert.equal((await cancelled.app.redeem()).status, 410);
+  const retry = await native({ deviceName: "Android" });
+  const browser = await retry.authorizeBrowser();
+  assert.notEqual(retry.flowId, cancelled.app.flowId);
+  assert.notEqual(browser.state, cancelled.browser.state);
+  flows.push({ app: retry, browser });
+
+  const callbacks = await Promise.all(flows.map(({ browser }) => browser.callback()));
+  for (const response of callbacks) {
+    assert.equal(response.status, 303);
+    assert.match(response.headers.get("Location"), /status=success$/);
+    assert.equal(cookie(response, sessionCookieName), undefined);
+  }
+  const sessions = await Promise.all(flows.map(async ({ app }) => {
+    const response = await app.redeem();
+    assert.equal(response.status, 200);
+    return { ...await identity(response), browserCookie: cookie(response, sessionCookieName).split(";")[0] };
+  }));
+  assert.equal(new Set(sessions.map((session) => session.accountId)).size, 1);
+  assert.equal(new Set(sessions.map((session) => session.deviceId)).size, names.length);
+  assert.equal((await cancelled.app.redeem()).status, 410);
+  for (const { deviceId, browserCookie } of sessions) {
+    const response = await call("/api/v1/devices", { browserCookie });
+    assert.equal(response.status, 200);
+    const { devices } = await response.json();
+    assert.deepEqual(devices.map((device) => device.name).sort(), [...names].sort());
+    assert.deepEqual(devices.filter((device) => device.isCurrent).map((device) => device.id), [deviceId]);
+  }
+});
+
 test("native WorkOS authorization links the same account and issues exactly one app device", async (t) => {
   const { authorize, call, identity, native } = await fixture(t);
   const browser = await authorize();
