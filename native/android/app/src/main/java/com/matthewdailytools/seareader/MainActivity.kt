@@ -3563,6 +3563,13 @@ class MainActivity : Activity() {
             visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(value: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(value: CharSequence?, start: Int, before: Int, count: Int) {
+                validation.visibility = View.GONE
+            }
+            override fun afterTextChanged(value: Editable?) {}
+        })
         val dialog = AlertDialog.Builder(this).setTitle(if (shelf == null) R.string.shelf_create else R.string.shelf_rename_title)
             .setView(column().apply {
                 setPadding(dp(20), 0, dp(20), 0)

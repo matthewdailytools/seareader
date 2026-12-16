@@ -1881,20 +1881,35 @@ class LibraryTestRunner : Instrumentation() {
             waitForIdleSync()
             requireOrder(existingName, gamma, alpha, beta)
 
-            organize(label("shelf_create_with_selection"))
-            val edit = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
-            fun nameDraft(name: String) {
-                check(edit.refresh() && edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, name)
-                }))
-                clickAccessibilityNode(owner.getString(R.string.save))
-                waitForIdleSync()
-            }
-            nameDraft(existingName)
             val duplicate = owner.getString(R.string.shelf_duplicate_name)
-            waitForAccessibilityNode(duplicate) { it.isVisibleToUser && it.text?.toString() == duplicate }
-            check(library.collections().count { it.name in shelfNames } == 1)
-            nameDraft(createdName)
+            for (cancel in listOf(true, false)) {
+                organize(label("shelf_create_with_selection"))
+                val edit = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                fun nameDraft(name: String) {
+                    check(edit.refresh() && edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, name)
+                    }))
+                    waitForIdleSync()
+                    check(edit.refresh() && edit.text?.toString() == name)
+                    check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(duplicate).none {
+                        it.isVisibleToUser && it.text?.toString() == duplicate
+                    }) { "Stale duplicate name warning after editing" }
+                    clickAccessibilityNode(owner.getString(R.string.save))
+                    waitForIdleSync()
+                }
+                nameDraft(existingName)
+                waitForAccessibilityNode(duplicate) { it.isVisibleToUser && it.text?.toString() == duplicate }
+                check(edit.refresh() && edit.text?.toString() == existingName)
+                check(library.collections().count { it.name in shelfNames } == 1)
+                requireOrder(existingName, gamma, alpha, beta)
+                if (cancel) {
+                    clickAccessibilityNode(owner.getString(R.string.cancel))
+                    count(2)
+                    card(alpha, choosing = true, checked = true)
+                    card(beta, choosing = true, checked = true)
+                    check(library.collections().count { it.name in shelfNames } == 1)
+                } else nameDraft(createdName)
+            }
             requireOrder(createdName, alpha, beta)
             count(2)
 
@@ -1957,6 +1972,7 @@ class LibraryTestRunner : Instrumentation() {
             }
             return "PASS: checked grid/list cards and exact reopened IDs " +
                 "existing=${alpha.id},${gamma.id} new=${alpha.id},${beta.id} favorite=${delta.id}\n" +
+                "COLLECTION NAME PASS duplicate=retained cancel=unchanged edit=cleared retry=saved\n" +
                 "COLLECTION ORDER PASS tapped=BA displayed=AB append=GAB removed=AB readded=ABG reopened=ABG new=AB"
         } finally {
             activity?.let { runOnMainSync { it.finish() } }

@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 LIB-02 Android 书架重名修正与取消
+
+用旧候选 `a1514ac4…` 在 Android 15 Pixel 6 模拟器复现，重名后改成可用名称，保存前仍显示原错误。新建和重命名共用的原生对话框现在随文字变更清除过期提示。未修改重名判定。
+
+`python3 -B native/tests/verify_android_multilingual.py --device both --shelf-batch-actions-only` 退出 0，Android 15 Pixel 6 与 Android 14 Pixel Tablet 两次仪器结果均为 −1。Release APK 的 SHA-256 为 `6e6d9c38ae628009b80528c6afdf1f1e592d8691ea174d3442b97e45f0b6a3a1`，安装临时签名副本。两端均验证重名保留草稿、取消仍勾选原两本、没有增加书架、重新改名时旧错误消失且保存成功。按 B、A 点选，新书架顺序为 A、B。原书架从 G、A、B 移出 G 再加回，重开仍为 A、B、G。核对两架成员、收藏和未选书，测试结束清理临时设备。
+
 ## 2026-12-17 WorkOS 取消后重新发起与四端同时首次登录
 
 在本地 Worker 测试中同时创建 Windows、macOS、iOS 和 Android 四个授权请求。取消 Android，核对原请求兑换为 410，再发起一个使用新流程 ID 和新 state 的 Android 请求。四个有效回调并发完成，逐个检查没有向浏览器签发应用会话。四端同时兑换后得到同一账号和四个不同的设备 ID，每份设备列表都恰有四个名称、仅自己的 ID 标为当前设备。已取消请求仍为 410。

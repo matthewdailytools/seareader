@@ -3077,7 +3077,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     raise RuntimeError(f"Vertical dock accessibility diagnostic failed in {', '.join(failed_cases)}")
                 return
             if shelf_batch_actions_only:
-                instrument(adb, "-e", "multilingual_reader_mode", "shelf-batch-actions")
+                output = instrument(adb, "-e", "multilingual_reader_mode", "shelf-batch-actions")
+                if not all(marker in output for marker in ("COLLECTION NAME PASS", "COLLECTION ORDER PASS")):
+                    raise RuntimeError(f"{key} did not verify duplicate name retry and manual order")
                 return
             if import_visibility_only:
                 verify_import_visibility(adb, work)
