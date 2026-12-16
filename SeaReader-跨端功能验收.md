@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 LIB-02 四种 Apple 模拟器配置的批量书架重试验收
+
+`python3 -B native/tests/verify_apple_multilingual.py --batch-shelf-only --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 退出 0。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 在 18.1、26.4 各一次，共 4／4 通过，四次实装的可执行文件均为 `95bf2e9dedf45564a0d7f98f880d221715acb114eefdae5a1343cbb1280fb20d`。26.4 手机与平板均完成移出、冷启动、重加后的手工顺序核对，再验证重名保留草稿、取消不写入、原地改名后按显示顺序保存。每台均返回 `BATCH_READD_PASS`、`BATCH_NAME_RETRY_PASS`、`BATCH_SHELF_PASS` 三个标记。临时模拟器和本轮构建目录已回收。
+
 ## 2026-12-17 iOS 书架命名修订后的设备归档
 
 `bash native/ios/build-ios.sh` 通过。主应用与分享扩展最低系统 18.0，均为 arm64，App Group 匹配。验证 iPhone 和 iPad 的十种文档类型及三套语言资源。独立解包比对 IPA 与 ZIP 中 20 个文件的摘要，内容一致。按[设备候选表](#mobile-sync-packages-dec14)逐一读取四个归档，SHA-256 与表格一致。均为本地未签名候选。本机没有可用的 Apple 签名身份，未连接 iPhone、iPad 或 Android 真机。
