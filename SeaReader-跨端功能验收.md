@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 分包升级后恢复原书、书签与笔记
+
+使用 bundletool 1.17.2 和临时签名运行 `python3 -B native/tests/verify_android_multilingual.py --device both --bundle release/android/54320f4d34e9-241e64ad29e8/SeaReader-Android-unsigned.aab --upgrade-from release/android/2690daf9975a-d129dab5c8b5/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations`，退出码 0。两台模拟器的测试会话均由测试程序预置。Big5 繁体 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 在 Android 15 手机保持第 15、14、18 页，在 Android 14 平板保持第 13–14、10、13–14 页。逐一核对末行、从旧书签和笔记搜索结果跳回第 1 页所在页组，6／6 通过。UiAutomator 偶发空节点，重读后完成全部断言。本组针对双重筛选修复前的构建，旧 APK 路径随候选轮换过期。
+
 ## 2026-12-16 Android 带笔记高亮的双重筛选
 
 对照 Windows MainWindow.Annotations.cs 的 MatchesType。Android 以前只要选区带笔记就不再显示在高亮筛选下，现按样式独立判断是否有高亮，摘要仍优先显示笔记。书签筛选与全部列表不增加重复行。
