@@ -86,7 +86,8 @@ struct MobileCloudAccountView: View {
         guard !dynamicType.isAccessibilitySize, cloud.identity != nil, !cloud.shelf.isEmpty else { return nil }
         switch cloud.message {
         case .complete, .shelfRefreshed, .originalDownloaded, .originalRemoved, .originalUploaded,
-             .originalChanged, .originalMismatch, .originalTooLarge, .retry, .storage, .attention, .rateLimited:
+             .originalChanged, .originalMismatch, .originalTooLarge, .originalQuota, .originalBusy,
+             .retry, .storage, .attention, .rateLimited:
             return cloud.message
         default: return nil
         }

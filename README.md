@@ -88,7 +88,7 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 复验阅读位置冲突时，Apple 运行 `python3 -B native/tests/verify_apple_workos.py --progress-review`。另用 `python3 -B native/tests/verify_apple_workos.py --bookmark-review` 在 iPhone SE 和 iPad 上核对同名书签、取消、重启以及本机和云端两种删除。Android 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only` 覆盖位置与书签。上述用例使用隔离会话和模拟同步服务。真实 WorkOS 注册登录及回调配置见[官网联调说明](website/README.md#本地-workos-登录)。
 
-在 iPhone 和 iPad 的「账户与云同步」中，点「刷新云端书架」可以先查看远端书目、进度及书签，按需下载一本原书。刷新不会上传本机更改或处理等待发送的操作。「立即同步」才会双向交换阅读数据。用 `python3 -B native/tests/verify_apple_workos.py --browse-original` 检查首次同步前的浏览、下载与同名版本隔离，使用临时回环服务和模拟器。
+在 iPhone 和 iPad 的「账户与云同步」中，点「刷新云端书架」可以先查看远端书目、进度及书签，按需下载一本原书。刷新不会上传本机更改或处理等待发送的操作。「立即同步」才会双向交换阅读数据。用 `python3 -B native/tests/verify_apple_workos.py --browse-original` 检查首次同步前的浏览、下载与同名版本隔离，使用临时回环服务和模拟器。重传时依次模拟云端空间不足与同书传输占用，两次提示后均可从原书架手动重试。
 
 原书按书传输。确认下载前核对账号、格式和书名。同名且同格式的版本附有文件 SHA-256 前八位。用 `python3 -B native/tests/verify_apple_workos.py --original-download` 和 Android 的 `--cloud-account-switch-only` 验证取消不下载、确认后只取选中版本。两项均使用隔离的测试会话。
 

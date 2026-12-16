@@ -591,6 +591,22 @@ final class MobileCloudSyncTests: XCTestCase {
         await relay.setProgress(bookID: otherID, anchor: .txt(offset: 25, encoding: "utf-8"))
         await relay.addReadingFromAnotherDevice(bookID: incoming.id)
 
+        let ledger = library.directory.appendingPathComponent("CloudReading/\(account.lowercased())-v1.json")
+        let queued = try Data(contentsOf: ledger)
+        let failures: [(Int, String, MobileCloudSync.Message)] = [
+            (409, "quota_exceeded", .originalQuota), (409, "upload_in_progress", .originalBusy),
+            (409, "book_replaced", .originalChanged), (409, "upload_cancelled", .originalChanged),
+            (422, "file_mismatch", .originalMismatch), (413, "file_too_large", .originalTooLarge),
+            (503, "upload_unavailable", .retry), (429, "rate_limited", .rateLimited)
+        ]
+        for (status, code, message) in failures {
+            await relay.rejectNextTransfer(status, code)
+            await mobile.upload(outgoing, accountID: account)
+            XCTAssertEqual(mobile.message, message, code)
+            XCTAssertTrue(mobile.shelf.contains(outgoing))
+            XCTAssertEqual(mobile.identity?.accountId, account)
+            XCTAssertEqual(try Data(contentsOf: ledger), queued)
+        }
         await mobile.upload(outgoing, accountID: account)
         XCTAssertEqual(mobile.message, .originalUploaded)
         XCTAssertEqual(mobile.shelf.first { $0.id == outgoing.id }?.hasOriginal, true)
@@ -618,6 +634,10 @@ final class MobileCloudSyncTests: XCTestCase {
         let rejected = await relay.originalRemovals
         XCTAssertEqual(rejected, 0)
         try bytes.write(to: file)
+        await relay.rejectNextTransfer(409, "upload_in_progress")
+        await mobile.removeOriginal(incoming, confirmedBy: owner)
+        XCTAssertEqual(mobile.message, .originalBusy)
+        XCTAssertTrue(mobile.shelf.contains(incoming))
         await mobile.removeOriginal(incoming, confirmedBy: owner)
         XCTAssertEqual(mobile.message, .originalRemoved)
         XCTAssertEqual(mobile.shelfProgress[incoming.id]?.anchor, .txt(offset: 25, encoding: "utf-8"))
@@ -633,7 +653,6 @@ final class MobileCloudSyncTests: XCTestCase {
         let afterPushes = await relay.bookmarkPushes
         XCTAssertEqual(afterPushes.map(\.opId), pending.map(\.opId))
         XCTAssertNil(library.books.first { $0.id == other.id }?.sourcePosition)
-        let ledger = library.directory.appendingPathComponent("CloudReading/\(account.lowercased())-v1.json")
         let state = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: ledger)) as? [String: Any])
         let cached = try XCTUnwrap(state["remote"] as? [String: Any])
         XCTAssertEqual(cached["cursor"] as? Int64, cursor)
@@ -1935,6 +1954,8 @@ private actor MockMobileCloud {
               token: token, expiresAt: .now.addingTimeInterval(300))
     }
     func rejectSession(_ status: Int) { rejectionStatus = status }
+    private var transferFailure: (Int, String)?
+    func rejectNextTransfer(_ status: Int, _ code: String) { transferFailure = (status, code) }
     private var challenge: String?
     private(set) var pollCount = 0
     private var firstRedemptionStatus: Int?
@@ -2053,6 +2074,10 @@ private actor MockMobileCloud {
             rejectedRequests += 1
             let code = rejectionStatus == 401 ? "unauthenticated" : "session_changed"
             return try reply(["error": code], request, status: rejectionStatus)
+        }
+        if let (status, code) = transferFailure, url.path.contains("/original") {
+            transferFailure = nil
+            return try reply(["error": code], request, status: status)
         }
         switch url.path {
         case "/api/v1/auth/native/start":

@@ -43,6 +43,8 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
     books = [dict(id=f"txt:{digest}", bookId=f"txt:{digest}", rev=1, title=sample.stem, author="", format="txt",
                   sha256=digest, hasOriginal=True) for digest in (cancelled, selected)]
     path = f"/api/v1/books/txt:{selected}/original"
+    failures = ["quota_exceeded", "upload_in_progress"] if browse else []
+    pending_failures = iter(failures)
     earlier = books[0]["id"]
     position = dict(id=earlier, bookId=earlier, rev=1, percent=37.5,
                     anchor=dict(type="txt", offset=46, encoding="utf-8"))
@@ -89,12 +91,14 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
                 return self.send_error(401)
             if self.path != path or books[1]["rev"] != 2 or self.rfile.read(int(self.headers["Content-Length"])) != original:
                 return self.send_error(409)
+            if failure := next(pending_failures, None):
+                return self.respond(dict(error=failure), 409)
             books[1].update(rev=3, hasOriginal=True)
             self.respond(dict(book=books[1]))
 
-        def respond(self, data):
+        def respond(self, data, status=200):
             payload = data if isinstance(data, bytes) else json.dumps(data).encode()
-            self.send_response(200)
+            self.send_response(status)
             if isinstance(data, bytes):
                 self.send_header("Content-Type", "application/octet-stream")
                 self.send_header("X-Content-SHA256", selected)
@@ -117,8 +121,11 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
         expected.insert(1, ("GET", "/api/v1/sync/snapshot", 200))
         if "APPLE_CLOUD_BROWSE_FIRST" not in log.read_text():
             raise RuntimeError(f"{key} did not browse before syncing")
-    expected.extend([("GET", "/api/v1/sync/pull", 200), ("DELETE", path + "/revisions/1", 200),
-                     ("GET", "/api/v1/sync/pull", 200), ("PUT", path, 200)])
+        if "APPLE_CLOUD_UPLOAD_RETRY_PASS" not in log.read_text():
+            raise RuntimeError(f"{key} did not verify quota and transfer-in-progress recovery")
+    expected.extend([("GET", "/api/v1/sync/pull", 200), ("DELETE", path + "/revisions/1", 200)])
+    for status in [409] * len(failures) + [200]:
+        expected.extend([("GET", "/api/v1/sync/pull", 200), ("PUT", path, status)])
     if requests != expected or any(flag not in log.read_text() for flag in ("APPLE_CLOUD_SHELF_PASS", "APPLE_CLOUD_READ_PASS", "APPLE_CLOUD_DOWNLOAD_PASS")):
         raise RuntimeError(f"{key} unexpected original requests: {requests}")
     shelf = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"

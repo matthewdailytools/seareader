@@ -382,9 +382,33 @@ final class MobileCloudAccountTests: XCTestCase {
             XCTAssertTrue(download(cancelled).isEnabled && !unavailable.exists)
         }
         readFromShelf(resuming: false)
-        tap(upload)
-        let uploadTitle = japanese ? "元ファイルをアップロード" : "Upload Original"
-        tap(app.alerts[uploadTitle].buttons[uploadTitle].firstMatch)
+        func confirmUpload() {
+            tap(upload)
+            let uploadTitle = japanese ? "元ファイルをアップロード" : "Upload Original"
+            let alert = app.alerts[uploadTitle].firstMatch
+            XCTAssertTrue(alert.waitForExistence(timeout: 10))
+            XCTAssertTrue(alert.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", email, edition)).firstMatch.exists)
+            tap(alert.buttons[uploadTitle].firstMatch)
+        }
+        if browsing {
+            let failures = [
+                japanese ? "クラウドの空き容量が不足しています。不要なクラウドの元ファイルを削除してから再試行してください。"
+                    : "Not enough cloud space. Remove unneeded cloud originals and try again.",
+                japanese ? "この本は転送中です。しばらくしてからクラウドライブラリを更新してください。"
+                    : "This book is being transferred. Refresh the cloud library in a moment.",
+            ]
+            for failure in failures {
+                confirmUpload()
+                let result = app.staticTexts[failure].firstMatch
+                XCTAssertTrue(result.waitForExistence(timeout: 15))
+                XCTAssertTrue(result.isHittable && app.windows.firstMatch.frame.contains(result.frame))
+                XCTAssertTrue(upload.isEnabled && read.isEnabled && !remove.exists)
+                XCTAssertTrue(download(cancelled).isEnabled)
+            }
+            print("APPLE_CLOUD_UPLOAD_RETRY_PASS")
+        }
+        confirmUpload()
         XCTAssertTrue(remove.waitForExistence(timeout: 20))
         XCTAssertTrue(download(cancelled).isEnabled && !upload.exists)
         readFromShelf(resuming: true)

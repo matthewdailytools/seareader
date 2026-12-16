@@ -33,6 +33,8 @@
 "云端书架" = "Cloud Library";
 "上传原书" = "Upload Original";
 "将《%@》的原书上传到 %@ 的私有云书架？" = "Upload the original file for “%@” to the private cloud library for %@?";
+"云端空间不足。请移除不再需要的云端原书后重试。" = "Not enough cloud space. Remove unneeded cloud originals and try again.";
+"这本书正在传输中，请稍后刷新云端书架。" = "This book is being transferred. Refresh the cloud library in a moment.";
 "原书已上传。" = "Original uploaded.";
 "原书已下载。" = "Original downloaded.";
 "刷新云端书架" = "Refresh Cloud Library";

@@ -217,7 +217,8 @@ final class MobileCloudSync: ObservableObject {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
         case shelfRefreshed, shelfEmpty
         case browserUnavailable, signInRetrying, originalTooLarge, originalMismatch, originalOtherAccount, storage, deviceRevoked
-        case originalUploaded, originalRemoved, originalDownloaded, originalChanged, progressChanged, bookmarkChanged
+        case originalUploaded, originalRemoved, originalDownloaded, originalChanged, originalQuota, originalBusy
+        case progressChanged, bookmarkChanged
         case keychainUnavailable, signOutUnconfirmed, signOutStorageFailed
 
         var title: String {
@@ -240,6 +241,8 @@ final class MobileCloudSync: ObservableObject {
             case .originalMismatch: String(localized: "原书校验失败。", table: "MobileCloud")
             case .originalOtherAccount: String(localized: "此原书已与另一账号关联。", table: "MobileCloud")
             case .originalRemoved: String(localized: "已移除云端原书。", table: "MobileCloud")
+            case .originalQuota: String(localized: "云端空间不足。请移除不再需要的云端原书后重试。", table: "MobileCloud")
+            case .originalBusy: String(localized: "这本书正在传输中，请稍后刷新云端书架。", table: "MobileCloud")
             case .originalUploaded: String(localized: "原书已上传。", table: "MobileCloud")
             case .originalDownloaded: String(localized: "原书已下载。", table: "MobileCloud")
             case .originalChanged: String(localized: "云端书目已更新，请刷新云端书架后再试。", table: "MobileCloud")
@@ -606,6 +609,9 @@ final class MobileCloudSync: ObservableObject {
             let updated: SeaReaderCloudBook
             do {
                 updated = try await client.deleteOriginal(for: book.id, revision: book.rev)
+            } catch SeaReaderCloudError.server(409, "upload_in_progress") {
+                message = .originalBusy
+                return
             } catch SeaReaderCloudError.server(let status, _) where status == 409 || status == 404 {
                 message = .originalChanged
                 return
@@ -742,6 +748,11 @@ final class MobileCloudSync: ObservableObject {
             case .originalTooLarge: message = .originalTooLarge
             case .originalMismatch: message = .originalMismatch
             case .keychain: message = .keychainUnavailable
+            case .server(409, "quota_exceeded"): message = .originalQuota
+            case .server(409, "upload_in_progress"): message = .originalBusy
+            case .server(409, "book_replaced"), .server(409, "upload_cancelled"): message = .originalChanged
+            case .server(422, "file_mismatch"): message = .originalMismatch
+            case .server(413, "file_too_large"): message = .originalTooLarge
             case .server(status: 429, code: _): message = .rateLimited
             default: message = .retry
             }

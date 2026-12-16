@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iOS 原书传输失败后的重试与阅读数据保护
+
+iPhone SE 三代英文和 iPad Pro 11 英寸 M4 日文模拟器（18.1）运行 `python3 -B native/tests/verify_apple_workos.py --browse-original` 退出 0。预置会话，从空书架开始，下载指定同名版本、移除云端原书并在本机读到第二章。回环服务对重传依次返回 409 `quota_exceeded`、409 `upload_in_progress`、200。三次确认均核对账号及版本。两种提示均完整可见，上传与阅读仍可用。核对请求顺序、原文内容、第二章续读位置与单书同步记录，未消费全局游标。
+
+iPhone 16 Pro 模拟器（18.1）运行 `native/ios/check.sh -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileCloudSyncTests`，29／29 通过。保留一笔离线书签，分别模拟配额、并发、书目变更、上传取消、哈希不符、文件超限、服务不可用及限流，八次失败后本地同步记录逐字节不变。移除时遇到传输占用也保留原书，重试成功。
+
 ## 2026-12-17 原书上传空间不足与并发传输的服务端验收
 
 `scripts/with-scratch.sh node website/workflow.mjs check` 通过 31／31，Wrangler HTTP 冒烟与部署预演通过。用本地 Miniflare 的 D1 预留十笔 25 MiB 上传，避免创建大体积文件。另一设备上传同一账号的目标书，先收到 409 `quota_exceeded`，释放等量空间并预留目标书后收到 409 `upload_in_progress`。两次拒绝后另一设备读取的完整快照未变，R2 无对象。释放目标书预留后再次上传，账号恰好达到 250 MiB，另一设备只收到一次书目变化，进度与书签不变，下载字节一致。未部署。
