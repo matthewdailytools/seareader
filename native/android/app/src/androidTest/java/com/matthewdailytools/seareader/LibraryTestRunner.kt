@@ -9521,7 +9521,6 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun verifyDirectSelectionNote(cold: Boolean, inline: Boolean = false): String {
-        val quote = "ExactSelectionNote"
         val ids = targetContext.getSharedPreferences(if (inline) "inline_selection_note_qa" else "direct_selection_note_qa",
             Context.MODE_PRIVATE)
         val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
@@ -9530,20 +9529,33 @@ class LibraryTestRunner : Instrumentation() {
             .putString(ReaderDisplaySettings.TXT_LAYOUT_KEY, ReaderLayout.SINGLE.name)
             .putString(ReaderDisplaySettings.EPUB_LAYOUT_KEY, ReaderLayout.SINGLE.name).commit())
         Library(targetContext).use { library ->
-            val formats = if (inline) listOf("TXT", "EPUB") else listOf("TXT", "EPUB", "VERTICAL")
+            val formats = if (inline) listOf("TXT", "EPUB", "BIG5", "ARABIC") else listOf("TXT", "EPUB", "VERTICAL")
             for (format in formats) {
+                val quote = when (format) {
+                    "BIG5" -> "霧"
+                    "ARABIC" -> "الأول"
+                    else -> "ExactSelectionNote"
+                }
+                val sample = when (format) {
+                    "BIG5" -> "zh-hant-big5.txt"
+                    "ARABIC" -> "ar-rtl.txt"
+                    else -> null
+                }
+                val txt = format == "TXT" || sample != null
                 val vertical = format == "VERTICAL"
                 val draft = "Direct $format selection note"
                 val savedNote = if (inline) "$draft edited from source" else draft
                 val book = if (cold) library.books().single { it.id == ids.getString(format, null) } else {
-                    val bytes = if (format == "TXT") {
+                    val bytes = if (sample != null) {
+                        context.assets.open("multilingual/$sample").use { it.readBytes() }
+                    } else if (txt) {
                         ("The harbor ledger. $quote belongs to this passage.\n" + "The next record.\n".repeat(180)).encodeToByteArray()
                     } else uniqueEpubFixture(if (vertical) "multilingual/ja-vertical.epub" else "multilingual/en.epub") { name, contents ->
                         if (name == "EPUB/chapter-1.xhtml") contents.decodeToString()
                             .replaceFirst("</h1>", "</h1><p>The harbor ledger. $quote belongs to this passage.</p>")
                             .encodeToByteArray() else contents
                     }
-                    val extension = if (format == "TXT") "txt" else "epub"
+                    val extension = if (txt) "txt" else "epub"
                     library.importBook("Direct Selection Note $format QA.$extension", bytes.inputStream()).also {
                         check(ids.edit().putString(format, it.id).commit())
                     }
@@ -9552,7 +9564,10 @@ class LibraryTestRunner : Instrumentation() {
                 val expected = NativeDocument.open(library.file(book), book).use { doc ->
                     (0 until doc.pageCount).mapNotNull { index ->
                         val body = doc.text(index) ?: return@mapNotNull null
-                        val start = body.indexOf(quote)
+                        // The same character occurs in the body. Target only the opening title.
+                        val start = if (format == "BIG5") {
+                            body.indexOf("晨霧").let { if (it < 0) -1 else it + 1 }
+                        } else body.indexOf(quote)
                         if (start < 0) null else TextHighlight(index, start, start + quote.length, quote, noteOnly = true)
                     }.single()
                 }
@@ -9590,25 +9605,58 @@ class LibraryTestRunner : Instrumentation() {
                         waitForIdleSync()
                         var x = 0
                         var y = 0
-                        waitForReaderView(activity, "visible original note glyphs for '$quote'") { view ->
+                        var stableSince = 0L
+                        val target = waitForReaderView(activity, "stable original note glyphs for '$quote'") { view ->
                             val field = (view as? ReaderTextBlock)?.takeIf { it.hasInlineNotes && activity.hasWindowFocus() }
                                 ?: return@waitForReaderView null
                             val layout = field.layout ?: return@waitForReaderView null
-                            val offset = field.text.indexOf(quote).takeIf { it >= 0 }?.plus(2) ?: return@waitForReaderView null
+                            val offset = field.text.indexOf(quote).takeIf { it >= 0 }?.plus(minOf(2, quote.lastIndex)) ?: return@waitForReaderView null
                             val line = layout.getLineForOffset(offset)
                             val origin = IntArray(2).also(field::getLocationOnScreen)
+                            val previousX = x
+                            val previousY = y
                             x = (origin[0] + field.totalPaddingLeft - field.scrollX +
                                 (layout.getPrimaryHorizontal(offset) + layout.getPrimaryHorizontal(offset + 1)) / 2).toInt()
                             y = origin[1] + field.totalPaddingTop - field.scrollY +
                                 (layout.getLineTop(line) + layout.getLineBottom(line)) / 2
                             val visible = Rect()
-                            Unit.takeIf { field.getGlobalVisibleRect(visible) && visible.contains(x, y) }
+                            // The editor window may still be leaving when the reader regains focus.
+                            val now = SystemClock.uptimeMillis()
+                            if (x != previousX || y != previousY || !field.getGlobalVisibleRect(visible) ||
+                                !visible.contains(x, y) || field.isLayoutRequested) stableSince = now
+                            field.takeIf { stableSince != 0L && now - stableSince >= 350 }
                         }
-                        tapReaderScreenPoint(x, y)
-                        waitForAccessibilityNode(note) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$note" }
+                        val events = mutableListOf<String>()
+                        lateinit var previous: Window.Callback
+                        runOnMainSync {
+                            previous = checkNotNull(activity.window.callback)
+                            activity.window.callback = object : Window.Callback by previous {
+                                override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                                    val origin = IntArray(2).also(target::getLocationOnScreen)
+                                    val hit = target.inlineNoteAt(event.rawX - origin[0], event.rawY - origin[1])
+                                    events.add("${event.actionMasked} hit=${hit != null} selected=${target.hasSelection()} attached=${target.isAttachedToWindow}")
+                                    return previous.dispatchTouchEvent(event)
+                                }
+                            }
+                        }
+                        try {
+                            tapReaderScreenPoint(x, y)
+                            waitForAccessibilityNode(note) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$note" }
+                        } catch (failure: IllegalStateException) {
+                            val labels = mutableListOf<String>()
+                            fun collect(node: AccessibilityNodeInfo?) {
+                                if (node == null || labels.size >= 24) return
+                                node.text?.let { labels.add(it.take(60).toString()) }
+                                for (i in 0 until node.childCount) collect(node.getChild(i))
+                            }
+                            collect(uiAutomation.rootInActiveWindow)
+                            throw IllegalStateException("Tap at ($x,$y) for '$quote' events=$events showed $labels", failure)
+                        } finally {
+                            runOnMainSync { activity.window.callback = previous }
+                        }
                     }
                     fun verifyNoteIndicator() {
-                        data class Indicator(val left: Float, val baseline: Float, val density: Float, val ink: Int)
+                        data class Indicator(val start: Float, val baseline: Float, val step: Float, val ink: Int)
                         val indicator = waitForReaderView(activity, "unpainted note indicator under '$quote'") { view ->
                             val field = (view as? ReaderTextBlock)?.takeIf { it.hasInlineNotes && activity.hasWindowFocus() }
                                 ?: return@waitForReaderView null
@@ -9618,7 +9666,7 @@ class LibraryTestRunner : Instrumentation() {
                             val density = field.resources.displayMetrics.density
                             Indicator(origin[0] + field.totalPaddingLeft - field.scrollX + layout.getPrimaryHorizontal(offset),
                                 origin[1] + field.totalPaddingTop - field.scrollY + layout.getLineBottom(layout.getLineForOffset(offset)) - density,
-                                density, field.currentTextColor)
+                                if (layout.isRtlCharAt(offset)) -density else density, field.currentTextColor)
                         }
                         val y = (indicator.baseline - 0.5f).toInt()
                         fun resemblesInk(color: Int) = listOf(0, 8, 16).all { shift ->
@@ -9628,7 +9676,7 @@ class LibraryTestRunner : Instrumentation() {
                             val evidence = uiAutomation.takeScreenshot()
                             if (evidence != null) try {
                                 if ((0..2).all { index ->
-                                        val x = (indicator.left + (1 + 3 * index) * indicator.density - 0.5f).toInt()
+                                        val x = (indicator.start + (1 + 3 * index) * indicator.step - 0.5f).toInt()
                                         (-1..1).any { dx -> (-1..1).any { dy -> resemblesInk(evidence.getPixel(x + dx, y + dy)) } }
                                     }) return
                             } finally {
@@ -9754,7 +9802,7 @@ class LibraryTestRunner : Instrumentation() {
                         }
                         tapOriginalNote(savedNote)
                         click(R.string.close)
-                        val layoutSetting = if (format == "TXT") settings.getString(ReaderDisplaySettings.TXT_LAYOUT_KEY, null)
+                        val layoutSetting = if (txt) settings.getString(ReaderDisplaySettings.TXT_LAYOUT_KEY, null)
                             else library.books().single { it.id == book.id }.readingLayoutOverride
                         check(layoutSetting == ReaderLayout.CONTINUOUS.name) { "$format stored continuous layout as $layoutSetting" }
                         check(library.highlightEntries(book.id) == listOf(entry))

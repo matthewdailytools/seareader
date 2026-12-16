@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 原文选区笔记与连续滚动 8／8
+
+执行 `python3 -B native/tests/verify_android_multilingual.py --device both --inline-selection-note-only`，Android 15 Pixel 6 与 Android 14 Pixel Tablet 模拟器退出码 0。英文 TXT、英文横排 EPUB、繁体 Big5 TXT、阿拉伯文 RTL TXT 各自实测原生长按、取消、拒写后恢复草稿、保存和点按原文编辑。强停后手机进程 2548→4997、平板 2272→2791，逐本核对无高亮、笔记提示点、无障碍动作、原文范围、导出与重复导入，切换连续滚动后再次点按并检查引文和笔记。
+
+Big5 在「晨霧」处系统实际选择「霧」，按标题锁定 UTF-16 范围 [5,6)。阿拉伯文选用唯一的「الأول」[6,11)，提示点从右向左核对。平板早期在编辑后点击英文 TXT 或 Big5 原文时曾停留在阅读页。记录触点稳定性、窗口事件及失败时的可见文字后，平板单跑和两端联合复跑均通过。未确认间歇性漏点根因，本次仅改动测试，未认定产品故障已修复。
+
 ## 2026-12-16 iPhone 与 iPad 实际长按创建选区笔记 10／10
 
 执行 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --direct-selection-note-only`，退出码 0。iPhone 16 Pro、iPad Pro 11 M4 模拟器的英文 TXT、英文横排 EPUB、日文竖排 EPUB、繁体 Big5 TXT、阿拉伯文 RTL TXT 各 5／5。书架以样书预置，逐本长按选字，验证空白不可保存、取消不落库、索引拒写后草稿保留、重试成功、冷启动点按原文可打开原笔记、标注列表显示无高亮。日文另测长按及双击，英文 TXT 另测同一选区编辑后的标识、样式和锚点。
