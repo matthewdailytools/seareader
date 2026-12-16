@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 16 KB 系统覆盖升级及多语言恢复
+
+Android 15 Pixel 6 隔离模拟器，`getconf PAGE_SIZE` 为 16384。使用 bundletool 1.17.2、临时签名和装在临时 SDK 目录中的 `google_apis_ps16k` arm64 镜像。执行 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/87b2a168467b-a53217bf25e6/SeaReader-Android-unsigned.aab --upgrade-from release/android/81f58e8e4d4f-80cf1dc4d497/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations`。
+
+首次在旧 APK 81f58e8e4d4f 上进入日文竖排 EPUB，页码为 14／14，UIAutomator 未读到预期末句，在安装替换版本前超时。未确认具体原因。新建同配置模拟器并启用失败时的界面取证，未改应用和验收断言。增量安装受系统限制，ADB 自动改用流式安装。完整复跑退出 0，拆分包 base、arm64、xxhdpi 的签名、16 KB ZIP 对齐和实装字节一致。
+
+升级为 a53217bf25e6 后恢复预置会话和批注。Big5 繁体 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 的末页和末句分别保持 15／15「繁體中文舊編碼終點。」、14／14「日本語の読み終わり。」、18／18「خاتمة سجل الميناء.」。三本分别通过旧书签和搜索笔记返回第 1 页。该项未走商店分发或在线认证。临时镜像已清理，另按通用规则移除已被替代的 54320f4d34e9 候选约 202 MiB。
+
 ## 2026-12-16 Android 标注搜索支持韩文及重音字符的等价写法
 
 对照移动原型 `annotationRows`。Android 15 手机模拟器使用旧 APK 81f58e8e4d4f，运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --selected-text-note-only --apk release/android/81f58e8e4d4f-80cf1dc4d497/SeaReader-Android-unsigned.apk`。按原引文筛选能找到笔记，输入无匹配词后改用等价写法，目标行未恢复，测试退出 1。标注面板改为在生成各行时预先对搜索字段做 NFC 规范化，每次输入只处理搜索词，展示、原文位置及保存数据均保留原值。
