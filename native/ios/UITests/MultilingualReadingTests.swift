@@ -3348,6 +3348,17 @@ final class MultilingualReadingTests: XCTestCase {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) + page)
             XCTAssertEqual(field.value as? String, page, "Entered page did not match requested page")
             let confirm = app.buttons["前往"].firstMatch
+            // The field value can be published before SwiftUI updates its sibling button.
+            // Do not send another keystroke or dismiss the keyboard to make the jump pass.
+            if !confirm.isEnabled || !confirm.isHittable {
+                print("APPLE_PAGE_CONFIRM_PENDING page=\(page) enabled=\(confirm.isEnabled) hittable=\(confirm.isHittable)")
+                let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    confirm.exists && confirm.isEnabled && confirm.isHittable
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed,
+                               "Page confirmation unavailable for \(page)\n\(app.debugDescription)")
+            }
+            XCTAssertEqual(field.value as? String, page)
             XCTAssertTrue(confirm.isEnabled && confirm.isHittable, "Page confirmation unavailable for \(page)")
             tap(confirm)
             XCTAssertTrue(field.waitForNonExistence(timeout: 8), "Page panel remained open for \(page)")
