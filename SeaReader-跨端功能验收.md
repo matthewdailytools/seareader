@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 术语表快捷键和原文定位
+
+首次竖排网页接收 Ctrl+Shift+G 后没有打开术语表，改在 Activity 的 dispatchKeyEvent 中分派，限定含术语表的 EPUB 和非输入焦点。长按产生的重复事件不反复开关。搜索按 NFC 与折叠空白匹配术语和释义，保留书内原文。横排保留页内偏移，固定版优先用词条锚点，再用释义锚点。
+
+Android 15 手机、Android 14 平板模拟器运行 `python3 -B native/tests/verify_android_multilingual.py --device both --selected-text-find-only`，退出 0。中间一轮 TXT 原生选区菜单未派发查找，原断言复跑通过。两端 TXT、横排 EPUB、竖排 EPUB、PDF 查找与返回共 8／8。两种 EPUB 的原生选词释义、快捷键开关、多空格及分解韩文检索、跳转和返回共 4／4。
+
+`python3 -B native/tests/verify_android_multilingual.py --device both --fixed-epub-fragments-only` 退出 0。单页与连续滚动均从术语表进入第 2 页，230% 下检查右下目标色块可见、视口中心两轴大于 0.68，并返回原视口，共 4／4。另复验原书链接、目录和印刷页码。实测 APK 临时签名前 SHA-256 为 `4b5b7158873020964e8834eb673f4213449489f1910754164fedecd317429ed6`。键盘事件来自模拟器输入注入，实物外接键盘待验。
+
 ## 2026-12-17 WorkOS 同时发起四个授权后取消单端
 
 在 Chrome 切换到 SeaReader Staging，复核注册已开启、候补名单已关闭。应用标识末六位与本地一致。默认回调为 `https://seareader-staging.onlinefreetools.org/auth/callback`，另一个回调为 `https://localhost:8787/auth/callback`。未改动控制台设置。

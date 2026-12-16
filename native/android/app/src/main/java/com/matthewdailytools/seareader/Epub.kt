@@ -72,7 +72,8 @@ internal data class EpubFixedSheet(val path: String, val width: Double, val heig
     fun permitsSpread(landscape: Boolean): Boolean = allowsSpread && (!landscapeSpreadOnly || landscape)
 }
 
-internal data class EpubGlossaryEntry(val term: String, val definition: String, val page: Int, val offset: Int?)
+internal data class EpubGlossaryEntry(val term: String, val definition: String, val page: Int, val offset: Int?,
+                                      val fixedFragment: String? = null)
 
 internal enum class EpubReadingFlow(val property: String) {
     AUTO("auto"), PAGINATED("paginated"),
@@ -577,10 +578,12 @@ internal class Epub private constructor(
                     for ((term, definition, termId, definitionId) in definitions) {
                         val size = term.length + definition.length
                         if (glossaryCharacters + size > 1_048_576) break
-                        val offset = termId?.let(parsed.anchors::get) ?: definitionId?.let(parsed.anchors::get) ?: 0
+                        val anchor = termId?.takeIf(parsed.anchors::containsKey)
+                            ?: definitionId?.takeIf(parsed.anchors::containsKey)
+                        val offset = anchor?.let(parsed.anchors::getValue) ?: 0
                         val page = pageAt(offset)
-                        val local = (offset - offsets[page - base]).takeIf { !fixed && writing != EpubWriting.HORIZONTAL }
-                        glossary.add(EpubGlossaryEntry(term, definition, page, local))
+                        val local = (offset - offsets[page - base]).takeUnless { fixed }
+                        glossary.add(EpubGlossaryEntry(term, definition, page, local, anchor?.takeIf { fixed }))
                         glossaryCharacters += size
                     }
                 }

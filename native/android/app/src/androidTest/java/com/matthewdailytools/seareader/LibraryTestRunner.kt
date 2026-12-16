@@ -3611,9 +3611,16 @@ class LibraryTestRunner : Instrumentation() {
                     a[href='chapter-2.xhtml#ledger%20entry'] {
                         position:absolute;left:34px;top:640px;width:180px;height:30px;background:#e700b7;
                     }
-                    p[id='ledger entry'] {position:absolute;left:560px;top:785px;width:50px;height:55px;
+                    [id='ledger entry'] {position:absolute;left:560px;top:785px;width:50px;height:55px;
                         margin:0;overflow:hidden;background:#12c7b4;}
                 """.toByteArray()
+                fragmentLayout != null && path.endsWith("/chapter-2.xhtml") -> {
+                    val original = bytes.decodeToString()
+                    original.replace("""<p id="ledger entry">The precise ledger target.</p>""",
+                        """<section role="doc-glossary"><dl><dt id="ledger entry">Ledger sheet</dt>""" +
+                            "<dd>The precise ledger target.</dd></dl></section>")
+                        .also { check(it != original) }.encodeToByteArray()
+                }
                 fragmentLayout != null && path.endsWith("/nav.xhtml") -> {
                     val original = bytes.decodeToString()
                     original.replace("<a href=\"chapter-2.xhtml\">Chapter 2: The Tide Ledger</a>",
@@ -3754,6 +3761,12 @@ class LibraryTestRunner : Instrumentation() {
                     clickAccessibilityNode("2 · $chapter · Chapter 2: The Tide Ledger")
                 }
                 verifyJump("printed page label", open = ::openPrintedLabel)
+                verifyJump("glossary") {
+                    sendReaderShortcut(activity, KeyEvent.KEYCODE_G, shift = true, control = true)
+                    clickAccessibilityNode("Ledger sheet")
+                    waitForAccessibilityNode("The precise ledger target.") { it.isVisibleToUser }
+                    clickAccessibilityNode(activity.getString(R.string.annotation_jump))
+                }
                 if (fragmentLayout == ReaderLayout.SINGLE) {
                     verifyJump("contents", prepare = {
                         clickMultilingualControl(activity, R.string.reading_tools)
@@ -5816,17 +5829,26 @@ class LibraryTestRunner : Instrumentation() {
                         .let { chapter ->
                             if (marker != targetText) chapter else chapter.replace("</body>",
                                 "<section role=\"doc-glossary\"><dl><dt>$term</dt>" +
-                                    "<dd>Authored harbor definition.</dd></dl></section></body>")
+                                    "<dd>Authored harbor definition.</dd>" +
+                                    "<dt id=\"register\">Harbor Register</dt>" +
+                                    "<dd>한글 harbor records.</dd></dl></section></body>")
                         }.encodeToByteArray()
                 }
             }
             lateinit var book: Book
             lateinit var destination: Pair<Int, Int?>
+            lateinit var glossaryTarget: Pair<Int, Int?>
             var pdfPoint: PointF? = null
             withResumedTestBook("Selected Find $format QA.$extension", bytes, "OFF", ReaderLayout.SINGLE,
                 prepare = { library, imported ->
                     book = imported
                     NativeDocument.open(library.file(book), book).use { doc ->
+                        if (doc is Epub) {
+                            val entry = doc.glossary.single { it.term == "Harbor Register" }
+                            val start = doc.text(entry.page).indexOf(entry.term)
+                            check(start > 0 && entry.offset == start) { "Wrong glossary anchor for $entry at $start" }
+                            glossaryTarget = entry.page to start
+                        }
                         destination = if (format == "PDF") {
                             val file = checkNotNull(doc.pdfSource)
                             val hits = checkNotNull(AndroidPdfSearch.find(file, term, emptyMap(), targetContext.cacheDir)).hits
@@ -5897,6 +5919,36 @@ class LibraryTestRunner : Instrumentation() {
                         control(R.string.close)
                         check(multilingualFolio(activity, folio.first) == folio && position() == origin)
                         sendStatus(1, Bundle().apply { putString("stream", "\nSELECTED GLOSSARY PASS $format\n") })
+                        fun glossaryShortcut(inDialog: Boolean = false) =
+                            sendReaderShortcut(activity, KeyEvent.KEYCODE_G, shift = true, control = true,
+                                repeat = true, inDialog = inDialog)
+                        glossaryShortcut()
+                        resultRow("Harbor Register")
+                        glossaryShortcut(inDialog = true)
+                        check(multilingualFolio(activity, folio.first) == folio && position() == origin)
+                        glossaryShortcut()
+                        resultRow("Harbor Register")
+                        val filter = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                        fun filterBy(query: String) {
+                            check(filter.refresh() && filter.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query)
+                            }))
+                        }
+                        for (query in listOf("harbor   REGISTER", "\u1112\u1161\u11ab\u1100\u1173\u11af  harbor")) {
+                            filterBy("missing term")
+                            waitForAccessibilityNode(activity.getString(R.string.glossary_no_matches)) { it.isVisibleToUser }
+                            filterBy(query)
+                            resultRow("Harbor Register")
+                        }
+                        check(resultRow("Harbor Register").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                        waitForAccessibilityNode("한글 harbor records.") { it.isVisibleToUser }
+                        control(R.string.annotation_jump)
+                        waitForReaderView(activity, "$format glossary jump to $glossaryTarget") {
+                            Unit.takeIf { activity.hasWindowFocus() && position() == glossaryTarget }
+                        }
+                        clickMultilingualControl(activity, R.string.return_to_origin)
+                        check(multilingualFolio(activity, folio.first) == folio && position() == origin)
+                        sendStatus(1, Bundle().apply { putString("stream", "\nGLOSSARY SHORTCUT PASS $format\n") })
                     }
                     sendStatus(1, Bundle().apply {
                         putString("stream", "\nSELECTED TEXT FIND PASS $format literal=$term hit=$destination origin=$origin\n")
@@ -14288,8 +14340,10 @@ class LibraryTestRunner : Instrumentation() {
                 check(entries[2].definition == "A measurement of water depth.")
                 check(entries.all { it.page == 1 })
                 check(document.fixedSheets.isNotEmpty() == (variant == "-fixed"))
-                if (variant == "-vertical") {
-                    check(document.writing(1) == EpubWriting.RIGHT)
+                if (variant == "-fixed") {
+                    check(entries.map { it.fixedFragment } == listOf("tide-ledger", null, "sounding"))
+                } else {
+                    if (variant == "-vertical") check(document.writing(1) == EpubWriting.RIGHT)
                     check(document.text(1).startsWith("Tide Ledger", checkNotNull(entries[0].offset)))
                     check(document.text(1).startsWith("A measurement of water depth.", checkNotNull(entries[2].offset)))
                 }

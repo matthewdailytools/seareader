@@ -1113,6 +1113,11 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (importingPreview) return true
         val doc = document ?: return super.dispatchKeyEvent(event)
+        if (event.keyCode == KeyEvent.KEYCODE_G && event.hasModifiers(KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON) &&
+            hasWindowFocus() && currentFocus !is EditText && !opening && doc is Epub && doc.glossary.isNotEmpty()) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) showGlossary(doc)
+            return true
+        }
         if (event.keyCode == KeyEvent.KEYCODE_F3 && currentFocus !is EditText &&
             (event.hasNoModifiers() || event.hasModifiers(KeyEvent.META_SHIFT_ON)) &&
             readerFindControls?.isShown == true && hasWindowFocus()) {
@@ -7643,9 +7648,12 @@ class MainActivity : Activity() {
 
     private fun showGlossary(doc: Epub, selected: String = "") {
         if (document !== doc) return
+        val whitespace = Regex("[\\s\\p{Z}]+")
+        fun searchText(text: String) = Normalizer.normalize(text.trim().replace(whitespace, " "), Normalizer.Form.NFC)
         val query = selected.trim()
         if (query.isNotEmpty()) {
-            val exact = doc.glossary.singleOrNull { it.term.equals(query, ignoreCase = true) }
+            val key = searchText(query)
+            val exact = doc.glossary.singleOrNull { searchText(it.term).equals(key, ignoreCase = true) }
             if (exact != null) {
                 showGlossaryDefinition(exact) { jumpToGlossaryTerm(doc, exact) }
                 return
@@ -7657,14 +7665,17 @@ class MainActivity : Activity() {
             configureLiveSearchKeyboard()
         }
         val empty = label(getString(R.string.glossary_no_matches), 15).apply { visibility = View.GONE }
-        val matches = doc.glossary.toMutableList()
+        val fields = doc.glossary.map { searchText(it.term) to searchText(it.definition) }
+        val matches = mutableListOf<EpubGlossaryEntry>()
         val adapter = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1)
         val list = ListView(this).apply { this.adapter = adapter }
-        fun refresh(term: String) {
+        fun refresh(input: String) {
+            val term = searchText(input)
             matches.clear()
-            matches.addAll(doc.glossary.filter { entry ->
-                term.isEmpty() || entry.term.contains(term, ignoreCase = true) || entry.definition.contains(term, ignoreCase = true)
-            })
+            doc.glossary.filterIndexedTo(matches) { index, _ ->
+                val (name, definition) = fields[index]
+                term.isEmpty() || name.contains(term, ignoreCase = true) || definition.contains(term, ignoreCase = true)
+            }
             adapter.setNotifyOnChange(false)
             adapter.clear()
             adapter.addAll(matches.map { it.term })
@@ -7688,7 +7699,7 @@ class MainActivity : Activity() {
         }
         filter.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(value: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(value: CharSequence?, start: Int, before: Int, count: Int) = refresh(value.toString().trim())
+            override fun onTextChanged(value: CharSequence?, start: Int, before: Int, count: Int) = refresh(value.toString())
             override fun afterTextChanged(value: Editable?) {}
         })
         if (query.isEmpty()) refresh(query)
@@ -7697,6 +7708,7 @@ class MainActivity : Activity() {
             list.isFocusableInTouchMode = true
             list.requestFocus()
         }
+        dialog.setReaderListKeys(KeyEvent.KEYCODE_G)
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         dialog.show()
     }
@@ -7726,7 +7738,7 @@ class MainActivity : Activity() {
 
     private fun jumpToGlossaryTerm(doc: Epub, entry: EpubGlossaryEntry) {
         if (document !== doc) return
-        jumpToText(entry.page, entry.offset)
+        jumpToText(entry.page, entry.offset, fixedFragment = entry.fixedFragment)
     }
 
     private data class PrintedPageChoice(val title: String, val page: Int, val offset: Int? = null,
@@ -8170,24 +8182,28 @@ class MainActivity : Activity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = refreshRows()
         }
         refreshRows()
-        // Ctrl+Shift+D may be released after the dialog has taken focus.
+        dialog.setReaderListKeys(if (initialType == R.string.annotation_bookmarks) KeyEvent.KEYCODE_D else null)
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        dialog.show()
+    }
+
+    private fun AlertDialog.setReaderListKeys(toggleKey: Int?) {
+        // Opening shortcuts may be released after the dialog has taken focus.
         // Only a second press that started in this window should toggle it closed.
-        var bookmarkShortcutDown = false
-        dialog.setOnKeyListener { _, keyCode, event ->
+        var shortcutDown = false
+        setOnKeyListener { _, keyCode, event ->
             val escape = keyCode == KeyEvent.KEYCODE_ESCAPE && event.hasNoModifiers()
-            val shortcut = initialType == R.string.annotation_bookmarks && keyCode == KeyEvent.KEYCODE_D &&
+            val shortcut = keyCode == toggleKey &&
                 event.hasModifiers(KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON)
-            if (keyCode == KeyEvent.KEYCODE_D && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                bookmarkShortcutDown = shortcut
+            if (keyCode == toggleKey && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                shortcutDown = shortcut
             }
             if (event.action == KeyEvent.ACTION_UP) {
-                if ((escape || shortcut && bookmarkShortcutDown) && !event.isCanceled) dialog.dismiss()
-                if (keyCode == KeyEvent.KEYCODE_D) bookmarkShortcutDown = false
+                if ((escape || shortcut && shortcutDown) && !event.isCanceled) dismiss()
+                if (keyCode == toggleKey) shortcutDown = false
             }
             escape || shortcut
         }
-        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-        dialog.show()
     }
 
     private class AnnotationRow(val label: String, val kind: Int, fields: List<String>,

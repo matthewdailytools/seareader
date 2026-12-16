@@ -56,6 +56,8 @@ Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goa
 
 两个多语言验收脚本均可加 `--device both --continuous-source-sync-only` 复验 TXT 与横排 EPUB 的段内续读。测试从一行中间的原文位置开始，滚动后清除本机视口，再按原文位置重开。使用隔离书库，无需 WorkOS 账号。
 
+Android 阅读含术语表的 EPUB 时，可从「目录」进入术语表，或用外接键盘按 Ctrl+Shift+G 打开和关闭。词条与释义都可搜索，点选词条后选择前往原文。用 `python3 -B native/tests/verify_android_multilingual.py --device both --selected-text-find-only` 复验横排和竖排，将最后一项换成 `--fixed-epub-fragments-only` 可核对放大后的固定版式定位。
+
 使用 `--device both --chapter-reading-order-only` 可复验三章 EPUB。单页、双页分别按屏核对 208 个正文标记，翻回时逐屏比对。连续滚动检查只有一行的中间章和前后两章能否双向衔接。
 
 两个多语言脚本都支持 `--device both --directory-scroll-only`。用 52 章 TXT 验证目录能显示当前章节、再次打开时恢复上次浏览的章节，滚动目录不改变正文位置。Android 平板还会在停靠目录和窄窗弹窗之间切换。

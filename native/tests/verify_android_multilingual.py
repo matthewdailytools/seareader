@@ -2874,6 +2874,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 glossary = set(re.findall(r"^SELECTED GLOSSARY PASS (\S+)$", output, re.MULTILINE))
                 if glossary != {"EPUB", "VERTICAL"}:
                     raise RuntimeError(f"{key} did not verify selected glossary definitions in both EPUB layouts")
+                if set(re.findall(r"^GLOSSARY SHORTCUT PASS (\S+)$", output, re.MULTILINE)) != {"EPUB", "VERTICAL"}:
+                    raise RuntimeError(f"{key} did not verify glossary keyboard navigation in both EPUB layouts")
                 if not reader_interactions:
                     return
                 run(*adb, "shell", "pm", "clear", APP)
@@ -2924,6 +2926,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 output = instrument(adb, "-e", "multilingual_reader_mode", "fixed-epub-fragments")
                 if "PASS: fixed EPUB links, contents and printed pages reveal the authored destination" not in output:
                     raise RuntimeError(f"{key} did not verify fixed EPUB fragment positioning")
+                for layout in ("SINGLE", "CONTINUOUS"):
+                    if not re.search(rf"^FIXED FRAGMENT {layout} glossary page=2 zoom=230% .* focused=true$", output, re.MULTILINE):
+                        raise RuntimeError(f"{key} did not reveal the glossary target in {layout}")
                 return
             if fixed_epub_selection_note_only:
                 pids = []
