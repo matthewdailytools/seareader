@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Apple 临时模拟器启动与回收
+
+多语言、WorkOS 等验收脚本共用的 `booted_simulator` 为每次等待系统启动设置 300 秒上限。第一次等待超时只重启本轮创建的设备，第二次超时则报错。退出时仍关机、删除本轮模拟器和对应主机日志并还原信号处理器。
+
+在 `scripts/with-scratch.sh` 内模拟正常启动、超时一次后成功、连续两次超时三种结果，按调用顺序断言每次启动、关机和最后一次删除。三种路径的临时日志已清除，SIGTERM 处理器已恢复。另经 iOS 18.1 的 iPhone 与 iPad 实测正常启动和销毁。
+
 ## 2026-12-17 WorkOS 设备撤销与 EPUB 原书访问
 
 `scripts/with-scratch.sh node website/workflow.mjs check` 通过 30／30，无跳过，Wrangler HTTP 冒烟与部署预演通过。新增回归使用模拟 WorkOS 身份和四个不同的设备会话。原书接口在本地 Workers 运行时访问临时 R2，与授权及同步接口共用临时 D1。读取 `native/tests/FormatFeed/epub-exchange/` 下的 en.epub 与 iOS、Android 导出记录，核对各自 bookId 与原书 SHA-256。

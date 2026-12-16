@@ -2053,8 +2053,17 @@ def booted_simulator(name, device_type, runtime):
 
     handlers = {signum: signal.signal(signum, interrupt) for signum in (signal.SIGTERM, signal.SIGHUP)}
     try:
-        sim("boot", device)
-        sim("bootstatus", device, "-b")
+        for attempt in range(2):
+            sim("boot", device)
+            try:
+                subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], check=True,
+                               stdout=subprocess.PIPE, timeout=300)
+                break
+            except subprocess.TimeoutExpired as error:
+                if attempt:
+                    raise RuntimeError(f"Simulator {device} did not finish startup after restart") from error
+                print(f"Simulator {device} startup timed out; restarting this test device", flush=True)
+                sim("shutdown", device)
         yield device
     finally:
         try:
