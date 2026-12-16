@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 15 当前 AAB 在 16 KB 模拟器上覆盖安装
+
+运行 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/2690daf9975a-d129dab5c8b5/SeaReader-Android-unsigned.aab --upgrade-from release/android/19a50ebb7c76-7c60363664ee/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations`。SDK 管理器曾报镜像压缩包错误，改按官方镜像清单校验 arm64-v8a-ps16k-35_r05.zip（1778788352 字节，SHA-1 9d834fe640beff22d25025a8028b98ab4366be4d），按清单包名安装在临时 SDK。模拟器实测 PAGE_SIZE 16384。首轮旧 APK 准备时日文 14／14 页未读到末段，未安装新包。增加失败截图参数完整重跑，退出 0，期间日文笔记一次 UIAutomator 根节点为空，后续取得节点并通过原断言。
+
+临时签名拆分包 base、arm64、xxhdpi 均验证签名与 16 KB ZIP 对齐。Big5 TXT、日文 EPUB、阿拉伯文 TXT 末页保持 15、14、18，末句一致，旧书签和搜索笔记分别回到第 1 页，预置会话与批注恢复。未覆盖商店实际分发。
+
 ## 2026-12-16 Android 16 KB 回退版本的升级基线
 
 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/19a50ebb7c76-7c60363664ee/SeaReader-Android-unsigned.aab --upgrade-from release/android/d77941b00d82-6136ed0cab23/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations` 退出 0。Android 15 模拟器运行时页大小 16384，bundletool 1.17.2 生成的三份拆分 APK 逐份校验签名与 16 KB ZIP 对齐。预置会话和批注恢复，繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 保持第 15、14、18 页末段，书签和搜索笔记均可跳回第 1 页。该轮验证的是 7c60363664ee 回退 AAB。
