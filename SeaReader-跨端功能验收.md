@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 本机 WorkOS 预览与四端授权逆序取消
+
+通过 `scripts/with-scratch.sh node website/workflow.mjs preview` 使用本机临时数据库。简体中文、英语、日语账户页均为 200，注册开放，WorkOS 可用，旧邮件验证码关闭。网页和四个原生授权地址均指向本地配置对应的 WorkOS 应用，使用 AuthKit、S256 和 `https://localhost:8787/auth/callback`，五个 state 互不相同。
+
+按 iOS、Android、Windows、macOS 发起四个独立请求，每个有效期 600 秒，浏览器入口 302，授权前兑换为 202。分别保留四个浏览器的独立 Cookie，逆序模拟取消，均为 303，取消后各自兑换均为 410。开始及结束时匿名身份均为 401。检查范围为本地 HTTPS 接口，未跟随外部跳转或提交真实身份。测试后已停止预览，8787 端口释放。
+
 ## 2026-12-17 iOS 云端书架更新后的设备候选与同步路径复验
 
 `python3 -B native/tests/verify_apple_workos.py --original-download` 在 iOS 18.1 英文 iPhone SE 三代和日文 iPad Pro 11 英寸 M4 模拟器通过。沿用先同步再下载的路径，取消一本同名书，确认下载另一本，移除云端原书，打开本机副本，重传后续读到第二章。使用预置会话和本地回环服务。
