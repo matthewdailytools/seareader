@@ -4,6 +4,16 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 候选分包与 16 KB 系统升级
+
+`python3 -B native/android/check.py --package-release` 产出 `release/android/4b5b71588730-f7c786f4673a`。Release lint、APK 与 AAB 的 SHA-256 和 ZIP 完整性、各四个原生库的 16 KB ELF 对齐、APK 的 16 KB ZIP 对齐通过。最低 API 26，目标 API 35。`python3 -B native/tests/verify_android_multilingual.py --device phone --apk release/android/4b5b71588730-f7c786f4673a/SeaReader-Android-unsigned.apk --native-only` 退出 0，含 EPUB 术语表的横排、竖排和固定页解析。
+
+bundletool 1.17.2 配合 `python3 -B native/tests/verify_android_multilingual.py --device both --bundle release/android/4b5b71588730-f7c786f4673a/SeaReader-Android-unsigned.aab --study-cards-only` 验证临时签名分包。Android 15 手机和 Android 14 平板各安装三份已验证签名和 ZIP 对齐的分包，竖排和固定版 EPUB 共 4／4。复习三张学习卡片，跳到第 2 页并返回第 1 页。
+
+`python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/4b5b71588730-f7c786f4673a/SeaReader-Android-unsigned.aab --upgrade-from release/android/87b2a168467b-a53217bf25e6/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations` 退出 0。Android 15 模拟器实测页大小 16384。ADB 增量安装受限后自动以流式安装成功，三份新分包完成覆盖。预置测试会话、批注恢复，Big5 TXT 15／15、日文竖排 EPUB 14／14、阿拉伯文 RTL TXT 18／18，均保留末页、结尾文字和第 1 页的书签及笔记跳转。模拟器偶尔返回空界面树，重读成功。未使用真实 WorkOS 身份。
+
+单独核对并移除本轮未通过竖排测试的中间包，释放 211,839,219 字节。新包通过完整性检查后，经 `python3 -B scripts/with-scratch.py --cleanup` 预览并加 `--apply` 清除已被替代的 81f58e8e4d4f 候选。当前版、上个已验版本和八份固定包保留。
+
 ## 2026-12-17 Android 术语表快捷键和原文定位
 
 首次竖排网页接收 Ctrl+Shift+G 后没有打开术语表，改在 Activity 的 dispatchKeyEvent 中分派，限定含术语表的 EPUB 和非输入焦点。长按产生的重复事件不反复开关。搜索按 NFC 与折叠空白匹配术语和释义，保留书内原文。横排保留页内偏移，固定版优先用词条锚点，再用释义锚点。
