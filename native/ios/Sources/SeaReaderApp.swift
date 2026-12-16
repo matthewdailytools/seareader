@@ -337,9 +337,12 @@ private struct MobileShelf: View {
         }
     }
 
+    private var shelfSearch: MobileShelfSearch { MobileShelfSearch(search) }
+
     private var filteredBooks: [MobileBook] {
         let format = shelfFormat
-        let matching = shelfBooks.filter { (format == nil || $0.format == format) && $0.matchesShelfSearch(search) }
+        let filter = shelfSearch
+        let matching = shelfBooks.filter { (format == nil || $0.format == format) && filter.matches($0) }
         if shelfFilter == .series { return matching }
         let sort = activeShelfSort.wrappedValue
         return sort == .manual ? library.manuallyOrdered(matching, shelf: orderKey) : sort.apply(matching)
@@ -712,7 +715,7 @@ private struct MobileShelf: View {
             libraryBookAtTop = nil
             shelfSelection = nil
         }
-        .onChange(of: search) { libraryBookAtTop = nil }
+        .onChange(of: shelfSearch) { libraryBookAtTop = nil }
         .task { restoreShelfSession() }
         .sheet(item: $finishDateBook) { book in
             NavigationStack {
@@ -782,8 +785,7 @@ private struct MobileShelf: View {
     // Search the whole library without disturbing the Library tab's collection, query or scroll position.
     private func homeBookList(_ mode: HomeList) -> some View {
         let searching = mode == .search
-        let term = homeQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        let books = searching ? sorted.filter { $0.matchesShelfSearch(term) } : continuingBooks
+        let books = searching ? sorted.filter(MobileShelfSearch(homeQuery).matches) : continuingBooks
         let list = List(books) { book in
             Button {
                 homeListSelection = book
@@ -1251,7 +1253,7 @@ private struct MobileShelf: View {
             ScrollViewReader { scroll in
                 ScrollView {
                     bookshelf(books, tab: 1,
-                              isFiltered: shelfFilter != .all || shelfFormat != nil || !search.isEmpty,
+                              isFiltered: shelfFilter != .all || shelfFormat != nil || !shelfSearch.isEmpty,
                               showArrivals: shelfFilter == .all, rows: shelfRows,
                               showsBookActions: true).padding(20)
                 }
@@ -1482,13 +1484,13 @@ private struct MobileShelf: View {
         let groups = shelfFormat.map { format in
             MobileSeries.groups(library.books.filter { $0.format == format })
         } ?? seriesGroups
-        return groups.filter { $0.matchesShelfSearch(search) }
+        return groups.filter(shelfSearch.matches)
     }
 
     private func seriesOverview(_ matching: [MobileSeries]) -> some View {
         LazyVStack(spacing: 0) {
             if matching.isEmpty {
-                let isFiltered = !search.isEmpty || shelfFormat != nil
+                let isFiltered = !shelfSearch.isEmpty || shelfFormat != nil
                 ContentUnavailableView(LocalizedStringKey(isFiltered ? "没有匹配的系列" : "暂无系列"),
                                        systemImage: "books.vertical")
             }
@@ -8388,8 +8390,7 @@ private struct MobileCollectionMembersView: View {
     }
 
     private var matchingBooks: [MobileBook] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return orderedBooks.filter { $0.matchesShelfSearch(term) }
+        orderedBooks.filter(MobileShelfSearch(query).matches)
     }
 
     var body: some View {

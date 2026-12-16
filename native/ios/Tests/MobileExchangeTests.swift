@@ -30,13 +30,20 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(saved.title, "Desktop title")
         XCTAssertEqual(saved.author, "Desktop author")
         XCTAssertEqual(saved.originalTitle, book.title)
-        XCTAssertTrue(saved.matchesShelfSearch("oRiGiNaL"))
-        XCTAssertTrue(saved.matchesShelfSearch("desktop title"))
-        XCTAssertTrue(saved.matchesShelfSearch("desktop author"))
-        XCTAssertFalse(saved.matchesShelfSearch("unrelated"))
+        XCTAssertTrue(MobileShelfSearch("oRiGiNaL").matches(saved))
+        XCTAssertTrue(MobileShelfSearch("desktop title").matches(saved))
+        XCTAssertTrue(MobileShelfSearch("desktop author").matches(saved))
+        XCTAssertFalse(MobileShelfSearch("unrelated").matches(saved))
         var accented = saved
         accented.originalTitle = "Café"
-        XCTAssertTrue(accented.matchesShelfSearch("CAFE"))
+        XCTAssertTrue(MobileShelfSearch("CAFE").matches(accented))
+        for query in ["\u{3000}oRiGiNaL  ", "  desktop title\n", "\tDesktop author\u{00a0}"] {
+            XCTAssertTrue(MobileShelfSearch(query).matches(saved))
+        }
+        XCTAssertTrue(MobileShelfSearch(" CAFE ").matches(accented))
+        XCTAssertFalse(MobileShelfSearch("desktop  title").matches(saved))
+        XCTAssertTrue(MobileShelfSearch("\u{3000} \t\n").isEmpty)
+        XCTAssertTrue(MobileShelfSearch("\u{3000} \t\n").matches(saved))
         XCTAssertNil(saved.opened)
         XCTAssertEqual(try Data(contentsOf: library.url(for: saved)), bytes)
         let exported = try WindowsReadingData.decode(MobileExchange.makeExport(books: [saved], directory: directory).data)

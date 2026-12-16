@@ -1996,9 +1996,14 @@ final class MobileLibraryTests: XCTestCase {
         }
         check(store.books)
         let series = MobileSeries(id: "accented", name: "Café Stories", books: store.books)
-        XCTAssertTrue(series.matchesShelfSearch("CAFE"))
-        XCTAssertTrue(series.matchesShelfSearch("harbor author"))
-        XCTAssertFalse(series.matchesShelfSearch("unrelated"))
+        XCTAssertTrue(MobileShelfSearch("CAFE").matches(series))
+        XCTAssertTrue(MobileShelfSearch("harbor author").matches(series))
+        XCTAssertFalse(MobileShelfSearch("unrelated").matches(series))
+        XCTAssertTrue(MobileShelfSearch("  cafe stories\u{3000}").matches(series))
+        XCTAssertTrue(MobileShelfSearch(" \tHarbor author ").matches(series))
+        XCTAssertEqual(MobileShelfSearch("\u{00a0}시리즈 "), MobileShelfSearch("시리즈"))
+        XCTAssertEqual(store.books.filter(MobileShelfSearch("  \n").matches).map(\.id), store.books.map(\.id))
+        XCTAssertFalse(MobileShelfSearch("  か ").matches(MobileSeries(id: "kana", name: "が", books: [])))
         let legacy = store.books.map {
             var book = $0
             book.series = nil

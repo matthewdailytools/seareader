@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 LIB-02 iOS 书库和系列搜索的首尾空白
+
+对照 Windows 的 `FilterLibrary`、macOS 的 `matchingSeries` 与 `filteredBooks`、移动原型的 `searchBooks`。在 iPhone 16 Pro 模拟器 18.1 上，用旧版 Release 可执行文件 `34856017b066a4dcf422d258ae3bfb2c550855d2a7e28effb862a6eb22b35474` 和加强后的输入检查复现。系列页输入 ` h `，输入框值正确，48 个 Harbor 系列却都没有出现。原生测试在 `Padding must not hide matching series` 失败。
+
+将首页、书库、系列与自定义书架成员搜索统一为同一匹配规则。仅对匹配词去掉首尾空白，保留搜索框与恢复记录里的原始输入。只增减首尾空白不会重置书库顶部书籍。使用 `native/ios/check.sh -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileExchangeTests/testBookMetadataExchangesWithoutReadingPosition -only-testing:SeaReaderTests/MobileLibraryTests/testSeriesGroupsOrderAndBackfillsExistingEPUBs` 在同型号、同系统隔离模拟器通过 2／2，覆盖全角空格、不换行空格、换行、仅空白、词内双空格、原书名、作者、重音字符和日文清浊音区分。
+
 ## 2026-12-17 Android 8.0 云端原书提示修订后覆盖升级
 
 <a id="api26-upload-recovery-upgrade"></a>

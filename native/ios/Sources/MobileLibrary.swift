@@ -252,12 +252,6 @@ struct MobileBook: Codable, Identifiable, Hashable {
     var comicReadingProgress: MobileComicProgress?
     var textScrollProgress: MobileTextScrollProgress?
 
-    func matchesShelfSearch(_ query: String) -> Bool {
-        query.isEmpty || title.localizedStandardContains(query) ||
-            author.localizedStandardContains(query) ||
-            originalTitle?.localizedStandardContains(query) == true
-    }
-
     var arrivalExpires: Date { imported.addingTimeInterval(86_400) }
 
     func isNewArrival(at date: Date) -> Bool { imported <= date && date < arrivalExpires }
@@ -317,15 +311,31 @@ enum MobileShelfFocusTarget: Hashable {
     }
 }
 
+// Keep the search field and restoration text intact. Only the matching term is trimmed.
+struct MobileShelfSearch: Equatable {
+    private let term: String
+
+    init(_ input: String) {
+        term = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var isEmpty: Bool { term.isEmpty }
+
+    func matches(_ book: MobileBook) -> Bool {
+        isEmpty || book.title.localizedStandardContains(term) ||
+            book.author.localizedStandardContains(term) ||
+            book.originalTitle?.localizedStandardContains(term) == true
+    }
+
+    func matches(_ series: MobileSeries) -> Bool {
+        isEmpty || series.name.localizedStandardContains(term) || series.books.contains(where: matches)
+    }
+}
+
 struct MobileSeries: Identifiable {
     let id: String
     let name: String
     let books: [MobileBook]
-
-    func matchesShelfSearch(_ query: String) -> Bool {
-        query.isEmpty || name.localizedStandardContains(query) ||
-            books.contains { $0.matchesShelfSearch(query) }
-    }
 
     var authors: String {
         Set(books.map(\.author).filter { !$0.isEmpty }).sorted().joined(separator: "、")
