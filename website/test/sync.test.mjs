@@ -326,6 +326,41 @@ test("explicitly re-adding a book starts fresh and rejects edits prepared before
   assert.equal((await ORIGINALS.list()).objects.length, 1, "the earlier queued file is reclaimed before re-upload");
 });
 
+test("mobile upload distinguishes quota from a concurrent transfer and retries at the exact limit", async (t) => {
+  const { DB, ORIGINALS, laptop, tablet } = await fixture(t);
+  await laptop.push(book("add-book"), progress("save-position", 0, 4), bookmark("save-bookmark"));
+  const before = await laptop.snapshot();
+  // Reserve space as in-flight uploads without writing 250 MiB of test files.
+  const reserve = (id, key, size) => DB.prepare(`INSERT INTO sync_originals
+    (account_id, book_id, object_key, size, state, started_at) VALUES ('reader', ?, ?, ?, 'uploading', ?)`)
+    .bind(id, key, size, Date.now());
+  await DB.batch(Array.from({ length: 10 }, (_, i) =>
+    reserve("txt:" + sha256(String(i)), "pending-" + i, 25 * 1024 * 1024)));
+  const upload = () => tablet.call(originalPath, {
+    method: "PUT", headers: { "Content-Length": String(fixtureBook.length) }, body: fixtureBook,
+  });
+  async function rejected(error) {
+    const response = await upload();
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { error });
+    assert.deepEqual(await laptop.snapshot(), before);
+    assert.deepEqual((await ORIGINALS.list()).objects, []);
+  }
+  await rejected("quota_exceeded");
+  await DB.prepare("UPDATE sync_originals SET size = size - ? WHERE object_key = 'pending-0'")
+    .bind(fixtureBook.length).run();
+  await reserve(bookId, "same-book", fixtureBook.length).run();
+  await rejected("upload_in_progress");
+  await DB.prepare("DELETE FROM sync_originals WHERE object_key = 'same-book'").run();
+  const response = await upload();
+  assert.equal(response.status, 200);
+  const { book: uploaded } = await response.json();
+  assert.equal(uploaded.hasOriginal, true);
+  assert.deepEqual(await laptop.snapshot(), { ...before, books: [uploaded], cursor: before.cursor + 1 });
+  assert.deepEqual(Buffer.from(await (await laptop.call(originalPath)).arrayBuffer()), fixtureBook);
+  assert.equal((await ORIGINALS.list()).objects.length, 1);
+});
+
 test("originals are private, checked against the book hash and deleted for both devices", async (t) => {
   const { DB, ORIGINALS, laptop, tablet, other } = await fixture(t);
   const [initial] = await laptop.push(book("add-book"));

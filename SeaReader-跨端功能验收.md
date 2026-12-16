@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 原书上传空间不足与并发传输的服务端验收
+
+`scripts/with-scratch.sh node website/workflow.mjs check` 通过 31／31，Wrangler HTTP 冒烟与部署预演通过。用本地 Miniflare 的 D1 预留十笔 25 MiB 上传，避免创建大体积文件。另一设备上传同一账号的目标书，先收到 409 `quota_exceeded`，释放等量空间并预留目标书后收到 409 `upload_in_progress`。两次拒绝后另一设备读取的完整快照未变，R2 无对象。释放目标书预留后再次上传，账号恰好达到 250 MiB，另一设备只收到一次书目变化，进度与书签不变，下载字节一致。未部署。
+
 ## 2026-12-17 iOS 26.4 首次同步前浏览与下载复验
 
 `python3 -B native/tests/verify_apple_workos.py --browse-original --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 退出 0。英文 iPhone SE 三代和日文 iPad Pro 11 英寸 M4 模拟器均通过，使用预置会话和回环服务。先刷新空书架，再刷新两本同名书，核对进度与书签。取消第一本下载并选取第二本，移除云端原书后仍可打开本机副本，重传后续读到第二章。两端都只保存了选中版本的基准，游标为 0。退出后本轮临时模拟器及构建目录均已回收。
