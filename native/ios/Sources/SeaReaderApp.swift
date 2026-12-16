@@ -8368,6 +8368,12 @@ private struct MobileCollectionsView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var draft: CollectionNameDraft?
     @State private var pendingRemoval: MobileCollection?
+    @State private var failedRemoval: MobileCollection?
+
+    private func remove(_ shelf: MobileCollection) {
+        do { try library.removeCollection(shelf.id) }
+        catch { failedRemoval = shelf }
+    }
 
     var body: some View {
         NavigationStack {
@@ -8382,6 +8388,7 @@ private struct MobileCollectionsView: View {
                                 Text(shelf.name)
                             }
                         }
+                        .accessibilityIdentifier("rename-shelf-\(shelf.id.uuidString)")
                         NavigationLink {
                             MobileCollectionMembersView(shelf: shelf)
                         } label: {
@@ -8407,9 +8414,17 @@ private struct MobileCollectionsView: View {
             .confirmationDialog("删除书架", isPresented: Binding(
                 get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
             ), titleVisibility: .visible, presenting: pendingRemoval) { shelf in
-                Button("删除「\(shelf.name)」", role: .destructive) { library.removeCollection(shelf.id) }
+                Button("删除「\(shelf.name)」", role: .destructive) { remove(shelf) }
             } message: { _ in
                 Text("书籍会保留在书库中。")
+            }
+            .alert("无法删除书架", isPresented: Binding(
+                get: { failedRemoval != nil }, set: { if !$0 { failedRemoval = nil } }
+            ), presenting: failedRemoval) { shelf in
+                Button("取消", role: .cancel) {}
+                Button("重试", role: .destructive) { remove(shelf) }
+            } message: { shelf in
+                Text("未能删除「\(shelf.name)」。书架和书籍均已保留。")
             }
         }
     }

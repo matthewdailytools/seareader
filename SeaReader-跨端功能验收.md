@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 LIB-02b iPhone 和 iPad 管理页重命名与删除失败恢复
+
+iOS 的书架删除现在把写入失败传回管理页，在当前页面显示书架名和重试、取消按钮。书库保存仍为原子写入，只有写入成功才更新书架和手工顺序。简中、英文、日文资源均通过 `plutil -lint`。
+
+`python3 -B native/tests/verify_apple_multilingual.py --manage-shelf-only --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 对应的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 流程通过。本次运行还指定了 26.4，其结果单列。两台 18.1 模拟器实装 Release 可执行文件均为 `978bd83040b6eccb5bcf786aa9ce5d76e09bc9146887e42959c8f9d28b749e13`。
+
+从含 ko、en 的 Port 进入管理页，新建空架 Port II。把当前书架改成同名时原名称与草稿均保留，补字改为 Port III，核对原 ID、成员、手工顺序及书架标题。iPhone 左滑操作首次测试时只在单元格内查找按钮，界面层级显示删除按钮与单元格同级。修订查找范围并核对行中心偏差不超过 2 点。iPad 使用行内删除按钮。两端在确认时用临时目录挡住测试索引，核对管理页失败提示包含 Port III，恢复原文件后点重试。返回全部书籍可见 zh-hans，终止重开后只剩 Port II 空架，原书架排序清除，三份原书内容逐字节不变。
+
 ## 2026-12-17 Android 书架管理修订后的候选包
 
 `python3 -B native/android/check.py --package-release` 完成 Release lint 和系统分享入口检查，生成 [APK 与 AAB](#mobile-sync-packages-dec14)。APK 摘要与第一轮管理书架专项实装前的构建一致。两包的 SHA-256 清单、压缩完整性、各四个原生库的 16 KB ELF 对齐及 APK 的 16 KB ZIP 对齐通过。另复核回退候选及两套设备样书的 12 和 17 个文件摘要。清理预览后执行 `python3 -B scripts/with-scratch.py --cleanup --apply`，清除约 202 MiB 的过期候选 `a1514ac4b7df-a2b71fe1d9da`，保留回退版 `6e6d9c38ae62-1171a6bb12cb` 及八份固定候选。

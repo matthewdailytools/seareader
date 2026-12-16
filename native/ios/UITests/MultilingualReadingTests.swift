@@ -19,6 +19,136 @@ final class MultilingualReadingTests: XCTestCase {
         checkShelfGrid(accessibilitySize: true)
     }
 
+    func testManageActiveShelfAndRetryDeletion() throws {
+        continueAfterFailure = false
+        struct Snapshot: Decodable {
+            struct Book: Decodable { let id: String; let title: String; let filename: String }
+            struct Shelf: Decodable, Equatable { let id: UUID; let name: String; let bookIDs: Set<String> }
+            let books: [Book]
+            let collections: [Shelf]
+            let manualOrder: [String: [String]]?
+        }
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
+        app.launch()
+        func tap(_ control: XCUIElement, line: UInt = #line) {
+            XCTAssertTrue(control.waitForExistence(timeout: 10), app.debugDescription, line: line)
+            control.tap()
+        }
+        func button(_ title: String) -> XCUIElement { app.buttons[title].firstMatch }
+        func choose(_ title: String) {
+            if button(title).isHittable { tap(button(title)) }
+            else {
+                tap(button("library-shelf-filter"))
+                tap(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title)).firstMatch)
+            }
+        }
+        func book(_ title: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title + "、")).firstMatch
+        }
+        tap(button("书库"))
+        let root = try requestShelfDirectory("files")
+        let index = root.appendingPathComponent("library.json")
+        func snapshot() throws -> Snapshot {
+            try JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: index))
+        }
+        let original = try snapshot()
+        let shelf = try XCTUnwrap(original.collections.first)
+        let key = "collection:" + shelf.id.uuidString
+        let order = try ["ko", "en"].map { title in try XCTUnwrap(original.books.first { $0.title == title }?.id) }
+        XCTAssertEqual(original.manualOrder?[key], order)
+        let originals = try original.books.map { try Data(contentsOf: root.appendingPathComponent($0.filename)) }
+        choose("Port")
+        XCTAssertTrue(app.navigationBars["Port"].waitForExistence(timeout: 8))
+        XCTAssertTrue(book("ko").exists)
+        XCTAssertFalse(book("zh-hans").exists)
+        choose("管理书架")
+        let manager = app.navigationBars["管理书架"]
+        let rename = button("rename-shelf-" + shelf.id.uuidString)
+        let name = app.textFields["书架名称"].firstMatch
+        tap(button("新建书架"))
+        tap(name)
+        name.typeText("Port II")
+        tap(app.navigationBars["新建书架"].buttons["保存"].firstMatch)
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+        let empty = try XCTUnwrap(snapshot().collections.first { $0.name == "Port II" })
+        XCTAssertTrue(empty.bookIDs.isEmpty)
+        tap(rename)
+        tap(name)
+        XCTAssertEqual(name.value as? String, "Port")
+        name.typeText(" II")
+        let save = app.navigationBars["重命名书架"].buttons["保存"].firstMatch
+        tap(save)
+        XCTAssertTrue(app.staticTexts["书架名称已存在。"].waitForExistence(timeout: 5))
+        XCTAssertEqual(name.value as? String, "Port II")
+        XCTAssertTrue(try snapshot().collections.contains(shelf))
+        name.typeText("I")
+        tap(save)
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+        let renamed = try snapshot()
+        XCTAssertEqual(renamed.collections.first { $0.id == shelf.id }?.name, "Port III")
+        XCTAssertEqual(renamed.collections.first { $0.id == shelf.id }?.bookIDs, Set(order))
+        XCTAssertEqual(renamed.manualOrder?[key], order)
+        tap(manager.buttons["完成"].firstMatch)
+        XCTAssertTrue(app.navigationBars["Port III"].waitForExistence(timeout: 8))
+        XCTAssertTrue(book("en").exists)
+        XCTAssertFalse(book("zh-hans").exists)
+
+        choose("管理书架")
+        XCTAssertTrue(rename.waitForExistence(timeout: 8))
+        let row = app.cells.containing(.button, identifier: "rename-shelf-" + shelf.id.uuidString).firstMatch
+        let inlineDelete = row.buttons["删除"].firstMatch
+        if inlineDelete.isHittable {
+            tap(inlineDelete)
+        } else {
+            // UIKit presents the swipe action alongside the cell, outside its descendants.
+            row.swipeLeft()
+            let swipeDelete = button("删除")
+            XCTAssertTrue(swipeDelete.waitForExistence(timeout: 5))
+            XCTAssertEqual(swipeDelete.frame.midY, row.frame.midY, accuracy: 2)
+            tap(swipeDelete)
+        }
+        let confirm = button("删除「Port III」")
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        let files = FileManager.default
+        let backup = root.appendingPathComponent("before-deletion.json")
+        let before = try Data(contentsOf: index)
+        try files.moveItem(at: index, to: backup)
+        var blocked = true
+        defer {
+            if blocked {
+                try? files.removeItem(at: index)
+                try? files.moveItem(at: backup, to: index)
+            }
+        }
+        try files.createDirectory(at: index, withIntermediateDirectories: false)
+        tap(confirm)
+        let failure = app.alerts["无法删除书架"].firstMatch
+        XCTAssertTrue(failure.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(failure.staticTexts["未能删除「Port III」。书架和书籍均已保留。"].exists)
+        XCTAssertEqual(try Data(contentsOf: backup), before)
+        try files.removeItem(at: index)
+        try files.moveItem(at: backup, to: index)
+        blocked = false
+        tap(failure.buttons["重试"].firstMatch)
+        XCTAssertTrue(failure.waitForNonExistence(timeout: 5))
+        tap(manager.buttons["完成"].firstMatch)
+        XCTAssertTrue(app.navigationBars["书库"].waitForExistence(timeout: 8))
+        XCTAssertTrue(book("zh-hans").waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        tap(button("书库"))
+        let final = try snapshot()
+        XCTAssertEqual(final.collections, [empty])
+        XCTAssertNil(final.manualOrder?[key])
+        XCTAssertEqual(Set(final.books.map(\.id)), Set(original.books.map(\.id)))
+        for (i, item) in original.books.enumerated() {
+            XCTAssertTrue(book(item.title).exists)
+            XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(item.filename)), originals[i])
+        }
+        print("APPLE_MULTILINGUAL_SHELF_MANAGEMENT_PASS")
+    }
+
     func testOrganizeSelectedShelfBooks() throws {
         continueAfterFailure = false
         struct Snapshot: Decodable {

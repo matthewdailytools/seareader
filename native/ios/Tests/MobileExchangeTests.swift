@@ -1440,7 +1440,7 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(MobileLibrary(directory: path).collections.first?.bookIDs, [])
         try restored.updateCollectionMembers(shelf.id, adding: [pdfBook.id, txtBook.id], removing: [])
         XCTAssertEqual(MobileLibrary(directory: path).collections.first?.bookIDs, [pdfBook.id, txtBook.id])
-        restored.removeCollection(shelf.id)
+        try restored.removeCollection(shelf.id)
         XCTAssertNil(restored.manualOrder[shelf.orderKey])
         XCTAssertEqual(MobileLibrary(directory: path).collections.map(\.name), ["空书架"])
         XCTAssertEqual(restored.books.count, 2)

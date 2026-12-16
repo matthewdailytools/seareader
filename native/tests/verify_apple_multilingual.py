@@ -1271,12 +1271,20 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
     elif geometry_mode or mode in ("home-resume", "shelf-arrival-expiry", "continuous-source-sync", "bookmark-previews", "chapter-reading-order",
-                 "progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
+                 "progress-scrubber", "batch-shelf", "manage-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "pdf-find-step", "epub-find-step", "vertical-find-rotation", "vertical-finish", "epub-printed-find",
                  "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry",
                                home_resume=mode == "home-resume", saved_excerpts=mode == "selection-copy")
+        if mode == "manage-shelf":
+            index = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader/library.json"
+            snapshot = json.loads(index.read_text())
+            shelf_id = str(uuid.uuid4()).upper()
+            members = [snapshot["books"][i]["id"] for i in (1, 0)]
+            snapshot["collections"].append(dict(id=shelf_id, name="Port", bookIDs=members))
+            snapshot["manualOrder"] = {"collection:" + shelf_id: members}
+            index.write_text(json.dumps(snapshot))
     else:
         import_samples(device, app, samples)
         print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
@@ -1344,7 +1352,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                         sourcePosition=dict(chapter=0 if txt else 2, offset=1963 if txt else 563))
         index.write_text(json.dumps(library, ensure_ascii=False))
     shelf_exchange = None
-    if mode in ("book-details", "batch-shelf", "bookmark-previews", "study-cards", "selection-note-retry", "direct-selection-note", "authored-vertical-note",
+    if mode in ("book-details", "batch-shelf", "manage-shelf", "bookmark-previews", "study-cards", "selection-note-retry", "direct-selection-note", "authored-vertical-note",
                 "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note", "fixed-svg-note",
                 "fixed-svg-accessibility", "fixed-epub-selection", "shelf-arrival-expiry", "continuous-source-sync",
                 "vertical-find-rotation", "vertical-finish"):
@@ -1448,6 +1456,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "authored-vertical-note": "testAuthoredVerticalScrollNote",
         "book-details": "testBookDetailsRetainDraftAfterWriteFailure",
         "batch-shelf": "testOrganizeSelectedShelfBooks",
+        "manage-shelf": "testManageActiveShelfAndRetryDeletion",
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
@@ -1821,6 +1830,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if "APPLE_MULTILINGUAL_FIND_CONTINUITY_PASS" not in output:
             raise RuntimeError(f"{label} did not restore the selected search result and both reader anchors")
         return
+    if mode == "manage-shelf":
+        if "APPLE_MULTILINGUAL_SHELF_MANAGEMENT_PASS" not in output:
+            raise RuntimeError(f"{label} did not verify active shelf rename and delete recovery")
+        return
     if mode == "batch-shelf":
         if not all(marker in output for marker in ("APPLE_MULTILINGUAL_BATCH_SHELF_PASS",
                                                     "APPLE_MULTILINGUAL_BATCH_READD_PASS",
@@ -2131,6 +2144,8 @@ def main():
                        help="Import the 12 samples as a batch through the native Files picker")
     modes.add_argument("--progress-scrubber-only", dest="mode", action="store_const", const="progress-scrubber",
                        help="Try the native page slider, cancel or jump, and return to the original page")
+    modes.add_argument("--manage-shelf-only", dest="mode", action="store_const", const="manage-shelf",
+                       help="Create, rename and retry deletion of the active shelf without losing books")
     modes.add_argument("--batch-shelf-only", dest="mode", action="store_const", const="batch-shelf",
                        help="Organize multiple books directly from the native shelf")
     modes.add_argument("--directory-scroll-only", dest="mode", action="store_const", const="directory-scroll",
@@ -2259,7 +2274,7 @@ def main():
                 parser.error("--epub-exchange-input does not match the shared original EPUB")
         if args.mode in ("txt-default", "book-details"):
             samples = [fixtures / "en.txt"]
-        if args.mode == "batch-shelf":
+        if args.mode in ("batch-shelf", "manage-shelf"):
             samples = [fixtures / name for name in ("en.txt", "ko.txt", "zh-hans.txt")]
         if args.mode == "directory-scroll":
             samples = [directory_scroll_fixture(fixtures)]

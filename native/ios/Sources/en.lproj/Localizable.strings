@@ -239,6 +239,8 @@
 "重命名书架" = "Rename Bookshelf";
 "书架名称" = "Bookshelf name";
 "%lld 本" = "Books: %lld";
+"无法删除书架" = "Could Not Delete Bookshelf";
+"未能删除「%@」。书架和书籍均已保留。" = "“%@” could not be deleted. The bookshelf and its books are unchanged.";
 "删除书架" = "Delete Bookshelf";
 "删除「%@」" = "Delete “%@”";
 "书籍会保留在书库中。" = "The books will remain in your library.";

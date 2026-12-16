@@ -1066,12 +1066,11 @@ final class MobileLibrary: ObservableObject {
         try save(books, collections: updated, manualOrder: ranks)
     }
 
-    func removeCollection(_ id: UUID) {
+    func removeCollection(_ id: UUID) throws {
         guard let shelf = collections.first(where: { $0.id == id }) else { return }
         var ranks = manualOrder
         ranks.removeValue(forKey: shelf.orderKey)
-        do { try save(books, collections: collections.filter { $0.id != id }, manualOrder: ranks) }
-        catch { self.error = error.localizedDescription }
+        try save(books, collections: collections.filter { $0.id != id }, manualOrder: ranks)
     }
 
     func manuallyOrdered(_ candidates: [MobileBook], shelf: String) -> [MobileBook] {
