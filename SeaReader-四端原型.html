@@ -616,12 +616,17 @@ document.addEventListener('keydown', event => {
   const cloudReading = {
     epub:{title:'潮汐手记 · EPUB', progress:'第 2 章，章内位置 46 · 37.5%',
       marks:[['潮位表','第 1 章，章内位置 83'],['未命名书签','第 2 章，章内位置 7']]},
-    pdf:{title:'海港测绘 · PDF', progress:'第 6 页', marks:[['航线','第 4 页']]}
+    pdf:{title:'海港测绘 · PDF', progress:'第 3 页', marks:[['航线','第 2 页']]}
   };
+  function cloudLocalBook(id) {
+    if(id==='epub') return state.books.find(book=>book.id===1);
+    if(id==='pdf' && cloudDemo[platform]?.downloaded) return state.books.find(book=>book.id===state.cloudPdfId);
+  }
   function readingSummary(id) {
     const entry=cloudReading[id];
     return '<p class="demo-caption">'+entry.progress+'</p>'+
-      button('cloud-marks','查看书签（'+entry.marks.length+'）','data-value="'+id+'" aria-label="查看书签，'+entry.title+'"');
+      '<div class="demo-actions">'+button('cloud-marks','查看书签（'+entry.marks.length+'）','data-value="'+id+'" aria-label="查看书签，'+entry.title+'"')+
+      (cloudLocalBook(id)?button('cloud-read','打开书籍','data-value="'+id+'" aria-label="打开书籍，'+entry.title+'"'):'')+'</div>';
   }
   function showCloudReading(id) {
     const dialog=area.querySelector(id?'[data-cloud-marks]':'[data-cloud-shelf]');
@@ -960,6 +965,7 @@ document.addEventListener('keydown', event => {
     rememberShelfOffset();
     if (cloudDemo[platform]) cloudDemo[platform].confirmation='';
     if (state.view==='cloud-devices') state.view='cloud-account';
+    if(next!==platform) state.cloudReturn=null;
     if (!cloudDemo[next] && state.view==='cloud-account') state.view='设置';
     platform=next; contacts.clear(); gesture=null;
     document.querySelector('#windows-demo').hidden=next!=='windows';
@@ -996,6 +1002,16 @@ document.addEventListener('keydown', event => {
         render();
         showCloudBrowser();
         return;
+      case 'cloud-read': {
+        const copy=cloudLocalBook(value);
+        if(!copy) return;
+        state.cloudReturn={platform,id:value,scroll:btn.closest('dialog')?.scrollTop||0};
+        cloudDemo[platform].confirmation='';
+        open(copy);
+        render();
+        area.querySelector('.reading-head [data-action="back"]')?.focus({preventScroll:true});
+        return;
+      }
       case 'cloud-shelf': showCloudReading(); return;
       case 'cloud-marks': showCloudReading(value); return;
       case 'cloud-reopen': showCloudBrowser(); return;
@@ -1014,7 +1030,14 @@ document.addEventListener('keydown', event => {
         const account = cloudDemo[platform];
         if (account.confirmation==='epub-upload') account.uploaded=true;
         if (account.confirmation==='epub-remove') account.uploaded=false;
-        if (account.confirmation==='pdf-download') account.downloaded=true;
+        if (account.confirmation==='pdf-download') {
+          if (!state.cloudPdfId) {
+            const copy=add('海港测绘.pdf');
+            copy.page=3;
+            state.cloudPdfId=copy.id;
+          }
+          account.downloaded=true;
+        }
         if (account.confirmation==='pdf-remove') account.pdfRemoved=true;
         if (account.confirmation==='pdf-upload') account.pdfRemoved=false;
         const selected = account.peers.find(item=>item.id===account.confirmation);
@@ -1085,6 +1108,18 @@ document.addEventListener('keydown', event => {
       case 'retry': state.jobs[number].status='已完成';break;
     }
     render();
+    if (action==='back' && !active() && state.cloudReturn) {
+      const saved=state.cloudReturn;
+      state.cloudReturn=null;
+      if(saved.platform===platform && state.view==='cloud-account' && cloudDemo[platform]?.phase==='signed-in') {
+        if(platform==='android') {
+          showCloudReading();
+          area.querySelector('[data-cloud-shelf]').scrollTop=saved.scroll;
+        }
+        area.querySelector('[data-action="cloud-read"][data-value="'+saved.id+'"]')?.focus();
+        return;
+      }
+    }
     if (original) {
       area.querySelector('[data-original="'+original+'"] [data-action="cloud-confirm"]').focus();
       return;
