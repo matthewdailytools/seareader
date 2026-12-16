@@ -54,4 +54,6 @@ Web 客户端和原生客户端从 `/api/v1/` 发起请求，使用 `Secure`、`
 
 `PUT /books/{id}/original` 接受主动选择的原书字节。标明 `Content-Length`，服务端核对单文件 25 MiB、账号 250 MiB 的内测配额及书目的 SHA-256。文件准备完成后通过书目增量通知其他在线设备。`GET` 从同一路径下载授权文件，响应通过 `X-Content-SHA256` 提供原书哈希。`DELETE` 移除原书而保留云书目和阅读记录。
 
+移动端使用 `DELETE /books/{id}/original/revisions/{rev}`，其中 `rev` 为确认时的书目版本。版本变化或原书已移除时返回 409。成功响应内的 `book` 保留书目，`hasOriginal` 为 false。旧服务器不识别此路径，客户端不得回退到无版本的删除接口。
+
 API 失败响应采用 `{error}`，批量操作内的失败使用各项的 `code`。客户端对 `401 unauthenticated` 清除会话，网络异常保留待确认的操作 ID。上线和测试日志使用错误码与耗时，文件名、验证码和正文仅在用户的操作上下文处理。

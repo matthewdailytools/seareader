@@ -132,10 +132,10 @@ async function deleteOriginal(env, who, book) {
     const queued = `EXISTS (SELECT 1 FROM sync_originals WHERE object_key = ? AND state = 'deleting')`;
     await DB.batch([
       DB.prepare(`UPDATE sync_originals SET state = 'deleting', started_at = 0 WHERE object_key = ? AND state = 'ready'
-        AND EXISTS (${sameBook})
+        AND EXISTS (${sameBook} AND r.rev = ?)
         AND EXISTS (SELECT 1 FROM devices d JOIN accounts a ON a.id = d.account_id
           WHERE d.id = ? AND a.id = ? AND a.state = 'active' AND d.revoked_at IS NULL)`)
-        .bind(record.object_key, ...bookBinding, deviceId, accountId),
+        .bind(record.object_key, ...bookBinding, book.rev, deviceId, accountId),
       DB.prepare(`UPDATE sync_records SET rev = rev + 1, payload = json_set(payload, '$.hasOriginal', json('false'))
         WHERE account_id = ? AND kind = 'book' AND id = ? AND deleted = 0
           AND json_extract(payload, '$.hasOriginal') = 1 AND ${queued}`).bind(accountId, book.id, record.object_key),
@@ -146,18 +146,22 @@ async function deleteOriginal(env, who, book) {
     .bind(record.object_key).first();
   if (queued && queued.started_at === 0) await removeObject(env, queued).catch(() => {});
   const latest = await DB.prepare(sameBook).bind(...bookBinding).first();
-  if (!latest) throw error(409, "book_replaced");
+  if (!latest || asBook(latest).hasOriginal) throw error(409, "book_replaced");
   return json({ book: asBook(latest) });
 }
 
 export async function handleOriginal(request, env, who, path) {
-  const match = /^\/api\/v1\/books\/([^/]+)\/original$/.exec(path);
+  const match = /^\/api\/v1\/books\/([^/]+)\/original(?:\/revisions\/([1-9]\d*))?$/.exec(path);
   if (!match) return null;
   let bookId;
   try { bookId = decodeURIComponent(match[1]); } catch { throw error(400, "invalid_request"); }
   if (!isBookId(bookId)) throw error(404, "not_found");
   const book = await env.DB.prepare(visibleBook).bind(who.accountId, bookId).first();
   if (!book) throw error(404, "not_found");
+  if (match[2]) {
+    if (request.method !== "DELETE") throw error(405, "method_not_allowed");
+    if (String(book.rev) !== match[2] || !asBook(book).hasOriginal) throw error(409, "book_replaced");
+  }
   if (request.method === "PUT") return upload(request, env, who, book);
   if (request.method === "GET") return download(env, who, book);
   if (request.method === "DELETE") return deleteOriginal(env, who, book);

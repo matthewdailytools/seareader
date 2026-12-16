@@ -160,10 +160,11 @@ async function fixture(t, siteOrigin = origin) {
       return receipt.entity;
     }
     // The upload path needs the Workers FixedLengthStream and the same D1 sessions as AuthKit.
-    function original(bookId, method = "GET", body) {
+    function original(bookId, method = "GET", body, revision) {
       const headers = { Cookie: browserCookie, Origin: siteOrigin };
       if (body) headers["Content-Length"] = String(body.length);
-      return miniflare.dispatchFetch(`${siteOrigin}/api/v1/books/${encodeURIComponent(bookId)}/original`,
+      const suffix = revision === undefined ? "" : `/revisions/${revision}`;
+      return miniflare.dispatchFetch(`${siteOrigin}/api/v1/books/${encodeURIComponent(bookId)}/original${suffix}`,
         { method, headers, body });
     }
     const revoke = (id) => call(`/api/v1/devices/${id}`, { method: "DELETE", browserCookie });
@@ -362,7 +363,26 @@ test("revoking an EPUB reader blocks original access while other WorkOS devices 
   assert.deepEqual(before.books, [book]);
   assert.deepEqual(before.progress, [progress]);
   assert.deepEqual(before.bookmarks, [mark]);
+  const remove = (device, rev) => device.original(bookId, "DELETE", undefined, rev);
+  assert.equal((await remove(android, "bad")).status, 404);
+  assert.equal((await android.original(bookId, "PUT", bytes, book.rev)).status, 405);
+  const removed = { ...book, rev: book.rev + 1, hasOriginal: false };
+  assert.deepEqual(await (await remove(ios, book.rev)).json(), { book: removed });
+  for (const device of [windows, mac, android, ios]) {
+    assert.equal((await device.original(bookId)).status, 404);
+    const snapshot = await device.read("sync/snapshot");
+    assert.deepEqual(snapshot.books, [removed]);
+    assert.deepEqual(snapshot.progress, [progress]);
+    assert.deepEqual(snapshot.bookmarks, [mark]);
+  }
+  assert.equal((await android.original(bookId, "PUT", bytes)).status, 200);
+  assert.equal((await remove(ios, book.rev)).status, 409);
+  const restored = await mac.read("sync/snapshot");
+  assert.deepEqual(restored.books, [{ ...book, rev: removed.rev + 1 }]);
+  assert.deepEqual(restored.progress, [progress]);
+  assert.deepEqual(restored.bookmarks, [mark]);
   assert.equal((await mac.revoke(ios.deviceId)).status, 200);
+  assert.equal((await remove(ios, removed.rev + 1)).status, 401);
   for (const method of ["GET", "PUT", "DELETE"]) {
     assert.equal((await ios.original(bookId, method, method === "PUT" ? bytes : undefined)).status, 401);
   }
@@ -371,7 +391,7 @@ test("revoking an EPUB reader blocks original access while other WorkOS devices 
   assert.equal((await ios.original(bookId)).status, 401);
   for (const device of [windows, mac, android, rejoined]) {
     await verifyDownload(device);
-    assert.deepEqual(await device.read("sync/snapshot"), before);
+    assert.deepEqual(await device.read("sync/snapshot"), restored);
   }
 });
 
