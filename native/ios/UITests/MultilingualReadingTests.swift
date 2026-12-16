@@ -476,6 +476,14 @@ final class MultilingualReadingTests: XCTestCase {
         try verifySelectionNoteRetry(title: "Harbor Reading Log", format: "EPUB")
     }
 
+    func testBig5DirectSelectionNote() throws {
+        try verifyDirectSelectionNote(title: "zh-hant-big5", format: "TXT", marker: "第一章 晨霧", key: "big5")
+    }
+
+    func testArabicDirectSelectionNote() throws {
+        try verifyDirectSelectionNote(title: "ar-rtl", format: "TXT", marker: "الفصل الأول: ضباب الصباح", key: "arabic")
+    }
+
     func testTXTDirectSelectionNote() throws {
         try verifyDirectSelectionNote(title: "en", format: "TXT", marker: "Chapter", key: "txt")
     }
@@ -666,6 +674,11 @@ final class MultilingualReadingTests: XCTestCase {
             if !annotations.isHittable { tap(app.buttons["Reading Tools"].firstMatch) }
             tap(annotations)
         }
+        func openingWord(_ body: XCUIElement) -> XCUICoordinate {
+            let rtl = key == "arabic"
+            return body.coordinate(withNormalizedOffset: CGVector(dx: rtl ? 1 : 0, dy: 0))
+                .withOffset(CGVector(dx: rtl ? -24 : 24, dy: 12))
+        }
         func openSelectedEditor() throws -> (field: XCUIElement, visibleText: String) {
             let match = NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", marker, marker)
             let bodyQuery = vertical ? app.staticTexts.matching(match) : app.textViews.matching(match)
@@ -691,7 +704,7 @@ final class MultilingualReadingTests: XCTestCase {
                     selectionWasActive = selectionWasActive || highlight.exists
                 }
             } else {
-                body.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 24, dy: 12)).press(forDuration: 1)
+                openingWord(body).press(forDuration: 1)
                 for _ in 0..<3 where !action.waitForExistence(timeout: 2) {
                     selectionWasActive = selectionWasActive || highlight.exists
                     let more = app.buttons.matching(NSPredicate(format: "label IN %@", ["Forward", "Next"])).firstMatch
@@ -729,7 +742,7 @@ final class MultilingualReadingTests: XCTestCase {
             } else {
                 let body = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", marker)).firstMatch
                 XCTAssertTrue(body.waitForExistence(timeout: 15), app.debugDescription)
-                activate = { body.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 24, dy: 12)).tap() }
+                activate = { openingWord(body).tap() }
             }
             let sourcePosition = try XCTUnwrap(progress.value as? String)
             activate()

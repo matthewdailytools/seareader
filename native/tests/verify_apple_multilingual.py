@@ -69,7 +69,7 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, 
                             raise RuntimeError(f"{label} did not switch the system appearance to {style}")
                     if shelf_exchange and (request := re.fullmatch(
                         r"APPLE_MULTILINGUAL_REQUEST_SHELF "
-                        r"(zh-Hans|en|ja|files|page-note-[TE]|selection-txt|selection-epub|selection-direct-(?:txt|epub|vertical|authored-vertical)"
+                        r"(zh-Hans|en|ja|files|page-note-[TE]|selection-txt|selection-epub|selection-direct-(?:txt|epub|vertical|authored-vertical|big5|arabic)"
                         r"|selection-copy-(?:txt|epub|vertical|pdf|fixed-xhtml)|selection-note-(?:pdf|fixed-epub))\s*", line
                     )):
                         device, directory = shelf_exchange
@@ -1458,7 +1458,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     for format_name in ("TXT", "EPUB"):
         command.append(f"-{'only' if mode == 'selection-note-retry' else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/test{format_name}SelectionNoteRetry")
-    for format_name in ("TXT", "EPUB", "VerticalEPUB"):
+    for format_name in ("TXT", "EPUB", "VerticalEPUB", "Big5", "Arabic"):
         command.append(f"-{'only' if mode == 'direct-selection-note' else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/test{format_name}DirectSelectionNote")
     if mode == "hardware-keyboard" and os.environ.get("SEAREADER_PROBE_READER_ESCAPE") == "1":
@@ -1684,9 +1684,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "direct-selection-note":
         completed = re.findall(r"^APPLE_MULTILINGUAL_DIRECT_SELECTION_NOTE_PASS (\S+)$", output, re.MULTILINE)
         inline = re.findall(r"^APPLE_MULTILINGUAL_INLINE_SELECTION_NOTE_PASS (\S+)$", output, re.MULTILINE)
-        if sorted(completed) != ["epub", "txt", "vertical"]:
-            raise RuntimeError(f"{label} did not directly create and reopen all three native selection notes")
-        if sorted(inline) != ["epub", "txt", "vertical"]:
+        if sorted(completed) != ["arabic", "big5", "epub", "txt", "vertical"]:
+            raise RuntimeError(f"{label} did not directly create and reopen all five native selection notes")
+        if sorted(inline) != ["arabic", "big5", "epub", "txt", "vertical"]:
             raise RuntimeError(f"{label} did not reopen every saved selection note from its source")
         if "APPLE_MULTILINGUAL_INLINE_SELECTION_GESTURES_PASS vertical" not in output:
             raise RuntimeError(f"{label} did not preserve vertical long and double tap selection behavior")
@@ -2263,7 +2263,7 @@ def main():
         if args.mode == "selection-note-retry":
             samples = [fixtures / "en.txt", fixtures / "en.epub"]
         if args.mode == "direct-selection-note":
-            samples = [fixtures / name for name in ("en.txt", "en.epub", "ja-vertical.epub")]
+            samples = [fixtures / name for name in ("en.txt", "en.epub", "ja-vertical.epub", "zh-hant-big5.txt", "ar-rtl.txt")]
         if args.mode == "authored-vertical-note":
             samples = [authored_vertical_note_fixture(fixtures)]
         if args.mode == "search":

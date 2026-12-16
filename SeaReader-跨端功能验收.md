@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 iPhone 与 iPad 实际长按创建选区笔记 10／10
+
+执行 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --direct-selection-note-only`，退出码 0。iPhone 16 Pro、iPad Pro 11 M4 模拟器的英文 TXT、英文横排 EPUB、日文竖排 EPUB、繁体 Big5 TXT、阿拉伯文 RTL TXT 各 5／5。书架以样书预置，逐本长按选字，验证空白不可保存、取消不落库、索引拒写后草稿保留、重试成功、冷启动点按原文可打开原笔记、标注列表显示无高亮。日文另测长按及双击，英文 TXT 另测同一选区编辑后的标识、样式和锚点。
+
+修复前 iPhone 繁体和阿拉伯文均在冷启动原文点按处失败。保留原长按及点击坐标，修复后两台均通过。此项测试同版本重启，跨版本升级仍使用单独的预置选区测试。重新执行 `bash native/ios/build-ios.sh`，未签名 IPA 和 ZIP 20 个文件一致。
+
 ## 2026-12-16 Apple 正文选区笔记触点修复
 
 iPhone 16 Pro iOS 26.4 模拟器冷启动后，繁体 TXT 的「第一」和阿拉伯文 TXT 的「الفصل」笔记已入库，原位点按却未打开。UIKit 按实际字符矩形的四分之一、中点、四分之三位置复现。直接使用 characterRange 在行首可能为空，也可能对应相邻字符。现从最近插入点两侧取完整组合字符，逐一核对实际矩形，原书链接优先。
@@ -393,14 +399,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 <a id="mobile-packages-dec16"></a>
 
-2026-12-16 以 `bcf2d971` 重建 Android 归档，Apple 两份归档随后随标注搜索键盘修复重新构建。四份归档均未签名，包含移动端账户同名设备识别、阅读数据冲突提示和大字号页笔记保存修复。两端均包含[单本原书传输](#mobile-single-original-dec14)、[阅读目标](#apple-local-reading-goals-dec14)和回执丢失时的进度恢复（[Apple](#apple-progress-receipt-dec14) · [Android](#android-progress-receipt-dec14)）。下表 APK 与手机、平板模拟器实测包在临时签名前哈希一致。IPA、ZIP 和 AAB 已验证打包，未做正式签名真机验收。
+2026-12-16 以 `bcf2d971` 重建 Android 归档，Apple 两份归档基于 `09644c16` 重建，包含标注搜索键盘和正文笔记点按修复。四份归档均未签名，包含移动端账户同名设备识别、阅读数据冲突提示和大字号页笔记保存修复。两端均包含[单本原书传输](#mobile-single-original-dec14)、[阅读目标](#apple-local-reading-goals-dec14)和回执丢失时的进度恢复（[Apple](#apple-progress-receipt-dec14) · [Android](#android-progress-receipt-dec14)）。下表 APK 与手机、平板模拟器实测包在临时签名前哈希一致。IPA、ZIP 和 AAB 已验证打包，未做正式签名真机验收。
 
 运行 `bash native/ios/build-ios.sh` 和 `python3 -B native/android/check.py --package-release` 均成功。主应用和扩展通过 App Group、arm64 和 iOS 18.0 目标检查，设备归档中 20 个文件逐一匹配。Android Release lint 通过，APK 和 AAB 各四个原生库通过 16 KB ELF 对齐，另验 APK ZIP 对齐、最低 API 26 与目标 API 35。四份归档和两份设备样书包的 ZIP 完整性均通过，两份样书清单核对 12 和 17 个文件哈希。Android 保留回退候选 `3c94594a8ef7-99fab4c33572`，发布器清除已被替换的旧回退包。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `5da8ca665122bad127b89371583358455b290cc47644b9ed1a18c508b47a3769` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `4327de5b6dca069ef54a8ab197a49502c1776889a69e94c61a4b9e6b678661f5` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `ea257fe9005fc717bbd28f931a5c5beaa26cbc3361f0fd70ed547a0f0e503a65` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `a603cf4015a10a974f82935eb1f4987c63f64b96c9e8313d76c575ba400b3f2e` |
 | Android 直接安装候选 | `release/android/d77941b00d82-6136ed0cab23/SeaReader-Android-unsigned.apk` | `d77941b00d82b7cdcd4453c011b92ba99d9ad3c538d08591b227073882e74cc9` |
 | Android 分发候选 | `release/android/d77941b00d82-6136ed0cab23/SeaReader-Android-unsigned.aab` | `6136ed0cab2388cd51c8f29ad33485184ae61549138a683ca1b2e1ac64e73240` |
 
