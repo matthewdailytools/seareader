@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iPhone 真实 WorkOS 托管表单回程
+
+iPhone 16 Pro 模拟器 iOS 26.4 使用模拟器签名的 Release，安装后核对可执行文件 SHA-256 `30222a3661f25dc2186eb08e50946eab5da49d0a1d177dfa802eaa10090dfb58`。首次打开、返回应用、重新打开 Safari 中的真实托管表单及取消均通过。取消后注册登录按钮可用，保留同步范围说明，不显示重开或立即同步。未向表单提交账号。
+
+本轮与阅读回归共用一次编译，分别核对各用例标记与退出结果。托管表单用例 `testHostedWorkOSPageCanBeReopenedAndCancelled` 通过，独立复验入口为 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --cloud-browser-only`。同批的 iPad 冷启动键盘检查失败，另行记录。
+
 ## 2026-12-17 Apple 临时模拟器启动与回收
 
 多语言、WorkOS 等验收脚本共用的 `booted_simulator` 为每次等待系统启动设置 300 秒上限。第一次等待超时只重启本轮创建的设备，第二次超时则报错。退出时仍关机、删除本轮模拟器和对应主机日志并还原信号处理器。
