@@ -245,7 +245,8 @@ class MainActivity : Activity() {
     private var readerSourceOffset: Int? = null
     private data class TextPageMeasurement(
         val document: NativeDocument, val width: Int, val height: Int,
-        val leafWidth: Int, val leafHeight: Int, val typography: String, val authoredFlow: Boolean
+        val leafWidth: Int, val leafHeight: Int, val typography: String, val authoredFlow: Boolean,
+        val headingCount: Int
     )
     private var requestedTextMeasurement: TextPageMeasurement? = null
     private var measuredTextTask: Future<*>? = null
@@ -5331,7 +5332,9 @@ class MainActivity : Activity() {
         val leafWidth = measuredLeafWidth(bodyWidth, layout)
         val width = leafWidth - probe.paddingLeft - probe.paddingRight
         val height = bodyHeight - probe.paddingTop - probe.paddingBottom
-        val request = TextPageMeasurement(doc, width, height, leafWidth, bodyHeight, readerTextLayoutKey(), followsHybridEpubFlow(doc))
+        val headings = if (source != null) doc.navigationContents else emptyList()
+        val request = TextPageMeasurement(doc, width, height, leafWidth, bodyHeight, readerTextLayoutKey(),
+            followsHybridEpubFlow(doc), headings.size)
         if (requestedTextMeasurement == request) return
         measuredTextTask?.cancel(true)
         releaseVerticalMeasurement()
@@ -5369,8 +5372,12 @@ class MainActivity : Activity() {
                         refreshOpenPageDialog?.invoke()
                     }
                 }
-                if (source != null) MeasuredTextPages.measure(source, paint, request.width, request.height, spacing, anchor, publish)
-                else if (epub != null && epubSource != null) MeasuredTextPages.measureEpub(epub, epubSource, paint,
+                if (source != null) {
+                    val offsets = headings.mapNotNull { entry ->
+                        doc.sourceOffset(entry.page)?.plus(entry.offset ?: 0)
+                    }.toIntArray()
+                    MeasuredTextPages.measure(source, paint, request.width, request.height, spacing, anchor, offsets, publish)
+                } else if (epub != null && epubSource != null) MeasuredTextPages.measureEpub(epub, epubSource, paint,
                     request.width, request.height, spacing, anchor, imageLimit, fallbackImageHeight,
                     measureVertical, request.authoredFlow, publish)
             } catch (_: InterruptedException) {

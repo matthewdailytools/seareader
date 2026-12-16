@@ -219,7 +219,7 @@ internal class MeasuredTextPages private constructor(
 
         fun measure(
             text: String, paint: TextPaint, width: Int, height: Int, lineSpacing: Float,
-            anchor: Int, publish: (MeasuredTextPages) -> Unit
+            anchor: Int, headingOffsets: IntArray = intArrayOf(), publish: (MeasuredTextPages) -> Unit
         ) {
             val starts = ArrayList<Int>()
             val paragraphDirections = ReaderParagraphDirections(text)
@@ -244,7 +244,24 @@ internal class MeasuredTextPages private constructor(
                     while (after < layout.lineCount && layout.getLineBottom(after) - top <= height) after++
                     // The last line of a window can be incomplete. Lay it out with its following text.
                     if (after == layout.lineCount && limit < text.length) break
-                    val end = if (after == layout.lineCount) limit else sourceBase + layout.getLineStart(after)
+                    var end = if (after == layout.lineCount) limit else sourceBase + layout.getLineStart(after)
+                    // Keep a detected TXT heading with its opening lines. A leaf starting
+                    // with the heading must still make progress on very small screens.
+                    if (end < text.length && headingOffsets.isNotEmpty()) {
+                        val found = headingOffsets.binarySearch(end - 1)
+                        val heading = headingOffsets.getOrNull(if (found >= 0) found else -found - 2)
+                        if (heading != null && heading > start) {
+                            val titleLine = layout.getLineForOffset(heading - sourceBase)
+                            var body = heading
+                            while (body < end && text[body] != '\n' && text[body] != '\r') body++
+                            while (body < end && text[body].isWhitespace()) body++
+                            if (titleLine > line && (body == end ||
+                                    (layout.getLineForOffset(body - sourceBase) == after - 1 && text[end - 1] != '\n'))) {
+                                after = titleLine
+                                end = sourceBase + layout.getLineStart(after)
+                            }
+                        }
+                    }
                     if (end <= start) break
                     if (anchor in start until end) anchorPage = starts.size
                     starts.add(start)

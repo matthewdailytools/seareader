@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android TXT 分页保留章节开头
+
+`python3 -B native/tests/verify_android_multilingual.py --device both --measured-txt-only` 在 Pixel 6 API 35 与 Pixel Tablet API 34 模拟器通过。新增中、英、阿拉伯文用例先找到恰好把标题与首段分开的页高，再用章节原文位置重排，核对标题与首段同页、逐页拼接与源文一致。极小页高也必须完成分页。后台书目索引完成后用新标题位置重新测量。此调整仅用于 TXT 屏幕分页。
+
+同轮验证阿拉伯文 TXT 与 EPUB 段落跨页方向、字号变化后保留 UTF-16 位置、跨页标注、跳页及返回。手机由 52 页变为 140 页，平板由 20 页变为 60 页。14 MiB 长文两端均为 25,311 页，首批页面分别用时 11、12 毫秒。测试构建同时包含云端书架阅读入口，书架流程单独验收。
+
 ## 2026-12-17 iOS 从云端书架阅读本机原书
 
 英文 iPhone SE 3 和日文 iPad Pro 11 英寸 M4 在 iOS／iPadOS 18.1 和 26.4 模拟器各运行 `python3 -B native/tests/verify_apple_workos.py --original-download`，26.4 加 `--runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。四组均通过。两本同名 TXT 下载前都不能直接打开。仅下载选定版本，移除云端文件后仍可阅读，核对第一章正文，使用目录跳到第二章并返回原账号页。重传后再打开核对第二章正文与存盘锚点。隔离服务逐项核对请求序列，阅读和返回没有额外同步或文件传输。本轮使用预置测试会话。

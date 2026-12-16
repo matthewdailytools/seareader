@@ -13050,6 +13050,28 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun verifyMeasuredTextPages(): String {
+        for (heading in listOf("Chapter 2: Return", "第二章 归航", "الفصل الثاني")) {
+            val sample = "First.\nLine.\nOther.\n$heading\n\nBody marker.\n"
+            val title = sample.indexOf(heading)
+            val body = sample.indexOf("Body marker.")
+            val paint = TextPaint().apply { textSize = 28f }
+            fun measure(height: Int, headings: IntArray): MeasuredTextPages {
+                lateinit var result: MeasuredTextPages
+                MeasuredTextPages.measure(sample, paint, 720, height, 6f, title, headings) { result = it }
+                check(result.isComplete && (0 until result.count).joinToString("") {
+                    sample.substring(result.start(it), result.end(it))
+                } == sample)
+                return result
+            }
+            val height = (100..260 step 5).first { pixels ->
+                val pages = measure(pixels, intArrayOf())
+                pages.end(0) == body
+            }
+            val adjusted = measure(height, intArrayOf(title))
+            check(adjusted.end(0) == title && adjusted.pageAt(title) == adjusted.pageAt(body))
+            check(measure(1, intArrayOf(title)).count >= 6)
+        }
+
         val source = buildString {
             appendLine("Chapter 1: Harbor entrance")
             for (index in 1..162) {
@@ -13063,7 +13085,7 @@ class LibraryTestRunner : Instrumentation() {
         val anchor = source.indexOf("Harbor paragraph 35")
         fun index(width: Int, height: Int): MeasuredTextPages {
             val updates = mutableListOf<MeasuredTextPages>()
-            MeasuredTextPages.measure(source, TextPaint().apply { textSize = 28f }, width, height, 6f, anchor, updates::add)
+            MeasuredTextPages.measure(source, TextPaint().apply { textSize = 28f }, width, height, 6f, anchor, publish = updates::add)
             val pages = updates.last()
             check(pages.isComplete && pages.start(0) == 0 && pages.end(pages.count - 1) == source.length)
             check(updates.dropLast(1).all { !it.isComplete && it.pageAt(anchor) != null })
