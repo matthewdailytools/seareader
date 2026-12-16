@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 241e64ad29e8 分包实装与标注搜索
+
+运行 `python3 -B native/tests/verify_android_multilingual.py --device both --bundle release/android/54320f4d34e9-241e64ad29e8/SeaReader-Android-unsigned.aab --large-page-note-only`，退出码 0。bundletool 1.17.2 生成临时签名包，Android 15 手机实装 base、arm64、xxhdpi，Android 14 平板实装 base、arm64、xhdpi，各三份签名、ZIP 对齐和安装后字节校验通过。两端 200% 字号 TXT、EPUB、PDF 保存页笔记、冷启动搜索、提交后收键盘和原文跳转 6／6 通过。本项未使用 16 KB 系统镜像，也不包含随后新增的双重筛选修复。
+
 ## 2026-12-16 Android 8.0 大字号页笔记遮挡修复和最终 APK 复验
 
 Pixel 2 模拟器原 APK d2e13a5a26d3 在 200% 字号下，TXT 页笔记保存按钮下缘为 817 px，键盘从 792 px 起，重叠 25 px。最小宽度低于 600 dp、字号倍率至少 1.5 时改用靠上对话框，输入框最多显示两行并可滚动，不限制笔记长度。其他布局保持原设置。
@@ -468,7 +472,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-16 以 `d277a980` 加小屏大字号页笔记布局修复重建 Android 归档，包含选区编辑器关闭和标注搜索键盘修复，Apple 两份归档基于 `09644c16` 重建，包含标注搜索键盘和正文笔记点按修复。四份归档均未签名，包含移动端账户同名设备识别、阅读数据冲突提示和大字号页笔记保存修复。两端均包含[单本原书传输](#mobile-single-original-dec14)、[阅读目标](#apple-local-reading-goals-dec14)和回执丢失时的进度恢复（[Apple](#apple-progress-receipt-dec14) · [Android](#android-progress-receipt-dec14)）。下表 APK 与手机、平板模拟器实测包在临时签名前哈希一致。IPA、ZIP 和 AAB 已验证打包，未做正式签名真机验收。
 
-运行 `bash native/ios/build-ios.sh` 和 `python3 -B native/android/check.py --package-release` 均成功。主应用和扩展通过 App Group、arm64 和 iOS 18.0 目标检查，设备归档中 20 个文件逐一匹配。Android Release lint 通过，APK 和 AAB 各四个原生库通过 16 KB ELF 对齐，另验 APK ZIP 对齐、最低 API 26 与目标 API 35。四份归档和两份设备样书包的 ZIP 完整性均通过，两份样书清单核对 12 和 17 个文件哈希。Android 回退候选为 `d2e13a5a26d3-c95ab4712d99`，其 API 26 大字号保存按钮存在遮挡。16 KB 升级实测为 前一版组合（19a50ebb7c76 → d129dab5c8b5），新 AAB 尚未实装。旧包 d77941b00d82 和 3c94594a8ef7 已清理，此前命令中的旧包路径仅作历史记录。
+运行 `bash native/ios/build-ios.sh` 和 `python3 -B native/android/check.py --package-release` 均成功。主应用和扩展通过 App Group、arm64 和 iOS 18.0 目标检查，设备归档中 20 个文件逐一匹配。Android Release lint 通过，APK 和 AAB 各四个原生库通过 16 KB ELF 对齐，另验 APK ZIP 对齐、最低 API 26 与目标 API 35。四份归档和两份设备样书包的 ZIP 完整性均通过，两份样书清单核对 12 和 17 个文件哈希。Android 回退候选为 `d2e13a5a26d3-c95ab4712d99`，其 API 26 大字号保存按钮存在遮挡。16 KB 升级实测为 前一版组合（19a50ebb7c76 → d129dab5c8b5），241e64ad29e8 已在 Android 15 手机和 14 平板完成拆分实装，未在 16 KB 运行环境实装。旧包 d77941b00d82 和 3c94594a8ef7 已清理，此前命令中的旧包路径仅作历史记录。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
