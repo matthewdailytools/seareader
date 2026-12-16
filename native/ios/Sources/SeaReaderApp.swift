@@ -415,6 +415,13 @@ private struct MobileShelf: View {
         }
     }
 
+    private func readerContent(_ presentation: ReaderPresentation) -> some View {
+        MobileReader(item: .book(presentation.book), shelfTheme: theme, preparedText: presentation.preparedText)
+            .environmentObject(library).environmentObject(goals)
+            .onAppear { cloud.setOpenBook(presentation.book.id, in: cloudWindow) }
+            .onDisappear { cloud.setOpenBook(nil, in: cloudWindow) }
+    }
+
     private func dismissReader() {
         let opened = openBookID
         openBookID = nil
@@ -432,7 +439,7 @@ private struct MobileShelf: View {
             if selectedTab == 1 { libraryBookAtTop = anchor }
         }
         var focus: ShelfFocusRequest?
-        if usingVoiceOver, incomingBook == nil, selectedTab == 0 || selectedTab == 1,
+        if usingVoiceOver, !settings, incomingBook == nil, selectedTab == 0 || selectedTab == 1,
            let opened, anchor != nil || fromResume {
             focus = ShelfFocusRequest(tab: selectedTab, opened: opened, anchor: anchor, fromResume: fromResume)
         }
@@ -662,10 +669,17 @@ private struct MobileShelf: View {
                     }
                     NavigationLink("图片文字识别") { MobileOCRPanel() }
                     NavigationLink("阅读数据交换") { MobileExchangeView().environmentObject(library) }
-                    NavigationLink(MobileCloudAccountView.title) { MobileCloudAccountView() }
+                    NavigationLink(MobileCloudAccountView.title) {
+                        MobileCloudAccountView { book in
+                            guard reader == nil else { return }
+                            openBook(book)
+                        }
+                    }
                 }
                     .navigationTitle("设置").toolbar { Button("完成") { settings = false } }
             }
+            // Present above the settings stack to retain the account, shelf scroll and book row.
+            .fullScreenCover(item: settings ? $reader : .constant(nil), onDismiss: dismissReader, content: readerContent)
         }
         .sheet(isPresented: $editingOrder) {
             NavigationStack {
@@ -718,12 +732,7 @@ private struct MobileShelf: View {
             }.presentationDetents([.medium])
         }
         .task(id: shelfFocusRequest) { await restoreShelfAccessibilityFocus() }
-        .fullScreenCover(item: $reader, onDismiss: dismissReader) { presentation in
-            MobileReader(item: .book(presentation.book), shelfTheme: theme, preparedText: presentation.preparedText)
-                .environmentObject(library).environmentObject(goals)
-                .onAppear { cloud.setOpenBook(presentation.book.id, in: cloudWindow) }
-                .onDisappear { cloud.setOpenBook(nil, in: cloudWindow) }
-        }
+        .fullScreenCover(item: settings ? .constant(nil) : $reader, onDismiss: dismissReader, content: readerContent)
         .sheet(isPresented: $importing, onDismiss: {
             pickerDismissed = true
             importPickedBooks()

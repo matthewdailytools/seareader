@@ -112,13 +112,15 @@ def verify_original_download(device, key, app, plan, sample, work):
     expected = [("GET", route, 200) for route in ("/api/v1/me", "/api/v1/sync/snapshot", "/api/v1/sync/pull", path)]
     expected.extend([("GET", "/api/v1/sync/pull", 200), ("DELETE", path + "/revisions/1", 200),
                      ("GET", "/api/v1/sync/pull", 200), ("PUT", path, 200)])
-    if requests != expected or any(flag not in log.read_text() for flag in ("APPLE_CLOUD_SHELF_PASS", "APPLE_CLOUD_DOWNLOAD_PASS")):
+    if requests != expected or any(flag not in log.read_text() for flag in ("APPLE_CLOUD_SHELF_PASS", "APPLE_CLOUD_READ_PASS", "APPLE_CLOUD_DOWNLOAD_PASS")):
         raise RuntimeError(f"{key} unexpected original requests: {requests}")
     shelf = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
     book, = json.loads((shelf / "library.json").read_text())["books"]
     if book["id"] != selected or book["title"] != sample.stem or (shelf / book["filename"]).read_bytes() != original:
         raise RuntimeError(f"{key} did not import the confirmed edition")
-    print(f"{key} cancelled {cancelled[:8]} without download, confirmed download, cancelled removal, removed and reuploaded SHA-256 {selected}", flush=True)
+    if book["sourcePosition"]["offset"] < original.index(b"Chapter 2: The Return"):
+        raise RuntimeError(f"{key} lost the local reader position on return to the cloud shelf")
+    print(f"{key} cancelled {cancelled[:8]}, downloaded, removed, read locally, reuploaded and resumed chapter 2 for {selected}", flush=True)
 
 
 def verify_session_recovery(device, key, app, plan, sample, work):

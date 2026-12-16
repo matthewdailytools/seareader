@@ -14,6 +14,7 @@ extension MobileCloudSync {
 }
 
 struct MobileCloudAccountView: View {
+    let openBook: (MobileBook) -> Void
     @Environment(\.scenePhase) private var scenePhase
     @AccessibilityFocusState(for: .voiceOver) private var focusedAction: MobileCloudSync.AccountAction?
     @State private var pendingFocus: MobileCloudSync.AccountAction?
@@ -417,6 +418,20 @@ struct MobileCloudAccountView: View {
                         Text(MobileCloudSync.Message.originalOtherAccount.title)
                             .foregroundStyle(.secondary)
                     } else if cloud.isLocalOriginal(localBooks[book.sha256], for: book) {
+                        if let account = cloud.identity {
+                            Button {
+                                guard !cloud.busy, cloud.identity == account, cloud.shelf.contains(book),
+                                      let local = cloud.localBook(for: book) else { return }
+                                openBook(local)
+                            } label: {
+                                Label("打开书籍", systemImage: "book")
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .disabled(cloud.busy)
+                            .accessibilityIdentifier("cloud-read-\(book.sha256)")
+                            .accessibilityLabel(Text("打开书籍") + Text(verbatim: " · " + title))
+                        }
                         if book.hasOriginal, let account = cloud.identity {
                             Button(role: .destructive) { prompt = .removeOriginal(book, account) } label: {
                                 Text("移除云端原书", tableName: "MobileCloud")

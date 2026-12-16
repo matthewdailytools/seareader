@@ -263,7 +263,10 @@ final class MobileCloudAccountTests: XCTestCase {
         func download(_ digest: String) -> XCUIElement {
             app.descendants(matching: .any)["cloud-download-original-" + digest].firstMatch
         }
+        let read = app.buttons["cloud-read-" + selected].firstMatch
+        let unavailable = app.buttons["cloud-read-" + cancelled].firstMatch
         func verifyShelfReading() {
+            XCTAssertFalse(read.exists || unavailable.exists)
             let marks = app.buttons["cloud-bookmarks-" + cancelled].firstMatch
             if !marks.isHittable { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
             XCTAssertTrue(marks.waitForExistence(timeout: 10))
@@ -330,11 +333,40 @@ final class MobileCloudAccountTests: XCTestCase {
                 XCTAssertTrue(download(cancelled).isEnabled && !remove.exists)
             }
         }
+        func readFromShelf(resuming: Bool) {
+            XCTAssertFalse(unavailable.exists)
+            XCTAssertTrue(read.waitForExistence(timeout: 10))
+            XCTAssertTrue(read.label.contains(edition), read.label)
+            tap(read)
+            func findPassage(_ text: String) {
+                let passage = app.textViews.matching(
+                    NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
+                XCTAssertTrue(passage.waitForExistence(timeout: 20), text)
+            }
+            let tools = app.buttons[japanese ? "読書ツール" : "Reading Tools"].firstMatch
+            if !resuming {
+                findPassage("The lighthouse is still dark.")
+                tap(tools)
+                tap(app.buttons[japanese ? "目次" : "Contents"].firstMatch)
+                tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Chapter 2: The Return")).firstMatch)
+                let close = app.buttons[japanese ? "目次を閉じる" : "Close Contents"].firstMatch
+                if close.exists { tap(close) }
+            }
+            findPassage("The harbor signal was restored.")
+            let back = app.buttons[japanese ? "戻る" : "Back"].firstMatch
+            if !back.isHittable { tap(tools) }
+            tap(back)
+            XCTAssertTrue(read.waitForExistence(timeout: 15))
+            XCTAssertTrue(download(cancelled).isEnabled && !unavailable.exists)
+        }
+        readFromShelf(resuming: false)
         tap(upload)
         let uploadTitle = japanese ? "元ファイルをアップロード" : "Upload Original"
         tap(app.alerts[uploadTitle].buttons[uploadTitle].firstMatch)
         XCTAssertTrue(remove.waitForExistence(timeout: 20))
         XCTAssertTrue(download(cancelled).isEnabled && !upload.exists)
+        readFromShelf(resuming: true)
+        print("APPLE_CLOUD_READ_PASS")
         print("APPLE_CLOUD_DOWNLOAD_PASS")
     }
 
