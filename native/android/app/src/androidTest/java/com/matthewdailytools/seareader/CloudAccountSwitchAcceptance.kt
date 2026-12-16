@@ -272,6 +272,53 @@ internal fun verifyCloudShelfReader(context: Context,
     }
 }
 
+internal fun verifyCloudShelfTransfers(context: Context,
+    exercise: (Context, Library, CloudApiClient, String, String, () -> Unit, () -> Unit) -> Unit): String {
+    val name = "shelf-transfer-" + UUID.randomUUID()
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val storage = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val expires = System.currentTimeMillis() + 180_000
+    val session = CloudSession(CloudIdentity("reader", "phone", "a@example.test", null), "a".repeat(64), expires)
+    val second = CloudSession(CloudIdentity("other", "tablet", "b@example.test", null), "b".repeat(64), expires)
+    val server = SwitchServer(session, second)
+    val cloud = server.accountA
+    val store = CloudSessionStore(storage)
+    val (selected, foreign) = listOf("North", "South").map {
+        SwitchBook("Tide", "Chapter 1: $it\n\nThe lantern was lit at the harbor.\n\n")
+    }.sortedBy { it.id }
+    cloud.seed(selected, original = true, progress = 20, bookmarks = listOf(24), labels = mapOf(24 to "夜航"))
+    cloud.seed(foreign, original = true)
+    try {
+        store.save(session)
+        Library(storage, name, File(directory, "books")).use { library ->
+            val locked = library.importCloudBook(foreign.cloudOriginal, foreign.bytes.inputStream(), sha256OfCloudString(second.identity.accountId))
+            val initial = library.books()
+            exercise(storage, library, CloudApiClient(server::connect), selected.sha256.take(8), foreign.sha256.take(8), {
+                check(cloud.requestCount == 1 && cloud.originalRequests.isEmpty() && library.books() == initial)
+            }, {
+                check(cloud.originalRequests == listOf("GET" to selected.id, "DELETE" to selected.id, "PUT" to selected.id))
+                store.save(second)
+            })
+            check(store.load()?.token == second.token && server.accountB.requestCount == 0)
+            check(cloud.writes.isEmpty() && cloud.originalRequests.size == 3)
+            val copy = library.books().single { it.id == selected.sha256 }
+            check(copy.cloudOriginalOwner == sha256OfCloudString(session.identity.accountId) && copy.sourceOffset == 20)
+            check(library.file(copy).readBytes().contentEquals(selected.bytes))
+            check(library.marks(copy.id).single().sourceOffset == 24)
+            check(library.file(locked).readBytes().contentEquals(foreign.bytes))
+        }
+        return "PASS: Android shelf row download, remove, reupload, cancellation, foreign edition and stale confirmation"
+    } finally {
+        store.clear(session)
+        store.clear(second)
+        storage.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
 internal fun verifyScopedOriginalTransfers(context: Context,
     transfer: (Context, Library, CloudApiClient, CloudTransferStep) -> Unit,
     readShelf: (Context, Library, CloudApiClient, String, String) -> Unit): String {

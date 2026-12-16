@@ -142,6 +142,8 @@ internal class CloudAccountPanel(
 
     private fun dismissPanel() {
         cancelTask()
+        originalDialog.dismissAttached()
+        originalDialog = null
         bookmarkDialog.dismissAttached()
         bookmarkDialog = null
         accountDialog.dismissAttached()
@@ -405,10 +407,11 @@ internal class CloudAccountPanel(
         is CloudReadingAnchor.Pdf -> activity.getString(R.string.cloud_page_position, anchor.page)
     }
 
-    private fun showShelf(current: CloudSession) {
-        status = R.string.cloud_loading
+    private fun showShelf(current: CloudSession, transferredId: String? = null, downloaded: Boolean = false) {
+        if (transferredId == null) status = R.string.cloud_loading
+        // Always renew revisions before offering a new action on a transferred file.
         runTask({ sync.shelf(current) to sync.localOriginals(current) }) { (books, originals) ->
-            status = 0
+            if (transferredId == null) status = 0
             render()
             val shelf = AlertDialog.Builder(activity).setTitle(R.string.cloud_shelf)
                 .setNegativeButton(R.string.close, null)
@@ -433,6 +436,7 @@ internal class CloudAccountPanel(
                     if (item.bookmarks.isNotEmpty()) {
                         append(" · ").append(activity.getString(R.string.cloud_shelf_bookmarks, item.bookmarks.size))
                     }
+                    if (item.book.id == transferredId) append("\n").append(activity.getString(status))
                 }
             }
             fun showMarks(index: Int) {
@@ -456,6 +460,7 @@ internal class CloudAccountPanel(
                         setPaddingRelative(inset, inset / 3, inset, inset / 3)
                         addView(text("").apply { textSize = 17f })
                         addView(Button(context).apply { setText(R.string.open_downloaded_book); setAllCaps(false) })
+                        addView(Button(context).apply { setAllCaps(false) })
                     }
                     val item = books[position]
                     (row.getChildAt(0) as TextView).apply {
@@ -471,11 +476,36 @@ internal class CloudAccountPanel(
                         contentDescription = "$text · $title"
                         setOnClickListener { readLocal(current, id, this) }
                     }
+                    val action = originalAction(item.book, originals)
+                    (row.getChildAt(2) as Button).apply {
+                        visibility = if (action == null) View.GONE else View.VISIBLE
+                        if (action != null) {
+                            setText(action.button)
+                            contentDescription = "$text · $title"
+                            setOnClickListener {
+                                val owner = accountDialog ?: return@setOnClickListener
+                                confirmOriginal(current, item.book, title, action, owner)
+                            }
+                        } else setOnClickListener(null)
+                    }
                     return row
                 }
             }
             val list = showAccountDialog(shelf.setAdapter(adapter, null))
             list.listView.setItemsCanFocus(true)
+            val index = books.indexOfFirst { it.book.id == transferredId }
+            if (index >= 0) with(list.listView) {
+                setSelectionFromTop(index, 0)
+                post {
+                    if (accountDialog !== list || !list.isShowing) return@post
+                    val row = getChildAt(index - firstVisiblePosition) as? LinearLayout ?: return@post
+                    val target = row.getChildAt(if (downloaded && openBook != null) 1 else 2)
+                    if (target.isShown) {
+                        target.requestFocus()
+                        target.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+                    }
+                }
+            }
         }
     }
 
@@ -525,73 +555,76 @@ internal class CloudAccountPanel(
         }
     }
 
+    private enum class OriginalAction(val title: Int, val button: Int, val prompt: Int) {
+        DOWNLOAD(R.string.cloud_download_title, R.string.cloud_download_original, R.string.cloud_download_confirmation),
+        UPLOAD(R.string.cloud_upload_title, R.string.cloud_upload_original, R.string.cloud_upload_confirmation),
+        REMOVE(R.string.cloud_remove_title, R.string.cloud_remove_original, R.string.cloud_remove_confirmation)
+    }
+
+    private fun originalAction(book: CloudOriginal, local: CloudLocalOriginals): OriginalAction? = when {
+        book.id in local.foreign -> null
+        book.id in local.available -> if (book.original) OriginalAction.REMOVE else OriginalAction.UPLOAD
+        book.original -> OriginalAction.DOWNLOAD
+        else -> null
+    }
+
     private fun showOriginals(current: CloudSession) {
-        val openedGeneration = generation
         status = R.string.cloud_loading
         runTask({ sync.originals(current) to sync.localOriginals(current) }) { (originals, local) ->
             status = 0
             render()
-            val books = originals.filter { book ->
-                book.id !in local.foreign && (book.original || book.id in local.available)
-            }
+            val books = originals.mapNotNull { book -> originalAction(book, local)?.let { book to it } }
             val blocked = originals.filter { it.id in local.foreign }
+            val picker = AlertDialog.Builder(activity).setTitle(R.string.cloud_originals)
             if (books.isEmpty() && blocked.isEmpty()) {
-                AlertDialog.Builder(activity).setTitle(R.string.cloud_originals).setMessage(R.string.cloud_no_original_transfer)
-                    .setPositiveButton(R.string.close, null).show()
+                showAccountDialog(picker.setMessage(R.string.cloud_no_original_transfer).setPositiveButton(R.string.close, null))
                 return@runTask
             }
             val titles = reviewTitles(originals.associate { it.id to it.title })
-            fun removing(book: CloudOriginal) = book.original && book.id in local.available
-            val labels = books.map { book ->
-                val label = when {
-                    removing(book) -> R.string.cloud_remove_title
-                    book.original -> R.string.cloud_download_title
-                    else -> R.string.cloud_upload_title
-                }
-                activity.getString(label, titles.getValue(book.id))
-            } + blocked.map { activity.getString(R.string.cloud_original_other_account, titles.getValue(it.id)) }
+            val labels = books.map { (book, action) -> activity.getString(action.title, titles.getValue(book.id)) } +
+                blocked.map { activity.getString(R.string.cloud_original_other_account, titles.getValue(it.id)) }
             val rows = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, labels) {
                 override fun areAllItemsEnabled() = blocked.isEmpty()
                 override fun isEnabled(position: Int) = position in books.indices
             }
-            AlertDialog.Builder(activity).setTitle(R.string.cloud_originals).setAdapter(rows) { _, index ->
-                val book = books.getOrNull(index) ?: return@setAdapter
-                fun active() = generation == openedGeneration && session == current && dialog?.isShowing == true && !busy
-                if (!active()) return@setAdapter
-                val (action, message) = when {
-                    removing(book) -> R.string.cloud_remove_original to R.string.cloud_remove_confirmation
-                    book.original -> R.string.cloud_download_original to R.string.cloud_download_confirmation
-                    else -> R.string.cloud_upload_original to R.string.cloud_upload_confirmation
+            showAccountDialog(picker.setAdapter(rows) { _, index ->
+                val (book, action) = books.getOrNull(index) ?: return@setAdapter
+                confirmOriginal(current, book, titles.getValue(book.id), action)
+            }.setNegativeButton(R.string.close, null))
+        }
+    }
+
+    private var originalDialog: AlertDialog? = null
+
+    private fun confirmOriginal(current: CloudSession, book: CloudOriginal, title: String, action: OriginalAction,
+                                shelf: AlertDialog? = null) {
+        val owner = generation
+        fun active() = owner == generation && current == session && dialog?.isShowing == true && !busy &&
+            (shelf == null || (accountDialog === shelf && shelf.isShowing))
+        if (!active() || originalDialog?.isShowing == true) return
+        val prompt = AlertDialog.Builder(activity).setTitle(action.button)
+            .setMessage(activity.getString(action.prompt, title, current.identity.email))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(action.button) { _, _ ->
+                if (!active()) return@setPositiveButton
+                shelf.dismissAttached()
+                status = R.string.cloud_transfer_running
+                runTask({
+                    if (action == OriginalAction.REMOVE) {
+                        sync.removeOriginal(current, book)
+                        R.string.cloud_original_removed
+                    } else if (sync.transferOriginal(current, book) == 0) R.string.cloud_transfer_complete
+                    else R.string.cloud_original_unmapped
+                }, refreshLibrary = {
+                    action == OriginalAction.DOWNLOAD && (it.exceptionOrNull() as? CloudApiFailure)?.code != "session_changed"
+                }) { result ->
+                    status = result
+                    if (shelf == null) render()
+                    else showShelf(current, book.id, action == OriginalAction.DOWNLOAD)
                 }
-                AlertDialog.Builder(activity).setTitle(action)
-                    .setMessage(activity.getString(message, titles.getValue(book.id), current.identity.email))
-                    .setNegativeButton(R.string.cancel, null)
-                    .setPositiveButton(action) { _, _ ->
-                        if (active()) {
-                            if (removing(book)) removeOriginal(current, book) else transferOriginal(current, book)
-                        }
-                    }
-                    .show()
-            }.setNegativeButton(R.string.close, null).show()
-        }
-    }
-
-    private fun removeOriginal(current: CloudSession, book: CloudOriginal) {
-        status = R.string.cloud_transfer_running
-        runTask({ sync.removeOriginal(current, book) }) {
-            status = R.string.cloud_original_removed
-            render()
-        }
-    }
-
-    private fun transferOriginal(current: CloudSession, book: CloudOriginal) {
-        status = R.string.cloud_transfer_running
-        runTask({ sync.transferOriginal(current, book) }, refreshLibrary = {
-            book.original && (it.exceptionOrNull() as? CloudApiFailure)?.code != "session_changed"
-        }) { unmapped ->
-            status = if (unmapped == 0) R.string.cloud_transfer_complete else R.string.cloud_original_unmapped
-            render()
-        }
+            }.show()
+        originalDialog = prompt
+        prompt.setOnDismissListener { if (originalDialog === prompt) originalDialog = null }
     }
 
     private fun signOut(current: CloudSession, localOnly: Boolean = false) {

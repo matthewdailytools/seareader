@@ -2758,6 +2758,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     raise RuntimeError(f"{key} did not verify account-bound original downloads")
                 if "PASS: Android cloud shelf opened the local edition twice" not in output:
                     raise RuntimeError(f"{key} did not verify opening the local edition from its cloud shelf")
+                if "PASS: Android shelf row download, remove, reupload, cancellation, foreign edition and stale confirmation" not in output:
+                    raise RuntimeError(f"{key} did not verify account-bound cloud shelf transfers")
                 if "PASS: Android read-only cloud shelf" not in output:
                     raise RuntimeError(f"{key} did not verify cloud shelf reading details")
                 if "PASS: Android revision-bound removal" not in output:

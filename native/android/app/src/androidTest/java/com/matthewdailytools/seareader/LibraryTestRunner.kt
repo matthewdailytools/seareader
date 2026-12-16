@@ -299,6 +299,7 @@ class LibraryTestRunner : Instrumentation() {
                     "cloud-account-switch" -> listOf(
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
                         verifyCloudShelfReader(targetContext, ::exerciseCloudShelfReader),
+                        verifyCloudShelfTransfers(targetContext, ::exerciseCloudShelfTransfers),
                         verifyScopedOriginalTransfers(targetContext, ::exerciseSingleOriginalTransfer, ::exerciseRemoteShelf),
                         verifyCloudProgressChoices(targetContext, ::exerciseProgressReviewPanel),
                         verifyCloudProgressLocations(targetContext, context.assets.open("harbor-notes.pdf").use { it.readBytes() },
@@ -2236,6 +2237,69 @@ class LibraryTestRunner : Instrumentation() {
             waitForReaderView(activity, "previous account closed") { view ->
                 view.takeIf { activity.hasWindowFocus() && field.get(panel) == null }
             }
+        } finally {
+            runOnMainSync(panel::close)
+        }
+    }
+
+    private fun exerciseCloudShelfTransfers(storage: Context, library: Library, api: CloudApiClient,
+                                            edition: String, foreign: String, cancelled: () -> Unit,
+                                            changeAccount: () -> Unit) = withTransferShelf(library) { activity ->
+        var imports = 0
+        val panel = CloudAccountPanel(activity, library, api, storage, openBook = activity::openFromCloud) {
+            imports++
+            activity.refreshTransferredBooks()
+        }
+        val title = "TXT · Tide · $edition"
+        val download = R.string.cloud_download_original
+        val remove = R.string.cloud_remove_original
+        val upload = R.string.cloud_upload_original
+        val read = R.string.open_downloaded_book
+        fun rowButton(action: Int): AccessibilityNodeInfo {
+            val label = activity.getString(action) + " · " + title
+            return waitForAccessibilityNode(label) {
+                it.isVisibleToUser && it.isClickable && it.isEnabled && it.contentDescription?.toString() == label
+            }
+        }
+        fun prompt(action: Int, message: Int) {
+            check(rowButton(action).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            val expected = activity.getString(message, title, "a@example.test")
+            waitForAccessibilityNode("a@example.test") { it.isVisibleToUser && it.text?.toString() == expected }
+        }
+        try {
+            runOnMainSync(panel::show)
+            waitForAccessibilityNode("a@example.test") { it.isVisibleToUser }
+            clickAccessibilityNode(activity.getString(R.string.cloud_shelf))
+            rowButton(download)
+            val other = "TXT · Tide · $foreign"
+            waitForAccessibilityNode(other) { it.isVisibleToUser && it.text?.startsWith(other) == true }
+            for (action in listOf(download, remove, upload, read)) {
+                val label = activity.getString(action) + " · " + other
+                check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(label).isEmpty())
+            }
+            prompt(download, R.string.cloud_download_confirmation)
+            clickAccessibilityNode(activity.getString(R.string.cancel))
+            rowButton(download)
+            cancelled()
+            prompt(download, R.string.cloud_download_confirmation)
+            clickAccessibilityNode(activity.getString(download))
+            rowButton(read)
+            prompt(remove, R.string.cloud_remove_confirmation)
+            clickAccessibilityNode(activity.getString(R.string.cancel))
+            rowButton(read)
+            prompt(remove, R.string.cloud_remove_confirmation)
+            clickAccessibilityNode(activity.getString(remove))
+            rowButton(upload)
+            rowButton(read)
+            check(library.file(library.books().single { it.id.startsWith(edition) }).isFile)
+            prompt(upload, R.string.cloud_upload_confirmation)
+            clickAccessibilityNode(activity.getString(upload))
+            rowButton(read)
+            prompt(remove, R.string.cloud_remove_confirmation)
+            changeAccount()
+            clickAccessibilityNode(activity.getString(remove))
+            waitForAccessibilityNode(activity.getString(R.string.cloud_session_ended)) { it.isVisibleToUser }
+            runOnMainSync { check(imports == 1) }
         } finally {
             runOnMainSync(panel::close)
         }
