@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 原型在云端书架逐本传输
+
+独立 Chrome 配置分别以 390×844 手机和 1194×834 平板布局验证。Android 在「云端书架」下载 PDF、上传 EPUB，分别取消并确认移除、再上传。逐项核对账号、书名、格式、取消前后书目状态、打开书籍、阅读返回及底层传输列表。首次取消后焦点偏离原按钮，现打开确认窗前记录触发焦点，取消回原处，下载后聚焦「打开书籍」。两次复跑均通过，含 iOS 原有逐本传输与阅读返回。
+
 ## 2026-12-17 Android 云端书架与 TXT 分页改动后的六语回归
 
 在独立临时目录复用分页专项的签名 Release APK 和测试包，逐字节核对两个 APK 及测试包内的 12 本样书。签名后应用 SHA-256 为 `38315decd4979947b99bcfc57c69a666faa486f59ec6227343c31799ef0a404b`。使用 `native/tests/verify_android_multilingual.py` 的 `verify_profile` 默认阅读流程顺序运行手机和平板，退出 0。常规重建复验命令为 `python3 -B native/tests/verify_android_multilingual.py --device both`。

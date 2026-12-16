@@ -628,6 +628,16 @@ document.addEventListener('keydown', event => {
       '<div class="demo-actions">'+button('cloud-marks','查看书签（'+entry.marks.length+'）','data-value="'+id+'" aria-label="查看书签，'+entry.title+'"')+
       (cloudLocalBook(id)?button('cloud-read','打开书籍','data-value="'+id+'" aria-label="打开书籍，'+entry.title+'"'):'')+'</div>';
   }
+  function originalAction(id,title,local,cloud) {
+    const action = !local?'download':cloud?'remove':'upload';
+    const label = {download:'下载原书', remove:'移除云端原书', upload:'上传原书'}[action];
+    const value = id+'-'+action;
+    const target = '《'+title+'》';
+    const prompt = {download:'从 reader@example.com 下载'+target+'的示例原书？',
+      upload:'将'+target+'的示例原书上传到 reader@example.com 的私有云书架？',
+      remove:'从 reader@example.com 的私有云书架移除'+target+'的原书？保留本地文件、云端书目、进度和书签。'}[action];
+    return {label,value,prompt};
+  }
   function showCloudReading(id) {
     const dialog=area.querySelector(id?'[data-cloud-marks]':'[data-cloud-shelf]');
     const entry=cloudReading[id];
@@ -639,8 +649,11 @@ document.addEventListener('keydown', event => {
       '<section class="demo-card"><strong>'+label+'</strong><p class="demo-caption">'+at+'</p></section>').join(''):
       Object.keys(cloudReading).map(key=>{
         const file=key==='epub'?account.uploaded:!account.pdfRemoved;
-        return '<section class="demo-card"><strong>'+cloudReading[key].title+'</strong><p>'+
-          (file?'云端已有原书':'等待原书上传')+'</p>'+readingSummary(key)+'</section>';
+        const title=cloudReading[key].title;
+        const {label}=originalAction(key,title,cloudLocalBook(key),file);
+        return '<section class="demo-card"><strong>'+title+'</strong><p>'+
+          (file?'云端已有原书':'等待原书上传')+'</p>'+readingSummary(key)+
+          button('cloud-file',label,'data-value="'+key+'" aria-label="'+label+'，'+title+'"')+'</section>';
       }).join(''));
     dialog.showModal();
   }
@@ -660,13 +673,7 @@ document.addEventListener('keydown', event => {
       (phase==='expired'?'<p role="status">设备会话已结束，请重新登录。</p>':'')+button('cloud-start',signIn)+
       syncScope+'<p class="demo-status">原型使用示例账户。</p></section>';
     function originalRow(id,title,local,cloud) {
-      const action = !local?'download':cloud?'remove':'upload';
-      const label = {download:'下载原书', remove:'移除云端原书', upload:'上传原书'}[action];
-      const value = id+'-'+action;
-      const target = '《'+title+'》';
-      const prompt = {download:'从 reader@example.com 下载'+target+'的示例原书？',
-        upload:'将'+target+'的示例原书上传到 reader@example.com 的私有云书架？',
-        remove:'从 reader@example.com 的私有云书架移除'+target+'的原书？保留本地文件、云端书目、进度和书签。'}[action];
+      const {label,value,prompt}=originalAction(id,title,local,cloud);
       const status = cloud && local ? (id==='epub'?'原书已上传':'本机和云端均有原书') : local?'仅本机有原书':'仅云端有原书';
       return '<section data-original="'+id+'"><h4>'+title+'</h4><p role="status">'+status+'</p>'+
         (platform==='ios'?readingSummary(id):'')+
@@ -680,7 +687,7 @@ document.addEventListener('keydown', event => {
       button('route',cloudDevicesTitle(),'data-value="cloud-devices"')+button('cloud-reset','退出登录')+'</div></section>'+
       '<section class="demo-card"><h3>阅读数据</h3>'+syncScope+
       button('cloud-sync','立即同步')+'<p class="demo-status" role="status">'+(synced?'示例书目、阅读位置与书签已同步。':'')+'</p></section>'+transfer+
-      (platform==='android'?button('cloud-shelf','云端书架')+'<dialog class="home-dialog" data-cloud-shelf></dialog>':'')+
+      (platform==='android'?button('cloud-shelf','云端书架')+'<dialog class="home-dialog" data-cloud-shelf></dialog><dialog class="home-dialog" data-cloud-file></dialog>':'')+
       '<dialog class="home-dialog" data-cloud-marks></dialog>'+
       '<details class="demo-card"><summary>模拟登录异常</summary><div class="demo-actions">'+
       button('cloud-offline','模拟离线重启')+button('cloud-expire','模拟会话失效')+'</div></details>';
@@ -995,6 +1002,8 @@ document.addEventListener('keydown', event => {
     const {action,value,id}=btn.dataset; const book=active(); const number=Number(id);
     const peer = btn.closest('[data-peer]')?.dataset.peer;
     const original = btn.closest('[data-original]')?.dataset.original;
+    const fromShelf = action==='cloud-apply' && btn.closest('[data-cloud-file]');
+    const shelfOffset = fromShelf && area.querySelector('[data-cloud-shelf]').scrollTop;
     rememberShelfOffset();
     switch(action) {
       case 'cloud-start':
@@ -1013,6 +1022,18 @@ document.addEventListener('keydown', event => {
         return;
       }
       case 'cloud-shelf': showCloudReading(); return;
+      case 'cloud-file': {
+        const dialog=area.querySelector('[data-cloud-file]');
+        const account=cloudDemo[platform];
+        const file=value==='epub'?account.uploaded:!account.pdfRemoved;
+        const transfer=originalAction(value,cloudReading[value].title,cloudLocalBook(value),file);
+        btn.focus();
+        dialog.setAttribute('aria-label',transfer.label);
+        dialog.innerHTML='<h3>'+transfer.label+'</h3><p>'+transfer.prompt+'</p><div class="demo-actions">'+
+          button('cloud-apply',transfer.label,'data-value="'+transfer.value+'"')+button('cloud-return','取消','autofocus')+'</div>';
+        dialog.showModal();
+        return;
+      }
       case 'cloud-marks': showCloudReading(value); return;
       case 'cloud-reopen': showCloudBrowser(); return;
       case 'cloud-return': btn.closest('dialog').close(); return;
@@ -1028,6 +1049,7 @@ document.addEventListener('keydown', event => {
       case 'cloud-confirm': cloudDemo[platform].confirmation=value; break;
       case 'cloud-apply': {
         const account = cloudDemo[platform];
+        if (fromShelf) account.confirmation=value;
         if (account.confirmation==='epub-upload') account.uploaded=true;
         if (account.confirmation==='epub-remove') account.uploaded=false;
         if (account.confirmation==='pdf-download') {
@@ -1119,6 +1141,14 @@ document.addEventListener('keydown', event => {
         area.querySelector('[data-action="cloud-read"][data-value="'+saved.id+'"]')?.focus();
         return;
       }
+    }
+    if (fromShelf) {
+      showCloudReading();
+      const shelf=area.querySelector('[data-cloud-shelf]');
+      shelf.scrollTop=shelfOffset;
+      const target=value==='pdf-download'?'cloud-read':'cloud-file';
+      shelf.querySelector('[data-action="'+target+'"][data-value="'+value.split('-')[0]+'"]').focus();
+      return;
     }
     if (original) {
       area.querySelector('[data-original="'+original+'"] [data-action="cloud-confirm"]').focus();
