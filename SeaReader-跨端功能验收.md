@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 WorkOS 设备撤销与 EPUB 原书访问
+
+`scripts/with-scratch.sh node website/workflow.mjs check` 通过 30／30，无跳过，Wrangler HTTP 冒烟与部署预演通过。新增回归使用模拟 WorkOS 身份和四个不同的设备会话。原书接口在本地 Workers 运行时访问临时 R2，与授权及同步接口共用临时 D1。读取 `native/tests/FormatFeed/epub-exchange/` 下的 en.epub 与 iOS、Android 导出记录，核对各自 bookId 与原书 SHA-256。
+
+Windows 会话上传，iOS 会话下载并写入位置，Android 会话写入带繁中、韩语、阿拉伯语标签的书签，macOS 会话核对两条记录的章序、偏移及原文引文后撤销 iOS。旧会话 GET、PUT、DELETE 原书均为 401。iOS 再次登录得到新设备 ID，旧会话仍为 401。四个有效会话均能下载字节一致的 EPUB，快照保持一致。这一项为协议测试。
+
+另运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --apk release/android/4b5b71588730-f7c786f4673a/SeaReader-Android-unsigned.apk --cloud-browser-only`，Android 15 手机模拟器退出 0。从原生同步界面验证 Chrome 不可用时保留登录请求，恢复后两次打开真实 AuthKit 表单，取消后登录按钮重新可用。一次界面树为空后重读成功。未提交账号。
+
 ## 2026-12-17 Apple 术语表筛选与固定版式原文位置
 
 共用 EPUB 解析器优先取词条的有效锚点，缺少时取第一条释义的有效锚点。固定版保留片段标识，流式排版照常使用章内偏移。iOS 学习卡片和术语表共享定位路径，筛选时折叠连续空白，显示书中原文。

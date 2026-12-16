@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -11,6 +11,7 @@ const { Miniflare, convertV4MiniflareOptions } = createRequire(resolve("package.
 const migrations = await Promise.all(["0001_auth.sql", "0002_sync.sql", "0003_workos.sql", "0004_native_workos.sql"].map((name) =>
   readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8")));
 
+const config = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 const origin = "https://seareader.test";
 const email = "invited@example.test";
 const oauthUser = { id: "user_01SeaReader", email, email_verified: true };
@@ -22,9 +23,15 @@ function cookie(response, name) {
 }
 
 async function fixture(t, siteOrigin = origin) {
+  const source = fileURLToPath(new URL("../worker/", import.meta.url));
+  const modules = (await readdir(source)).filter((file) => file.endsWith(".mjs") && file !== "index.mjs");
   const miniflare = new Miniflare(convertV4MiniflareOptions({
-    modules: true,
-    script: "export default { fetch() { return new Response(null, { status: 204 }); } };",
+    modulesRoot: source,
+    modules: ["index.mjs", ...modules].map((file) => ({ type: "ESModule", path: join(source, file) })),
+    compatibilityDate: config.compatibility_date,
+    compatibilityFlags: config.compatibility_flags,
+    bindings: { ALLOWED_EMAILS: email },
+    r2Buckets: { ORIGINALS: "seareader-workos-originals" },
     d1Databases: { DB: "seareader-workos-test" },
   }));
   t.after(() => miniflare.dispose());
@@ -132,7 +139,38 @@ async function fixture(t, siteOrigin = origin) {
     return me.json();
   }
 
-  return { DB, env, exchanges, authorize, call, identity, native };
+  async function signIn(deviceName) {
+    const flow = await native({ deviceName });
+    const browser = await flow.authorizeBrowser();
+    assert.equal((await browser.callback()).status, 303);
+    const response = await flow.redeem();
+    assert.equal(response.status, 200);
+    const { accountId, deviceId } = await identity(response);
+    const browserCookie = cookie(response, sessionCookieName).split(";")[0];
+    const api = (path, body) => call(`/api/v1/${path}`, { browserCookie, body });
+    const read = async (path, body) => {
+      const result = await api(path, body);
+      assert.equal(result.status, 200, `${deviceName} ${path}`);
+      return result.json();
+    };
+    async function write(type, id, baseRev, value) {
+      const operations = [{ opId: crypto.randomUUID(), type, id, baseRev, value }];
+      const { results: [receipt] } = await read("sync/push", { operations });
+      assert.equal(receipt.status, "applied");
+      return receipt.entity;
+    }
+    // The upload path needs the Workers FixedLengthStream and the same D1 sessions as AuthKit.
+    function original(bookId, method = "GET", body) {
+      const headers = { Cookie: browserCookie, Origin: siteOrigin };
+      if (body) headers["Content-Length"] = String(body.length);
+      return miniflare.dispatchFetch(`${siteOrigin}/api/v1/books/${encodeURIComponent(bookId)}/original`,
+        { method, headers, body });
+    }
+    const revoke = (id) => call(`/api/v1/devices/${id}`, { method: "DELETE", browserCookie });
+    return { accountId, deviceId, read, write, api, original, revoke };
+  }
+
+  return { DB, env, exchanges, authorize, call, identity, native, signIn };
 }
 
 test("native WorkOS return pages match the app language for regional locale tags", async (t) => {
@@ -221,30 +259,7 @@ test("native WorkOS authorization links the same account and issues exactly one 
 });
 
 test("four native WorkOS logins share a library across local sign-out and remote revocation from the website", async (t) => {
-  const { native, identity, call, authorize } = await fixture(t);
-  async function signIn(deviceName) {
-    const flow = await native({ deviceName });
-    const browser = await flow.authorizeBrowser();
-    assert.equal((await browser.callback()).status, 303);
-    const response = await flow.redeem();
-    assert.equal(response.status, 200);
-    const { accountId, deviceId } = await identity(response);
-    const browserCookie = cookie(response, sessionCookieName).split(";")[0];
-    const api = (path, body) => call(`/api/v1/${path}`, { browserCookie, body });
-    const read = async (path, body) => {
-      const result = await api(path, body);
-      assert.equal(result.status, 200, `${deviceName} ${path}`);
-      return result.json();
-    };
-    async function write(type, id, baseRev, value) {
-      const operations = [{ opId: crypto.randomUUID(), type, id, baseRev, value }];
-      const { results: [receipt] } = await read("sync/push", { operations });
-      assert.equal(receipt.status, "applied");
-      return receipt.entity;
-    }
-    return { accountId, deviceId, read, write, api };
-  }
-
+  const { signIn, identity, call, authorize } = await fixture(t);
   const names = ["Windows", "macOS", "iOS", "Android"];
   const devices = [];
   for (const name of names) devices.push(await signIn(name));
@@ -302,6 +317,62 @@ test("four native WorkOS logins share a library across local sign-out and remote
   const current = [windows, mac, rejoined, replacement];
   assert.deepEqual((await listDevices()).map((d) => d.id).sort(), [web.deviceId, ...current.map((d) => d.deviceId)].sort());
   for (const device of current) assert.deepEqual(await device.read("sync/snapshot"), expected);
+});
+
+test("revoking an EPUB reader blocks original access while other WorkOS devices keep both mobile anchors", async (t) => {
+  const { signIn } = await fixture(t);
+  const windows = await signIn("Windows");
+  const mac = await signIn("macOS");
+  const ios = await signIn("iOS");
+  const android = await signIn("Android");
+  assert.equal(new Set([windows, mac, ios, android].map((device) => device.deviceId)).size, 4);
+  const fixtures = new URL("../../native/tests/FormatFeed/epub-exchange/", import.meta.url);
+  const bytes = await readFile(new URL("en.epub", fixtures));
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const bookId = `epub:${sha256}`;
+  async function anchorFrom(platform, collection) {
+    const exported = JSON.parse(await readFile(new URL(`from-${platform}.json`, fixtures), "utf8"));
+    const [record] = exported[collection];
+    assert.equal(record.bookId, sha256);
+    assert.match(record.position, /^native-epub:/);
+    const { chapter, offset, context } = JSON.parse(record.position.slice("native-epub:".length));
+    return { type: "epub", chapter, offset, context };
+  }
+  await windows.write("book.upsert", bookId, 0, { format: "epub", sha256, title: "Harbor Reading Log" });
+  const upload = await windows.original(bookId, "PUT", bytes);
+  assert.equal(upload.status, 200, await upload.clone().text());
+  const { book } = await upload.json();
+  assert.equal(book.hasOriginal, true);
+  async function verifyDownload(device) {
+    const response = await device.original(bookId);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("X-Content-SHA256"), sha256);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+  }
+  await verifyDownload(ios);
+  const progress = await ios.write("progress.set", bookId, 0,
+    { bookId, anchor: await anchorFrom("ios", "nativeEpubPositions") });
+  const mark = await android.write("bookmark.upsert", "harbor", 0,
+    { bookId, anchor: await anchorFrom("android", "bookmarks"), label: "港灣 · 항구 · ميناء" });
+  const expected = { type: "epub", chapter: 1, offset: 0, context: "English closing marker." };
+  assert.deepEqual(progress.anchor, expected);
+  assert.deepEqual(mark.anchor, expected);
+  assert.equal(mark.label, "港灣 · 항구 · ميناء");
+  const before = await mac.read("sync/snapshot");
+  assert.deepEqual(before.books, [book]);
+  assert.deepEqual(before.progress, [progress]);
+  assert.deepEqual(before.bookmarks, [mark]);
+  assert.equal((await mac.revoke(ios.deviceId)).status, 200);
+  for (const method of ["GET", "PUT", "DELETE"]) {
+    assert.equal((await ios.original(bookId, method, method === "PUT" ? bytes : undefined)).status, 401);
+  }
+  const rejoined = await signIn("iOS");
+  assert.notEqual(rejoined.deviceId, ios.deviceId);
+  assert.equal((await ios.original(bookId)).status, 401);
+  for (const device of [windows, mac, android, rejoined]) {
+    await verifyDownload(device);
+    assert.deepEqual(await device.read("sync/snapshot"), before);
+  }
 });
 
 test("native WorkOS authorization rejects cross-origin starts, expired flows, superseded browsers and cancellation", async (t) => {
@@ -384,7 +455,6 @@ test("WorkOS requires browser state and exchanges the code with its PKCE verifie
 
 test("the Workers runtime exchanges WorkOS codes without forwarding a provider redirect", async (t) => {
   const workerDirectory = fileURLToPath(new URL("../worker/", import.meta.url));
-  const config = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
   let providerCalls = 0;
   const runtime = new Miniflare(convertV4MiniflareOptions({
     modulesRoot: workerDirectory,
