@@ -41,6 +41,8 @@ internal class SelectionNoteEditor(
     // leave a floating menu above the reader when the dialog closes.
     private var closing = false
     private var selectionMode: ActionMode? = null
+    // Use the platform Material dialog's native EditText, as in ReaderTextBlock.
+    @android.annotation.SuppressLint("AppCompatCustomView")
     private val field = object : EditText(activity) {
         override fun startActionMode(callback: ActionMode.Callback, type: Int): ActionMode? {
             if (closing || !isAttachedToWindow) return null
