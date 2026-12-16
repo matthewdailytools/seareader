@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 16 KB 回退版本的升级基线
+
+`python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/19a50ebb7c76-7c60363664ee/SeaReader-Android-unsigned.aab --upgrade-from release/android/d77941b00d82-6136ed0cab23/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations` 退出 0。Android 15 模拟器运行时页大小 16384，bundletool 1.17.2 生成的三份拆分 APK 逐份校验签名与 16 KB ZIP 对齐。预置会话和批注恢复，繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 保持第 15、14、18 页末段，书签和搜索笔记均可跳回第 1 页。该轮验证的是 7c60363664ee 回退 AAB。
+
 ## 2026-12-16 Android 2690daf9975a 候选与最低版本升级
 
 首轮 lint 提示 AppCompatCustomView，编辑器使用平台 Material 控件，按阅读器现有约定仅在原生 EditText 声明处标注例外。完整重跑 `python3 -B native/android/check.py --package-release` 成功，校验两份归档 SHA-256、完整性、16 KB ELF 及 APK ZIP 对齐，最低 API 26、目标 35。
