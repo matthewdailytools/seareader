@@ -123,6 +123,9 @@ extension MultilingualReadingTests {
                 }
                 if size == 30 {
                     openMarks()
+                    waitFor("The toolbar should show both bookmarks after a search jump") {
+                        rows.count == 2 && first.exists && second.exists
+                    }
                     let save = app.buttons["保存笔记"].firstMatch
                     XCTAssertTrue(save.waitForExistence(timeout: 12), app.debugDescription)
                     let field = emptyNoteField()
@@ -201,6 +204,10 @@ extension MultilingualReadingTests {
             XCTAssertTrue(app.buttons["保存笔记"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
             verifyEditorNote(note)
             tap(app.buttons["移除书签"].firstMatch)
+            // On iPadOS a row changed below the sheet's viewport may not have an
+            // accessibility node until the saved section scrolls into view.
+            XCTAssertTrue(app.buttons["添加书签"].firstMatch.waitForExistence(timeout: 10))
+            if !second.isHittable { showRows() }
             waitFor("Removed bookmark must remain as a note") {
                 app.buttons["添加书签"].firstMatch.exists && second.exists && second.label.contains(note)
             }
@@ -232,8 +239,15 @@ extension MultilingualReadingTests {
             waitFor("Leave the original note page") { (progress.value as? String).map { $0 != initial } == true }
             openMarks()
             let search = app.textFields["搜索摘录或笔记"].firstMatch
+            if !second.isHittable { showRows() }
+            waitFor("Reopening from the toolbar must leave the notes-only filter") {
+                rows.count == 3 && rows.matching(NSPredicate(format: "label CONTAINS %@", prefix + "000000")).count == 1
+            }
             tap(search)
             search.typeText(note)
+            search.typeText("\n")
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+            if !second.isHittable { showRows() }
             waitFor("Find the original note and its longer sibling") {
                 rows.count == 2 && second.exists && second.label.contains(note)
             }
@@ -241,7 +255,14 @@ extension MultilingualReadingTests {
             waitFor("Locate the note after relaunch") { progress.isHittable && progress.value as? String == initial }
             openMarks()
             verifyEditorNote(note)
+            if !second.isHittable { showRows() }
+            waitFor("The note query must not hide the other bookmark on return") {
+                rows.count == 3 && second.exists
+            }
+            print("APPLE_BOOKMARK_TOOLBAR_RESET_PASS \(prefix)")
             tap(app.buttons["添加书签"].firstMatch)
+            XCTAssertTrue(app.buttons["移除书签"].firstMatch.waitForExistence(timeout: 10))
+            if !second.isHittable { showRows() }
             waitFor("Restore the bookmark without replacing its note") {
                 app.buttons["移除书签"].firstMatch.exists && second.exists && second.label.contains(note)
             }

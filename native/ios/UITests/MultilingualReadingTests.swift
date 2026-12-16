@@ -3419,10 +3419,7 @@ final class MultilingualReadingTests: XCTestCase {
                         openSavedMarks()
                         tap(search)
                         let selectionMemo = "SelectionMemo" + sample.name.filter { $0.isLetter }
-                        // The reader retains the last annotation search while the book stays open.
-                        if search.value as? String == memo {
-                            search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: memo.count))
-                        }
+                        XCTAssertNotEqual(search.value as? String, memo)
                         search.typeText(selectionMemo)
                         XCTAssertEqual(search.value as? String, selectionMemo)
                         search.typeText("\n")

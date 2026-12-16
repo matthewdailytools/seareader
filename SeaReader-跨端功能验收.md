@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Apple 从工具栏重开标注恢复完整列表
+
+按移动原型打开「书签与标注」的行为，iPhone 和 iPad 点按阅读工具栏标注按钮时清空查询并显示全部。书签快捷键仍选择「书签」。不改页笔记草稿和原文位置。升级回归里的搜索步骤也改为直接断言旧查询已清空，移除代替用户清空旧词的操作。
+
+运行 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --bookmark-previews-only`。首轮 iPhone 通过，iPad 移除书签后自动化未找到第二行。界面树显示第一行始于 y=874、第三行始于 y=1026，第二行位置超出面板可视区域。测试改为等待添加书签按钮恢复后滚至已保存区域，继续核对同一 ID 和笔记文本。搜索提交后也核对键盘收起。最终分别指定 `--device ipad` 和 `--device iphone` 完整重跑均退出 0。
+
+iPhone 16 Pro、iPad Pro 11 英寸 M4 各测 TXT、EPUB，共 4／4。18 和 30 pt 两种字号核对同页两个原文位置，搜索后跳转再打开，完整书签列表恢复。切换笔记筛选、关闭、翻页再打开后能看到独立书签、选中行和独立页笔记。另验写入失败后重试、删除书签保留笔记、冷启动和重新添加书签。核对原书字节、两份书签 ID、原文偏移 8 和另一页笔记。此项未执行旧包覆盖安装。
+
 ## 2026-12-16 Android 16 KB 系统覆盖升级及多语言恢复
 
 Android 15 Pixel 6 隔离模拟器，`getconf PAGE_SIZE` 为 16384。使用 bundletool 1.17.2、临时签名和装在临时 SDK 目录中的 `google_apis_ps16k` arm64 镜像。执行 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/87b2a168467b-a53217bf25e6/SeaReader-Android-unsigned.aab --upgrade-from release/android/81f58e8e4d4f-80cf1dc4d497/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations`。

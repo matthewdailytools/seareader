@@ -2891,6 +2891,8 @@ struct MobileReader: View {
                         return
                     }
                     if value == .marks {
+                        annotationQuery = ""
+                        annotationFilter = .all
                         prepareBookmarkDraft()
                     }
                     if value == .ocr { ocrTargetPage = pages.entries[position].chapter }
