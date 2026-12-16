@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 双重筛选候选包及 Android 分包复验
+
+[当前四份归档及 SHA-256](#mobile-packages-dec16) 已更新。运行 `python3 -B native/tests/verify_android_multilingual.py --device both --bundle release/android/81f58e8e4d4f-80cf1dc4d497/SeaReader-Android-unsigned.aab --selected-text-note-only`，退出 0。bundletool 1.17.2 使用临时签名，Android 15 手机实装 base、arm64、xxhdpi，Android 14 平板实装 base、arm64、xhdpi。六份分包完成证书、ZIP 对齐和安装后字节校验。TXT、EPUB 共 4／4，通过双重筛选、清除和重设样式、原文跳转、重复导入和单条再导出。SDK XML 版本警告未中断分包或安装。PDF 使用相同源码的 APK 验证，未在分包中重跑。
+
+按通用清理命令预览后执行 `python3 -B scripts/with-scratch.py --cleanup --apply`，释放约 618 MiB。当前版、回退版及八份固定候选保留。复查无可清理候选或过期临时目录。
+
 ## 2026-12-16 iPhone 和 iPad 带笔记高亮的双重筛选
 
 原生标注列表对文字选区和原稿页选区分别检查是否有高亮样式、是否有非空笔记。着色笔记可通过任一筛选查到，全部列表仍只有一条。选区笔记清除颜色后只保留在笔记筛选。
@@ -492,16 +498,16 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 <a id="mobile-packages-dec16"></a>
 
-2026-12-16 以 `d277a980` 加小屏大字号页笔记布局修复重建 Android 归档，包含选区编辑器关闭和标注搜索键盘修复，Apple 两份归档基于 `09644c16` 重建，包含标注搜索键盘和正文笔记点按修复。四份归档均未签名，包含移动端账户同名设备识别、阅读数据冲突提示和大字号页笔记保存修复。两端均包含[单本原书传输](#mobile-single-original-dec14)、[阅读目标](#apple-local-reading-goals-dec14)和回执丢失时的进度恢复（[Apple](#apple-progress-receipt-dec14) · [Android](#android-progress-receipt-dec14)）。下表 APK 与手机、平板模拟器实测包在临时签名前哈希一致。IPA、ZIP 和 AAB 已验证打包，未做正式签名真机验收。
+2026-12-16 两端候选包均已纳入选区标注的双重筛选。带笔记的高亮同时出现在「高亮」和「笔记」中，去掉颜色后只保留在「笔记」中。Android 对应 `f26ce608`，Apple 对应 `b4a57fcc`。两端均保留标注搜索键盘修复、同名设备识别、阅读数据冲突提示、大字号页笔记保存、[单本原书传输](#mobile-single-original-dec14)、[阅读目标](#apple-local-reading-goals-dec14)和回执丢失时的进度恢复（[Apple](#apple-progress-receipt-dec14) · [Android](#android-progress-receipt-dec14)）。下表 APK 与手机、平板模拟器筛选实测包在临时签名前的哈希相同。Apple UI 测试用模拟器 Release 构建。四份归档均待正式签名和真机验收。
 
-运行 `bash native/ios/build-ios.sh` 和 `python3 -B native/android/check.py --package-release` 均成功。主应用和扩展通过 App Group、arm64 和 iOS 18.0 目标检查，设备归档中 20 个文件逐一匹配。Android Release lint 通过，APK 和 AAB 各四个原生库通过 16 KB ELF 对齐，另验 APK ZIP 对齐、最低 API 26 与目标 API 35。四份归档和两份设备样书包的 ZIP 完整性均通过，两份样书清单核对 12 和 17 个文件哈希。Android 回退候选为 `d2e13a5a26d3-c95ab4712d99`，其 API 26 大字号保存按钮存在遮挡。16 KB 升级实测为 前一版组合（19a50ebb7c76 → d129dab5c8b5），241e64ad29e8 已在 Android 15 手机和 14 平板完成拆分实装，未在 16 KB 运行环境实装。旧包 d77941b00d82 和 3c94594a8ef7 已清理，此前命令中的旧包路径仅作历史记录。
+运行 `bash native/ios/build-ios.sh` 和 `python3 -B native/android/check.py --package-release` 均成功。主应用和扩展通过 App Group、arm64 和 iOS 18.0 目标检查，设备归档中 20 个文件逐一匹配。Android Release lint 通过，APK 和 AAB 各四个原生库通过 16 KB ELF 对齐，另验 APK ZIP 对齐、最低 API 26 与目标 API 35。四份归档和两份设备样书包的 ZIP 完整性均通过，两份样书清单核对 12 和 17 个文件哈希。Android 回退候选为 `54320f4d34e9-241e64ad29e8`。本轮两个版本的 AAB 均在 Android 15 手机和 Android 14 平板模拟器拆分实装，16 KB 系统镜像上的升级实测仍为较早版本（19a50ebb7c76 → d129dab5c8b5）。本轮清理三份已替代的 Android 候选（19a50ebb7c76、2690daf9975a、d2e13a5a26d3），先前命令中这些路径仅作历史记录。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `ea257fe9005fc717bbd28f931a5c5beaa26cbc3361f0fd70ed547a0f0e503a65` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `a603cf4015a10a974f82935eb1f4987c63f64b96c9e8313d76c575ba400b3f2e` |
-| Android 直接安装候选 | `release/android/54320f4d34e9-241e64ad29e8/SeaReader-Android-unsigned.apk` | `54320f4d34e9034b20abb9044933fb61f2bf8588c5fe1a873975e9db237bc95e` |
-| Android 分发候选 | `release/android/54320f4d34e9-241e64ad29e8/SeaReader-Android-unsigned.aab` | `241e64ad29e840bc358ef3302088ddc45ecb61cf3c6fd4c8e8023eff691ccdb5` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `f14460b12d4c63a2a9e4b319ab16a5a2de1e105fad2fe5ca8d4ba474bd6bfb94` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `5e9335ba79a676950c549cd71e2f7b92f70a969108a66b14561de3eb6821c643` |
+| Android 直接安装候选 | `release/android/81f58e8e4d4f-80cf1dc4d497/SeaReader-Android-unsigned.apk` | `81f58e8e4d4f335a0742ec5a029429d5022788059bf980dbf2e4bdb02060e72c` |
+| Android 分发候选 | `release/android/81f58e8e4d4f-80cf1dc4d497/SeaReader-Android-unsigned.aab` | `80cf1dc4d4974e6b05db718d3dc51c8b3536a59023c69c7772bfca22e165c32d` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
