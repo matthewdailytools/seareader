@@ -9145,6 +9145,40 @@ class LibraryTestRunner : Instrumentation() {
         return "PASS: fixed EPUB Windows geometry, mint pixels, no paint, author link, precise return, edit and export"
     }
 
+    private fun verifySelectionFilters(activity: Activity, quote: String, note: String, painted: Boolean) {
+        waitForAccessibilityNode(activity.getString(R.string.annotation_type)) { it.isVisibleToUser }
+        val search = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+        fun query(value: String) {
+            check(search.refresh() && search.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+            }))
+        }
+        fun choose(type: Int) {
+            val spinner = waitForAccessibilityNode(activity.getString(R.string.annotation_type)) {
+                it.isVisibleToUser && it.className == "android.widget.Spinner"
+            }
+            check(spinner.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            chooseVisibleReaderOption(activity.getString(type))
+            waitForAccessibilityNode(activity.getString(type)) {
+                it.isVisibleToUser && it.text?.toString() == activity.getString(type)
+            }
+        }
+        fun expectNote() {
+            waitForAccessibilityNode(note) {
+                it.isVisibleToUser && !it.isEditable && it.text?.contains(note) == true
+            }
+        }
+        query(quote)
+        choose(R.string.annotation_highlights)
+        if (painted) expectNote() else {
+            waitForAccessibilityNode(activity.getString(R.string.annotation_no_matches)) { it.isVisibleToUser }
+            check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(note).none { it.isVisibleToUser })
+        }
+        choose(R.string.annotation_note)
+        expectNote()
+        query("")
+    }
+
     private fun verifyPdfSelectionNote(cold: Boolean): String {
         val quote = "LanternEntry"
         val note = "PDF region note kept with its quote"
@@ -9224,6 +9258,7 @@ class LibraryTestRunner : Instrumentation() {
                 }
                 fun openMark() {
                     clickMultilingualControl(activity, R.string.annotations)
+                    verifySelectionFilters(activity, quote, revised, painted = !library.pdfHighlights(book.id).single().noteOnly)
                     var row: AccessibilityNodeInfo? = waitForAccessibilityNode(revised) {
                         it.isVisibleToUser && it.text?.toString()?.contains(revised) == true
                     }
@@ -10476,6 +10511,7 @@ class LibraryTestRunner : Instrumentation() {
                     expectPaint(retained = true, discard = true)
                     clickMultilingualControl(activity, R.string.reading_tools)
                     clickMultilingualControl(activity, R.string.annotations)
+                    verifySelectionFilters(activity, retainedQuote, retainedNote, painted = true)
                     openAnnotation(retainedNote)
                     click(R.string.annotation_clear_highlight)
                     val cleared = library.highlightEntries(book.id).single { it.quote == retainedQuote }
@@ -10484,6 +10520,7 @@ class LibraryTestRunner : Instrumentation() {
                     click(R.string.close)
                     expectPaint(retained = false, discard = true)
                     clickMultilingualControl(activity, R.string.annotations)
+                    verifySelectionFilters(activity, retainedQuote, retainedNote, painted = false)
                     openAnnotation(retainedNote)
                     click(R.string.annotation_edit_note)
                     val noHighlight = activity.getString(R.string.annotation_no_highlight)

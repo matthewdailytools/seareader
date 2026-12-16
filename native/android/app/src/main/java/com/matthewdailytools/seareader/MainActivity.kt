@@ -8007,12 +8007,13 @@ class MainActivity : Activity() {
             val summary = entry.note.ifBlank { entry.quote }.take(65)
             val label = listOfNotNull(pages?.let { getString(R.string.annotation_export_page, it) }, getString(kind), summary)
                 .joinToString(" · ")
-            AnnotationRow(label, kind, listOf(entry.quote, entry.note))
+            AnnotationRow(label, kind, listOf(entry.quote, entry.note), highlighted = !entry.noteOnly)
         } + pdfHighlights.map {
             val text = it.note.ifBlank { it.quote }
             val page = getString(R.string.annotation_export_page, "${it.page + 1}")
             val kind = if (it.note.isBlank()) R.string.annotation_highlights else R.string.annotation_note
-            AnnotationRow("$page · ${getString(kind)} · ${text.take(65)}", kind, listOf(it.quote, it.note))
+            AnnotationRow("$page · ${getString(kind)} · ${text.take(65)}", kind, listOf(it.quote, it.note),
+                highlighted = !it.noteOnly)
         }
         var rows = markRows() + highlightRows
         val hasAnnotations = marks.any { it.note.isNotBlank() } || highlights.isNotEmpty() || pdfHighlights.isNotEmpty()
@@ -8044,8 +8045,13 @@ class MainActivity : Activity() {
             visible.clear()
             rows.forEachIndexed { index, row ->
                 val filter = types[selected]
-                if ((selected == 0 || filter == R.string.annotation_bookmarks && row.bookmarked ||
-                            filter != R.string.annotation_bookmarks && filter == row.kind) &&
+                val matchesType = when (filter) {
+                    R.string.annotation_bookmarks -> row.bookmarked
+                    R.string.annotation_highlights -> row.highlighted
+                    R.string.annotation_note -> row.kind == R.string.annotation_note
+                    else -> true
+                }
+                if (matchesType &&
                     (term.isEmpty() || row.fields.any { it.contains(term, ignoreCase = true) })) visible.add(index)
             }
             items.setNotifyOnChange(false)
@@ -8184,7 +8190,7 @@ class MainActivity : Activity() {
     }
 
     private data class AnnotationRow(val label: String, val kind: Int, val fields: List<String>,
-                                     val bookmarked: Boolean = false)
+                                     val bookmarked: Boolean = false, val highlighted: Boolean = false)
 
     private fun showTextAnnotationDetails(book: Book, doc: NativeDocument, entry: HighlightEntry, inline: Boolean = false) {
         val supportsNotes = supportsTextSelectionNotes(doc)

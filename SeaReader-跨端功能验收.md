@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-16 Android 带笔记高亮的双重筛选
+
+对照 Windows MainWindow.Annotations.cs 的 MatchesType。Android 以前只要选区带笔记就不再显示在高亮筛选下，现按样式独立判断是否有高亮，摘要仍优先显示笔记。书签筛选与全部列表不增加重复行。
+
+Android 15 手机、Android 14 平板模拟器运行 `python3 -B native/tests/verify_android_multilingual.py --device both --selected-text-note-only` 和 `python3 -B native/tests/verify_android_multilingual.py --device both --pdf-selection-note-only` 均退出 0。TXT 与 EPUB 搜索引文，在高亮与笔记筛选均能打开同条数据，清除颜色后高亮筛选出现空结果，笔记筛选仍能找到并重新着色。PDF 冷启动按引文筛选着色笔记，从第 1 页跳回第 2 页原区域。三种格式共 6／6。
+
 ## 2026-12-16 Android 241e64ad29e8 分包实装与标注搜索
 
 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --bundle release/android/54320f4d34e9-241e64ad29e8/SeaReader-Android-unsigned.aab --large-page-note-only`，退出码 0。bundletool 1.17.2 生成临时签名包，Android 15 手机实装 base、arm64、xxhdpi，Android 14 平板实装 base、arm64、xhdpi，各三份签名、ZIP 对齐和安装后字节校验通过。两端 200% 字号 TXT、EPUB、PDF 保存页笔记、冷启动搜索、提交后收键盘和原文跳转 6／6 通过。本项未使用 16 KB 系统镜像，也不包含随后新增的双重筛选修复。
