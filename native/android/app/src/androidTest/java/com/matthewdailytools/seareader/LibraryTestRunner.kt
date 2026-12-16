@@ -796,14 +796,20 @@ class LibraryTestRunner : Instrumentation() {
             fun seriesList(expectedCount: Int) = waitForReaderView(owner, "$expectedCount native series rows") { view ->
                 (view as? ListView)?.takeIf { it.count == expectedCount + 1 && it.childCount > 2 }
             }
+            fun searchSeries(query: String) {
+                clickMultilingualControl(owner, R.string.search)
+                waitForAccessibilityNode(owner.getString(R.string.library_search)) { it.text != null }
+                val search = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                check(search.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query)
+                }))
+                check(search.refresh() && search.text.toString() == query)
+                clickAccessibilityNode(owner.getString(R.string.search))
+            }
             seriesList(groupCount + 1)
-            clickMultilingualControl(owner, R.string.search)
-            waitForAccessibilityNode(owner.getString(R.string.library_search)) { it.text != null }
-            val search = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
-            check(search.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, groupPrefix)
-            }))
-            clickAccessibilityNode(owner.getString(R.string.search))
+            searchSeries("\u3000 \u00a0")
+            seriesList(groupCount + 1)
+            searchSeries("\u3000 $groupPrefix \u00a0")
 
             fun snapshot(list: ListView): List<Pair<String, Int>> {
                 var rows = emptyList<Pair<String, Int>>()
@@ -880,6 +886,8 @@ class LibraryTestRunner : Instrumentation() {
             multilingualText(owner, "English opening marker.")
             val checkpoint = JSONObject(checkNotNull(settings.getString(readerShelfKey, null)))
             check(checkpoint.getString("book") == fixtures.single { it.title == interlude }.id)
+            check(checkpoint.getString("seriesOverviewQuery") == groupPrefix)
+            check(checkpoint.getString("query").isEmpty())
             check(settings.edit().putBoolean(resumeKey, true).commit())
             runOnMainSync { owner.finish() }
             waitForIdleSync()
@@ -895,7 +903,8 @@ class LibraryTestRunner : Instrumentation() {
             check(before == restored) { "Reader startup restoration reset the series rows: $before → $restored" }
             return "PASS: opened volume 2 and next volume 1.5 from book details. $target retained " +
                 "${before.first().first.substringBefore(" · ")} at y=${before.first().second} " +
-                "and all ${before.size} visible rows after toolbar Back, system Back and reader startup restoration"
+                "and all ${before.size} visible rows after toolbar Back, system Back and reader startup restoration\n" +
+                "PASS: whitespace-only series search and padded multiword query preserved through reader restart"
         } finally {
             activity?.let { runOnMainSync { it.finish() } }
             waitForIdleSync()
@@ -5467,10 +5476,13 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun clickMultilingualControl(activity: Activity, resource: Int) {
         val label = activity.getString(resource)
+        // Compact Home has a "Library Appearance" icon before the "Library" tab.
+        // Navigation labels are exact, while reader controls can append a page or chapter.
+        val navigation = resource == R.string.library || resource == R.string.home || resource == R.string.sources
         val button = waitForReaderView(activity, "reader control '$label'") { view ->
             view.takeIf {
                 activity.hasWindowFocus() && it.isEnabled && it.isClickable && ((it as? TextView)?.text?.toString() == label ||
-                    it.contentDescription?.startsWith(label) == true)
+                    (!navigation && it.contentDescription?.startsWith(label) == true))
             }
         }
         var clicked = false

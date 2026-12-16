@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 LIB-02 Android 系列搜索及跨卷返回
+
+`python3 -B native/tests/verify_android_multilingual.py --device both --series-overview-viewport-only --apk release/android/a1514ac4b7df-a2b71fe1d9da/SeaReader-Android-unsigned.apk`，Android 15 Pixel 6 和 Android 14 Pixel Tablet 临时模拟器均返回 `INSTRUMENTATION_CODE: -1`。使用当前 Release APK，临时签名前 SHA-256 为 `a1514ac4b7dfe86112778c5c0438820100cc4126010bcb94502e6857161d8672`。
+
+空格、全角空格和不换行空格混合输入时仍显示 49 个系列。搜索两端带空白的 `Viewport Series` 后剩 48 个。首行设在第 16 个系列的 −11 px 处，打开第 18 个系列。分别使用工具栏和系统返回，在书籍详情中打开第 2 卷、下一卷 1.5，检查保存的系列关键词和卷内空查询。重建 Activity 后恢复到 1.5 卷。逐层返回后，手机 14 个可见行、平板 13 个可见行的名称及纵坐标逐一一致。
+
+初次手机测试因英文控件前缀匹配将「Library Appearance」当作「Library」，未到达目标页面。导航操作现要求精确匹配标签。修正测试后重新运行两端，没有改动 APK。
+
 ## 2026-12-17 LIB-02 iOS 书库和系列搜索的首尾空白
 
 对照 Windows 的 `FilterLibrary`、macOS 的 `matchingSeries` 与 `filteredBooks`、移动原型的 `searchBooks`。在 iPhone 16 Pro 模拟器 18.1 上，用旧版 Release 可执行文件 `34856017b066a4dcf422d258ae3bfb2c550855d2a7e28effb862a6eb22b35474` 和加强后的输入检查复现。系列页输入 ` h `，输入框值正确，48 个 Harbor 系列却都没有出现。原生测试在 `Padding must not hide matching series` 失败。

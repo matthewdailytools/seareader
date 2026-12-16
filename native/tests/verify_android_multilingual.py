@@ -2810,6 +2810,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 result = instrument(adb, "-e", "multilingual_reader_mode", "series-overview-viewport")
                 if "PASS: opened volume 2 and next volume 1.5 from book details" not in result:
                     raise RuntimeError("Book details did not complete the cross-volume navigation checks")
+                if "PASS: whitespace-only series search and padded multiword query preserved through reader restart" not in result:
+                    raise RuntimeError("Series search did not restore the trimmed query")
                 return
             if home_resume_cards_only:
                 instrument(adb, "-e", "home_resume_cards_only", "true")
