@@ -286,6 +286,30 @@ final class MobileCloudAccountTests: XCTestCase {
                 XCTAssertTrue(download(cancelled).isEnabled)
             }
         }
+        let edition = "workos-native-harbor · TXT · " + String(selected.prefix(8))
+        let remove = app.descendants(matching: .any)["cloud-remove-original-" + selected].firstMatch
+        let upload = app.descendants(matching: .any)["cloud-upload-original-" + selected].firstMatch
+        let warning = app.alerts[japanese ? "クラウドの元ファイルを削除" : "Remove Cloud Original"].firstMatch
+        for cancel in [true, false] {
+            tap(remove)
+            XCTAssertTrue(warning.waitForExistence(timeout: 10))
+            XCTAssertTrue(warning.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", email, edition)).firstMatch.exists)
+            if cancel {
+                tap(warning.buttons[japanese ? "キャンセル" : "Cancel"].firstMatch)
+                XCTAssertTrue(warning.waitForNonExistence(timeout: 10))
+                XCTAssertTrue(remove.isEnabled && !upload.exists)
+            } else {
+                tap(warning.buttons[japanese ? "削除する" : "Confirm Removal"].firstMatch)
+                XCTAssertTrue(upload.waitForExistence(timeout: 20))
+                XCTAssertTrue(download(cancelled).isEnabled && !remove.exists)
+            }
+        }
+        tap(upload)
+        let uploadTitle = japanese ? "元ファイルをアップロード" : "Upload Original"
+        tap(app.alerts[uploadTitle].buttons[uploadTitle].firstMatch)
+        XCTAssertTrue(remove.waitForExistence(timeout: 20))
+        XCTAssertTrue(download(cancelled).isEnabled && !upload.exists)
         print("APPLE_CLOUD_DOWNLOAD_PASS")
     }
 

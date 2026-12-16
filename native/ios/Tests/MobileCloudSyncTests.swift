@@ -540,6 +540,21 @@ final class MobileCloudSyncTests: XCTestCase {
         let portable = try WindowsReadingData.decode(export.data)
         XCTAssertEqual(portable.bookmarks.count, 1)
         XCTAssertTrue(portable.annotations.isEmpty)
+        let owner = try XCTUnwrap(mobile.identity)
+        let stranger = SeaReaderCloudIdentity(accountId: "other", deviceId: "other", email: "other@example.test")
+        await mobile.removeOriginal(incoming, confirmedBy: stranger)
+        let file = library.url(for: imported)
+        try Data("damaged".utf8).write(to: file)
+        await mobile.removeOriginal(incoming, confirmedBy: owner)
+        XCTAssertEqual(mobile.message, .originalMismatch)
+        let rejected = await relay.originalRemovals
+        XCTAssertEqual(rejected, 0)
+        try bytes.write(to: file)
+        await mobile.removeOriginal(incoming, confirmedBy: owner)
+        XCTAssertEqual(mobile.message, .originalRemoved)
+        XCTAssertEqual(mobile.shelf.first { $0.id == incoming.id }?.hasOriginal, false)
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        XCTAssertEqual(mobile.localBook(for: incoming)?.sourcePosition, imported.sourcePosition)
         let afterTransfers = await relay.snapshot
         XCTAssertEqual(Set(afterTransfers.books.map(\.id)), [outgoing.id, incoming.id, otherID])
         XCTAssertEqual(afterTransfers.bookmarks.map(\.label), ["Remote marker"])
@@ -556,6 +571,14 @@ final class MobileCloudSyncTests: XCTestCase {
         await reopened.prepare()
         XCTAssertEqual(reopened.shelf.first { $0.id == outgoing.id }?.hasOriginal, true)
         XCTAssertEqual(reopened.localBook(for: incoming)?.marks, imported.marks)
+        let removed = try XCTUnwrap(reopened.shelf.first { $0.id == incoming.id })
+        XCTAssertFalse(removed.hasOriginal)
+        await reopened.upload(removed, accountID: account)
+        XCTAssertEqual(reopened.message, .originalUploaded)
+        await reopened.removeOriginal(incoming, confirmedBy: owner)
+        let removals = await relay.originalRemovals
+        XCTAssertEqual(removals, 1)
+        XCTAssertEqual(reopened.shelf.first { $0.id == incoming.id }?.hasOriginal, true)
         await reopened.synchronize()
         XCTAssertEqual(reopened.message, .complete)
         let synced = await relay.snapshot
@@ -1833,6 +1856,7 @@ private actor MockMobileCloud {
     private var originals: [String: Data] = [:]
     private(set) var originalDownloads = 0
     private(set) var originalUploads = 0
+    private(set) var originalRemovals = 0
     private var progress: [String: SeaReaderCloudProgress] = [:]
     private var candidates: [String: SeaReaderCloudConflict] = [:]
     private(set) var choices: [SeaReaderCloudOperation] = []
@@ -1993,6 +2017,17 @@ private actor MockMobileCloud {
             return try reply([:], request)
         case "/api/v1/sync/snapshot":
             return try encoded(snapshot, request)
+        case let path where request.httpMethod == "DELETE" && path.contains("/original/revisions/"):
+            originalRemovals += 1
+            let prior = try XCTUnwrap(books.values.first { path == "/api/v1/books/\($0.id)/original/revisions/\($0.rev)" })
+            XCTAssertTrue(prior.hasOriginal)
+            let updated = SeaReaderCloudBook(id: prior.id, bookId: prior.id, rev: prior.rev + 1,
+                                             format: prior.format, sha256: prior.sha256, title: prior.title,
+                                             author: prior.author, hasOriginal: false, restoredAtRev: prior.restoredAtRev)
+            books[prior.id] = updated
+            originals["/api/v1/books/\(prior.id)/original"] = nil
+            events.append(.init(kind: .book, id: prior.id, entity: .book(updated)))
+            return try encoded(["book": updated], request)
         case let path where request.httpMethod == "PUT" && path.hasSuffix("/original"):
             originalUploads += 1
             let bytes = try XCTUnwrap(request.httpBody)

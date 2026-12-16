@@ -28,6 +28,7 @@ struct MobileCloudAccountView: View {
     @State private var prompt: Prompt?
 
     private enum Prompt: Identifiable {
+        case removeOriginal(SeaReaderCloudBook, SeaReaderCloudIdentity)
         case upload(SeaReaderCloudBook, SeaReaderCloudIdentity)
         case download(SeaReaderCloudBook, SeaReaderCloudIdentity)
         case position(MobileCloudSync.ProgressReview, SeaReaderCloudConflict?)
@@ -37,6 +38,7 @@ struct MobileCloudAccountView: View {
 
         var id: String {
             switch self {
+            case .removeOriginal(let book, _): "remove-original-" + book.id
             case .upload(let book, _): "upload-" + book.id
             case .download(let book, _): "download-" + book.id
             case .position(let review, let choice): "position-" + (choice?.id ?? review.id)
@@ -214,6 +216,13 @@ struct MobileCloudAccountView: View {
         }
         .alert(item: $prompt) { item in
             switch item {
+            case .removeOriginal(let book, let account):
+                let edition = titles[book.id] ?? "\(book.title) · \(book.format.rawValue.uppercased())"
+                return Alert(title: Text("移除云端原书", tableName: "MobileCloud"),
+                    message: Text("从 \(account.email) 的私有云书架移除《\(edition)》的原书？各设备上的本地文件、云端书目、进度和书签都会保留。", tableName: "MobileCloud"),
+                    primaryButton: .destructive(Text("确认移除", tableName: "MobileCloud")) {
+                        Task { await cloud.removeOriginal(book, confirmedBy: account) }
+                    }, secondaryButton: .cancel(Text("取消")))
             case .upload(let book, let account):
                 return Alert(title: Text("上传原书", tableName: "MobileCloud"),
                     message: Text("将《\(titles[book.id] ?? book.title)》的原书上传到 \(account.email) 的私有云书架？", tableName: "MobileCloud"),
@@ -349,7 +358,16 @@ struct MobileCloudAccountView: View {
                         Text(MobileCloudSync.Message.originalOtherAccount.title)
                             .foregroundStyle(.secondary)
                     } else if cloud.isLocalOriginal(localBooks[book.sha256], for: book) {
-                        if !book.hasOriginal, let account = cloud.identity {
+                        if book.hasOriginal, let account = cloud.identity {
+                            Button(role: .destructive) { prompt = .removeOriginal(book, account) } label: {
+                                Text("移除云端原书", tableName: "MobileCloud")
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .disabled(cloud.busy)
+                            .accessibilityIdentifier("cloud-remove-original-\(book.sha256)")
+                            .accessibilityLabel(Text("移除云端原书", tableName: "MobileCloud") + Text(verbatim: " · " + title))
+                        } else if let account = cloud.identity {
                             Button { prompt = .upload(book, account) } label: {
                                 Text("上传原书", tableName: "MobileCloud")
                                     .frame(minHeight: 44)

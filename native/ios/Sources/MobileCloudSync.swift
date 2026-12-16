@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import CryptoKit
 import UIKit
 
 #if DEBUG && targetEnvironment(simulator) && SEAREADER_LIVE_WORKOS_QA
@@ -211,7 +212,7 @@ final class MobileCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
         case browserUnavailable, signInRetrying, originalTooLarge, originalMismatch, originalOtherAccount, storage, deviceRevoked
-        case originalUploaded, originalDownloaded, originalChanged, progressChanged, bookmarkChanged
+        case originalUploaded, originalRemoved, originalDownloaded, originalChanged, progressChanged, bookmarkChanged
         case keychainUnavailable, signOutUnconfirmed, signOutStorageFailed
 
         var title: String {
@@ -231,6 +232,7 @@ final class MobileCloudSync: ObservableObject {
             case .originalTooLarge: String(localized: "原书超过 25 MB，无法上传。", table: "MobileCloud")
             case .originalMismatch: String(localized: "原书校验失败。", table: "MobileCloud")
             case .originalOtherAccount: String(localized: "此原书已与另一账号关联。", table: "MobileCloud")
+            case .originalRemoved: String(localized: "已移除云端原书。", table: "MobileCloud")
             case .originalUploaded: String(localized: "原书已上传。", table: "MobileCloud")
             case .originalDownloaded: String(localized: "原书已下载。", table: "MobileCloud")
             case .originalChanged: String(localized: "云端书目已更新，请先轻点「立即同步」。", table: "MobileCloud")
@@ -545,23 +547,60 @@ final class MobileCloudSync: ObservableObject {
         return latest
     }
 
+    private func originalBytes(_ local: MobileBook) async throws -> Data {
+        let source = library.url(for: local)
+        return try await Task.detached(priority: .utility) {
+            let handle = try FileHandle(forReadingFrom: source)
+            defer { try? handle.close() }
+            var bytes = Data()
+            let maximum = SeaReaderCloudClient.maximumOriginalBytes
+            while let chunk = try handle.read(upToCount: min(1_048_576, maximum + 1 - bytes.count)), !chunk.isEmpty {
+                bytes += chunk
+                guard bytes.count <= maximum else { throw SeaReaderCloudError.originalTooLarge }
+            }
+            return bytes
+        }.value
+    }
+
+    func removeOriginal(_ book: SeaReaderCloudBook, confirmedBy account: SeaReaderCloudIdentity) async {
+        guard identity == account, book.hasOriginal, let index = shelf.firstIndex(of: book),
+              !originalBelongsToAnotherAccount(book), let local = localBook(for: book) else { return }
+        await perform {
+            var ledger = try files.ledger(account: account.accountId)
+            guard try await currentOriginal(book, ledger: ledger) != nil else { return }
+            let bytes = try await originalBytes(local)
+            let digest = await Task.detached(priority: .utility) {
+                SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            }.value
+            try Task.checkCancellation()
+            guard digest == book.sha256, localBook(for: book) != nil else {
+                throw SeaReaderCloudError.originalMismatch
+            }
+            guard identity == account else { return }
+            let updated: SeaReaderCloudBook
+            do {
+                updated = try await client.deleteOriginal(for: book.id, revision: book.rev)
+            } catch SeaReaderCloudError.server(let status, _) where status == 409 || status == 404 {
+                message = .originalChanged
+                return
+            }
+            guard !updated.hasOriginal, updated.rev > book.rev, updated.restoredAtRev == book.restoredAtRev else {
+                message = .originalChanged
+                return
+            }
+            ledger.remote?.books[book.id] = updated
+            try files.save(ledger, account: account.accountId)
+            shelf[index] = updated
+            message = .originalRemoved
+        }
+    }
+
     func upload(_ book: SeaReaderCloudBook, accountID: String) async {
         guard accountID == identity?.accountId, !book.hasOriginal, let index = shelf.firstIndex(of: book),
               let local = localBook(for: book) else { return }
         await perform {
             var ledger = try files.ledger(account: accountID)
-            let source = library.url(for: local)
-            let bytes = try await Task.detached(priority: .utility) {
-                let handle = try FileHandle(forReadingFrom: source)
-                defer { try? handle.close() }
-                var bytes = Data()
-                let maximum = SeaReaderCloudClient.maximumOriginalBytes
-                while let chunk = try handle.read(upToCount: min(1_048_576, maximum + 1 - bytes.count)), !chunk.isEmpty {
-                    bytes += chunk
-                    guard bytes.count <= maximum else { throw SeaReaderCloudError.originalTooLarge }
-                }
-                return bytes
-            }.value
+            let bytes = try await originalBytes(local)
             try Task.checkCancellation()
             guard try await currentOriginal(book, ledger: ledger) != nil else { return }
             let updated = try await client.uploadOriginal(bytes, for: book.id)

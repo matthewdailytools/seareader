@@ -694,9 +694,11 @@ actor SeaReaderCloudClient {
         return bytes
     }
 
-    func deleteOriginal(for bookId: String) async throws -> SeaReaderCloudBook {
+    func deleteOriginal(for bookId: String, revision: Int64? = nil) async throws -> SeaReaderCloudBook {
         _ = try Self.digest(in: bookId)
-        let (body, _) = try await authorized("DELETE", path: ["books", bookId, "original"])
+        var path = ["books", bookId, "original"]
+        if let revision { path += ["revisions", String(revision)] }
+        let (body, _) = try await authorized("DELETE", path: path)
         return try decodeOriginalMutation(body, bookId: bookId)
     }
 

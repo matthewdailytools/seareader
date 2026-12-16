@@ -61,11 +61,31 @@ def verify_original_download(device, key, app, plan, sample, work):
             elif url.path == "/api/v1/sync/snapshot":
                 data = dict(books=books, progress=[], conflicts=[], bookmarks=[], cursor=1)
             elif url.path == "/api/v1/sync/pull" and parse_qs(url.query).get("cursor") == ["1"]:
-                data = dict(changes=[], cursor=1, hasMore=False)
-            elif url.path == path:
+                changes = [dict(kind="book", id=books[1]["id"], entity=books[1])] if books[1]["rev"] > 1 else []
+                data = dict(changes=changes, cursor=books[1]["rev"], hasMore=False)
+            elif url.path == path and books[1]["hasOriginal"]:
                 data = original
             else:
                 return self.send_error(404)
+            self.respond(data)
+
+        def do_DELETE(self):
+            if self.headers.get("Cookie") != "__Host-seareader=" + "a" * 64:
+                return self.send_error(401)
+            if self.path != path + "/revisions/1" or books[1]["rev"] != 1:
+                return self.send_error(409)
+            books[1].update(rev=2, hasOriginal=False)
+            self.respond(dict(book=books[1]))
+
+        def do_PUT(self):
+            if self.headers.get("Cookie") != "__Host-seareader=" + "a" * 64:
+                return self.send_error(401)
+            if self.path != path or books[1]["rev"] != 2 or self.rfile.read(int(self.headers["Content-Length"])) != original:
+                return self.send_error(409)
+            books[1].update(rev=3, hasOriginal=True)
+            self.respond(dict(book=books[1]))
+
+        def respond(self, data):
             payload = data if isinstance(data, bytes) else json.dumps(data).encode()
             self.send_response(200)
             if isinstance(data, bytes):
@@ -85,13 +105,15 @@ def verify_original_download(device, key, app, plan, sample, work):
         print(f"{key} original requests: {requests}", flush=True)
         raise
     expected = [("GET", route, 200) for route in ("/api/v1/me", "/api/v1/sync/snapshot", "/api/v1/sync/pull", path)]
+    expected.extend([("GET", "/api/v1/sync/pull", 200), ("DELETE", path + "/revisions/1", 200),
+                     ("GET", "/api/v1/sync/pull", 200), ("PUT", path, 200)])
     if requests != expected or "APPLE_CLOUD_DOWNLOAD_PASS" not in log.read_text():
         raise RuntimeError(f"{key} unexpected original requests: {requests}")
     shelf = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
     book, = json.loads((shelf / "library.json").read_text())["books"]
     if book["id"] != selected or book["title"] != sample.stem or (shelf / book["filename"]).read_bytes() != original:
         raise RuntimeError(f"{key} did not import the confirmed edition")
-    print(f"{key} cancelled {cancelled[:8]} without download, confirmed one original SHA-256 {selected}", flush=True)
+    print(f"{key} cancelled {cancelled[:8]} without download, confirmed download, cancelled removal, removed and reuploaded SHA-256 {selected}", flush=True)
 
 
 def verify_session_recovery(device, key, app, plan, sample, work):
