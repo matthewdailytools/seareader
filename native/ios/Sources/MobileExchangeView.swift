@@ -426,23 +426,26 @@ struct MobileGlossary: View {
     @State private var query: String
     private let selectedDefinition: ReaderGlossaryItem?
 
+    private static func searchText(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
     init(entries: [ReaderGlossaryItem], initialQuery: String = "", locate: @escaping (ReaderGlossaryItem) -> Void) {
         self.entries = entries
         self.locate = locate
         _query = State(initialValue: initialQuery)
-        let selection = initialQuery.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let selection = Self.searchText(initialQuery)
         let exactMatches = selection.isEmpty ? [] : entries.filter {
-            $0.term.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                .caseInsensitiveCompare(selection) == .orderedSame
+            Self.searchText($0.term).caseInsensitiveCompare(selection) == .orderedSame
         }
         selectedDefinition = exactMatches.count == 1 ? exactMatches.first : nil
     }
 
     var body: some View {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let term = Self.searchText(query)
         let matches = entries.enumerated().filter { _, entry in
-            term.isEmpty || entry.term.localizedCaseInsensitiveContains(term)
-                || entry.definition.localizedCaseInsensitiveContains(term)
+            term.isEmpty || Self.searchText(entry.term).localizedCaseInsensitiveContains(term)
+                || Self.searchText(entry.definition).localizedCaseInsensitiveContains(term)
         }
         List {
             if let selectedDefinition {

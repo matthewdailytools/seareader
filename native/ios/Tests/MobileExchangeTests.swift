@@ -650,6 +650,9 @@ final class MobileExchangeTests: XCTestCase {
             XCTAssertEqual(sounding.definition, "A measurement of water depth.")
             XCTAssertEqual(tide.offset, document.chapters[1].anchors["tide-ledger"])
             XCTAssertEqual(sounding.offset, document.chapters[1].anchors["sounding"])
+            XCTAssertEqual(tide.fixedFragment, variant == "-fixed" ? "tide-ledger" : nil)
+            XCTAssertEqual(sounding.fixedFragment, variant == "-fixed" ? "sounding" : nil)
+            XCTAssertNil(document.glossary[1].fixedFragment)
             XCTAssertEqual(MobilePages(document).index(chapter: sounding.chapter, offset: sounding.offset), 1)
             XCTAssertEqual(document.fixedLayout, variant == "-fixed")
             if variant == "-vertical" { XCTAssertEqual(document.chapters[1].writingMode, .verticalRightToLeft) }

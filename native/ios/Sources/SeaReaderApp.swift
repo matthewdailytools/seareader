@@ -5589,7 +5589,8 @@ struct MobileReader: View {
 
     private func locateGlossaryTerm(_ term: ReaderGlossaryItem) {
         guard let index = pages?.index(chapter: term.chapter, offset: term.offset) else { return }
-        dismissPanelAndJump(to: index, anchor: ReadingPosition(chapter: term.chapter, offset: term.offset))
+        dismissPanelAndJump(to: index, anchor: ReadingPosition(chapter: term.chapter, offset: term.offset,
+                                                               fixedFragment: term.fixedFragment))
     }
 
     private var studyCards: [MobileStudyCards.Card] {

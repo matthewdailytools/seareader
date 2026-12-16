@@ -209,6 +209,7 @@ struct ReaderGlossaryItem: Hashable {
     let definition: String
     let chapter: Int
     let offset: Int
+    var fixedFragment: String? = nil
 }
 
 struct EPUBSeriesPosition: Codable, Equatable, Hashable, Sendable {
@@ -1338,7 +1339,7 @@ private extension DocumentLoader {
                 referenceCount += 1
             }
             if glossary.count < 1024, glossaryCharacters < 1_048_576 {
-                for definition in glossaryEntries(content, chapter: chapterIndex, anchors: builder.anchors) {
+                for definition in glossaryEntries(content, chapter: chapterIndex, anchors: builder.anchors, fixed: fixed) {
                     glossaryCharacters += definition.term.count + definition.definition.count
                     guard glossary.count < 1024, glossaryCharacters <= 1_048_576 else { break }
                     glossary.append(definition)
@@ -1538,7 +1539,7 @@ private extension DocumentLoader {
         return results
     }
 
-    static func glossaryEntries(_ root: XMLElement, chapter: Int, anchors: [String: Int]) -> [ReaderGlossaryItem] {
+    static func glossaryEntries(_ root: XMLElement, chapter: Int, anchors: [String: Int], fixed: Bool) -> [ReaderGlossaryItem] {
         var results: [ReaderGlossaryItem] = []
         var pending: [(element: XMLElement, inGlossary: Bool)] = [(root, false)]
         while let (element, inherited) = pending.popLast(), results.count < 1024 {
@@ -1552,11 +1553,13 @@ private extension DocumentLoader {
                     guard !definition.isEmpty else { return }
                     for node in terms where results.count < 1024 {
                         let term = display(node.stringValue)
-                        let offset = node.anchor.flatMap { anchors[$0] } ??
-                            definitions.first?.anchor.flatMap { anchors[$0] } ?? 0
+                        let fragment = [node.anchor, definitions.first?.anchor].compactMap { $0 }
+                            .first { anchors[$0] != nil }
+                        let offset = fragment.flatMap { anchors[$0] } ?? 0
                         if !term.isEmpty {
                             results.append(ReaderGlossaryItem(term: String(term.prefix(256)), definition: String(definition.prefix(8192)),
-                                                              chapter: chapter, offset: offset))
+                                                              chapter: chapter, offset: offset,
+                                                              fixedFragment: fixed ? fragment : nil))
                         }
                     }
                 }

@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Apple 术语表筛选与固定版式原文位置
+
+共用 EPUB 解析器优先取词条的有效锚点，缺少时取第一条释义的有效锚点。固定版保留片段标识，流式排版照常使用章内偏移。iOS 学习卡片和术语表共享定位路径，筛选时折叠连续空白，显示书中原文。
+
+`MobileExchangeTests/testEPUBGlossaryTermsPointToTheBookText` 在 iOS 18.1 模拟器通过，覆盖横排、竖排与固定版，以及无标识的第二个词条。iPhone 16 Pro 18.1 和 26.4、iPad Pro 11 英寸 M4 18.1 模拟器实测两本 EPUB，按词条或释义搜索、返回原位均通过。固定版搜索 `measurement   of` 后只剩 Sounding，跳转到第 2 页，核对书库记录的 chapter 为 1、fixedFragment 为 sounding。本项未覆盖 macOS 窗口操作和实物键盘。
+
 ## 2026-12-17 Android 候选分包与 16 KB 系统升级
 
 `python3 -B native/android/check.py --package-release` 产出 `release/android/4b5b71588730-f7c786f4673a`。Release lint、APK 与 AAB 的 SHA-256 和 ZIP 完整性、各四个原生库的 16 KB ELF 对齐、APK 的 16 KB ZIP 对齐通过。最低 API 26，目标 API 35。`python3 -B native/tests/verify_android_multilingual.py --device phone --apk release/android/4b5b71588730-f7c786f4673a/SeaReader-Android-unsigned.apk --native-only` 退出 0，含 EPUB 术语表的横排、竖排和固定页解析。
