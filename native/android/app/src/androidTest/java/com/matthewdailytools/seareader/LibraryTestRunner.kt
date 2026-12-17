@@ -17904,6 +17904,50 @@ class LibraryTestRunner : Instrumentation() {
                 clickAccessibilityNode(activity.getString(R.string.close))
                 expect(activity.getString(R.string.goal_today_progress, 2, 10))
                 check(goals.daily == 10)
+
+                // The imported record for the new local day has a different stored target.
+                val imported = goals.exchangeSnapshot().first
+                val currentDate = today.plusDays(1)
+                check(goals.target(currentDate) == 1)
+                fun field(text: String) = waitForAccessibilityNode(text) { it.isEditable && it.text?.toString() == text }
+                fun replace(before: String, after: String) {
+                    check(field(before).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, after)
+                    }))
+                    field(after)
+                }
+                fun save() = clickAccessibilityNode(activity.getString(R.string.save))
+                fun invalid(value: String, message: Int) {
+                    save()
+                    waitForAccessibilityNode(value) {
+                        it.isEditable && it.isFocused && it.error?.toString() == activity.getString(message)
+                    }
+                    check(goals.daily == 10 && goals.annual == 12 && goals.exchangeSnapshot().first == imported)
+                }
+                clickAccessibilityNode(activity.getString(R.string.reading_goals))
+                replace("10", "1.5")
+                invalid("1.5", R.string.goal_invalid_daily)
+                replace("1.5", "1441")
+                invalid("1441", R.string.goal_invalid_daily)
+                replace("1441", "10")
+                replace("12", "-2")
+                invalid("-2", R.string.goal_invalid_annual)
+                replace("-2", "10000")
+                invalid("10000", R.string.goal_invalid_annual)
+                replace("10000", "３６５")
+                save()
+                expect(activity.getString(R.string.goal_annual_progress, 0, 365))
+                check(goals.annual == 365 && goals.exchangeSnapshot().first == imported)
+                clickAccessibilityNode(activity.getString(R.string.reading_goals))
+                field("365")
+                replace("10", "١٣٥")
+                save()
+                expect(activity.getString(R.string.goal_today_progress, 2, 135))
+                val restored = ReadingGoals(prefs)
+                check(restored.daily == 135 && restored.annual == 365)
+                check(restored.exchangeSnapshot().first == imported.map {
+                    if (it.date == currentDate) it.copy(targetMinutes = 135) else it
+                })
             } finally {
                 runOnMainSync { activity.finish() }
                 waitForIdleSync()
@@ -17912,7 +17956,8 @@ class LibraryTestRunner : Instrumentation() {
             java.util.TimeZone.setDefault(previousZone)
             deleteTestPreferences("reading_goals")
         }
-        return "PASS: seven calendar days, current and best streaks, annual cutoff, DST, exchange and sparse history across a time-zone change with an unsaved goal"
+        return "PASS: seven calendar days, current and best streaks, annual cutoff, DST, exchange and sparse history across a time-zone change with an unsaved goal, " +
+            "rejected invalid input, preserved imported targets on annual edit and saved 135/365 using localized digits"
     }
 
     private fun verifyReadingGoals(name: String, folder: File) {

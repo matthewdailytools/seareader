@@ -7532,7 +7532,7 @@ class MainActivity : Activity() {
         viewport.bind(dialog.listView)
     }
 
-    private fun numericPageInput(value: String): String? {
+    private fun decimalInputDigits(value: String): String? {
         val digits = StringBuilder()
         val codePoints = value.trim().codePoints().iterator()
         while (codePoints.hasNext()) {
@@ -7611,7 +7611,7 @@ class MainActivity : Activity() {
             val count = pageCount()
             if (legacySections || authoredSections || paginationPending() || count <= 1) return
             scrubber.max = count
-            val selected = numericPageInput(input.text.toString())?.toIntOrNull()
+            val selected = decimalInputDigits(input.text.toString())?.toIntOrNull()
             scrubber.progress = (selected?.takeIf { it in 1..count } ?: visiblePage() ?: 1).coerceIn(1, count)
             scrubber.visibility = View.VISIBLE
         }
@@ -7620,7 +7620,7 @@ class MainActivity : Activity() {
             override fun onTextChanged(value: CharSequence?, start: Int, before: Int, count: Int) {
                 error.visibility = View.GONE
                 if (scrubber.visibility == View.VISIBLE) {
-                    numericPageInput(value.toString())?.toIntOrNull()?.takeIf { it in 1..scrubber.max }?.let {
+                    decimalInputDigits(value.toString())?.toIntOrNull()?.takeIf { it in 1..scrubber.max }?.let {
                         scrubber.progress = it
                     }
                 }
@@ -7702,7 +7702,7 @@ class MainActivity : Activity() {
         val go = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
         go.setOnClickListener {
             if (document !== doc) return@setOnClickListener
-            val target = numericPageInput(input.text.toString())?.toIntOrNull()
+            val target = decimalInputDigits(input.text.toString())?.toIntOrNull()
             if (target == null || target !in 1..pageCount()) {
                 error.text = pageRangeMessage()
                 error.visibility = View.VISIBLE
@@ -9108,7 +9108,7 @@ class MainActivity : Activity() {
             .setNegativeButton(getString(R.string.cancel), null)
             .setPositiveButton(getString(R.string.find), null)
             .create()
-        fun pageNumber() = numericPageInput(input.text.toString())
+        fun pageNumber() = decimalInputDigits(input.text.toString())
         fun availableResults() = session.results?.takeIf {
             val draft = input.text.toString()
             it.term == draft || it.term == draft.trim()
@@ -9909,17 +9909,19 @@ class MainActivity : Activity() {
     private fun showGoals() {
         fun numberField(value: Int) = EditText(this).apply {
             id = View.generateViewId()
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            // Validate the whole paste. A digits-only filter can silently turn 1.5 into 15.
+            setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER)
             setText(value.toString())
+            setSelectAllOnFocus(true)
         }
-        val daily = numberField(goals.daily)
-        val annual = numberField(goals.annual)
-        val enabled = android.widget.Switch(this).apply { text = getString(R.string.goal_track_time); isChecked = goals.enabled }
-        val pdf = android.widget.Switch(this).apply { text = getString(R.string.goal_include_pdf); isChecked = goals.countPdf }
-        val validation = label("", 14).apply {
-            visibility = View.GONE
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        }
+        val initialDaily = goals.daily
+        val initialAnnual = goals.annual
+        val initialEnabled = goals.enabled
+        val initialPdf = goals.countPdf
+        val daily = numberField(initialDaily)
+        val annual = numberField(initialAnnual)
+        val enabled = android.widget.Switch(this).apply { text = getString(R.string.goal_track_time); isChecked = initialEnabled }
+        val pdf = android.widget.Switch(this).apply { text = getString(R.string.goal_include_pdf); isChecked = initialPdf }
         val history = column()
         val annualBooks = column()
         val dateFormat = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
@@ -10019,7 +10021,6 @@ class MainActivity : Activity() {
                 addView(daily)
                 addView(label(getString(R.string.goal_annual), 16).apply { labelFor = annual.id })
                 addView(annual)
-                addView(validation)
                 addView(enabled)
                 addView(pdf)
                 addView(history, LinearLayout.LayoutParams(-1, -2))
@@ -10034,19 +10035,20 @@ class MainActivity : Activity() {
         }
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val minutes = daily.text.toString().toIntOrNull()
-                val books = annual.text.toString().toIntOrNull()
+                val minutes = decimalInputDigits(daily.text.toString())?.toIntOrNull()
+                val books = decimalInputDigits(annual.text.toString())?.toIntOrNull()
                 if (minutes == null || minutes !in 1..1440) {
-                    validation.setText(R.string.goal_invalid_daily)
-                    validation.visibility = View.VISIBLE
+                    daily.requestFocus()
+                    daily.error = getString(R.string.goal_invalid_daily)
                 } else if (books == null || books !in 1..9999) {
-                    validation.setText(R.string.goal_invalid_annual)
-                    validation.visibility = View.VISIBLE
+                    annual.requestFocus()
+                    annual.error = getString(R.string.goal_invalid_annual)
                 } else {
-                    goals.daily = minutes
-                    goals.annual = books
-                    goals.enabled = enabled.isChecked
-                    goals.countPdf = pdf.isChecked
+                    // An imported day may have its own target. Keep it when only the annual goal changes.
+                    if (minutes != initialDaily) goals.daily = minutes
+                    if (books != initialAnnual) goals.annual = books
+                    if (enabled.isChecked != initialEnabled) goals.enabled = enabled.isChecked
+                    if (pdf.isChecked != initialPdf) goals.countPdf = pdf.isChecked
                     dialog.dismiss()
                     showShelf()
                 }
