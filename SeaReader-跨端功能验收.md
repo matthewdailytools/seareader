@@ -4,6 +4,25 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 SYS-02 Android 分享修订版 AAB 在 16 KB 系统覆盖安装
+
+在 `271f4b4c` 的应用与升级验收代码上，使用隔离的 Android 15 Pixel 6 模拟器、Google APIs 16 KB ARM64 镜像、bundletool 1.17.2 及本轮临时签名。运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/922f85176c5b-a10b08efd582/SeaReader-Android-unsigned.aab --upgrade-from release/android/87531ffd5a73-cd05d02c5b64/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --upgrade-all-languages --bundletool <本机可执行文件>`，退出 0。
+
+- 系统实测 16,384 字节页。旧 APK SHA-256 为 `87531ffd5a73eb41a98aba58ea3532f466f38cdf17466cafd0979f7910623645`，当前 AAB 为 `a10b08efd58280489d87609cc387e60e5f276aea17446a9625a8aa3a22504bae`。该镜像拒绝增量安装时 ADB 自动改用流式安装成功。新包的三个分包通过签名、16 KB ZIP 对齐和安装后哈希检查。
+- 旧版按界面逐本读到末页并保存书签，另由仪器测试准备隔离会话和标注。覆盖后先核对标注、原件哈希与会话，再倒序从阅读界面重开每本书。准备和恢复共四次仪器码 −1。部分 UI 树读取短暂为空，正常轮询后全部拿到结果。12/12 末句和末页均与安装前一致，12/12 首页书签定位和 12/12 搜索笔记后跳转原文均回到首页。
+
+| 样书 | TXT 末页 | EPUB 末页 |
+| --- | --- | --- |
+| 简中 | 15 | 12 |
+| 英文 | 18 | 14 |
+| 韩文 | 15 | 12 |
+| 繁中（TXT 为 Big5） | 15 | 12 |
+| 日文（EPUB 竖排） | 15 | 14 |
+| 阿拉伯文 RTL | 18 | 14 |
+
+临时签名分包的安装后 SHA-256 分别为 base `defee9abe2d654402a74b02272c3124f557880331914aa86467fdb923c72df4b`、arm64-v8a `dd83842b35dcfa65f418ec7bc4ee544b8466ed153724c8a7d7962908d8f07506`、xxhdpi `e02c63cf4a41a52e4bb3b23d4ac78cf7a41fa5bee992655578450911cec5c893`。已回收模拟器、临时 SDK、密钥和测试书库。未覆盖真机、商店签名与真实在线认证。
+
+
 ## 2026-12-18 LIB-01 Android 分享文件不可用与系统选择器回归
 
 在 `c6eea93d` 对应 APK 上，打开无提供方的内容 URI 会把系统异常和完整地址显示在「有文件未能导入」中。本次在打开输入流处处理异常或空返回，提示文件名和「无法访问此文件，请重新选择或分享。」解析书籍仍使用原有的格式错误。Android 15 Pixel 6 模拟器用系统应用语言依次切换简中、日文、英文。逐次核对缺附件的标题、说明、可点的文件入口、取消，以及带查询参数的失效附件只显示文件名和对应语言的建议，关闭后书库仍为空。测试使用不存在的提供方，未模拟真实第三方撤销授权。
