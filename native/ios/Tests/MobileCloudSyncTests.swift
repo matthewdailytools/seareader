@@ -1505,6 +1505,80 @@ final class MobileCloudSyncTests: XCTestCase {
         }
     }
 
+    func testFirstSyncAndLaterBookmarkEncountersPreserveNamesAndPrivateNotes() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = MobileLibrary(directory: folder.appendingPathComponent("Library"))
+        let source = folder.appendingPathComponent("Harbor.txt")
+        let bytes = Data("T000000\nT000001\nT000002\nT000003\nT000004\nT000005".utf8)
+        try bytes.write(to: source)
+        let book = try await library.importFile(source)
+        let id = try XCTUnwrap(book.cloudID)
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        func anchor(_ offset: Int) -> SeaReaderCloudAnchor { .txt(offset: offset, encoding: "utf-8") }
+        func key(_ offset: Int) -> String { anchor(offset).bookmarkID(bookId: id) }
+        await relay.seedOriginal(bytes)
+        for offset in [0, 8, 16] { await relay.addBookmark(bookID: id, anchor: anchor(offset)) }
+        let first = MobileMark(chapter: 0, offset: 0, note: "Private A", bookmarkLabel: "本机甲")
+        var blank = MobileMark(chapter: 0, offset: 8, note: "Private B", bookmarkLabel: "")
+        var plain = MobileMark(chapter: 0, offset: 16)
+        let local = MobileMark(chapter: 0, offset: 24, note: "Private D", bookmarkLabel: "항구")
+        library.update(book.id) { $0.marks = [first, blank, plain, local] }
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        await mobile.synchronize()
+        blank.bookmarkLabel = "Remote marker"
+        plain.bookmarkLabel = "Remote marker"
+        XCTAssertEqual(library.books.first?.marks, [first, blank, plain, local])
+        XCTAssertEqual(mobile.message, .attention)
+        let review = try XCTUnwrap(mobile.bookmarkReviews.first)
+        XCTAssertEqual(mobile.bookmarkReviews.count, 1)
+        XCTAssertEqual(review.id, key(0))
+        XCTAssertEqual(review.localLabel, "本机甲")
+        XCTAssertEqual(review.cloudLabel, "Remote marker")
+        let initialPushes = await relay.bookmarkPushes
+        XCTAssertEqual(initialPushes.map(\.id), [key(24)])
+        let reopened = MobileCloudSync(library: library, client: client)
+        await reopened.prepare()
+        XCTAssertEqual(reopened.bookmarkReviews, [review])
+        await reopened.resolveBookmark(review, keepCloud: false)
+        XCTAssertTrue(reopened.bookmarkReviews.isEmpty)
+        let chosen = await relay.snapshot
+        XCTAssertEqual(chosen.bookmarks.first { $0.id == key(0) }?.label, "本机甲")
+
+        // Both devices can add at the same position after the book itself is already known.
+        for offset in [32, 40] { await relay.addBookmark(bookID: id, anchor: anchor(offset)) }
+        var later = MobileMark(chapter: 0, offset: 32, note: "Private E", bookmarkLabel: "المرفأ")
+        var unnamed = MobileMark(chapter: 0, offset: 40)
+        library.update(book.id) { $0.marks?.append(contentsOf: [later, unnamed]) }
+        await reopened.synchronize()
+        unnamed.bookmarkLabel = "Remote marker"
+        XCTAssertEqual(library.books.first?.marks, [first, blank, plain, local, later, unnamed])
+        let pending = try XCTUnwrap(reopened.bookmarkReviews.first)
+        XCTAssertEqual(pending.id, key(32))
+        let beforeChoice = await relay.snapshot
+        XCTAssertEqual(beforeChoice.bookmarks.filter { [key(32), key(40)].contains($0.id) }.map(\.label),
+                       ["Remote marker", "Remote marker"])
+        await reopened.resolveBookmark(pending, keepCloud: true)
+        later.bookmarkLabel = "Remote marker"
+        XCTAssertTrue(reopened.bookmarkReviews.isEmpty)
+        let expected = [first, blank, plain, local, later, unnamed]
+        XCTAssertEqual(MobileLibrary(directory: library.directory).books.first?.marks, expected)
+        await reopened.synchronize()
+        XCTAssertEqual(reopened.message, .complete)
+        XCTAssertEqual(library.books.first?.marks, expected)
+        let sent = await relay.bookmarkPushes
+        XCTAssertEqual(sent.map(\.id), [key(24), key(0)])
+        XCTAssertFalse(sent.contains { $0.value?.label?.contains("Private") == true })
+    }
+
     func testPrivatePageNotesStayOutOfSyncEvenAfterRetryAndRebookmarking() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)

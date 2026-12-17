@@ -1088,7 +1088,16 @@ final class MobileCloudSync: ObservableObject {
                     ledger.declinedBookmarks.insert(key)
                     continue
                 }
-                guard server == nil || (old != nil && server?.label != mark.label) else { continue }
+                if let server {
+                    switch server.nameDecision(localLabel: mark.label, observedLocally: old?.bookmarks[key] != nil,
+                                               observedRemotely: previous?.bookmarks[key] != nil) {
+                    case .useCloud: continue
+                    case .review:
+                        ledger.declinedBookmarks.insert(key)
+                        continue
+                    case .upload: break
+                    }
+                }
                 operations.append(.init(type: .bookmarkUpsert, id: key, baseRev: previous?.bookmarks[key]?.rev ?? server?.rev ?? 0,
                                         value: .init(bookId: id, anchor: mark.anchor, label: mark.label),
                                         restoredAtRev: serverBook?.restoredAtRev))
@@ -1228,10 +1237,11 @@ final class MobileCloudSync: ObservableObject {
             }
         }
         func renameBookmark(at index: Int, to label: String) {
-            if marks[index].bookmarkLabel != nil {
-                marks[index].bookmarkLabel = label
-            } else {
+            if marks[index].bookmarkLabel == nil && !marks[index].note.isEmpty {
+                // Only legacy bookmarks with an existing shared note use this storage.
                 marks[index].note = label
+            } else {
+                marks[index].bookmarkLabel = label
             }
             owners.bookmarks[marks[index].id] = account
         }
