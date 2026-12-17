@@ -26,10 +26,27 @@ private data class VisibleLine(val range: IntRange, val bounds: Rect, val height
 // Inspect the rendered line independently of the reader's saved offset and viewport.
 private fun Instrumentation.visibleLine(list: ListView, source: String): VisibleLine {
     waitForIdleSync()
-    SystemClock.sleep(450) // Allow the delayed scroll checkpoint to run, including on first layout.
+    // An injected UP may still start a fling. Measure only after the list has
+    // stopped moving for a full checkpoint window, independent of stored progress.
+    val started = SystemClock.uptimeMillis()
+    var lastMotion = started
+    var previous: Pair<Int, Int>? = null
+    while (true) {
+        var current: Pair<Int, Int>? = null
+        runOnMainSync {
+            list.getChildAt(0)?.let { current = list.firstVisiblePosition to it.top }
+        }
+        val now = SystemClock.uptimeMillis()
+        if (current == null || current != previous) lastMotion = now
+        previous = current
+        if (now - lastMotion >= 450) break
+        check(now - started < 5_000) { "Continuous reader did not settle: $current" }
+        SystemClock.sleep(50)
+    }
     var line: VisibleLine? = null
     runOnMainSync {
         val block = list.getChildAt(0) as? ReaderTextBlock ?: return@runOnMainSync
+        check(previous == (list.firstVisiblePosition to block.top)) { "Continuous reader moved during sampling" }
         val layout = block.layout ?: return@runOnMainSync
         val bounds = Rect()
         if (!list.getGlobalVisibleRect(bounds) || list.firstVisiblePosition != BLOCK ||

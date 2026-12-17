@@ -5587,9 +5587,19 @@ class LibraryTestRunner : Instrumentation() {
                 if (view is ViewGroup) for (index in 0 until view.childCount) collect(view.getChildAt(index))
             }
             collect(activity.findViewById(android.R.id.content))
-            state = "windowFocus=${activity.hasWindowFocus()}, controls=${controls.take(24)}"
+            state = "windowFocus=${activity.hasWindowFocus()}, attached=${activity.window.decorView.isAttachedToWindow}, " +
+                "finishing=${activity.isFinishing}, destroyed=${activity.isDestroyed}, controls=${controls.take(24)}"
         }
-        error("Timed out waiting for $expected: $state")
+        // Capture focus before the test's finally block finishes the host activity.
+        val focus = runCatching {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                uiAutomation.executeShellCommand("dumpsys window")
+            ).bufferedReader().useLines { lines ->
+                lines.filter { "mCurrentFocus=" in it || "mFocusedApp=" in it }
+                    .map { it.trim().take(240) }.toList().take(4)
+            }
+        }.getOrNull()
+        error("Timed out waiting for $expected: $state, focus=$focus")
     }
 
     private fun probeMultilingualBig5(): String {
