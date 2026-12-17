@@ -4,6 +4,17 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 FMT-01 / FMT-02 iPhone 单页六语全文往返
+
+`python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --page-roundtrip-only` 的 iPhone 16 Pro（iOS 18.1）阶段完成。Release 模拟器可执行文件 SHA-256 为 `17065f4d3c81ff3e39247681114d1f4b742c08e66d9dd3fdcfb3229c8806d5c4`。系统文件入口导入并校验 12 份原书，逐本点按“下一页”至末页，按“上一页”返回。12／12，共 178 页、332 次翻页。
+
+| iPhone | 简中 | 英语 | 韩文 | 繁中 | 日文 | 阿拉伯文 |
+| --- | --- | --- | --- | --- | --- | --- |
+| TXT 页数 | 16 | 16 | 16 | 16（Big5） | 16 | 20 |
+| EPUB 页数 | 12 | 12 | 12 | 12 | 14（竖排） | 16 |
+
+正翻逐页核对完整原文、页码连续性与总页数，倒翻逐页比对原快照。TextKit 行和 WebKit 文本片段边界允许省略空白，保留行内空格。调试时发现日文 WebKit 会读出注音，验收改为对照 EPUB 中的注音，72 处“潮汐ちょうせき”均匹配。七项本地检查通过，包括页码正确但正文重复、注音遗漏及倒翻颠倒页内文字。测试检查辅助功能树中的正文，不覆盖像素裁切、VoiceOver 实际播报或实体触摸。
+
 ## 2026-12-17 SYS-02 iPadOS 26.4 双页覆盖安装十二本
 
 iPad Pro 11 英寸 M4 模拟器串行实测。使用与 18.1 相同的两份 Release 模拟器应用与样书，校验可执行文件 SHA-256 后通过 `verify_runtime` 复跑。等效完整构建命令为 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref 18482050 --upgrade-all-languages`。

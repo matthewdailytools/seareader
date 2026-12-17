@@ -1413,7 +1413,12 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                    "SeaReaderMultilingualUITests/TouchHighlightTests/testMaximumSizeBookmarkActions")
     if mode == "highlights":
         command.append("-only-testing:SeaReaderMultilingualUITests/TouchHighlightTests")
-    if mode == "reading":
+    if mode == "page-roundtrip":
+        traces = work / f"{device}-pages"
+        traces.mkdir()
+        command[command.index("-xctestrun") + 1] = str(test_plan_with_environment(
+            test_plan, device, {"SEAREADER_PAGE_ROUNDTRIP": str(traces)}))
+    if mode in ("reading", "page-roundtrip"):
         command.append("-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testReleaseReading")
     command.append(f"-{'only' if mode == 'selection-find' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/ReaderSelectionFindTests")
@@ -1513,6 +1518,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
+    if mode == "page-roundtrip":
+        from apple_page_roundtrip import verify_visits
+        verify_visits(samples, traces, output, label, facing=label == DEVICES["ipad"][0])
+        return
     if mode == "large-bookmark":
         if "APPLE_MAXIMUM_BOOKMARK_PASS note preserved" not in output:
             raise RuntimeError(f"{label} did not verify bookmark actions at maximum text size")
@@ -2234,6 +2243,8 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--page-roundtrip-only", dest="mode", action="store_const", const="page-roundtrip",
+                       help="Verify all twelve books page by page on the way to the end and back")
     modes.add_argument("--reading-only", dest="mode", action="store_const", const="reading",
                        help="Check all twelve books, page turns, chapter navigation and cold reopen")
     for mode in ("highlights", "large-bookmark", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "txt-default", "reading-display", "hardware-keyboard", "system-split", "shelf-layout", "book-details"):

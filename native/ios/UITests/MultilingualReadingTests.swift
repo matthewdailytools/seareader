@@ -3937,6 +3937,13 @@ final class MultilingualReadingTests: XCTestCase {
                 open(title, format: format)
                 var origin = waitForStatus { totalPages($0) != nil }
                 waitForMarker(sample.first)
+                if let directory = ProcessInfo.processInfo.environment["SEAREADER_PAGE_ROUNDTRIP"] {
+                    try recordRoundTrip(app: app, progress: progress, filename: filename, facing: facing,
+                                        directory: URL(fileURLWithPath: directory))
+                    app.terminate()
+                    app.launch()
+                    continue
+                }
                 if scrubOnly {
                     let total = try XCTUnwrap(totalPages(origin))
                     let slider = app.sliders["reader-page-scrubber"].firstMatch
