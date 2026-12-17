@@ -1659,6 +1659,8 @@ final class MobileLibraryTests: XCTestCase {
         try files.createDirectory(at: index, withIntermediateDirectories: false)
         XCTAssertThrowsError(try library.saveCollection(named: "Harbor", bookIDs: [book.id]))
         XCTAssertThrowsError(try library.saveCollection(named: "Tides II", id: original.id))
+        XCTAssertThrowsError(try library.removeCollection(original.id))
+        XCTAssertNil(library.error)
         XCTAssertEqual(library.collections, [original])
         XCTAssertEqual(library.manualOrder, order)
         try files.removeItem(at: index)
