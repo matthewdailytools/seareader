@@ -4,6 +4,13 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iPhone 与 iPad 重选查找结果及改选分支
+
+iPhone 16 Pro iOS 18.1 与 iPad Pro 11 英寸 M4 iPadOS 26.4 均在全新的 Release 模拟器上完成界面复验。使用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --reader-find-continuity-only`，平板改用 `--device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。分别核对 TXT 样书 SHA-256，最终安装的模拟器可执行文件 SHA-256 为 `e63cfb94fca9fc3f59fd7be95377a65bc51fc70a33c97b80d3e6302d2bb1abe4`、`80613f4455e29ec62d7f9e6c95788f7b0a21af33500fae034fa0b9e171c1c7a1`。
+
+- 在 520 次命中的第二批选择第 271 条，再打开第 291 条，返回后确认 271 仍选中。重选 271 后面板关闭，仍能前进 291、返回 271、再返回开篇。重新前进到 291 并返回 271 后，改选 281 清除原前进分支，271 和 281 仍能往返。两台设备均核对可见正文，验收脚本同时要求重选、分支替换和原位恢复三项通过。
+- iPhone 首跑在查询第 281 条正文时中断。系统报告显示日志限流后注入的 `XCTAutomationSupport` 日志回调发生 SIGSEGV。仅为此用例在 iOS 18.2 之前启动被测应用时设置 `OS_ACTIVITY_MODE=disable`。第二次未崩溃，但点击第 281 条后没有读到正文标记。自动化滚动现要求列表行完整显示并避开底部边缘，点击后另验面板关闭。保留所有正文和历史断言，在两种设备按相同条件重新跑完，退出码均为 0。只改测试，未更改 iOS 生产代码或设备包。已清理本次崩溃报告、临时模拟器和构建目录。
+
 ## 2026-12-17 本地 WorkOS 预览与四端并发取消
 
 运行 `scripts/with-scratch.sh node website/workflow.mjs preview`，使用被 Git 忽略的本机配置及临时数据库。HTTPS 账户页 200，可用性接口报告注册开放、WorkOS 启用、旧邮件验证码停用。以 iOS、Android、macOS 和 Windows 设备名各发起独立的原生协议请求，四次启动均为 200，同源浏览器入口 302 到 WorkOS AuthKit，应用 ID 与本机配置相同，S256、四个不同的 state 及 `https://localhost:8787/auth/callback` 均符合预期。四次兑换均为 202 等待授权。

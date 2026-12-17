@@ -3319,6 +3319,9 @@ final class MultilingualReadingTests: XCTestCase {
     func testReaderFindRestoresSelectedRowAndBackAnchors() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        // iOS 18.1 can crash in XCTAutomationSupport's logging callback while
+        // snapshotting the long result list repeatedly within one session.
+        if #unavailable(iOS 18.2) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
                                "-mobileReaderLayout", "单页", "-readerTXTDefaultLayout", "单页"]
         app.launch()
@@ -3343,18 +3346,26 @@ final class MultilingualReadingTests: XCTestCase {
             let target = row(number)
             let bar = app.navigationBars["查找"].firstMatch
             let sheet = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 1))
-            for _ in 0..<10 where !target.isHittable {
+            // A partially exposed result at the sheet edge can be reported as
+            // hittable even when the synthesized tap lands in the bottom inset.
+            func visibleRow() -> Bool {
+                guard target.exists, target.isHittable else { return false }
+                let frame = target.frame
+                return frame.minY > bar.frame.maxY && frame.maxY < app.frame.maxY - 80
+            }
+            for _ in 0..<12 where !visibleRow() {
                 let distance = min(220, app.frame.maxY - bar.frame.maxY - 36)
                 let start = sheet.withOffset(CGVector(dx: 0, dy: distance))
                 let end = sheet.withOffset(CGVector(dx: 0, dy: 28))
                 start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
             }
-            XCTAssertTrue(target.isHittable, "Could not reach Find match \(number). \(app.debugDescription)")
+            XCTAssertTrue(visibleRow(), "Could not reach Find match \(number). \(app.debugDescription)")
         }
         func expectBody(_ marker: String, file: StaticString = #filePath, line: UInt = #line) {
             let match = NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", marker, marker)
             let text = app.textViews.matching(match).firstMatch
-            XCTAssertTrue(text.waitForExistence(timeout: 18), "Missing visible reading marker \(marker)", file: file, line: line)
+            XCTAssertTrue(text.waitForExistence(timeout: 18),
+                          "Missing visible reading marker \(marker). \(app.textViews.debugDescription)", file: file, line: line)
             XCTAssertTrue(app.frame.intersects(text.frame), "Reading marker \(marker) is outside the reader", file: file, line: line)
         }
 
@@ -3397,6 +3408,18 @@ final class MultilingualReadingTests: XCTestCase {
         expectBody("Q271")
         XCTAssertTrue(forward.isHittable && back.isHittable)
         XCTAssertFalse(forward.frame.intersects(back.frame))
+        openFind()
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in selected.isHittable }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 12), .completed)
+        XCTAssertTrue(selected.isSelected)
+        tap(selected)
+        XCTAssertTrue(app.navigationBars["查找"].firstMatch.waitForNonExistence(timeout: 10))
+        expectBody("Q271")
+        tap(forward)
+        expectBody("Q291")
+        tap(back)
+        expectBody("Q271")
+        print("APPLE_MULTILINGUAL_FIND_RESELECT_PASS 271 271 291 271")
         tap(back)
         expectBody(opening)
         XCTAssertFalse(back.exists)
@@ -3410,6 +3433,7 @@ final class MultilingualReadingTests: XCTestCase {
         openFind()
         scrollToRow(281)
         tap(row(281))
+        XCTAssertTrue(app.navigationBars["查找"].firstMatch.waitForNonExistence(timeout: 10), app.debugDescription)
         expectBody("Q281")
         XCTAssertFalse(forward.exists, "A new jump must discard the previous branch")
         tap(back)
