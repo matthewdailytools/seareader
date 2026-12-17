@@ -207,7 +207,7 @@ struct MobilePageAnnotation: Codable, Hashable, Identifiable {
 
 struct MobileReread: Codable, Hashable, Identifiable {
     var id = UUID()
-    let started: Date
+    var started: Date
     var finished: Date?
     var previousPage: Int?
     var previousAnchor: ReadingPosition?
@@ -219,6 +219,7 @@ struct MobileRereadViewport: Codable, Hashable {
     let pdf: MobilePDFViewport?
     let comic: MobileComicProgress?
     let text: MobileTextScrollProgress?
+    var pageCount: Int? = nil
 }
 
 struct MobileBook: Codable, Identifiable, Hashable {
@@ -945,23 +946,48 @@ final class MobileLibrary: ObservableObject {
     }
 
     func startReread(_ id: String, now: Date = .now) -> MobileBook? {
-        update(id) { book in
-            guard book.finished != nil, !book.isRereading else { return }
-            var rounds = book.rereads ?? []
+        beginReread(id, restarting: false, now: now)
+    }
+
+    func restartReread(_ id: String, now: Date = .now) -> MobileBook? {
+        beginReread(id, restarting: true, now: now)
+    }
+
+    private func beginReread(_ id: String, restarting: Bool, now: Date) -> MobileBook? {
+        guard let index = books.firstIndex(where: { $0.id == id && $0.finished != nil }) else { return nil }
+        var book = books[index]
+        var rounds = book.rereads ?? []
+        let active = rounds.firstIndex { $0.finished == nil }
+        guard (active != nil) == restarting else { return nil }
+        if let active {
+            // Keep the exchange ID and the pre-round position used by Cancel.
+            rounds[active].started = now
+        } else {
             let viewport = MobileRereadViewport(publication: book.publicationProgress, pdf: book.pdfReadingViewport,
-                                                comic: book.comicReadingProgress, text: book.textScrollProgress)
+                                                comic: book.comicReadingProgress, text: book.textScrollProgress,
+                                                pageCount: book.readingPageCount)
             rounds.append(MobileReread(started: now, previousPage: book.location, previousAnchor: book.sourcePosition,
                                        previousViewport: viewport))
-            book.rereads = rounds
-            book.location = nil
-            book.sourcePosition = nil
-            book.publicationProgress = nil
-            book.pdfReadingViewport = nil
-            book.comicReadingProgress = nil
-            book.textScrollProgress = nil
-            book.opened = now
         }
-        return books.first { $0.id == id && $0.isRereading }
+        book.rereads = rounds
+        book.location = nil
+        book.readingPageCount = nil
+        book.sourcePosition = nil
+        book.publicationProgress = nil
+        book.pdfReadingViewport = nil
+        book.comicReadingProgress = nil
+        book.textScrollProgress = nil
+        book.hiddenFromContinue = false
+        book.opened = now
+        var updated = books
+        updated[index] = book
+        do {
+            try save(updated)
+            return book
+        } catch {
+            self.error = error.localizedDescription
+            return nil
+        }
     }
 
     func setWantToRead(_ id: String, _ value: Bool) {
@@ -989,6 +1015,7 @@ final class MobileLibrary: ObservableObject {
             guard let active = book.rereads?.firstIndex(where: { $0.finished == nil }),
                   let round = book.rereads?.remove(at: active) else { return }
             book.location = round.previousPage
+            book.readingPageCount = round.previousViewport?.pageCount
             book.sourcePosition = round.previousAnchor
             book.publicationProgress = round.previousViewport?.publication
             book.pdfReadingViewport = round.previousViewport?.pdf

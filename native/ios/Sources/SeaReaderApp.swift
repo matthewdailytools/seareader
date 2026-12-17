@@ -1632,6 +1632,9 @@ private struct MobileShelf: View {
         }
         if book.isRereading {
             Button("继续重读", systemImage: "book") { openBook(book) }
+            Button("重新开始本轮", systemImage: "arrow.clockwise") {
+                if let restarted = library.restartReread(book.id) { openBook(restarted) }
+            }
             Button("结束本轮重读", systemImage: "checkmark.circle") { library.markFinished(book.id) }
             Button("取消本轮重读", systemImage: "arrow.uturn.backward") { library.cancelReread(book.id) }
         } else if book.finished != nil {
@@ -2986,12 +2989,35 @@ struct MobileReader: View {
         .padding(.vertical)
     }
 
+    private func beginReaderReread(_ book: MobileBook) {
+        guard let first = pages?.entries.first else { return }
+        if book.isRereading {
+            guard library.restartReread(book.id) != nil else { return }
+        } else {
+            saveReaderPosition()
+            guard library.startReread(book.id) != nil else { return }
+        }
+        jumpHistory = MobileJumpHistory()
+        userScrolledPage = nil
+        continuousOrigin = nil
+        continuousRow = nil
+        clearPDFSelection()
+        fixedZoom = 1
+        fixedZoomRequest = .init(relative: 1)
+        jump(0, anchor: ReadingPosition(chapter: first.chapter, offset: first.range.location))
+        if !paginating, let pages, document.map(usesChapterScrolling) != true {
+            library.update(book.id) { $0.readingPageCount = pages.entries.count }
+        }
+        readingPass = UUID()
+    }
+
     @ViewBuilder
     private func readerBookActions(_ book: MobileBook) -> some View {
         Button(LocalizedStringKey(book.favorite ? "移出收藏" : "加入收藏"), systemImage: "star") {
             library.update(book.id) { $0.favorite.toggle() }
         }
         if book.isRereading {
+            Button("重新开始本轮", systemImage: "arrow.clockwise") { beginReaderReread(book) }
             Button("结束本轮重读", systemImage: "checkmark.circle") { library.markFinished(book.id) }
             Button("取消本轮重读", systemImage: "arrow.uturn.backward") {
                 guard let document, let pages else { return }
@@ -3014,17 +3040,7 @@ struct MobileReader: View {
                 readingPass = UUID()
             }
         } else if book.finished != nil {
-            Button("从头重读", systemImage: "arrow.clockwise") {
-                guard let first = pages?.entries.first else { return }
-                saveReaderPosition()
-                guard library.startReread(book.id) != nil else { return }
-                jumpHistory = MobileJumpHistory()
-                userScrolledPage = nil
-                fixedZoom = 1
-                fixedZoomRequest = .init(relative: 1)
-                jump(0, anchor: ReadingPosition(chapter: first.chapter, offset: first.range.location))
-                readingPass = UUID()
-            }
+            Button("从头重读", systemImage: "arrow.clockwise") { beginReaderReread(book) }
         } else {
             Button(LocalizedStringKey(book.isWantToRead ? "移出想读" : "加入想读"), systemImage: "bookmark") {
                 library.setWantToRead(book.id, !book.isWantToRead)

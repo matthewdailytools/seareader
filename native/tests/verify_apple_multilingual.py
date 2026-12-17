@@ -1272,13 +1272,19 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         prepare_shelf_drop_files(device, app, samples)
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
-    elif geometry_mode or mode in ("home-resume", "shelf-arrival-expiry", "continuous-source-sync", "bookmark-previews", "chapter-reading-order",
+    elif geometry_mode or mode in ("reread-restart", "home-resume", "shelf-arrival-expiry", "continuous-source-sync", "bookmark-previews", "chapter-reading-order",
                  "progress-scrubber", "batch-shelf", "manage-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "pdf-find-step", "epub-find-step", "vertical-find-rotation", "vertical-finish", "epub-printed-find",
                  "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry",
                                home_resume=mode == "home-resume", saved_excerpts=mode == "selection-copy")
+        if mode == "reread-restart":
+            index = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader/library.json"
+            snapshot = json.loads(index.read_text())
+            book, = snapshot["books"]
+            book.update(opened=10, finished=20, location=1, readingPageCount=2, sourcePosition=dict(chapter=1, offset=0))
+            index.write_text(json.dumps(snapshot))
         if mode == "manage-shelf":
             index = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader/library.json"
             snapshot = json.loads(index.read_text())
@@ -1358,7 +1364,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode in ("book-details", "batch-shelf", "manage-shelf", "bookmark-previews", "study-cards", "selection-note-retry", "direct-selection-note", "authored-vertical-note",
                 "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note", "fixed-svg-note",
                 "fixed-svg-accessibility", "fixed-epub-selection", "shelf-arrival-expiry", "continuous-source-sync",
-                "vertical-find-rotation", "vertical-finish"):
+                "vertical-find-rotation", "vertical-finish", "reread-restart"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -1369,7 +1375,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
-    if geometry_mode or mode in ("directory-scroll", "shelf-drop", "shelf-arrival-expiry", "home-resume", "continuous-source-sync", "bookmark-previews",
+    if geometry_mode or mode in ("directory-scroll", "shelf-drop", "shelf-arrival-expiry", "home-resume", "reread-restart", "continuous-source-sync", "bookmark-previews",
                  "chapter-reading-order", "series-overview", "selection-note-retry",
                  "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility",
@@ -1424,6 +1430,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "shelf-drop": "testDropsTypedBookRepresentationsIntoShelf",
         "series-overview": "testSeriesOverviewRestoresViewportThroughVolumeAndColdReturn",
         "home-resume": "testHomeResumeCardsAndReturn",
+        "reread-restart": "testRestartActiveReread",
         "shelf-arrival-expiry": "testHomeArrivalExpiryAcrossColdLaunches",
         "continuous-source-sync": "testContinuousSourceSync",
         "bookmark-previews": "testBookmarkPreviews",
@@ -1791,6 +1798,15 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             if (shelf / book["filename"]).read_bytes() != source:
                 raise RuntimeError(f"{label} changed {sample.name} while refreshing the home shelf")
         print(f"{label} verified Added Today and shelf order before and after expiry, including cold launches", flush=True)
+        return
+    if mode == "reread-restart":
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        book, = json.loads((shelf / "library.json").read_text())["books"]
+        if ("APPLE_REREAD_RESTART_PASS" not in output or book["rereads"] or book["finished"] != 20
+                or book["sourcePosition"] != dict(chapter=1, offset=0) or (book["location"], book["readingPageCount"]) != (1, 2)
+                or (shelf / book["filename"]).read_bytes() != samples[0].read_bytes()):
+            raise RuntimeError(f"{label} did not restore the original page after cancelling the restarted reread")
+        print(f"{label} APPLE_REREAD_RESTART_PASS original restored on page 2/2", flush=True)
         return
     if mode == "home-resume":
         if "APPLE_MULTILINGUAL_HOME_RESUME_PASS" not in output.splitlines():
@@ -2211,6 +2227,8 @@ def main():
                        help="Create a note directly from a PDFKit selection, retry, and reopen the saved anchor")
     modes.add_argument("--shelf-drop-only", dest="mode", action="store_const", const="shelf-drop",
                        help="Drag typed book attachments into the native shelf from disposable sources")
+    modes.add_argument("--reread-restart-only", dest="mode", action="store_const", const="reread-restart",
+                       help="Restart one active reread from the reader and the shelf, then cancel after cold launch")
     modes.add_argument("--home-resume-only", dest="mode", action="store_const", const="home-resume",
                        help="Verify the resume carousel, format and progress in the full list and same-title books")
     modes.add_argument("--shelf-arrival-expiry-only", dest="mode", action="store_const", const="shelf-arrival-expiry",
@@ -2305,8 +2323,10 @@ def main():
             samples = prepare_shelf_drop_sources(ios)
         if args.mode == "shelf-arrival-expiry":
             samples = [fixtures / "en.txt", fixtures / "ko.txt"]
-        if args.mode == "home-resume":
+        if args.mode in ("home-resume", "reread-restart"):
             samples = home_resume_fixtures(fixtures)
+            if args.mode == "reread-restart":
+                samples = samples[:1]
         if args.mode == "series-overview":
             samples = [fixtures / "en.epub"]
         if args.mode == "selection-note-retry":

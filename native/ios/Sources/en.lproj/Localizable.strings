@@ -266,6 +266,7 @@
 "重读中 · 已完成 %lld 轮" = "Rereading · Completed rounds: %lld";
 "已重读 %lld 轮" = "Completed rereads: %lld";
 "继续重读" = "Continue Reread";
+"重新开始本轮" = "Restart This Reread";
 "结束本轮重读" = "Finish This Reread";
 "取消本轮重读" = "Cancel This Reread";
 "从头重读" = "Reread from the Beginning";

@@ -1653,6 +1653,80 @@ final class MultilingualReadingTests: XCTestCase {
         XCTFail("Two cold launches did not fit in the extended arrival window")
     }
 
+    func testRestartActiveReread() throws {
+        struct Round: Decodable { let id: UUID; let started: Double; let finished: Double? }
+        struct Book: Decodable { let location: Int?; let readingPageCount: Int?; let rereads: [Round]? }
+        struct Shelf: Decodable { let books: [Book] }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
+        app.launch()
+        defer { app.terminate() }
+        let index = try requestShelfDirectory("files").appendingPathComponent("library.json")
+        func book() throws -> Book {
+            try XCTUnwrap(JSONDecoder().decode(Shelf.self, from: Data(contentsOf: index)).books.first)
+        }
+        func tap(_ name: String, line: UInt = #line) {
+            let button = app.buttons[name].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 12) && button.isEnabled, name, line: line)
+            button.tap()
+        }
+        func shelf(_ name: String) {
+            tap("书库")
+            tap("《Resume Volume 1》的操作")
+            tap(name)
+        }
+        func tools() {
+            if !app.buttons["更多"].firstMatch.exists { tap("阅读工具") }
+        }
+        func page(_ number: Int, line: UInt = #line) throws {
+            let progress = app.buttons["阅读进度"].firstMatch
+            let predicate = NSPredicate(format: "value BEGINSWITH %@", "第 \(number) 页")
+            let visible = XCTNSPredicateExpectation(predicate: predicate, object: progress)
+            XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 15), .completed, progress.debugDescription, line: line)
+            let saved = try book()
+            XCTAssertEqual(saved.location, number - 1, line: line)
+            XCTAssertEqual(saved.readingPageCount, 2, line: line)
+        }
+        func round() throws -> Round {
+            let rows = try XCTUnwrap(book().rereads)
+            XCTAssertEqual(rows.count, 1)
+            XCTAssertNil(rows.first?.finished)
+            return try XCTUnwrap(rows.first)
+        }
+        shelf("从头重读")
+        try page(1)
+        let original = try round()
+        tools()
+        tap("下一页")
+        try page(2)
+        tools()
+        tap("更多")
+        tap("重新开始本轮")
+        try page(1)
+        let reader = try round()
+        XCTAssertEqual(original.id, reader.id)
+        XCTAssertGreaterThan(reader.started, original.started)
+        tools()
+        tap("下一页")
+        try page(2)
+        tap("返回")
+        XCTAssertTrue(app.buttons["书库"].firstMatch.waitForExistence(timeout: 10))
+        app.terminate()
+        app.launch()
+        shelf("重新开始本轮")
+        try page(1)
+        let library = try round()
+        XCTAssertEqual(library.id, reader.id)
+        XCTAssertGreaterThan(library.started, reader.started)
+        tools()
+        tap("更多")
+        tap("取消本轮重读")
+        try page(2)
+        XCTAssertTrue(try book().rereads?.isEmpty == true)
+        print("APPLE_REREAD_RESTART_PASS same round, reader, shelf, cancel")
+    }
+
     func testHomeResumeCardsAndReturn() {
         continueAfterFailure = false
         let app = XCUIApplication()
