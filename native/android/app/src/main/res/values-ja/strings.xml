@@ -211,6 +211,7 @@
     <string name="pdf_password_required">この PDF にはパスワードが必要か、未対応の暗号化方式が使われています。</string>
     <string name="pdf_damaged">PDF を読み取れません。ファイルが不完全か破損している可能性があります。</string>
     <string name="document_empty">文書に読める内容がありません。</string>
+    <string name="document_save_failed">元のファイルを保存できません。空き容量を確認して、もう一度お試しください。</string>
     <string name="document_restore_failed">元のファイルを復元できませんでした。読書記録は保持されています。</string>
     <string name="document_unsupported">このファイル形式には対応していません。</string>
     <string name="document_text_limit">テキスト文書が 64 MiB を超えています。</string>

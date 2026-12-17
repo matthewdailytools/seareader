@@ -3502,6 +3502,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if import_integrity_only:
                 output = instrument(adb, "-e", "import_integrity_only", "true")
                 if ("PASS: concurrent TXT import and missing-original recovery preserve reading data" not in output
+                        or "PASS: first import protected occupied paths and previous bytes on SQL failure" not in output
                         or "PASS: repaired same-length and truncated files" not in output
                         or "PASS: verified originals only, stale preview rejected" not in output):
                     raise RuntimeError(f"{key} did not verify concurrent import and file recovery")

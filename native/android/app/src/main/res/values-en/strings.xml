@@ -212,6 +212,7 @@
     <string name="pdf_password_required">This PDF requires a password or uses unsupported encryption.</string>
     <string name="pdf_damaged">The PDF could not be read. It may be incomplete or damaged.</string>
     <string name="document_empty">The document has no readable content.</string>
+    <string name="document_save_failed">Could not save the original file. Check available storage and try again.</string>
     <string name="document_restore_failed">Could not restore the original file. Your reading data has been kept.</string>
     <string name="document_unsupported">The file format is unsupported.</string>
     <string name="document_text_limit">The text document is larger than 64 MiB.</string>

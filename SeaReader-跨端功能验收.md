@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 LIB-01b / SYS-02 Android 首次入库失败保护
+
+在 Android 8.0 Pixel 2 模拟器用新增测试和旧版 `922f85176c5b` APK 做对照。SQLite 触发器拒绝插入书目后，旧实现删除了目标位置原有的文件，测试报 `Failed insert lost previous bytes`，仪器返回 0。
+
+- 首次导入现先在 SQLite 写事务内插入书目，再把已校验的暂存原件移到目标位置。检测到目录或符号链接时中止，不跟随链接。移动失败则回滚新增书目。保留已有书目的重导校验和修复路径。首次保存失败时使用简中、英语和日语的操作提示。
+- 用 `python3 -Bu native/tests/verify_android_multilingual.py --device both --import-integrity-only --include-api26 --apk release/android/198231f1f3dc-9851fff71959/SeaReader-Android-unsigned.apk` 运行 Android 8.0 Pixel 2、15 Pixel 6 和 14 Pixel Tablet 模拟器，三次仪器返回均为 −1。用触发器分别拒绝有旧文件和没有旧文件的写入，核对书库为空、旧内容未损、无遗留临时文件。有效链接、失效链接和带标记的目录均未被覆盖。移除障碍后，等长错误内容被替换，书库内只有一条记录。
+- 同轮复验多实例并发导入、缺失和损坏原书修复、重读、标注、拒绝已过期的恢复预览及原书恢复后重复合并。测试未模拟文件移动完成后数据库提交本身失败或突然断电。
+
 ## 2026-12-18 LIB-01b / SYS-02 iOS 首次入库的原书完整性
 
 在 `2d0fd916` 上增加三项回归，iPhone 16 Pro 模拟器三项均失败。两份 20 字节的 TXT 内容不同，书库沿用了未登记的旧内容。带封面的 MOBI 改名为 `Harbor.cover` 后，10,503 字节的原书被 19,332 字节的图片覆盖，重开无法解析。分享目标若是符号链接，原本还会写入书目并移除待处理批次。

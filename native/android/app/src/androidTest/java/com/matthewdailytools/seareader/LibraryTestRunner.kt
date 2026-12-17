@@ -229,6 +229,7 @@ class LibraryTestRunner : Instrumentation() {
                 verifyImportAndResume(name, folder)
                 verifyOriginalExchangeIntegrity(folder)
                 "PASS: verified originals only, stale preview rejected, repaired data merged once\n" +
+                    "PASS: first import protected occupied paths and previous bytes on SQL failure\n" +
                     "PASS: concurrent TXT import and missing-original recovery preserve reading data\n" +
                     "PASS: repaired same-length and truncated files, protected symlinks, directories, rereads and notes"
             }
@@ -5476,7 +5477,64 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
+    private fun verifyFreshImportSlots(library: Library, folder: File) {
+        val bytes = "A new harbor book.".toByteArray()
+        val id = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val slot = File(folder, id)
+        val previous = bytes.copyOf().apply { this[0] = 'B'.code.toByte() }
+        val db = library.writableDatabase
+        fun importText() = library.importBook("Harbor.txt", bytes.inputStream())
+        fun assertCleanRollback() {
+            check(library.books().isEmpty()) { "Failed first import left a shelf entry" }
+            check(checkNotNull(folder.listFiles()).none { it.name.endsWith(".partial") })
+        }
+        db.execSQL("CREATE TRIGGER reject_first BEFORE INSERT ON books BEGIN SELECT RAISE(ABORT, 'reject first'); END")
+        try {
+            for (occupied in listOf(false, true)) {
+                if (occupied) slot.writeBytes(previous)
+                val error = runCatching { importText() }.exceptionOrNull()
+                check(error is android.database.sqlite.SQLiteException && error.message?.contains("reject first") == true)
+                assertCleanRollback()
+                if (occupied) {
+                    check(slot.isFile && slot.readBytes().contentEquals(previous)) { "Failed insert lost previous bytes" }
+                    check(slot.delete())
+                } else check(!slot.exists())
+            }
+        } finally {
+            db.execSQL("DROP TRIGGER reject_first")
+        }
+        val other = File(folder, "other-original.txt")
+        for (exists in listOf(true, false)) {
+            if (exists) other.writeBytes(previous)
+            android.system.Os.symlink(other.path, slot.path)
+            val error = runCatching { importText() }.exceptionOrNull()
+            check(error is DocumentReadFailure && error.messageResource == R.string.document_save_failed)
+            assertCleanRollback()
+            check(android.system.Os.readlink(slot.path) == other.path)
+            check(slot.delete())
+            if (exists) check(other.readBytes().contentEquals(previous) && other.delete())
+            else check(!other.exists())
+        }
+        check(slot.mkdir())
+        val marker = File(slot, "Keep").apply { writeBytes(previous) }
+        check(runCatching { importText() }.exceptionOrNull() is DocumentReadFailure)
+        assertCleanRollback()
+        check(marker.readBytes().contentEquals(previous) && marker.delete() && slot.delete())
+        slot.writeBytes(previous)
+        val saved = importText()
+        check(saved.id == id && slot.readBytes().contentEquals(bytes))
+        check(library.books().single().id == saved.id)
+    }
+
     private fun verifyImportAndResume(name: String, folder: File) {
+        val fresh = "fresh-import-" + UUID.randomUUID() + ".db"
+        val slots = File(folder, fresh)
+        try {
+            Library(targetContext, fresh, slots).use { verifyFreshImportSlots(it, slots) }
+        } finally {
+            targetContext.deleteDatabase(fresh)
+            slots.deleteRecursively()
+        }
         val text = "第一章 港口\n" + "海岸潮汐。\n".repeat(500) + "END"
         val book = Library(targetContext, name, folder).use { library ->
             val bytes = text.toByteArray()

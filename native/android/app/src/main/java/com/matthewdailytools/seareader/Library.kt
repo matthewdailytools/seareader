@@ -698,22 +698,28 @@ class Library(
                 }
                 return existing
             }
+            fun installOriginal(destination: File, failureMessage: Int) {
+                val path = destination.toPath()
+                if (!Files.notExists(path, NOFOLLOW_LINKS) && !Files.isRegularFile(path, NOFOLLOW_LINKS)) {
+                    throw DocumentReadFailure(failureMessage)
+                }
+                // The verified stage and the original are in the same private directory.
+                try {
+                    Files.move(stage.toPath(), path, ATOMIC_MOVE, REPLACE_EXISTING)
+                } catch (_: java.io.IOException) {
+                    throw DocumentReadFailure(failureMessage)
+                }
+            }
             fun restoreOriginal(book: Book): Book {
                 // Ownership is already committed. A fresh import has moved its stage into place.
                 if (!stage.exists()) return book
-                val destination = file(book).toPath()
                 try {
                     if (originalMatches(book)) return book
-                    if (!Files.notExists(destination, NOFOLLOW_LINKS) &&
-                        !Files.isRegularFile(destination, NOFOLLOW_LINKS)) {
-                        throw DocumentReadFailure(R.string.document_restore_failed)
-                    }
-                    // The verified stage and the original are in the same private directory.
-                    Files.move(stage.toPath(), destination, ATOMIC_MOVE, REPLACE_EXISTING)
-                    absentThumbnail(book).delete()
                 } catch (_: java.io.IOException) {
                     throw DocumentReadFailure(R.string.document_restore_failed)
                 }
+                installOriginal(file(book), R.string.document_restore_failed)
+                absentThumbnail(book).delete()
                 return book
             }
 
@@ -731,34 +737,30 @@ class Library(
                 val title = cloudOriginal?.title?.takeIf { it.isNotBlank() } ?: sourceTitle
                 val originalTitle = sourceTitle.takeIf { it != title }
                 val author = cloudOriginal?.author ?: details.author
-                val destination = File(files, id)
-                check(stage.renameTo(destination)) { "无法保存原书" }
                 val now = System.currentTimeMillis()
-                try {
-                    insertOrThrow("books", null, ContentValues().apply {
-                        put("id", id)
-                        put("title", title)
-                        put("format", details.format)
-                        put("imported", now)
-                        put("original_title", originalTitle)
-                        put("author", author)
-                        put("author_edited", author != details.author)
-                        put("cloud_original_owner", cloudAccount)
-                        put("keep_vertical_runs", if (keepVerticalRuns) 1 else 0)
-                        if (preview != null) {
-                            put("opened", now)
-                            put("page", details.page)
-                            put("source_offset", details.sourceOffset)
-                            put("reading_page_count", details.physicalPageCount)
-                            put("text_encoding_override", details.encoding)
-                            put("reading_layout_override", details.readingLayout?.name)
-                            details.viewport?.let { put("publication_viewport", it.saveCheckpoint().toString()) }
-                        }
-                    })
-                } catch (error: Exception) {
-                    destination.delete()
-                    throw error
-                }
+                insertOrThrow("books", null, ContentValues().apply {
+                    put("id", id)
+                    put("title", title)
+                    put("format", details.format)
+                    put("imported", now)
+                    put("original_title", originalTitle)
+                    put("author", author)
+                    put("author_edited", author != details.author)
+                    put("cloud_original_owner", cloudAccount)
+                    put("keep_vertical_runs", if (keepVerticalRuns) 1 else 0)
+                    if (preview != null) {
+                        put("opened", now)
+                        put("page", details.page)
+                        put("source_offset", details.sourceOffset)
+                        put("reading_page_count", details.physicalPageCount)
+                        put("text_encoding_override", details.encoding)
+                        put("reading_layout_override", details.readingLayout?.name)
+                        details.viewport?.let { put("publication_viewport", it.saveCheckpoint().toString()) }
+                    }
+                })
+                // Insert first so a rejected row cannot destroy a pre-existing file. A failed
+                // move aborts the transaction before the new book becomes visible.
+                installOriginal(File(files, id), R.string.document_save_failed)
                 Book(id, title, details.format, now, if (preview != null) now else 0, details.page,
                     false, author, sourceOffset = details.sourceOffset, textEncodingOverride = details.encoding,
                     originalTitle = originalTitle, authorEdited = author != details.author,
