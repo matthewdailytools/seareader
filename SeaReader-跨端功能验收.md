@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android PDF 重选、缩放及窗口恢复
+
+Android 15 手机模拟器用上一版 APK `38c6b607c4a9-6c0ebe3df9bd` 复现。第 250 条进入下一批第 251 条，点上一条回到 250，返回 251 并重建 Activity。重开列表仍显示 251 已选，但点击它后「回到跳转位置」消失。Android 现核对当前搜索、所选行、实际绘制的区域和可见视口。完整可见的相同命中不再增加返回记录。OCR 没有文字矩形，检查整页。已经平移到屏幕外的命中则重新定位，并保存平移后的视口。
+
+`python3 -B native/tests/verify_android_multilingual.py --device both --pdf-find-step-only --apk release/android/b5a95fffc509-ce6d7ae6a781/SeaReader-Android-unsigned.apk` 通过。Android 15 Pixel 6 和 Android 14 Pixel Tablet 均完成以下操作。
+
+- 重建后重选 251 仍能前进到 250，在 OCR 页回退并重选 256 后仍能前进到 255。检查原生矩形实际绘制、OCR 页无多余高亮、上一批和下一批、F3／Shift+F3、草稿、清空和换词。
+- 点击第 1 条，缩放至 230%，通过系统无障碍操作平移到搜索着色完全离开视口。重选第 1 条恢复着色，返回后确认无可见着色、比例仍为 230%，两个方向的归一化中心误差各小于 0.015。再前进恢复第 1 条的精确着色和已选行。原 PDF、已保存 OCR 和用户高亮均未被修改。
+
 ## 2026-12-17 iPhone 与 iPad 重选查找结果及改选分支
 
 iPhone 16 Pro iOS 18.1 与 iPad Pro 11 英寸 M4 iPadOS 26.4 均在全新的 Release 模拟器上完成界面复验。使用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --reader-find-continuity-only`，平板改用 `--device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。分别核对 TXT 样书 SHA-256，最终安装的模拟器可执行文件 SHA-256 为 `e63cfb94fca9fc3f59fd7be95377a65bc51fc70a33c97b80d3e6302d2bb1abe4`、`80613f4455e29ec62d7f9e6c95788f7b0a21af33500fae034fa0b9e171c1c7a1`。

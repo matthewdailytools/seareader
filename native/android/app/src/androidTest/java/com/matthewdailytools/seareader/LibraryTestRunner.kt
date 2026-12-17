@@ -7692,6 +7692,9 @@ class LibraryTestRunner : Instrumentation() {
                     backTo(251)
                     recreate()
                     expect(251, checkList = true)
+                    reopenSelected(251)
+                    check(result(251).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    expect(251)
                     tapJumpControl(activity, forward = true)
                     expect(250, checkList = true)
                     expectNoJumpControl(activity, forward = true)
@@ -7719,6 +7722,12 @@ class LibraryTestRunner : Instrumentation() {
                     recreate()
                     expect(256, checkList = true)
                     tapReaderMatch(activity, -1)
+                    expect(255, checkList = true)
+                    backTo(256)
+                    reopenSelected(256)
+                    check(result(256).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    expect(256)
+                    tapJumpControl(activity, forward = true)
                     expect(255, checkList = true)
                     backTo(256)
                     backTo(255)
@@ -7757,6 +7766,39 @@ class LibraryTestRunner : Instrumentation() {
                     click(R.string.close)
                     expect(null)
                     backTo(null)
+
+                    // Reselecting an offscreen hit must still focus it, and the pan
+                    // must remain available as a separate point in both directions.
+                    enterMultilingualSearch(activity, term)
+                    click(R.string.find)
+                    check(result(1).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    expect(1)
+                    applyAccessibleReaderZoom(activity)
+                    val label = activity.getString(R.string.physical_page, 1)
+                    val down = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN
+                    val right = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT
+                    val leaf = waitForAccessibilityNode(label) { node ->
+                        node.actionList.any { it.id == down.id || it.id == right.id }
+                    }
+                    panAccessibleOriginalPage(label, if (leaf.actionList.any { it.id == down.id }) down else right)
+                    fun pannedCenter() = waitForReaderView(activity, "panned PDF without visible search paint") { view ->
+                        (view as? FixedPageView)?.takeIf {
+                            activity.hasWindowFocus() && it.originalPage == 0 && paint.matches(it, emptyList())
+                        }?.captureCenter()
+                    }
+                    val panned = pannedCenter()
+                    reopenSelected(1)
+                    check(result(1).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    expect(1, checkList = true)
+                    tapJumpControl(activity, forward = false)
+                    val restoredCenter = pannedCenter()
+                    check(kotlin.math.abs(panned.x - restoredCenter.x) < .015f &&
+                        kotlin.math.abs(panned.y - restoredCenter.y) < .015f) {
+                        "Reselect lost the panned center: $panned -> $restoredCenter"
+                    }
+                    waitForAccessibilityNode(activity.getString(R.string.zoom_value, "230%")) { it.isClickable }
+                    tapJumpControl(activity, forward = true)
+                    expect(1, checkList = true)
                 }
             } finally {
                 if (activity !== original) {
@@ -7771,7 +7813,8 @@ class LibraryTestRunner : Instrumentation() {
             }
         }
         return "PASS: Android PDF adjacent matches 250↔251, F3/Shift+F3 1↔2, 255↔OCR, exact paint, recreation, drafts, clear and new query history\n" +
-            "PASS: PDF forward after recreation restores the selected hit, exact rectangles and OCR destination"
+            "PASS: PDF forward after recreation restores the selected hit, exact rectangles and OCR destination\n" +
+            "PASS: PDF reselect preserves visible text and OCR branches and restores a panned 230% viewport"
     }
 
     private inner class PrintedFindUi(val activity: Activity, val epub: Epub) {

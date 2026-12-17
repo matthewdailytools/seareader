@@ -8995,11 +8995,16 @@ class MainActivity : Activity() {
         }
         val hit = pdfSearchHit?.takeUnless { it.annotation } ?: return
         pdfSearchHit = null
-        val host = (readerBody as? FrameLayout)?.getChildAt(0) as? ViewGroup ?: return
-        for (index in 0 until host.childCount) {
-            val view = host.getChildAt(index) as? FixedPageView ?: continue
-            if (view.originalPage == hit.page) view.showSearchMatch(emptyList(), focus = false)
+        displayedFixedPage(hit.page)?.showSearchMatch(emptyList(), focus = false)
+    }
+
+    private fun displayedFixedPage(index: Int): FixedPageView? {
+        val host = (readerBody as? FrameLayout)?.getChildAt(0) as? ViewGroup ?: return null
+        for (child in 0 until host.childCount) {
+            val view = host.getChildAt(child) as? FixedPageView ?: continue
+            if (view.originalPage == index) return view
         }
+        return null
     }
 
     private fun submitReaderFind(doc: NativeDocument, term: String, draft: String = term) {
@@ -9185,7 +9190,10 @@ class MainActivity : Activity() {
         session.results = batch.results
         when (hit) {
             is AndroidPdfSearch.Hit -> {
-                // An OCR result points at the page, without a synthetic highlight.
+                // Reselecting a visible result keeps the forward branch. Panning the
+                // same result out of view makes refocusing it a new, reversible jump.
+                if (readerFindOccurrence == occurrence && page == hit.page && pdfSearchHit == hit &&
+                    displayedFixedPage(hit.page)?.isShowingSearchMatch(hit.bounds) == true) return
                 jump(hit.page, hit = hit.takeIf { it.canStep }, findOccurrence = occurrence.takeIf { hit.canStep })
             }
             is ReaderOcr.Hit -> {

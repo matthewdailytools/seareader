@@ -2849,6 +2849,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 output = instrument(adb, "-e", "multilingual_reader_mode", "pdf-find-step")
                 if "PASS: Android PDF adjacent matches" not in output:
                     raise RuntimeError(f"{key} did not complete native PDF search navigation and history")
+                if "PASS: PDF reselect preserves visible text and OCR branches" not in output:
+                    raise RuntimeError(f"{key} did not verify PDF reselection and zoomed return")
                 if not reader_interactions:
                     return
                 run(*adb, "shell", "pm", "clear", APP)

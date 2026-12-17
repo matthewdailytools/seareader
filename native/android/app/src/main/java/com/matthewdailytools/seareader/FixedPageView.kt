@@ -150,6 +150,18 @@ internal class FixedPageView(
         invalidate()
     }
 
+    fun isShowingSearchMatch(bounds: List<RectF>): Boolean {
+        if (bounds != searchBounds) return false
+        val visible = Rect()
+        if (!getLocalVisibleRect(visible)) return false
+        // Compare in page coordinates, allowing for clipping at fractional pixels.
+        val start = pagePoint(visible.left - .5f, visible.top - .5f, clamp = true) ?: return false
+        val end = pagePoint(visible.right + .5f, visible.bottom + .5f, clamp = true) ?: return false
+        val viewport = RectF(start.x, start.y, end.x, end.y)
+        // An OCR hit targets the whole page and has no synthetic text rectangles.
+        return if (bounds.isEmpty()) viewport.contains(0f, 0f, 1f, 1f) else bounds.all(viewport::contains)
+    }
+
     fun captureCenter(): PointF? =
         if (width > 0 && height > 0) pagePoint(width / 2f, height / 2f, clamp = true) else null
 
