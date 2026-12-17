@@ -333,7 +333,9 @@ class LibraryTestRunner : Instrumentation() {
                     "reader-find-continuity" -> listOf(
                         verifyReaderFindContinuity(ReaderLayout.SINGLE),
                         verifyReaderFindContinuity(ReaderLayout.CONTINUOUS),
-                        verifyReflowAdjacentFind()
+                        verifyReflowAdjacentFind(),
+                        verifyFindRotation(epub = false),
+                        verifyFindRotation(epub = true)
                     ).joinToString("\n")
                     "pdf-find-step" -> verifyPdfAdjacentFind()
                     "epub-printed-find" -> verifyEpubPrintedFind()
@@ -7389,11 +7391,20 @@ class LibraryTestRunner : Instrumentation() {
                     while (row != null && !row.isClickable) row = row.parent
                     return checkNotNull(row) { "No selectable result row for $excerpt" }
                 }
+                fun expectPosition(excerpt: String) {
+                    // Adjacent hits can share the same TextView. Its text alone does
+                    // not tell us whether the tap has committed the new position.
+                    val offset = text.indexOf(excerpt)
+                    waitForReaderView(activity, "$layout $excerpt at source offset $offset") { view ->
+                        if (view !is TextView || !view.isTextSelectable || !activity.hasWindowFocus() ||
+                            !view.text.contains(excerpt)) return@waitForReaderView null
+                        Unit.takeIf { library.books().single { it.id == id }.sourceOffset == offset }
+                    }
+                    multilingualText(activity, excerpt)
+                }
                 fun openResult(excerpt: String) {
                     check(resultRow(excerpt).performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                    multilingualText(activity, excerpt)
-                    val saved = library.books().single { it.id == id }
-                    check(saved.sourceOffset == text.indexOf(excerpt)) { "Wrong source offset for $excerpt: ${saved.sourceOffset}" }
+                    expectPosition(excerpt)
                 }
                 fun expectQuery(value: String) {
                     val field = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
@@ -7441,8 +7452,7 @@ class LibraryTestRunner : Instrumentation() {
                 find(R.string.search_results)
                 openResult(firstHit)
                 tapJumpControl(activity, forward = true)
-                multilingualText(activity, secondHit)
-                check(library.books().single { it.id == id }.sourceOffset == text.indexOf(secondHit))
+                expectPosition(secondHit)
                 tapJumpControl(activity, forward = false)
                 multilingualText(activity, firstHit)
                 tapJumpControl(activity, forward = false)
@@ -8064,6 +8074,101 @@ class LibraryTestRunner : Instrumentation() {
         }
         return "PASS: Android EPUB printed Find distinguishes original labels, screen pages and text, exact case and whitespace, " +
             "out-of-layout labels and cancellation, repeat titles, vertical NCX and zoomed fixed fragments with return and forward history"
+    }
+
+    private fun verifyFindRotation(epub: Boolean): String {
+        val format = if (epub) "EPUB" else "TXT"
+        val opening = "Opening for rotation " + UUID.randomUUID()
+        val term = "PierPoint"
+        val entries = (1..253).map { "海港 🌊 $term record $it. The ship approaches at daybreak." }
+        val bytes = if (epub) uniqueEpubFixture("mobile-epub-links.epub") { path, source ->
+            if (path != "EPUB/chapter-1.xhtml") source else source.decodeToString()
+                .replace(Regex("<body[^>]*>[\\s\\S]*</body>"),
+                    "<body><p>$opening</p>" + entries.joinToString("") { "<p>$it</p>" } + "</body>").encodeToByteArray()
+        } else {
+            // Returning to the opening must not invalidate later results when a
+            // large TXT normally opens with just the first six source blocks.
+            (opening + "\n\n" + entries.joinToString("\n\n") + "\n\n" + "Afterword.\n".repeat(9000)).toByteArray()
+        }
+        withResumedTestBook("Find Rotation.$format", bytes, "OFF", ReaderLayout.SINGLE) { original ->
+            var activity = original
+            fun click(resource: Int) = clickAccessibilityNode(activity.getString(resource))
+            fun row(number: Int): AccessibilityNodeInfo {
+                val caption = activity.getString(R.string.search_match, number)
+                val label = waitForAccessibilityNode(caption) { it.isVisibleToUser && it.text?.endsWith(" · $caption") == true }
+                return generateSequence(label) { it.parent }.first { it.isClickable }
+            }
+            fun checkMatch(number: Int) {
+                val marker = "$term record $number."
+                waitForReaderView(activity, "$format highlight $number after resize") { view ->
+                    val text = (view as? TextView)?.text as? Spanned ?: return@waitForReaderView null
+                    val start = text.indexOf(marker)
+                    if (start < 0 || !activity.hasWindowFocus()) return@waitForReaderView null
+                    Unit.takeIf { text.getSpans(start, start + term.length, android.text.style.UnderlineSpan::class.java)
+                        .any { text.getSpanStart(it) == start && text.getSpanEnd(it) == start + term.length } }
+                }
+            }
+            val landscape = original.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            try {
+                multilingualText(activity, opening)
+                enterMultilingualSearch(activity, term)
+                click(R.string.find)
+                click(R.string.more_search_results)
+                check(row(251).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                checkMatch(251)
+                tapReaderMatch(activity, 1)
+                checkMatch(252)
+                tapJumpControl(activity, forward = false)
+                checkMatch(251)
+                activity = rotateReader(activity, !landscape)
+                checkMatch(251)
+                check(openMultilingualSearch(activity).text?.toString() == term) { "$format lost query on rotation" }
+                click(R.string.search_results)
+                val selected = row(251)
+                check(selected.isSelected || selected.collectionItemInfo?.isSelected == true)
+                check(selected.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                checkMatch(251)
+                tapJumpControl(activity, forward = true)
+                checkMatch(252)
+                tapJumpControl(activity, forward = false)
+                checkMatch(251)
+                tapJumpControl(activity, forward = false)
+                multilingualText(activity, opening)
+                activity = rotateReader(activity, landscape)
+                multilingualText(activity, opening)
+                // The first source block appears before the resized window finishes
+                // pagination. Sample the touch coordinates only after both settle.
+                multilingualFolio(activity, 1, after = "rotating back to the opening")
+                uiAutomation.waitForIdle(500, 8000)
+                tapJumpControl(activity, forward = true)
+                checkMatch(251)
+                tapReaderMatch(activity, -1)
+                checkMatch(250)
+                expectNoJumpControl(activity, forward = true)
+
+                openMultilingualSearch(activity)
+                click(R.string.clear_search)
+                click(R.string.cancel)
+                val draft = "Unsubmitted $format phrase"
+                enterMultilingualSearch(activity, draft)
+                click(R.string.cancel)
+                waitForReaderView(activity, "draft dismissed") { activity.takeIf { it.hasWindowFocus() } }
+                activity = recreateReader(activity)
+                multilingualText(activity, "$term record 250.")
+                check(openMultilingualSearch(activity).text?.toString() == draft) { "$format lost unsubmitted draft" }
+                val results = activity.getString(R.string.search_results)
+                check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(results).none {
+                    it.isVisibleToUser && it.text?.toString() == results
+                })
+                click(R.string.cancel)
+            } finally {
+                if (activity !== original) {
+                    runOnMainSync { activity.finish() }
+                    waitForIdleSync()
+                }
+            }
+        }
+        return "PASS: $format Find rotated twice, retained query, selected row, exact highlight, forward branch and previous batch"
     }
 
     private fun verifyReflowAdjacentFind(): String {

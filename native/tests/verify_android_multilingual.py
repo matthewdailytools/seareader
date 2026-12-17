@@ -2859,6 +2859,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 for case in ("TXT SINGLE", "TXT CONTINUOUS", "EPUB"):
                     if f"PASS: {case} reselected" not in output:
                         raise RuntimeError(f"{key} did not preserve forward history when reselecting a {case} hit")
+                for kind in ("TXT", "EPUB"):
+                    if f"PASS: {kind} Find rotated twice" not in output:
+                        raise RuntimeError(f"{key} did not retain {kind} search through rotation")
                 if not reader_interactions:
                     return
                 run(*adb, "shell", "pm", "clear", APP)

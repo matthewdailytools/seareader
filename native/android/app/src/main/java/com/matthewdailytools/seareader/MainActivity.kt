@@ -286,7 +286,9 @@ class MainActivity : Activity() {
     private var readerFontRevision = 0
     private var inlineReaderActionActivated = false
     private var noteEditor: ReaderNoteEditor? = null
-    private class ReaderOpenRequest(val bookId: String?, val note: ReaderNoteDraft?) {
+    private class ReaderOpenRequest(
+        val bookId: String?, val note: ReaderNoteDraft?, val find: RetainedReaderFind?
+    ) {
         @Volatile var cancelled = false
     }
     private var readerOpenRequest: ReaderOpenRequest? = null
@@ -380,7 +382,7 @@ class MainActivity : Activity() {
     }
 
     private data class CatalogNavigation(val current: CatalogPage, val parents: List<CatalogPage>)
-    private class RetainedNavigation(val catalog: CatalogNavigation?, var pdf: RetainedPdfFind?, var note: ReaderNoteDraft?)
+    private class RetainedNavigation(val catalog: CatalogNavigation?, var find: RetainedReaderFind?, var note: ReaderNoteDraft?)
 
     private data class CatalogCheckpoint(
         val address: String,
@@ -595,8 +597,8 @@ class MainActivity : Activity() {
             catalogPage = it.current
             catalogBack.addAll(it.parents)
         }
-        val pdfFind = navigation?.pdf
-        navigation?.pdf = null
+        val savedFind = navigation?.find
+        navigation?.find = null
         val readerNote = navigation?.note
         navigation?.note = null
         query = state?.getString("shelfQuery").orEmpty()
@@ -717,12 +719,12 @@ class MainActivity : Activity() {
         if (book != null) {
             openReader(book.title, book, viewport, restoredTools, restoredFixedViewport = fixedViewport,
                 restoredPdfMatch = pdfMatch, restoredTextMatch = textMatch, restoredContinuousFraction = continuousFraction,
-                restoredContinuousViewport = continuousViewport, restoredFind = pdfFind,
+                restoredContinuousViewport = continuousViewport, restoredFind = savedFind,
                 restoredNote = readerNote?.takeIf { it.bookId == book.id }) { library.file(book) }
         } else if (job != null && preview != null) {
             openReader(job.name, null, restoreTools = restoredTools, preview = preview, restoredFixedViewport = fixedViewport,
                 restoredPdfMatch = pdfMatch, restoredTextMatch = textMatch, restoredContinuousFraction = continuousFraction,
-                restoredContinuousViewport = continuousViewport, restoredFind = pdfFind) {
+                restoredContinuousViewport = continuousViewport, restoredFind = savedFind) {
                 downloads.copyPreview(job.id, cacheDir)
             }
         }
@@ -814,7 +816,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Used by Activity to retain navigation across configuration changes")
     override fun onRetainNonConfigurationInstance(): Any? =
-        RetainedNavigation(catalogPage?.let { CatalogNavigation(it, catalogBack.toList()) }, retainPdfFind(),
+        RetainedNavigation(catalogPage?.let { CatalogNavigation(it, catalogBack.toList()) }, retainReaderFind() ?: readerOpenRequest?.find,
             noteEditor?.snapshot() ?: readerOpenRequest?.note)
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -4092,11 +4094,11 @@ class MainActivity : Activity() {
                            restoredContinuousFraction: Float? = null,
                            restoredContinuousViewport: ReaderOrigin? = null, migrateVerticalPagination: Boolean = false,
                            restoreResumeFocus: ResumeFocus? = null,
-                           restoredFind: RetainedPdfFind? = null,
+                           restoredFind: RetainedReaderFind? = null,
                            restoredNote: ReaderNoteDraft? = null,
                            source: () -> File) {
         if (opening || document != null) return
-        val request = ReaderOpenRequest(book?.id, restoredNote)
+        val request = ReaderOpenRequest(book?.id, restoredNote, restoredFind)
         tools = restoreTools
         readerOpenRequest = request
         previewResume = preview
@@ -4116,7 +4118,11 @@ class MainActivity : Activity() {
                 if (readerBook == null) temporary = file
                 val openingOffset = readerBook?.sourceOffset ?: preview?.offset ?: 0
                 val openingPage = readerBook?.page ?: preview?.page ?: 0
-                val initialPages = if (openingOffset == 0 && openingPage == 0) 6 else Int.MAX_VALUE
+                // At the opening, a retained result may still refer to the last
+                // block of a long TXT. Rebuild its source index before binding rows.
+                val initialPages = if (openingOffset == 0 && openingPage == 0) {
+                    restoredFind?.query?.pages ?: 6
+                } else Int.MAX_VALUE
                 var opened = readerBook?.let {
                     NativeDocument.open(file, it, initialTextPages = initialPages, outlineCache = cacheDir)
                 } ?: NativeDocument.open(file, initialTextPages = initialPages,
@@ -4184,7 +4190,7 @@ class MainActivity : Activity() {
                     pendingFixedSearchFocus = null
                     pendingFixedFragmentFocus = null
                     pdfSearchHit = restoredPdfMatch?.takeIf { opened.pdfSource != null && it.page in 0 until opened.pageCount }
-                    if (restoredFind != null) restorePdfFind(opened, restoredFind)
+                    if (restoredFind != null) restoreReaderFind(opened, restoredFind)
                     val savedOffset = readerBook?.sourceOffset ?: preview?.offset
                     page = (savedOffset?.let(opened::pageAtOffset) ?: readerBook?.page ?: preview?.page ?: 0)
                         .coerceIn(0, opened.pageCount - 1)
@@ -8947,25 +8953,30 @@ class MainActivity : Activity() {
     private fun findSession(doc: NativeDocument): ReaderFindSession = readerFind?.takeIf { it.document === doc }
         ?: ReaderFindSession(doc).also { readerFind = it }
 
-    private fun retainPdfFind(): RetainedPdfFind? {
-        val session = readerFind?.takeIf { it.document === document && it.document.pdfSource != null } ?: return null
-        val query = session.query ?: return null
-        return RetainedPdfFind(current?.id, previewResume?.id, session.document.pageCount, session.draft,
-            query.id, query.term, query.recognized, readerFindOccurrence, pdfSearchHit, jumpHistory,
-            query.batches.values.map { batch ->
-                val rows = batch.results
-                RetainedPdfFind.Batch(batch.page, batch.matches, rows.selected, rows.firstVisible, rows.top, rows === session.results)
-            })
+    private fun retainReaderFind(): RetainedReaderFind? {
+        val session = readerFind?.takeIf { it.document === document } ?: return null
+        val doc = session.document
+        val snapshot = session.query?.takeUnless { doc.textPaginationPending }?.let { query ->
+            RetainedReaderFind.Query(query.id, query.term, query.recognized, query.fixed, doc.pageCount,
+                readerFindOccurrence, pdfSearchHit, textSearchMatch, jumpHistory, query.batches.values.map { batch ->
+                    val rows = batch.results
+                    RetainedReaderFind.Batch(batch.page, batch.matches, rows.selected, rows.firstVisible, rows.top,
+                        rows === session.results)
+                })
+        }
+        return RetainedReaderFind(current?.id, previewResume?.id, doc.format, doc.textEncoding, session.draft, snapshot)
     }
 
-    private fun restorePdfFind(doc: NativeDocument, saved: RetainedPdfFind) {
-        val file = doc.pdfSource ?: return
-        if (saved.book != current?.id || saved.preview != previewResume?.id || saved.pages != doc.pageCount ||
-            saved.recognized != current?.let { library.recognizedPages(it.id) }.orEmpty()) return
+    private fun restoreReaderFind(doc: NativeDocument, state: RetainedReaderFind) {
+        if (state.book != current?.id || state.preview != previewResume?.id ||
+            state.format != doc.format || state.encoding != doc.textEncoding) return
         val session = findSession(doc)
-        session.draft = saved.draft
-        readerFindSequence = saved.queryId
-        val query = ReaderFindQuery(saved.queryId, saved.term, saved.recognized, false, file)
+        session.draft = state.draft
+        val saved = state.query ?: return
+        if (saved.pages != doc.pageCount || saved.fixed != canRenderFixedEpub(doc) ||
+            saved.recognized != current?.let { library.recognizedPages(it.id) }.orEmpty()) return
+        readerFindSequence = saved.id
+        val query = ReaderFindQuery(saved.id, saved.term, saved.recognized, saved.fixed, doc.pdfSource)
         session.query = query
         for (batch in saved.batches) {
             val rows = cacheFindBatch(session, query, batch.page, batch.matches).results
@@ -8976,6 +8987,7 @@ class MainActivity : Activity() {
         }
         readerFindOccurrence = saved.occurrence
         pdfSearchHit = saved.hit
+        textSearchMatch = saved.textMatch
         jumpHistory = saved.history
     }
 

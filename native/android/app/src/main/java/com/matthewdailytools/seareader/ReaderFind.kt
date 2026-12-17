@@ -32,13 +32,16 @@ internal class ReaderFindBatch(val page: ReaderFindPage, val matches: ReaderFind
 }
 
 // Keep data only while Android replaces the Activity. Results callbacks capture the old
-// Activity and the PDF handle belongs to the old document, so neither may cross this boundary.
-internal class RetainedPdfFind(
-    val book: String?, val preview: Long?, val pages: Int, val draft: String,
-    val queryId: Long, val term: String, val recognized: Map<Int, String>,
-    val occurrence: ReaderFindOccurrence?, val hit: AndroidPdfSearch.Hit?, val history: ReaderJumpHistory,
-    val batches: List<Batch>
+// Activity and document handles belong to the old reader, so rebuild them on restore.
+internal class RetainedReaderFind(
+    val book: String?, val preview: Long?, val format: String, val encoding: String?,
+    val draft: String, val query: Query?
 ) {
+    class Query(
+        val id: Long, val term: String, val recognized: Map<Int, String>, val fixed: Boolean,
+        val pages: Int, val occurrence: ReaderFindOccurrence?, val hit: AndroidPdfSearch.Hit?,
+        val textMatch: List<TextHighlight>, val history: ReaderJumpHistory, val batches: List<Batch>
+    )
     class Batch(val page: ReaderFindPage, val matches: ReaderFindMatches, val selected: Int,
                 val firstVisible: Int, val top: Int, val current: Boolean)
 }
