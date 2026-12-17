@@ -2755,6 +2755,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if cloud_account_switch_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-account-switch")
+                if "PASS: multilingual cloud anchors Big5, surrogate and vertical EPUB" not in output:
+                    raise RuntimeError(f"{key} did not verify legacy text encoding and vertical EPUB cloud positions")
                 if "PASS: Android download confirmation, same-title editions, cancel, sign-out and account switch" not in output:
                     raise RuntimeError(f"{key} did not verify account-bound original downloads")
                 if "PASS: Android cloud shelf opened the local edition twice" not in output:

@@ -105,17 +105,17 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             if (journal.pending.isNotEmpty()) {
                 drainPending()
                 if (journal.pending.isNotEmpty()) {
-                    val reviewedBooks = readLocal(account, journal.reviewedBooks()).books
+                    val reviewedBooks = readLocal(account, journal, journal.reviewedBooks()).books
                     return@synchronized remote.result(account, sent, 0, journal.pending.size, rejected, 0,
                         bookmarkReviews(journal, remote, reviewedBooks, account), progressReviewChanged = changedPositions.isNotEmpty())
                 }
             }
             if (resolution != null && (changedPositions.isNotEmpty() || !repeatsChoice && resolution !in remote.progressReviews(account))) {
-                val reviewed = readLocal(account, journal.reviewedBooks()).books
+                val reviewed = readLocal(account, journal, journal.reviewedBooks()).books
                 return@synchronized remote.result(account, sent, 0, 0, rejected, 0,
                     bookmarkReviews(journal, remote, reviewed, account), progressReviewChanged = true)
             }
-            val before = readLocal(account)
+            val before = readLocal(account, journal)
             val chosenId = bookmark?.review?.id
             var reviewChanged = false
             var received = 0
@@ -195,7 +195,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         val journal = load(journalFile(account))
         val remote = journal.remote ?: return@synchronized CloudReviews()
         val bookmarks = if (journal.bookmarkReviews.isEmpty()) emptyList()
-            else bookmarkReviews(journal, remote, readLocal(account, journal.reviewedBooks()).books, account)
+            else bookmarkReviews(journal, remote, readLocal(account, journal, journal.reviewedBooks()).books, account)
         CloudReviews(remote.progressReviews(account), bookmarks)
     }
 
@@ -344,7 +344,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         return CloudLocalOriginals(available, foreign)
     }
 
-    private fun readLocal(account: String, bookIds: Set<String>? = null): LocalReading {
+    private fun readLocal(account: String, journal: Journal, bookIds: Set<String>? = null): LocalReading {
         var unavailable = 0
         val books = linkedMapOf<String, Local>()
         for (book in library.books()) {
@@ -358,16 +358,31 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             if (!readProgress && marks.isEmpty()) continue
             try {
                 NativeDocument.open(library.file(book), book).use { document ->
+                    val prior = journal.local[id]
                     if (readProgress) {
-                        local.position = CloudReadingAnchor.from(document, book.page, book.sourceOffset)
+                        val current = CloudReadingAnchor.from(document, book.page, book.sourceOffset)
+                        val previous = prior?.anchor("position") as? CloudReadingAnchor.Chapter
+                        local.position = if (current is CloudReadingAnchor.Chapter && previous?.context != null &&
+                            previous.chapter == current.chapter && previous.offset == current.offset) previous else current
                         if (local.position == null) unavailable++
+                    }
+                    val observed = prior?.optJSONObject("marks")
+                    val byLocation by lazy {
+                        observed?.keys()?.asSequence()?.mapNotNull { key ->
+                            (observed.anchor(key) as? CloudReadingAnchor.Chapter)?.takeIf { it.context != null }
+                        }?.associateBy { it.chapter to it.offset }.orEmpty()
                     }
                     for (mark in marks) {
                         val anchor = CloudReadingAnchor.from(document, mark.page, mark.sourceOffset)
                         if (anchor == null) {
                             local.bookmarksComplete = false
                             unavailable++
-                        } else local.marks[anchor.bookmarkId(id)] = Mark(anchor, mark)
+                        } else {
+                            val key = anchor.bookmarkId(id)
+                            val linked = if (anchor is CloudReadingAnchor.Chapter && observed?.has(key) == false)
+                                byLocation[anchor.chapter to anchor.offset] else null
+                            local.marks[linked?.bookmarkId(id) ?: key] = Mark(linked ?: anchor, mark)
+                        }
                     }
                 }
             } catch (_: InterruptedIOException) {
@@ -503,7 +518,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                     val position = progress.resolve(document)
                     if (position == null) unavailable++
                     else if (library.applyCloudPosition(item.book, position, account, document)) {
-                        item.position = CloudReadingAnchor.from(document, position.page, position.sourceOffset) ?: progress
+                        item.position = progress.observedAt(document, position)
                         received++
                     }
                 }
@@ -516,7 +531,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                     val pageStart = if (document is Epub) 0 else document.sourceOffset(position.page)
                     val stored = library.addCloudBookmark(item.book.id, position.copy(bookmarkLabel = remoteMark.label), pageStart, account)
                         ?: continue
-                    val actual = CloudReadingAnchor.from(document, position.page, position.sourceOffset) ?: remoteMark.anchor
+                    val actual = remoteMark.anchor.observedAt(document, position)
                     item.marks[actual.bookmarkId(id)] = Mark(actual, stored)
                     received++
                 }
@@ -569,7 +584,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         }
         return document.use {
             val target = cloud.anchor.resolve(document) ?: return@use false
-            val anchor = CloudReadingAnchor.from(document, target.page, target.sourceOffset) ?: cloud.anchor
+            val anchor = cloud.anchor.observedAt(document, target)
             val pageStart = if (document is Epub) 0 else document.sourceOffset(target.page)
             val stored = library.acceptCloudBookmark(item.book, review.local,
                 target.copy(bookmarkLabel = cloud.label), pageStart, account, item.observedMarks()) ?: return@use false
@@ -998,11 +1013,24 @@ private fun JSONObject.bookmarkVersion() = anchor()?.let {
 private fun JSONObject.rows(key: String) = getJSONArray(key).objects()
 private fun JSONObject.index(key: String) = rows(key).associateBy { it.getString("id") }.toMutableMap()
 private fun JSONArray.objects() = List(length(), ::getJSONObject)
+// A peer's quote identifies the bookmark, but offsets can differ between parsers.
+// Journal the resolved local offset so that a later move back to the peer's stale
+// offset is treated as an edit. No chapter search is needed on unchanged syncs.
+private fun CloudReadingAnchor.observedAt(document: NativeDocument, point: PageMark): CloudReadingAnchor {
+    val local = CloudReadingAnchor.from(document, point.page, point.sourceOffset) ?: return this
+    return if (this is CloudReadingAnchor.Chapter && context != null && local is CloudReadingAnchor.Chapter)
+        local.copy(context = context) else local
+}
+
 private fun samePosition(first: CloudReadingAnchor?, second: CloudReadingAnchor?): Boolean {
     if (first == null || second == null) return first == second
     if (first is CloudReadingAnchor.Chapter && second is CloudReadingAnchor.Chapter) {
         if (first.chapter != second.chapter) return false
-        if (first.context != null && first.context == second.context) return true
+        if (first.context != null && second.context != null) {
+            if (first.context == second.context) return true
+            // An equal numeric offset alone cannot override contradictory excerpts.
+            if (!first.context.startsWith(second.context) && !second.context.startsWith(first.context)) return false
+        }
         // Windows v1 context can locate an interior position with an offset of zero.
         return first.offset == second.offset && (first.offset > 0 || first.context == null && second.context == null)
     }

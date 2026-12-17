@@ -4,6 +4,16 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 长引文定位和书签双向同步
+
+在 Android 15 Pixel 6 模拟器上，上一版 APK `ae9f6ed98b80-4442baa1f9bf` 复现 `Unique 240-unit cloud quote lost at UTF-16 offset 870`。云端允许 240 个 UTF-16 单元，原实现按文件交换的 96 单元上限先找唯一前缀，导致两段前缀相同时丢失目标。现在仅在给定位置不匹配时按完整引文寻找唯一匹配，保留原有文件交换格式。账户同步记录保留对端的书签引文和本机解析到的偏移，避免原样回传和重复应用，偏移数字相同时也核对引文是否相容。TXT 导入及导出位置均拒绝落在代理对中间。
+
+运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk release/android/703e43d88932-bfe8ce8d78ec/SeaReader-Android-unsigned.apk`，手机返回仪器码 −1，共 15 条 PASS。该命令使用候选包的临时签名副本和隔离账户测试服务。
+
+- 与 Apple 共用竖排 EPUB。重定位到第 1 章偏移 870，书签 ID `a5c1210ebf29fc3062ca7e3cf64d2c71` 一致。进度和书签各接收一次，再同步无写入。关闭重开 SQLite，远端改名只更新原书签。本机删除该书签并把进度移回数字恰好等于旧偏移的另一处。仅发出版本 2 的原 ID 删除与新进度各一次，再次同步零收发。
+- Big5、BIG-5、CP950、Windows-950 在指定 Big5 的繁体 TXT 中均往返到「海港」偏移 6，拒绝 Big5-HKSCS。UTF-8 的 `A🐋` 在偏移 2 拒绝同步，在 3 成功恢复。
+- 另覆盖固定版 EPUB 本地视口、原书上传下载与失败恢复、账户切换隔离、进度和书签冲突选择。
+
 ## 2026-12-17 iPadOS 26.4 云端定位复验与 Apple 设备归档
 
 iPad Pro 11 英寸 M4 临时模拟器运行 `native/ios/check.sh`，指定 `MobileCloudSyncTests` 中的 `testPortableAnchorsWithOriginalTXTAndEPUBAndPDF` 和 `testCloudUsesEntireVerticalQuoteAcrossOffsetChangesAndRestart`，2／2 通过。恢复的 UTF-16 偏移 870、书签 ID `a5c1210ebf29fc3062ca7e3cf64d2c71` 与 iOS 18.1 相同。已回收模拟器。

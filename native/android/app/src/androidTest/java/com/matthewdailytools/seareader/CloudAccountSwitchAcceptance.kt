@@ -18,6 +18,107 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import javax.net.ssl.HttpsURLConnection
 
+internal fun verifyMultilingualCloudAnchors(context: Context, assets: android.content.res.AssetManager): String {
+    val name = "cloud-anchors-" + UUID.randomUUID()
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val files = File(directory, "books")
+    try {
+        val fixture = JSONObject(assets.open("cloud-vertical.json").bufferedReader().use { it.readText() })
+        val original = SwitchBook("Cloud Vertical", assets.open("cloud-vertical.epub").use { it.readBytes() }, "epub")
+        check(fixture.getString("bookID") == original.id)
+        val anchor = CloudReadingAnchor.parse(fixture.getJSONObject("anchor")) as CloudReadingAnchor.Chapter
+        val quote = checkNotNull(anchor.context)
+        check(quote.length == 240 && quote[95].isHighSurrogate() && quote[96].isLowSurrogate())
+        check(anchor.bookmarkId(original.id) == fixture.getString("bookmarkID"))
+        val expires = System.currentTimeMillis() + 120_000
+        val session = CloudSession(CloudIdentity("anchor-account", "reader", "reader@example.test", null),
+            "a".repeat(64), expires)
+        val server = SwitchServer(session, CloudSession(session.identity, "b".repeat(64), expires))
+        val cloud = server.accountA
+        cloud.seed(original)
+        cloud.peerProgress(original, anchor)
+        cloud.peerBookmark(original, anchor, "海港 · 항구 · ميناء")
+        val target = Library(scratch, name, files).use { library ->
+            val book = library.importBook("cloud-vertical.epub", original.bytes.inputStream())
+            val expected = NativeDocument.open(library.file(book), book).use { doc ->
+                check(doc is Epub && doc.hasVerticalScreenText)
+                val first = checkNotNull(doc.pageAtChapterStart(0))
+                val end = checkNotNull(doc.pageAtChapterStart(1))
+                val text = (first until end).joinToString("", transform = doc::text)
+                val offset = text.indexOf(quote)
+                check(offset > anchor.offset && text.lastIndexOf(quote) == offset)
+                val ambiguous = quote.dropLast(1)
+                check(text.indexOf(ambiguous) < offset && text.lastIndexOf(ambiguous) == offset)
+                val exact = checkNotNull(anchor.copy(offset = offset).resolve(doc))
+                check(anchor.copy(context = ambiguous).resolve(doc) == null)
+                check(anchor.copy(offset = offset, context = ambiguous).resolve(doc) == exact)
+                check(anchor.copy(context = ambiguous + "丙").resolve(doc) == null)
+                check(anchor.resolve(doc) == exact) { "Unique 240-unit cloud quote lost at UTF-16 offset $offset" }
+                exact
+            }
+            val sync = CloudLibrarySync(scratch, library, CloudApiClient(server::connect))
+            val received = sync.synchronize(session)
+            check(received.unavailable == 0 && received.received == 2 && received.sent == 0) { received }
+            val repeated = sync.synchronize(session)
+            check(repeated.received == 0 && repeated.sent == 0 && cloud.writes.isEmpty()) { repeated }
+            expected
+        }
+        Library(scratch, name, files).use { reopened ->
+            val book = reopened.books().single()
+            check(book.page == target.page && book.sourceOffset == target.sourceOffset)
+            val mark = reopened.marks(book.id).single { it.bookmarked }
+            check(mark.page == target.page && mark.sourceOffset == target.sourceOffset)
+            cloud.peerBookmark(original, anchor, "New label")
+            val sync = CloudLibrarySync(scratch, reopened, CloudApiClient(server::connect))
+            val changed = sync.synchronize(session)
+            check(changed.received == 1 && changed.sent == 0 && cloud.writes.isEmpty()) { changed }
+            val renamed = reopened.marks(book.id).single()
+            check(renamed.bookmarkLabel == "New label")
+            check(reopened.removeBookmark(book.id, renamed))
+            // The stale peer offset is also a valid (different) local reading position.
+            reopened.setPosition(book.id, 0, anchor.offset, reopened = true)
+            val pushed = sync.synchronize(session)
+            check(pushed.sent == 2 && pushed.received == 0 && cloud.writes.size == 2) { pushed }
+            val deletion = cloud.writes.single { it.getString("type") == "bookmark.delete" }
+            check(deletion.getString("id") == fixture.getString("bookmarkID") && deletion.getLong("baseRev") == 2L)
+            val move = cloud.writes.single { it.getString("type") == "progress.set" }
+            val updated = move.getJSONObject("value").getJSONObject("anchor")
+            check(updated.getInt("offset") == anchor.offset && updated.optString("context") != quote)
+            val settled = sync.synchronize(session)
+            check(settled.sent == 0 && settled.received == 0 && cloud.writes.size == 2) { settled }
+            check(reopened.marks(book.id).isEmpty() && reopened.books().single().sourceOffset == anchor.offset)
+        }
+        val legacy = File(directory, "cloud-big5.txt").apply {
+            writeBytes(assets.open("cloud-big5.txt").use { it.readBytes() })
+        }
+        NativeDocument.open(legacy, encodingOverride = TextEncoding.BIG5).use { doc ->
+            check(checkNotNull(doc.text(0)).startsWith("臺灣舊書館，海港"))
+            for (encoding in listOf("Big5", "BIG-5", "CP950", "Windows-950")) {
+                val value = JSONObject().put("type", "txt").put("offset", 6).put("encoding", encoding)
+                val point = checkNotNull(CloudReadingAnchor.parse(value))
+                check(point.resolve(doc) == PageMark(0, "", 6))
+                check(CloudReadingAnchor.from(doc, 0, 6) == point)
+            }
+            check(CloudReadingAnchor.Txt(6, "big5-hkscs").resolve(doc) == null)
+        }
+        val text = File(directory, "mixed.txt").apply { writeText("A🐋臺灣한글العربية") }
+        NativeDocument.open(text, encodingOverride = TextEncoding.UTF8).use { doc ->
+            check(CloudReadingAnchor.Txt(2, "utf-8").resolve(doc) == null)
+            check(CloudReadingAnchor.from(doc, 0, 2) == null)
+            check(CloudReadingAnchor.Txt(3, "utf-8").resolve(doc) == PageMark(0, "", 3))
+        }
+        return "PASS: multilingual cloud anchors Big5, surrogate and vertical EPUB " +
+            "page=" + target.page + " offset=" + target.sourceOffset + " bookmark=" + fixture.getString("bookmarkID")
+    } finally {
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
 internal fun verifyCloudAccountSwitch(context: Context, removeCloudColumns: (SQLiteDatabase) -> Unit,
                                      verifyOriginalsPanel: (Context, Library, CloudApiClient, String, String) -> Unit): String {
     val metadataProof = verifyCloudOriginalMetadata(context)

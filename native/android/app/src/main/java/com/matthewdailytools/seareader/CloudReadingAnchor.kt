@@ -17,6 +17,7 @@ internal sealed interface CloudReadingAnchor {
         override fun resolve(document: NativeDocument): PageMark? {
             val documentEncoding = document.textEncoding?.let(::canonicalCloudEncoding)
             if (document.format != "TXT" || documentEncoding != encoding) return null
+            if (document.plainTextSource?.getOrNull(offset)?.isLowSurrogate() == true) return null
             return document.pageAtOffset(offset)?.let { PageMark(it, "", offset) }
         }
     }
@@ -27,6 +28,7 @@ internal sealed interface CloudReadingAnchor {
             .apply { if (!context.isNullOrEmpty()) put("context", context) }
         override fun key() = JSONArray().put(format).put(chapter).put(context?.takeIf(String::isNotEmpty) ?: offset)
         override fun resolve(document: NativeDocument): PageMark? {
+            if (offset < 0 || chapter < 0) return null
             val epub = document as? Epub ?: return null
             if (epub.fixedSheets.isNotEmpty()) {
                 return PageMark(chapter, "").takeIf { chapter in epub.fixedSheets.indices && offset == 0 && context.isNullOrEmpty() }
@@ -34,16 +36,18 @@ internal sealed interface CloudReadingAnchor {
             val first = epub.pageAtChapterStart(chapter) ?: return null
             if (offset == 0 && context.isNullOrEmpty()) return PageMark(first, "")
             val end = epub.pageAtChapterStart(chapter + 1) ?: epub.pageCount
+            var remaining = offset
             if (!context.isNullOrEmpty()) {
                 val chapterText = (first until end).joinToString(separator = "", transform = epub::text)
-                if (offset > chapterText.length || !chapterText.startsWith(context, offset)) {
-                    val prefix = cloudTextLimit(context, 96)
-                    val location = epub.resolveResumeAnchor(chapter, prefix) ?: return null
-                    val actual = (first until location.page).sumOf { epub.text(it).length } + (location.sourceOffset ?: 0)
-                    return location.takeIf { chapterText.startsWith(context, actual) }
+                if (!chapterText.startsWith(context, offset)) {
+                    // The cloud contract permits 240 UTF-16 units. Two passages may
+                    // share the entire 96-unit excerpt used for local file exchange.
+                    if (context.isBlank()) return null
+                    val match = chapterText.indexOf(context)
+                    if (match < 0 || chapterText.indexOf(context, match + 1) >= 0) return null
+                    remaining = match
                 }
             }
-            var remaining = offset
             for (page in first until end) {
                 val text = epub.text(page)
                 if (remaining < text.length) return if (text[remaining].isLowSurrogate()) null else PageMark(page, "", remaining)
@@ -102,7 +106,8 @@ internal sealed interface CloudReadingAnchor {
                 document.format == "TXT" -> {
                     val offset = sourceOffset ?: document.sourceOffset(page) ?: return null
                     val encoding = document.textEncoding ?: return null
-                    if (document.pageAtOffset(offset) != page) return null
+                    if (document.pageAtOffset(offset) != page ||
+                        document.plainTextSource?.getOrNull(offset)?.isLowSurrogate() == true) return null
                     Txt(offset, canonicalCloudEncoding(encoding))
                 }
                 else -> null
