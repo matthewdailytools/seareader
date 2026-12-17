@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 WorkOS 本地预览与四端登录入口复验
+
+使用本机已忽略的 `website/.dev.vars` 运行 `scripts/with-scratch.sh node website/workflow.mjs preview`。本地 HTTPS 账户页返回 200，能力接口报告 WorkOS 可用、注册开放、旧邮件验证码关闭。对 iOS、Android、macOS、Windows 四种设备名分别使用独立的随机验证器和 SHA-256 挑战值。四次原生登录启动均返回 200，访问同源浏览器链接均返回 302，目标为 `api.workos.com`，回调均指向 `https://localhost:8787/auth/callback`。流转至用户授权前，兑换均返回 202 和 pending。停止预览后核对 8787 端口已释放。
+
+`scripts/with-scratch.sh node website/workflow.mjs check` 通过 32／32，无跳过、取消或失败，Wrangler HTTP 检查和部署预检通过。此次只测本地协议及自动化用例，未创建账号、修改 WorkOS 项目或发布 Worker。实机客户端登录与线上同步的历史结果见[四端线上验收](#workos-public-all-four-native)。
+
 ## 2026-12-17 Apple 固定版 EPUB 拒绝正文引文及多语言云端定位
 
 修复前，iPhone 16 Pro（iOS 18.1）在固定版 EPUB 收到第 2 页、偏移 0、带正文引文的云端记录时会误跳到第 2 页。现 iOS 和 macOS 只接受无引文且偏移为 0 的固定版页码。macOS 另验证不适用的进度会报告不可定位，保留原阅读位置。
