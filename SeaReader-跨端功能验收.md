@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Apple 固定版 EPUB 拒绝正文引文及多语言云端定位
+
+修复前，iPhone 16 Pro（iOS 18.1）在固定版 EPUB 收到第 2 页、偏移 0、带正文引文的云端记录时会误跳到第 2 页。现 iOS 和 macOS 只接受无引文且偏移为 0 的固定版页码。macOS 另验证不适用的进度会报告不可定位，保留原阅读位置。
+
+`native/ios/check.sh` 指定该模拟器、关闭并行、运行 `-only-testing:SeaReaderTests/MobileCloudSyncTests` 通过 30／30。另运行 `native/macos/Tests/smoke.sh` 退出 0，共 203 条 PASS。新增的移动端样本由 `mobile_fixtures.py` 在临时目录生成，逐一核对 Apple 和 Android 的 EPUB、JSON 与 Big5 TXT 字节摘要相同。
+
+- 竖排 EPUB 的 SHA-256 为 `7b3919da88b720cb4cc8f86ee7eaf61379b7bec10251cdbba27c1c2a19f586c7`。两段混排引文的前 239 个 UTF-16 单元相同，第 96、97 单元是同一个字符，末字不同。模拟服务发来的偏移为 1。iOS 从整段引文恢复到 870，书签 ID 为 `a5c1210ebf29fc3062ca7e3cf64d2c71`。相同前缀在偏移失效时不能定位，偏移准确时可以定位。错误尾字不命中。重复同步不改服务端快照，重开书库后进度、唯一书签和标签正确。
+- 在指定 Big5 解码的繁体 TXT 中，Big5、BIG-5、CP950、Windows-950 都恢复到「海港」的偏移 6，拒绝混用 Big5-HKSCS。本轮账户与同步使用测试服务，未操作线上账号。
+
 ## 2026-12-17 LIB-02b 管理页删除恢复跨系统复验及 Apple 设备归档
 
 `python3 -B native/tests/verify_apple_multilingual.py --manage-shelf-only --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 退出 0。iPhone 16 Pro、iPad Pro 11 英寸 M4 在 18.1 和 26.4 共 4／4 通过。四次实装的 Release 可执行文件均为 `978bd83040b6eccb5bcf786aa9ce5d76e09bc9146887e42959c8f9d28b749e13`。26.4 手机和平板也验证了当前书架改名、重名修正、确认删除时模拟索引不可写、原地重试成功及冷启动后原书内容完整。

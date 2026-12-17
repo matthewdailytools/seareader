@@ -4,6 +4,7 @@ from base64 import encodebytes
 from io import BytesIO
 from pathlib import Path
 import hashlib
+import json
 import struct
 import tempfile
 from zipfile import ZipFile
@@ -696,6 +697,26 @@ vertical["EPUB/direction.css"] = b'body.right-columns { -epub-writing-mode: vert
 vertical[first_chapter] = vertical[first_chapter].replace(
     b"<p>From the top landing", b'<p id="first-original">From the top landing', 1
 )
+
+# The two paragraphs only differ at the last UTF-16 unit of a cloud quote.
+# Unit 96 is the first half of a surrogate pair. The incoming offset is stale.
+cloud_prefix = "海港潮汐月" * 19 + "🐋" + ("港灣한글日本語العربيةHarbor" * 8)[:142]
+cloud_quote = cloud_prefix + "乙"
+assert len(cloud_quote.encode("utf-16-le")) == 480
+cloud_vertical = vertical.copy()
+cloud_vertical[first_chapter] = cloud_vertical[first_chapter].replace(
+    b"</body>", f"<p>{cloud_prefix}甲</p><p>{cloud_quote}</p></body>".encode(), 1)
+cloud_epub = archive(list(cloud_vertical.items()), first_stored=True)
+cloud_book_id = "epub:" + hashlib.sha256(cloud_epub).hexdigest()
+cloud_anchor = dict(type="epub", chapter=0, offset=1, context=cloud_quote)
+cloud_key = json.dumps(["epub", 0, cloud_quote], ensure_ascii=False, separators=(",", ":"))
+cloud_envelope = json.dumps([cloud_book_id, cloud_key], ensure_ascii=False, separators=(",", ":"))
+cloud_id = hashlib.sha256(cloud_envelope.encode()).hexdigest()[:32]
+for target in (ios, android):
+    write_fixture(target / "cloud-vertical.epub", cloud_epub)
+    write_fixture(target / "cloud-vertical.json", json.dumps(
+        dict(bookID=cloud_book_id, bookmarkID=cloud_id, anchor=cloud_anchor), ensure_ascii=False).encode())
+    write_fixture(target / "cloud-big5.txt", ("臺灣舊書館，海港與燈塔。繁體中文閱讀記錄。" * 5).encode("big5"))
 
 printed = links.copy()
 printed[first_chapter] = printed[first_chapter].replace(

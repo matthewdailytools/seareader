@@ -199,7 +199,10 @@ private extension SeaReaderCloudAnchor {
             return ReadingPosition(offset: offset)
         case (.epub(let chapter, let offset, let context), .epub):
             guard document.chapters.indices.contains(chapter) else { return nil }
-            if document.fixedLayout { return offset == 0 ? ReadingPosition(chapter: chapter) : nil }
+            if document.fixedLayout {
+                guard offset == 0, context?.isEmpty != false else { return nil }
+                return ReadingPosition(chapter: chapter)
+            }
             let text = document.chapters[chapter].text as NSString
             if let context, !context.isEmpty {
                 let length = context.utf16.count

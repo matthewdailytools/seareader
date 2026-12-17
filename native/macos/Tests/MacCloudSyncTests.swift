@@ -84,6 +84,10 @@ enum MacCloudSyncTests {
                   afterDelete.first { $0.id == localBookmark.id } == localBookmark
                     && afterDelete.contains { $0.id == note.id }
                     && !afterDelete.contains { $0.id == bookmark.id })
+        try await fixture.server.setProgress(.epub(chapter: 1, offset: 0, context: "Landmark"))
+        await model.synchronize()
+        try check("Mac rejects a reflow quotation on a fixed EPUB instead of moving to a different sheet",
+                  !model.unavailable.isEmpty && fixture.store.progress(for: book.id) == moved.position)
     }
 
     private static func fixedEPUB(in directory: URL) throws -> URL {

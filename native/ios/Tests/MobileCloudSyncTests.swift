@@ -858,6 +858,68 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertNil(try credentials.load())
     }
 
+    func testCloudUsesEntireVerticalQuoteAcrossOffsetChangesAndRestart() async throws {
+        struct Fixture: Decodable {
+            let bookID: String
+            let bookmarkID: String
+            let anchor: SeaReaderCloudAnchor
+        }
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: fixtures.appendingPathComponent("cloud-vertical.json")))
+        guard case let .epub(chapter, stale, context) = fixture.anchor else { return XCTFail("Missing EPUB anchor") }
+        let quote = try XCTUnwrap(context)
+        XCTAssertEqual(quote.utf16.count, 240)
+        XCTAssertTrue((0xD800...0xDBFF).contains((quote as NSString).character(at: 95)))
+        XCTAssertEqual(fixture.anchor.bookmarkID(bookId: fixture.bookID), fixture.bookmarkID)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = MobileLibrary(directory: root)
+        let book = try await library.importFile(fixtures.appendingPathComponent("cloud-vertical.epub"))
+        XCTAssertEqual(book.cloudID, fixture.bookID)
+        let document = try DocumentLoader.load(url: library.url(for: book))
+        XCTAssertEqual(document.chapters[chapter].writingMode, .verticalRightToLeft)
+        let text = document.chapters[chapter].text as NSString
+        let offset = text.range(of: quote, options: .literal).location
+        XCTAssertNotEqual(offset, NSNotFound)
+        XCTAssertGreaterThan(offset, stale)
+        let ambiguous = String(quote.dropLast())
+        XCTAssertLessThan(text.range(of: ambiguous, options: .literal).location, offset)
+        let point = ReadingPosition(chapter: chapter, offset: offset)
+        XCTAssertNil(MobileCloudReading.resolve(.epub(chapter: chapter, offset: stale, context: ambiguous), document: document))
+        XCTAssertNil(MobileCloudReading.resolve(.epub(chapter: chapter, offset: stale, context: ambiguous + "丙"), document: document))
+        XCTAssertEqual(MobileCloudReading.resolve(.epub(chapter: chapter, offset: offset, context: ambiguous), document: document), point)
+        XCTAssertEqual(MobileCloudReading.resolve(fixture.anchor, document: document), point)
+
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let sync = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        sync.signIn(locale: "ja")
+        await waitForSignIn(sync)
+        await sync.synchronize()
+        XCTAssertEqual(sync.message, .complete)
+        await relay.setProgress(bookID: fixture.bookID, anchor: fixture.anchor)
+        await relay.addBookmark(bookID: fixture.bookID, anchor: fixture.anchor)
+        let before = await relay.snapshot
+        await sync.synchronize()
+        XCTAssertEqual(sync.message, .complete)
+        await sync.synchronize()
+        let after = await relay.snapshot
+        XCTAssertEqual(after, before)
+        let reopened = try XCTUnwrap(MobileLibrary(directory: root).bookForRestoration(book.id))
+        XCTAssertEqual(reopened.sourcePosition, point)
+        let marks = try XCTUnwrap(reopened.marks)
+        XCTAssertEqual(marks.count, 1)
+        XCTAssertEqual(marks.first?.chapter, chapter)
+        XCTAssertEqual(marks.first?.offset, offset)
+        XCTAssertEqual(marks.first?.cloudLabel, "Remote marker")
+        print("CLOUD_VERTICAL_PASS offset=\(offset) bookmark=\(fixture.bookmarkID)")
+    }
+
     func testPortableAnchorsWithOriginalTXTAndEPUBAndPDF() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -884,6 +946,15 @@ final class MobileCloudSyncTests: XCTestCase {
         let fixed = try DocumentLoader.load(url: fixtures.appendingPathComponent("mobile-fixed-epub.epub"))
         XCTAssertEqual(MobileCloudReading.anchor(chapterPoint, document: fixed), .epub(chapter: 1, offset: 0))
         XCTAssertNil(MobileCloudReading.resolve(.epub(chapter: 1, offset: 2), document: fixed))
+        XCTAssertNil(MobileCloudReading.resolve(.epub(chapter: 1, offset: 0, context: "Landmark"), document: fixed))
+        let legacy = try DocumentLoader.load(url: fixtures.appendingPathComponent("cloud-big5.txt"), textEncoding: .big5)
+        XCTAssertTrue(legacy.chapters[0].text.hasPrefix("臺灣舊書館，海港"))
+        let harbor = ReadingPosition(offset: 6)
+        for alias in ["Big5", "BIG-5", "CP950", "Windows-950"] {
+            XCTAssertEqual(MobileCloudReading.resolve(.txt(offset: 6, encoding: alias), document: legacy), harbor)
+        }
+        XCTAssertEqual(MobileCloudReading.anchor(harbor, document: legacy), .txt(offset: 6, encoding: "big5"))
+        XCTAssertNil(MobileCloudReading.resolve(.txt(offset: 6, encoding: "big5-hkscs"), document: legacy))
         let pdf = try DocumentLoader.load(url: fixtures.appendingPathComponent("mobile-annotation-rotation-90.pdf"))
         XCTAssertEqual(MobileCloudReading.anchor(ReadingPosition(), document: pdf), .pdf(page: 1))
         XCTAssertEqual(MobileCloudReading.resolve(.pdf(page: 1), document: pdf), ReadingPosition())
@@ -2012,7 +2083,10 @@ private actor MockMobileCloud {
 
     func addReadingFromAnotherDevice(bookID: String) {
         setProgress(bookID: bookID, anchor: .txt(offset: 25, encoding: "utf-8"))
-        let anchor = SeaReaderCloudAnchor.txt(offset: 32, encoding: "utf-8")
+        addBookmark(bookID: bookID, anchor: .txt(offset: 32, encoding: "utf-8"))
+    }
+
+    func addBookmark(bookID: String, anchor: SeaReaderCloudAnchor) {
         let key = anchor.bookmarkID(bookId: bookID)
         let bookmark = SeaReaderCloudBookmark(id: key, bookId: bookID, rev: 1, anchor: anchor, label: "Remote marker")
         bookmarks[key] = bookmark

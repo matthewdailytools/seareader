@@ -41,7 +41,10 @@ enum MobileCloudReading {
             return ReadingPosition(offset: offset)
         case (.epub, .epub(let chapter, let offset, let context)):
             guard document.chapters.indices.contains(chapter) else { return nil }
-            if document.fixedLayout { return offset == 0 ? ReadingPosition(chapter: chapter) : nil }
+            if document.fixedLayout {
+                guard offset == 0, context?.isEmpty != false else { return nil }
+                return ReadingPosition(chapter: chapter)
+            }
             let text = document.chapters[chapter].text as NSString
             guard let context, !context.isEmpty else {
                 guard document.epubSharesDesktopChapterOrder, validBoundary(offset, in: text) else { return nil }
