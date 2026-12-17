@@ -126,7 +126,7 @@ internal class CloudAccountPanel(
         runTask({
             val saved = sessionStore.load()?.takeIf(returning::matches) ?: return@runTask null
             val account = readAccount(saved)
-            val originals = sync.localOriginals(saved)
+            val originals = sync.localOriginals(saved, returning.books.mapTo(mutableSetOf()) { it.book.id })
             if (sessionStore.load()?.token == saved.token) Triple(saved, account, originals) else null
         }, rejected = { current.dismissAttached() }) { result ->
             if (result == null) {
@@ -439,7 +439,10 @@ internal class CloudAccountPanel(
     private fun showShelf(current: CloudSession, transferredId: String? = null, downloaded: Boolean = false) {
         if (transferredId == null) status = R.string.cloud_loading
         // Always renew revisions before offering a new action on a transferred file.
-        runTask({ sync.shelf(current) to sync.localOriginals(current) }) { (books, originals) ->
+        runTask({
+            val rows = sync.shelf(current)
+            rows to sync.localOriginals(current, rows.mapTo(mutableSetOf()) { it.book.id })
+        }) { (books, originals) ->
             if (transferredId == null) status = 0
             render()
             presentShelf(current, books, originals, transferredId, downloaded)
@@ -472,6 +475,7 @@ internal class CloudAccountPanel(
                 if (item.bookmarks.isNotEmpty()) {
                     append(" · ").append(activity.getString(R.string.cloud_shelf_bookmarks, item.bookmarks.size))
                 }
+                if (item.book.id in originals.damaged) append("\n").append(activity.getString(R.string.cloud_local_damaged))
                 if (item.book.id == transferredId) append("\n").append(activity.getString(status))
             }
         }
@@ -615,7 +619,10 @@ internal class CloudAccountPanel(
 
     private fun showOriginals(current: CloudSession) {
         status = R.string.cloud_loading
-        runTask({ sync.originals(current) to sync.localOriginals(current) }) { (originals, local) ->
+        runTask({
+            val rows = sync.originals(current)
+            rows to sync.localOriginals(current, rows.mapTo(mutableSetOf()) { it.id })
+        }) { (originals, local) ->
             status = 0
             render()
             val books = originals.mapNotNull { book -> originalAction(book, local)?.let { book to it } }

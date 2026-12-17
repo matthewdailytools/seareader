@@ -15,6 +15,10 @@ import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.ByteBuffer
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import android.os.Build
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
@@ -246,6 +250,8 @@ internal data class PdfHighlight(
         }
     }
 }
+
+internal data class OriginalSnapshot(val format: String, val inode: Long, val size: Long, val changed: Long, val nanos: Long)
 
 class Library(
     context: Context,
@@ -580,6 +586,27 @@ class Library(
 
     fun file(book: Book) = File(files, book.id)
 
+    internal fun originalSnapshot(book: Book): OriginalSnapshot? = try {
+        val file = Os.lstat(file(book).path)
+        if (OsConstants.S_ISREG(file.st_mode)) OriginalSnapshot(book.format, file.st_ino, file.st_size,
+            file.st_ctime, if (Build.VERSION.SDK_INT >= 27) file.st_ctim.tv_nsec else 0L)
+        else null
+    } catch (_: ErrnoException) {
+        null
+    }
+
+    // Only a stable file can reuse a digest. API 26 exposes ctime in whole seconds.
+    private val verifiedOriginals = java.util.concurrent.ConcurrentHashMap<String, OriginalSnapshot>()
+
+    internal fun verifiedOriginal(book: Book): Boolean {
+        val stamp = originalSnapshot(book) ?: return false
+        if (Build.VERSION.SDK_INT >= 27 && verifiedOriginals[book.id] == stamp) return true
+        val valid = try { originalMatches(book) } catch (_: java.io.IOException) { false }
+        if (!valid || originalSnapshot(book) != stamp) return false
+        if (Build.VERSION.SDK_INT >= 27) verifiedOriginals[book.id] = stamp
+        return true
+    }
+
     internal fun originalMatches(book: Book): Boolean {
         val source = file(book)
         if (!Files.isRegularFile(source.toPath(), NOFOLLOW_LINKS)) return false
@@ -655,10 +682,17 @@ class Library(
                 }
             }
             val id = digest.digest().joinToString("") { "%02x".format(it) }
+            val unowned = if (cloudAccount == null) null else books().firstOrNull { it.id == id && it.cloudOriginalOwner == null }
+            val before = unowned?.let { originalSnapshot(it) }
+            if (unowned != null && verifiedOriginal(unowned)) throw CloudApiFailure("original_changed")
             fun SQLiteDatabase.reuseImportedBook(): Book? {
                 val existing = books().firstOrNull { it.id == id } ?: return null
                 if (cloudAccount != null && !existing.originalAvailableTo(cloudAccount)) throw CloudApiFailure("book_missing")
-                if (!file(existing).exists() && cloudAccount != null && existing.cloudOriginalOwner == null) {
+                if (cloudAccount != null && existing.cloudOriginalOwner == null) {
+                    if (unowned == null || originalSnapshot(existing) != before ||
+                        (before == null && !Files.notExists(file(existing).toPath(), NOFOLLOW_LINKS))) {
+                        throw CloudApiFailure("original_changed")
+                    }
                     update("books", ContentValues().apply { put("cloud_original_owner", cloudAccount) }, "id = ?", arrayOf(id))
                     return existing.copy(cloudOriginalOwner = cloudAccount)
                 }

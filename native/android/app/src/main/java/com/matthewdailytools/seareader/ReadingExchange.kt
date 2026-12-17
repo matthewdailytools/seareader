@@ -1,9 +1,6 @@
 package com.matthewdailytools.seareader
 
 import android.content.SharedPreferences
-import android.system.ErrnoException
-import android.system.Os
-import android.system.OsConstants
 import android.os.Build
 import android.graphics.RectF
 import android.util.JsonReader
@@ -233,19 +230,8 @@ internal object ReadingExchange {
                       val highlightNotes: Map<TextHighlight, String> = emptyMap(),
                       val markPageStarts: Map<Int, Int> = emptyMap(), val title: String? = null, val author: String? = null,
                       val epubReadingLayout: ReaderLayout? = null, val physicalPageCount: Int? = null)
-    data class OriginalSnapshot(val format: String, val inode: Long, val size: Long, val changed: Long, val nanos: Long)
-
     private fun matchesOriginal(library: Library, book: Book) =
         try { library.originalMatches(book) } catch (_: java.io.IOException) { false }
-
-    private fun snapshot(library: Library, book: Book): OriginalSnapshot? = try {
-        val file = Os.lstat(library.file(book).path)
-        if (OsConstants.S_ISREG(file.st_mode)) OriginalSnapshot(book.format, file.st_ino, file.st_size,
-            file.st_ctime, if (Build.VERSION.SDK_INT >= 27) file.st_ctim.tv_nsec else 0L)
-        else null
-    } catch (_: ErrnoException) {
-        null
-    }
 
     data class Plan(val originals: Map<String, OriginalSnapshot>, val unverified: List<String>,
                     val missing: Int, val unmapped: Int, val changes: List<Change>,
@@ -261,7 +247,7 @@ internal object ReadingExchange {
             for ((id, verified) in originals) {
                 val book = local[id] ?: throw Failure(R.string.exchange_original_changed)
                 // API 26 only reports whole seconds, so recheck the bytes before writing.
-                if (snapshot(library, book) != verified ||
+                if (library.originalSnapshot(book) != verified ||
                     (Build.VERSION.SDK_INT < 27 && !matchesOriginal(library, book))) {
                     throw Failure(R.string.exchange_original_changed)
                 }
@@ -410,9 +396,9 @@ internal object ReadingExchange {
                 missing++
                 continue
             }
-            val verified = snapshot(library, book)
+            val verified = library.originalSnapshot(book)
             val matches = matchesOriginal(library, book)
-            if (verified == null || !matches || snapshot(library, book) != verified) {
+            if (verified == null || !matches || library.originalSnapshot(book) != verified) {
                 unverified.add(book.title)
                 continue
             }

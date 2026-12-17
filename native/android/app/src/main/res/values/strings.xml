@@ -577,6 +577,7 @@
     <string name="cloud_remove_original">移除云端原书</string>
     <string name="cloud_remove_confirmation">%1$s\n\n从 %2$s 的私有云书架移除这份原书？各设备上的本地文件、云端书目、进度和书签都会保留。</string>
     <string name="cloud_original_removed">已移除云端原书。</string>
+    <string name="cloud_local_damaged">本机原书校验失败，重新下载可保留阅读记录。</string>
     <string name="cloud_local_file_mismatch">本地文件与原书不一致，操作已取消。</string>
     <string name="cloud_upload_title">上传 %1$s</string>
     <string name="cloud_download_title">下载 %1$s</string>

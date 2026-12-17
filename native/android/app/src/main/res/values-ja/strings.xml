@@ -571,6 +571,7 @@
     <string name="cloud_remove_original">クラウドの原本を削除</string>
     <string name="cloud_remove_confirmation">%1$s\n\n%2$s の非公開クラウド本棚から原本を削除しますか？各端末のファイル、クラウドの書籍情報、読書位置、しおりは残ります。</string>
     <string name="cloud_original_removed">クラウドの原本を削除しました。</string>
+    <string name="cloud_local_damaged">端末の原本を確認できませんでした。再ダウンロードしても読書記録は保持されます。</string>
     <string name="cloud_local_file_mismatch">端末のファイルが原本と一致しないため、操作を中止しました。</string>
     <string name="cloud_upload_title">%1$s をアップロード</string>
     <string name="cloud_download_title">%1$s をダウンロード</string>

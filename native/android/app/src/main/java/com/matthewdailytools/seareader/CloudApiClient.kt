@@ -173,6 +173,9 @@ internal class CloudApiClient(
     }
 
     fun verifyOriginal(bookId: String, source: File): Long {
+        if (!java.nio.file.Files.isRegularFile(source.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw CloudApiFailure("file_mismatch")
+        }
         val size = source.length()
         if (size !in 1..MAX_ORIGINAL_BYTES) throw CloudApiFailure("file_too_large")
         val expected = bookId.substringAfter(':')

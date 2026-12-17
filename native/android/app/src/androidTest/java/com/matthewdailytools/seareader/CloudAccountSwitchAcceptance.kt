@@ -772,7 +772,8 @@ internal fun verifyScopedOriginalTransfers(context: Context,
         override fun getNoBackupFilesDir(): File = directory
         override fun getCacheDir(): File = directory
     }
-    val expires = System.currentTimeMillis() + 120_000
+    // Long UI flow exceeds 120s; keep the session valid so only explicit switches trigger session_changed.
+    val expires = System.currentTimeMillis() + 1_200_000
     val session = CloudSession(CloudIdentity("transfer", "sender", "a@example.test", null), "a".repeat(64), expires)
     val second = CloudSession(CloudIdentity("second", "other", "b@example.test", null), "b".repeat(64), expires)
     val server = SwitchServer(session, second)
@@ -893,20 +894,40 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             check(store.load()?.token == second.token)
             store.save(session)
             val localFile = library.file(local(download))
-            localFile.writeText("damaged")
+            val damaged = ByteArray(download.bytes.size) { 65 }
+            localFile.writeBytes(damaged)
+            check(download.id !in sync.localOriginals(session).available) { "Damaged original shown as readable" }
+            val openFailure = runCatching { sync.localShelfBook(session, download.id) }.exceptionOrNull()
+            check(openFailure is CloudApiFailure)
             val mismatch = runCatching { sync.removeOriginal(session, selectedCopy) }.exceptionOrNull()
             check(mismatch is CloudApiFailure && mismatch.code == "file_mismatch")
             check(cloud.originalRequests.size == 3)
+            expectNoTransfer(CloudTransferCase.CANCEL_DOWNLOAD)
+            check(localFile.readBytes().contentEquals(damaged))
             localFile.writeBytes(download.bytes)
+            check(sync.localShelfBook(session, download.id).sourceOffset == 46)
+            val staleRepair = runCatching { sync.transferOriginal(session, selectedCopy) }.exceptionOrNull()
+            check(staleRepair is CloudApiFailure && staleRepair.code == "original_changed")
+            check(cloud.originalRequests.size == 3)
+            check(localFile.readBytes().contentEquals(download.bytes))
+            check(sync.localShelfBook(session, download.id).sourceOffset == 46)
+            check(library.marks(download.sha256) == marks && path.readText() == beforeRemoval)
+            localFile.writeBytes(damaged)
+            check(download.id !in sync.localOriginals(session).available) { "Damaged original shown as readable" }
+            island(CloudTransferCase.DOWNLOAD)
+            check(cloud.originalRequests.drop(3) == listOf("GET" to download.id))
+            check(localFile.readBytes().contentEquals(download.bytes))
+            check(sync.localShelfBook(session, download.id).sourceOffset == 46)
+            check(library.marks(download.sha256) == marks && path.readText() == beforeRemoval)
             island(CloudTransferCase.REMOVE)
-            check(cloud.originalRequests.drop(3) == listOf("DELETE" to download.id))
+            check(cloud.originalRequests.drop(4) == listOf("DELETE" to download.id))
             check(localFile.readBytes().contentEquals(download.bytes))
             check(local(download).sourceOffset == 46 && library.marks(download.sha256) == marks)
             check(path.readText() == beforeRemoval)
             island(CloudTransferCase.UPLOAD)
             val oldRemoval = runCatching { sync.removeOriginal(session, selectedCopy) }.exceptionOrNull()
             check(oldRemoval is CloudApiFailure && oldRemoval.code == "original_changed")
-            check(cloud.originalRequests.drop(3) == listOf("DELETE" to download.id, "PUT" to download.id))
+            check(cloud.originalRequests.drop(4) == listOf("DELETE" to download.id, "PUT" to download.id))
             check(path.readText() == beforeRemoval && cloud.writes.size == 1)
             val explicit = CloudLibrarySync(scratch, library, api).synchronize(session)
             check(explicit.pending == 0 && explicit.rejected == 0 && local(queued).sourceOffset == 14)
@@ -920,7 +941,7 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             val displayed = sync.originals(session).single { it.id == queued.id }
             cloud.restoreBook(queued, 3)
             val stale = runCatching { sync.transferOriginal(session, displayed) }.exceptionOrNull()
-            check(stale is CloudApiFailure && stale.code == "original_changed" && cloud.originalRequests.size == 5)
+            check(stale is CloudApiFailure && stale.code == "original_changed" && cloud.originalRequests.size == 6)
 
             // Simulate a progress write failure after the original has been committed.
             val partial = SwitchBook("Jetty", "The boats beside the jetty. ".repeat(40))

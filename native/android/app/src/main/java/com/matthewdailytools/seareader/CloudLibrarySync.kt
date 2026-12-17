@@ -19,7 +19,8 @@ internal data class CloudShelfBook(
     val bookmarks: List<CloudBookmarkVersion>,
 )
 
-internal data class CloudLocalOriginals(val available: Set<String>, val foreign: Set<String>)
+internal data class CloudLocalOriginals(val available: Set<String>, val foreign: Set<String>,
+                                       val damaged: Set<String>)
 
 internal data class CloudLocalPosition(val page: Int, val offset: Int?, val encoding: String?)
 
@@ -276,7 +277,12 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             return@synchronized 0
         }
 
-        val repairing = library.books().any { it.cloudId == id }
+        val existing = library.books().firstOrNull { it.cloudId == id }
+        if (existing != null && existing.originalAvailableTo(account) && library.verifiedOriginal(existing)) {
+            throw CloudApiFailure("original_changed")
+        }
+        if (existing != null && !existing.originalAvailableTo(account)) throw CloudApiFailure("book_missing")
+        val repairing = existing != null
         val imported = download(session, selected)
         // Missing bytes can be restored without changing existing local edits or their sync baseline.
         if (repairing || imported.cloudOriginalOwner != account || imported.opened > 0 ||
@@ -316,6 +322,10 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             NativeDocument.open(stage, initialTextPages = 1).use {
                 if (!it.format.equals(format, ignoreCase = true)) throw CloudApiFailure("original_integrity")
             }
+            library.books().firstOrNull { it.cloudId == original.id }?.let {
+                if (!it.originalAvailableTo(account)) throw CloudApiFailure("book_missing")
+                if (library.verifiedOriginal(it)) throw CloudApiFailure("original_changed")
+            }
             requireTransferSession(session)
             val book = stage.inputStream().use { library.importCloudBook(original, it, account) }
             if (book.cloudId != original.id) throw CloudApiFailure("original_integrity")
@@ -328,22 +338,26 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     fun localShelfBook(session: CloudSession, id: String): Book {
         requireTransferSession(session)
         val book = library.books().firstOrNull {
-            it.cloudId == id && it.originalAvailableTo(session.accountKey) && library.file(it).isFile
+            it.cloudId == id && it.originalAvailableTo(session.accountKey) && library.verifiedOriginal(it)
         } ?: throw CloudApiFailure("book_missing")
         requireTransferSession(session)
         return book
     }
 
-    fun localOriginals(session: CloudSession): CloudLocalOriginals {
+    fun localOriginals(session: CloudSession, ids: Set<String>? = null): CloudLocalOriginals {
         val account = session.accountKey
         val available = mutableSetOf<String>()
         val foreign = mutableSetOf<String>()
+        val damaged = mutableSetOf<String>()
         for (book in library.books()) {
+            checkInterrupted()
             val id = book.cloudId ?: continue
+            if (ids != null && id !in ids) continue
             if (!book.originalAvailableTo(account)) foreign.add(id)
-            else if (library.file(book).isFile) available.add(id)
+            else if (library.verifiedOriginal(book)) available.add(id)
+            else if (library.file(book).exists()) damaged.add(id)
         }
-        return CloudLocalOriginals(available, foreign)
+        return CloudLocalOriginals(available, foreign, damaged)
     }
 
     private fun readLocal(account: String, journal: Journal, bookIds: Set<String>? = null): LocalReading {
@@ -358,6 +372,11 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             val local = Local(id, book)
             books[id] = local
             if (!readProgress && marks.isEmpty()) continue
+            if (!library.verifiedOriginal(book)) {
+                local.readable = false
+                unavailable++
+                continue
+            }
             try {
                 NativeDocument.open(library.file(book), book).use { document ->
                     val prior = journal.local[id]
@@ -535,6 +554,11 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 }
             }
             if (progress == null && add.isEmpty() && remove.isEmpty()) continue
+            if (!library.verifiedOriginal(item.book)) {
+                item.readable = false
+                unavailable += add.size + if (progress != null) 1 else 0
+                continue
+            }
             val document = try {
                 NativeDocument.open(library.file(item.book), item.book)
             } catch (_: Exception) {
@@ -596,6 +620,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     }
 
     private fun acceptCloudBookmark(item: Local, review: CloudBookmarkReview, account: String): Boolean {
+        if (!library.verifiedOriginal(item.book)) return false
         val cloud = review.cloud
         if (cloud == null) {
             val previous = review.local ?: return false
@@ -982,6 +1007,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         val book = library.books().firstOrNull {
             it.cloudId == review.bookId && it.localPosition(review.account) == local
         } ?: return null
+        if (!library.verifiedOriginal(book)) return null
         if (book.format == "PDF") return if (local.page in 0 until Int.MAX_VALUE)
             CloudReadingAnchor.Pdf(local.page + 1) else null
         return try {
