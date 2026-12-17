@@ -26,6 +26,35 @@ final class MobileBookmarkPreviewTests: XCTestCase {
         }
     }
 
+    func testRepeatedPreviewsOnlyNeedPositionsOnTheSamePage() {
+        let prefix = String(repeating: "海港潮汐月", count: 19) + "🐋"
+        let book = ReaderDocument(url: URL(fileURLWithPath: "/vertical.epub"), format: .epub,
+            title: "Port", author: "", chapters: [
+                ReaderChapter(id: "one", title: "Chapter", text: prefix + "甲\n" + prefix + "乙")
+            ])
+        let second = prefix.utf16.count + 2
+        let marks = [MobileMark(chapter: 0, offset: second), MobileMark(chapter: 0, offset: 0)]
+        let labels = MobileBookmarkPreview.labels(for: marks, in: book)
+        XCTAssertEqual(labels.count, 2)
+        XCTAssertEqual(labels[marks[0].id], labels[marks[1].id])
+        let length = book.chapters[0].text.utf16.count
+        func page(_ range: Range<Int>) -> MobilePage {
+            MobilePage(chapter: 0, range: NSRange(range), title: "Chapter")
+        }
+        let combined = MobilePages(measuredText: [page(0..<length)])
+        let split = MobilePages(measuredText: [page(0..<second), page(second..<length)])
+        let same = MobileBookmarkPreview.rows(for: marks, pages: combined, previews: labels)
+        XCTAssertEqual(same.map(\.mark), marks)
+        XCTAssertEqual(same.map(\.showPosition), [true, true])
+        let reflow = MobileBookmarkPreview.rows(for: marks, pages: split, previews: labels)
+        XCTAssertEqual(reflow.map(\.page), [1, 0])
+        XCTAssertEqual(reflow.map(\.showPosition), [false, false])
+        var named = marks
+        named[0].bookmarkLabel = "乙"
+        XCTAssertEqual(MobileBookmarkPreview.rows(for: named, pages: combined, previews: labels).map(\.showPosition),
+                       [false, false])
+    }
+
     func testClipsAtGraphemeBoundariesAndIgnoresDirectionOverrides() {
         let preview = MobileBookmarkPreview.excerpt
         XCTAssertEqual(preview("港🌊المد\u{202e} والجزر\u{2069}" as NSString, 2), "🌊المد والجزر")

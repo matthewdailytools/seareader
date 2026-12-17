@@ -104,6 +104,33 @@ extension MultilingualReadingTests {
                 openMarks()
                 let first = rows.matching(NSPredicate(format: "label CONTAINS %@", prefix + "000000")).firstMatch
                 let target = prefix + "000001"
+                if size == 18 {
+                    let same = rows.matching(NSPredicate(format: "label CONTAINS %@", target))
+                    let early = same.matching(NSPredicate(format: "label CONTAINS %@", "原文位置 8")).firstMatch
+                    let late = same.matching(NSPredicate(format: "label CONTAINS %@", "原文位置 9")).firstMatch
+                    waitFor("Separate the two identical excerpts by their source positions") {
+                        same.count == 2 && early.exists && late.exists
+                    }
+                    let reference = first.label
+                    let range = try XCTUnwrap(reference.range(of: #"第 [0-9]+ 页"#, options: .regularExpression))
+                    let pageLabel = String(reference[range])
+                    XCTAssertTrue(early.label.contains(pageLabel), early.label)
+                    XCTAssertTrue(late.label.contains(pageLabel), late.label)
+                    let kept = late.identifier
+                    let removed = early.identifier
+                    XCTAssertNotEqual(removed, kept)
+                    if !early.isHittable { showRows() }
+                    tap(early)
+                    waitFor("Opening the earlier bookmark should return to the reader") { progress.isHittable }
+                    openMarks()
+                    tap(app.buttons["移除书签"].firstMatch)
+                    waitFor("Only the chosen bookmark should disappear, along with the now redundant hint") {
+                        let retained = app.buttons[kept].firstMatch
+                        return !app.buttons[removed].firstMatch.exists && retained.exists &&
+                            retained.label.contains(target) && !retained.label.contains("原文位置") && rows.count == 2
+                    }
+                    print("APPLE_DISTINCT_BOOKMARK_PASS \(prefix)")
+                }
                 let second = rows.matching(NSPredicate(format: "label CONTAINS %@", target)).firstMatch
                 waitFor("Both bookmarks need their own accessible label") { first.exists && second.exists }
                 XCTAssertFalse(first.label.contains(target))
@@ -239,25 +266,28 @@ extension MultilingualReadingTests {
             waitFor("Leave the original note page") { (progress.value as? String).map { $0 != initial } == true }
             openMarks()
             let search = app.textFields["搜索摘录或笔记"].firstMatch
-            if !second.isHittable { showRows() }
+            let standalone = rows.matching(NSPredicate(format: "label CONTAINS %@", note + "9")).firstMatch
+            // The iPad sheet can expose the second row while the third has not yet
+            // entered the accessibility tree. Scroll to the last expected note.
+            if !standalone.isHittable { showRows() }
             waitFor("Reopening from the toolbar must leave the notes-only filter") {
-                rows.count == 3 && rows.matching(NSPredicate(format: "label CONTAINS %@", prefix + "000000")).count == 1
+                rows.count == 3 && standalone.exists && rows.matching(NSPredicate(format: "label CONTAINS %@", prefix + "000000")).count == 1
             }
             tap(search)
             search.typeText(note)
             search.typeText("\n")
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
-            if !second.isHittable { showRows() }
+            if !standalone.isHittable { showRows() }
             waitFor("Find the original note and its longer sibling") {
-                rows.count == 2 && second.exists && second.label.contains(note)
+                rows.count == 2 && standalone.exists && second.exists && second.label.contains(note)
             }
             tap(second)
             waitFor("Locate the note after relaunch") { progress.isHittable && progress.value as? String == initial }
             openMarks()
             verifyEditorNote(note)
-            if !second.isHittable { showRows() }
+            if !standalone.isHittable { showRows() }
             waitFor("The note query must not hide the other bookmark on return") {
-                rows.count == 3 && second.exists
+                rows.count == 3 && standalone.exists && second.exists
             }
             print("APPLE_BOOKMARK_TOOLBAR_RESET_PASS \(prefix)")
             tap(app.buttons["添加书签"].firstMatch)

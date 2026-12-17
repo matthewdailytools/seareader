@@ -1337,8 +1337,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         for book in library["books"]:
             chapter = 0 if book["format"] == "TXT" else 2
             book["marks"] = [dict(id=str(uuid.uuid4()).upper(), chapter=chapter, offset=offset, note="")
-                             for offset in (0, 8)]
-            original_marks[book["id"]] = book["marks"]
+                             for offset in (0, 7, 8)]
+            # Offsets 7 and 8 both preview the next line. The UI removes only the newline bookmark.
+            original_marks[book["id"]] = [book["marks"][0], book["marks"][2]]
         index.write_text(json.dumps(library, ensure_ascii=False))
     if mode == "continuous-source-sync":
         root = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
@@ -1722,6 +1723,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             raise RuntimeError(f"{label} changed the original EPUB during chapter traversal")
         return
     if mode == "bookmark-previews":
+        if re.findall(r"^APPLE_DISTINCT_BOOKMARK_PASS ([TE])$", output, re.MULTILINE) != ["T", "E"]:
+            raise RuntimeError(f"{label} did not distinguish and remove the correct same-page bookmark")
         stages = re.findall(r"^APPLE_BOOKMARK_PREVIEW_PASS ([TE]) (\d+) \d+$", output, re.MULTILINE)
         if stages != [("T", "18"), ("E", "18"), ("T", "30"), ("E", "30")]:
             raise RuntimeError(f"{label} did not check both same-page bookmarks after reflow: {stages}")

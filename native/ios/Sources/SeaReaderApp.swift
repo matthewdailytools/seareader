@@ -4028,7 +4028,8 @@ struct MobileReader: View {
                 }
             case .marks:
                 let term = annotationQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-                let visibleMarks = marks.filter { mark in
+                let visibleMarks = MobileBookmarkPreview.rows(for: marks, pages: pages, previews: bookmarkPreviews).filter { row in
+                    let mark = row.mark
                     let fields = [mark.note, mark.bookmarkLabel ?? "", bookmarkPreviews[mark.id] ?? ""]
                     return (mark.isBookmarked && matchesAnnotation(.bookmarks, term: term, fields: fields))
                         || (!mark.note.isEmpty && matchesAnnotation(.notes, term: term, fields: fields))
@@ -4080,11 +4081,7 @@ struct MobileReader: View {
                     }
                     if !visibleMarks.isEmpty {
                         Section("已保存") {
-                            ForEach(visibleMarks) { mark in
-                                if let index = pages?.index(chapter: mark.chapter, offset: mark.offset) {
-                                    savedPageMark(mark, page: index)
-                                }
-                            }
+                            ForEach(visibleMarks) { savedPageMark($0) }
                         }
                     }
                     if !visibleHighlights.isEmpty {
@@ -5707,7 +5704,9 @@ struct MobileReader: View {
         .disabled(!hasPageDraft)
     }
 
-    private func savedPageMark(_ mark: MobileMark, page: Int) -> some View {
+    private func savedPageMark(_ entry: MobileBookmarkPreview.Row) -> some View {
+        let mark = entry.mark
+        let page = entry.page
         let anchor = ReadingPosition(chapter: mark.chapter, offset: mark.offset)
         let row = BookmarkTarget(bookID: item.book?.id ?? "", anchor: anchor, original: mark)
         return Button {
@@ -5716,14 +5715,37 @@ struct MobileReader: View {
             dismissPanelAndJump(to: page, anchor: anchor)
         } label: {
             VStack(alignment: .leading, spacing: 5) {
-                Label("第 \(page + 1) 页", systemImage: mark.isBookmarked ? "bookmark" : "note.text")
-                if let label = mark.bookmarkLabel, !label.isEmpty, label != mark.note {
+                let icon = mark.isBookmarked ? "bookmark" : "note.text"
+                if entry.showPosition, mark.offset >= 0, mark.offset < Int.max {
+                    // An automatic Label may collapse to the icon in a compact List row.
+                    let pageLabel = HStack(spacing: 8) {
+                        Image(systemName: icon).accessibilityHidden(true)
+                        Text("第 \(page + 1) 页")
+                    }
+                    let hint = Text("原文位置 \(mark.offset + 1)")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(Color.primary.opacity(0.75))
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            pageLabel.fixedSize()
+                            Spacer(minLength: 0)
+                            hint.fixedSize()
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            pageLabel
+                            hint
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    Label("第 \(page + 1) 页", systemImage: icon)
+                }
+                if let label = entry.label {
                     Text(label).foregroundStyle(.secondary).lineLimit(2)
                 }
-                if !mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(mark.note).foregroundStyle(Color.primary)
-                } else if let preview = bookmarkPreviews[mark.id] {
-                    Text(preview).foregroundStyle(Color.primary).lineLimit(2)
+                if let body = entry.body {
+                    Text(body).foregroundStyle(Color.primary)
+                        .lineLimit(mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 2 : nil)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

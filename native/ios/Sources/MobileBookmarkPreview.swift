@@ -5,6 +5,43 @@ enum MobileBookmarkPreview {
     private static let scanLimit = 256
     private static let labelLimit = 72
 
+    struct Row: Identifiable {
+        let mark: MobileMark
+        let page: Int
+        let label: String?
+        let body: String?
+        var showPosition = false
+        var id: UUID { mark.id }
+    }
+
+    // Compare the text actually displayed, before filtering. A search or type
+    // filter must not change which position identifies a row.
+    static func rows(for marks: [MobileMark], pages: MobilePages?, previews: [UUID: String]) -> [Row] {
+        guard let pages else { return [] }
+        struct Caption: Hashable {
+            let page: Int
+            let label: String?
+            let body: String?
+        }
+        var first = [Caption: Int]()
+        var rows = [Row]()
+        for mark in marks {
+            guard let page = pages.index(chapter: mark.chapter, offset: mark.offset) else { continue }
+            let label = mark.bookmarkLabel.flatMap { $0.isEmpty || $0 == mark.note ? nil : $0 }
+            let body = mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? previews[mark.id] : mark.note
+            var row = Row(mark: mark, page: page, label: label, body: body)
+            let caption = Caption(page: page, label: label, body: body)
+            if let previous = first[caption] {
+                rows[previous].showPosition = true
+                row.showPosition = true
+            } else {
+                first[caption] = rows.count
+            }
+            rows.append(row)
+        }
+        return rows
+    }
+
     static func labels(for marks: [MobileMark], in document: ReaderDocument) -> [UUID: String] {
         guard !document.fixedLayout, !document.format.hasPDFPages, document.format != .cbz else { return [:] }
         var labels = [UUID: String]()
