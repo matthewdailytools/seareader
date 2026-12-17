@@ -170,6 +170,9 @@ document.addEventListener('keydown', event => {
 .demo-books.rows button .cover { grid-row:span 2; padding:4px; }
 .demo-books.rows button .cover b { font-size:.6rem; }
 .book-meta { color:var(--faint); font-size:.76rem; }
+.demo-finish { margin-block:12px; justify-content:space-between; }
+.demo-finish button { max-width:100%; overflow-wrap:anywhere; }
+.demo-finish input { max-width:100%; box-sizing:border-box; }
 .demo-target { display:flex; align-items:center; gap:14px; }
 .demo-target progress { width:min(185px,42%); accent-color:var(--accent); }
 .demo-bottom { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; padding:8px max(6px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left)); }
@@ -392,10 +395,14 @@ document.addEventListener('keydown', event => {
     ios: {name:'iOS', import:'从文件导入', back:'‹ 书库'},
     android: {name:'Android', import:'选择文件', back:'← 返回'}
   };
+  function localDay() {
+    const now=new Date();
+    return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+  }
   const seed = [
     {id:1,title:'潮汐手记',author:'林听海',format:'EPUB',page:2,added:0,lastOpened:4,finished:0},
     {id:2,title:'沿岸地形图',author:'陈知潮',format:'PDF',page:1,added:0,lastOpened:3,finished:0},
-    {id:3,title:'灯塔日志',author:'许知行',format:'TXT',page:1,added:0,finished:1},
+    {id:3,title:'灯塔日志',author:'许知行',format:'TXT',page:1,added:0,finished:localDay()},
     {id:4,title:'远岸通信',author:'闻澜',format:'EPUB',page:3,added:0,lastOpened:2,finished:0},
     {id:5,title:'海风记录',author:'夏听舟',format:'TXT',page:4,added:0,lastOpened:1,finished:0}
   ];
@@ -409,7 +416,7 @@ document.addEventListener('keydown', event => {
   const escape = value => String(value).replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
   const accept = '.txt,.epub,.pdf,.fb2,.zip,.html,.htm,.xhtml,.docx,.odt,.cbz,.mobi,.azw,.azw3,.azw4,.prc';
   const state = {books:seed,next:6,view:'首页', device:'手机', windowSize:'宽窗', textSize:'标准字号', libraryRoute:'全部书籍', sourceRoute:'订阅', offsets:{},
-    mode:'浅色', mobileTheme:'跟随系统', readerTheme:'跟随书库', format:'全部格式', downloadPolicy:'任何网络', layout:'自动', zoom:100, size:100, flow:'分页', language:'简体中文', goal:15, annual:12, minutes:6, booksView:'封面',
+    mode:'浅色', mobileTheme:'跟随系统', readerTheme:'跟随书库', format:'全部格式', downloadPolicy:'任何网络', layout:'自动', zoom:100, size:100, flow:'分页', language:'简体中文', goal:15, annual:12, minutes:6, showAllFinished:false, booksView:'封面',
     sort:'最近', tools:false, panel:'', placement:'浮动', mark:{}, markNames:{}, note:{}, subscriptions:[], jobs:[], history:[], future:[], query:'', feedDraft:'', message:''};
   let platform = 'windows', gesture;
   const contacts = new Map();
@@ -570,11 +577,27 @@ document.addEventListener('keydown', event => {
       '</div><div class="demo-resume-strip" aria-label="'+(continuing.length?'继续阅读':'最新上架')+'">'+
       queue.map(resumeCard).join('')+'</div></section>';
   }
+  function annualBooks() {
+    const today=localDay();
+    return state.books.filter(book=>book.finished && book.finished.slice(0,4)===today.slice(0,4) && book.finished<=today)
+      .sort((a,b)=>b.finished.localeCompare(a.finished)||b.id-a.id);
+  }
+  function finishDate(book) {
+    return '<details><summary>完成日期 · '+book.finished+'</summary><div class="demo-actions">'+
+      '<input type="date" required max="'+localDay()+'" data-finished="'+book.id+
+      '" aria-label="'+escape(book.title)+'的完成日期" value="'+book.finished+'">'+
+      button('cancel-finish-date','取消')+button('save-finish-date','保存')+'</div></details>';
+  }
+  function annualMeter() {
+    const count=annualBooks().length;
+    return '<progress aria-label="年度阅读目标" value="'+Math.min(count,state.annual)+'" max="'+state.annual+'"></progress>'+
+      '<span>今年读完 '+count+' / '+state.annual+' 本</span>';
+  }
   function homeOverview() {
     const goals='<section class="library-section"><div class="section-head"><h3>阅读目标</h3>'+
       button('route','目标明细','data-value="阅读目标"')+'</div>'+
       '<div class="demo-target"><progress aria-label="今日阅读目标" value="'+state.minutes+'" max="'+state.goal+'"></progress>'+
-      '<span>今日 '+state.minutes+' / '+state.goal+' 分钟<br>今年读完 '+state.books.filter(book=>book.finished).length+
+      '<span>今日 '+state.minutes+' / '+state.goal+' 分钟<br>今年读完 '+annualBooks().length+
       ' / '+state.annual+' 本</span></div></section>';
     return '<div class="demo-home-overview"><div class="demo-home-grid">'+homeResume()+goals+'</div></div>';
   }
@@ -594,7 +617,7 @@ document.addEventListener('keydown', event => {
           'data-id="'+current.id+'" class="demo-hero"')+'</section>'+
         '<section class="library-section"><h3>书架</h3>'+cards(home)+'</section>'+
         '<section class="library-section"><h3>阅读目标</h3><div class="demo-target"><progress value="'+state.minutes+'" max="'+state.goal+'"></progress>'+
-        '<span>今日 '+state.minutes+' / '+state.goal+' 分钟<br>今年读完 '+state.books.filter(b=>b.finished).length+' / '+state.annual+' 本</span></div>'+
+        '<span>今日 '+state.minutes+' / '+state.goal+' 分钟<br>今年读完 '+annualBooks().length+' / '+state.annual+' 本</span></div>'+
         '<div style="margin-top:8px">'+navigate('阅读目标')+'</div></section>';
     }
     if (mobile && state.view==='继续阅读') {
@@ -605,8 +628,15 @@ document.addEventListener('keydown', event => {
       const field=(key,label,max)=>'<label>'+label+' <input inputmode="numeric" data-setting="'+key+
         '" data-limit="'+max+'" aria-describedby="'+key+'-tip" value="'+state[key]+'"></label>'+
         '<p id="'+key+'-tip" role="status">请输入 1 至 '+max+' 之间的整数。</p>';
+      const finished=annualBooks();
+      const visible=state.showAllFinished?finished:finished.slice(0,5);
       return '<section class="demo-card">'+field('goal','每日目标分钟数',1440)+field('annual','年度目标本数',9999)+
-        '<h3>今年读完的书</h3>'+cards(books.filter(book=>book.finished))+'</section>';
+        '<h3>今年读完的书</h3><div class="demo-target" data-annual-meter>'+annualMeter()+'</div>'+
+        (visible.length?visible.map(book=>'<div class="demo-actions demo-finish">'+
+          button('open',escape(book.title),'data-id="'+book.id+'"')+finishDate(book)+'</div>').join(''):
+          '<p>今年暂无已读完的书</p>')+
+        (finished.length>5?button('toggle-finished',state.showAllFinished?'收起书目':'显示全部书目',
+          'aria-expanded="'+state.showAllFinished+'"'):'')+'</section>';
     }
     if (state.view==='设置') return '<section class="demo-card">'+(mobile?select('mobileTheme','书库外观',libraryThemes):select('mode','主题',['浅色','护眼','深色']))+select('language','界面语言',['简体中文','English','日本語'])+select('downloadPolicy','下载网络',['任何网络','仅 Wi-Fi'])+(mobile?button('route',cloudTitle(),'data-value="cloud-account"'):'')+'</section>';
     if (mobile && state.view==='cloud-account') return cloudAccount();
@@ -839,7 +869,7 @@ document.addEventListener('keydown', event => {
     } else {
       body='<div class="demo-actions">'+['OCR','翻译','书签与标注','页码','缩略图'].map(x=>button('panel',x,'data-value="'+x+'"')).join('')+
         button('collect',book.collection?'移出收藏':'加入收藏')+'</div>'+
-        (book.finished?'<p>'+rereadStatus(book)+'</p>':'')+'<div class="demo-actions">'+
+        (book.finished?'<p>'+rereadStatus(book)+'</p>'+finishDate(book):'')+'<div class="demo-actions">'+
         (book.roundOrigin?button('restart-round','重新开始本轮')+button('finish','结束本轮重读')+button('cancel-round','取消本轮重读'):
           book.finished?button('start-round','从头重读'):button('want',book.want?'取消想读':'标为想读')+button('finish','标为读完'))+'</div>';
     }
@@ -1056,6 +1086,24 @@ document.addEventListener('keydown', event => {
     const shelfOffset = fromShelf && area.querySelector('[data-cloud-shelf]').scrollTop;
     rememberShelfOffset();
     switch(action) {
+      case 'cancel-finish-date':
+      case 'save-finish-date': {
+        const editor=btn.closest('details');
+        const input=editor.querySelector('[data-finished]');
+        const item=state.books.find(entry=>entry.id===Number(input.dataset.finished));
+        if(!item?.finished) return;
+        if(action==='cancel-finish-date'){
+          input.value=item.finished;
+          editor.open=false;
+          editor.querySelector('summary').focus();
+          return;
+        }
+        input.max=localDay();
+        if(!input.reportValidity()) return;
+        item.finished=input.value;
+        break;
+      }
+      case 'toggle-finished': state.showAllFinished=!state.showAllFinished;break;
       case 'cloud-start':
         cloudDemo[platform].phase='pending';
         render();
@@ -1192,7 +1240,7 @@ document.addEventListener('keydown', event => {
           delete book.roundOrigin;
         }
         book.want=false;
-        book.finished=1;
+        book.finished=localDay();
         break;
       case 'want': book.want=!book.want;break;
       case 'collect': book.collection=!book.collection;break;
@@ -1322,6 +1370,7 @@ document.addEventListener('keydown', event => {
       const number=Number(digits), max=Number(el.dataset.limit);
       const valid=/^[0-9]+$/.test(digits) && number>=1 && number<=max;
       if(valid) state[key]=number;
+      if(valid && key==='annual') area.querySelector('[data-annual-meter]').innerHTML=annualMeter();
       el.value=String(state[key]);
       area.querySelector('#'+key+'-tip').textContent='请输入 1 至 '+max+' 之间的整数。'+
         (valid?'已保存。':'已保留原值 '+state[key]+'。');
