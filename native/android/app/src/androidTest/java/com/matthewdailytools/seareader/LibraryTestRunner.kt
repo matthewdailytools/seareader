@@ -978,7 +978,26 @@ class LibraryTestRunner : Instrumentation() {
             list = seriesList(groupCount)
             waitForIdleSync()
             check(snapshot(list) == overview) { "Volume recreation overwrote the overview viewport" }
-            return "PASS: series volume search and anchor $anchor survived recreation, reader restart and return to the overview\n" +
+            // Simulate losing the only volume while the saved series is still selected.
+            runOnMainSync { list.setSelectionFromTop(11, -11) }
+            waitForIdleSync()
+            val beforeRemoval = snapshot(list)
+            val disappearingSeries = "$groupPrefix 13"
+            openVisibleSeries(list, disappearingSeries)
+            searchSeries("Volume")
+            waitForDetail(disappearingSeries)
+            val removed = fixtures.single { it.title == "$disappearingSeries Volume" }
+            check(library.writableDatabase.delete("books", "id = ?", arrayOf(removed.id)) == 1)
+            owner = recreateReader(owner)
+            activity = owner
+            list = seriesList(groupCount - 1, "removing the last volume")
+            waitForIdleSync()
+            val remaining = snapshot(list)
+            check(remaining.take(2) == beforeRemoval.take(2) && remaining[2].first.startsWith("$groupPrefix 14 · ")) {
+                "Missing series did not restore the filtered overview: $beforeRemoval -> $remaining"
+            }
+            return "PASS: removal of the last volume restored the filtered series overview at ${remaining.first()}\n" +
+                "PASS: series volume search and anchor $anchor survived recreation, reader restart and return to the overview\n" +
                 "PASS: opened volume 2 and next volume 1.5 from book details. $target retained " +
                 "${before.first().first.substringBefore(" · ")} at y=${before.first().second} " +
                 "and all ${before.size} visible rows after toolbar Back, system Back and reader startup restoration\n" +
