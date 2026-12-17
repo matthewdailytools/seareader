@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 SYS-02 iPadOS 26.4 双页覆盖安装十二本
+
+iPad Pro 11 英寸 M4 模拟器串行实测。使用与 18.1 相同的两份 Release 模拟器应用与样书，校验可执行文件 SHA-256 后通过 `verify_runtime` 复跑。等效完整构建命令为 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref 18482050 --upgrade-all-languages`。
+
+并发启动时模拟器超时，随后一次运行在第 7 本时中断。未沿用其中的通过记录。新建临时设备，从原系统文件入口重新导入全部 12 本，逐一核对 SHA-256。升级前后书目、原书字节、阅读位置及标注一致。12 本均可从书签、页笔记及无底色选区笔记跳回原文并重返末页。六种语言的 TXT 末页均为 9–10／10，EPUB 均为 7–8／8，日文竖排 EPUB 显示原书 23。另在回收前对 24 份新日志独立计数，前后每本各出现一次，末页和章节标签逐字一致，页笔记、选区笔记各 12／12，退出 0。
+
 ## 2026-12-17 FMT-01 / FMT-02 Android 手机和平板六语全文往返
 
 `python3 -B native/tests/verify_android_multilingual.py --device both --page-roundtrip-only --apk release/android/2c74b935f90c-8813438ad355/SeaReader-Android-unsigned.apk` 退出 0。两台隔离模拟器均以当前 APK（SHA-256 `2c74b935f90c8d244c8624af5630fcefd9d20e1117179568f5670dbb15bdd32c`）的临时签名副本、单页、21 sp 执行。每本从第 1 页用原生翻页按钮前进至末页再回第 1 页。先检查完整分页首尾偏移，逐页核对页码、总页数和对应的解码原文。横排读取原生文本控件，按显示规则不计页末换行，竖排核对 WebView 原文节点及书写方向。
