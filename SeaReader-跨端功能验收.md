@@ -4,6 +4,23 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 六种语言的开篇与末页画面对照
+
+在 `6628e6d55236-accdd7359953` 对应的 Android Release APK 上运行 `verify_android_multilingual.py --device both --cold-only --apk release/android/6628e6d55236-accdd7359953/SeaReader-Android-unsigned.apk`，另传 `--reader-evidence-dir "$SEAREADER_SCRATCH/pages"`。通过系统文件选择器导入，核对开篇，跳转末页，停止进程、删除下载原件，再打开私有副本。24 次均确认进程变化、页码一致且原文结束语正确。逐一查看 48 张截图，哈希互不相同，检查结束后已清理。表中每格依次是 TXT 与 EPUB 恢复时显示的页码。
+
+| 样书 | Android 15 Pixel 6 | Android 14 Pixel Tablet |
+| --- | --- | --- |
+| 简中 | 15、12 | 13–14、9–10 |
+| 英文 | 18、14 | 17–18、13–14 |
+| 韩文 | 15、12 | 13–14、9–10 |
+| 繁中 | 15、12 | 13–14、9–10 |
+| 日文 | 15、14 | 13–14、10 |
+| 阿拉伯文 | 18、14 | 13–14、9–10 |
+
+Big5 仅用于繁中 TXT，繁中 EPUB 是 UTF-8。日文 TXT 横排，竖排 EPUB 从右向左分列，注音和横置的 2026 可见，平板从右页开始。阿拉伯文正文右对齐，夹排 SeaReader B12 的字母顺序保持，TXT 无书脊声明，平板先左页。声明 RTL 的 EPUB 先右页。Pixel 6 顶栏系统时钟的下缘在应用与系统文件选择器均有裁切，系统状态栏窗口仅 63 px，未判为应用正文遮挡。部分 UIAutomator 快照返回空根节点，既有重试后正常，所有原文检查通过。
+
+发现首屏禁用的上一页与可用的下一页颜色相同。对照旧包的无障碍树与原始屏幕像素，分别为不可用和可用，前景却均是 `#315743`，背景为 `#F3EFE6`。该项需要单独修复、复验。
+
 ## 2026-12-17 SYS-02b Android 与 iPad 跨页 TXT 实际往返
 
 按 [README](README.md) 的跨页 TXT 交换流程，在一次 `scripts/with-scratch.sh` 内用 Android 15 手机模拟器和 iPad Pro 11 英寸 M4 模拟器（iPadOS 18.1）传递真实导出文件。Android 使用 `6628e6d55236-accdd7359953` 下的 APK，Apple 使用 `40b24edd` 的源码。

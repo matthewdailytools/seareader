@@ -2339,9 +2339,18 @@ def capture_cold_failure(adb, destination, profile):
             print(f"Could not capture {name} for {profile}: {error}", file=sys.stderr)
 
 
-def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=None,
+def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=None, evidence=None,
                        verify_upgrade_session=False, verify_upgrade_bookmarks=False, verify_upgrade_annotations=False):
     ui = AndroidUI(adb)
+
+    def capture_page(filename, phase):
+        if evidence is None:
+            return
+        page = subprocess.check_output([*adb, "exec-out", "screencap", "-p"], timeout=20)
+        if not page.startswith(bytes.fromhex("89504e470d0a1a0a")) or not page.endswith(bytes.fromhex("49454e44ae426082")):
+            raise RuntimeError(f"Incomplete screenshot for {filename} {phase}")
+        with (evidence / f"{filename}-{phase}.png").open("xb") as output:
+            output.write(page)
 
     def show_folio(marker=None, last=False):
         if marker is not None:
@@ -2399,6 +2408,7 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
         path = ui.import_book(assets / filename)
         ui.open_book(title, kind)
         progress, first = show_folio(sample["first"])
+        capture_page(filename, "opening")
         if verify_upgrade_bookmarks:
             open_reader_action("More", "更多")
             ui.button("Add Bookmark", "添加书签")
@@ -2433,6 +2443,7 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
         if not new_pid or new_pid == pid or (install_replacement is None and restored != last):
             raise RuntimeError(f"{filename}: process {pid} → {new_pid}, folio {last} → {restored}")
         if install_replacement is None:
+            capture_page(filename, "restored")
             split = f" final-page suffix={last_marker}" if last_marker != ending else ""
             print(f"COLD PASS {filename} {restored} ending={ending}{split}", flush=True)
         else:
@@ -2642,7 +2653,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    epub_link_accessibility_only=False, epub_footnote_styles_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False, home_resume_cards_only=False, reread_restart_only=False,
                    home_shortcuts_assets=None,
-                   cold_failure_evidence=None, pending_reader_back_only=False, cloud_account_switch_only=False, bookmark_relay_port=None,
+                   cold_failure_evidence=None, reader_evidence=None, pending_reader_back_only=False,
+                   cloud_account_switch_only=False, bookmark_relay_port=None,
                    reading_goals_only=False, annual_goals_only=False,
                    cloud_offline_sign_out_only=False, cloud_browser_only=False,
                    catalog_refresh_position_only=False, catalog_offline_only=False,
@@ -3325,6 +3337,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     install_replacement = partial(install_replacement_apk, adb, replacement)
                 try:
                     verify_cold_reopen(adb, cold_assets, large_text=large_text, install_replacement=install_replacement,
+                                       evidence=reader_evidence,
                                        verify_upgrade_session=verify_upgrade_session,
                                        verify_upgrade_bookmarks=verify_upgrade_bookmarks,
                                        verify_upgrade_annotations=verify_upgrade_annotations)
@@ -3638,6 +3651,8 @@ def main():
     modes.add_argument("--fixed-epub-selection-note-only", action="store_true",
                        help="Verify native fixed EPUB selection and translation, cold note opening and author links")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
+    parser.add_argument("--reader-evidence-dir", type=Path,
+                        help="Capture opening and cold-restored pages under SEAREADER_SCRATCH")
     parser.add_argument("--cold-failure-evidence-dir", type=Path,
                         help="Keep a screenshot and the last accessibility dump only if a cold reopen check fails")
     parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
@@ -3667,6 +3682,12 @@ def main():
             parser.error("--epub-exchange-output must be in SEAREADER_SCRATCH")
         if args.epub_exchange_output.exists():
             parser.error("--epub-exchange-output must be a new file")
+    if args.reader_evidence_dir is not None:
+        if not (args.cold_only or args.large_text_only) or args.upgrade_from:
+            parser.error("--reader-evidence-dir requires --cold-only or --large-text-only without an upgrade")
+        root = args.reader_evidence_dir.resolve()
+        if root.exists() or not root.is_relative_to(Path(os.environ["SEAREADER_SCRATCH"]).resolve()):
+            parser.error("--reader-evidence-dir must be a new directory in SEAREADER_SCRATCH")
     if args.cold_failure_evidence_dir is not None and not (args.cold_only or args.large_text_only):
         parser.error("--cold-failure-evidence-dir requires --cold-only or --large-text-only")
     if args.shelf_evidence_dir is not None and (not args.shelf_layout_only or args.device not in ("phone", "tablet", "tablet35", "both")):
@@ -3824,6 +3845,10 @@ def main():
         if args.shelf_evidence_dir is not None:
             args.shelf_evidence_dir.mkdir(parents=True)
         for device in selection:
+            reader_evidence = None
+            if args.reader_evidence_dir is not None:
+                reader_evidence = args.reader_evidence_dir / device
+                reader_evidence.mkdir(parents=True)
             cold_assets = (android / "app/src/androidTest/assets/multilingual"
                            if args.cold_only or args.large_text_only or args.appearance_only or args.system_theme_only
                            else None)
@@ -3880,6 +3905,7 @@ def main():
                            epub_footnote_styles_only=args.epub_footnote_styles_only,
                            localized_preview_only=args.localized_preview_only,
                            cold_failure_evidence=args.cold_failure_evidence_dir,
+                           reader_evidence=reader_evidence,
                            pending_reader_back_only=args.pending_reader_back_only,
                            cloud_account_switch_only=args.cloud_account_switch_only, bookmark_relay_port=relay_port,
                            reading_goals_only=args.reading_goals_only, annual_goals_only=args.annual_goals_only,
