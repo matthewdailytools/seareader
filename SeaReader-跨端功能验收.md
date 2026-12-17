@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 大字号账户页与原书传输复验
+
+`python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk release/android/f488c7d22bd9-27e8cc1513a9/SeaReader-Android-unsigned.apk` 首轮在手机 200% 字号下未找到「传输原书」节点，未计通过。修订测试操作，等宿主窗口获得焦点并核对当前账号，按钮未在可见范围内时滚动查找。仍要求其他账号原书不可点击、本账号原书可进入确认页、账号与书名匹配、取消后无传输。
+
+用原 APK、相同参数从头复跑，退出 0。Pixel 6（API 35）与 Pixel Tablet（API 34）各 20 条 PASS，包含账号切换、书目及原书可见范围、错误重试、冷重开、离线书签、进度选择、分页和百分比。本轮使用隔离账号、本地模拟传输和真实 Android 界面，没有修改线上 WorkOS。
+
 ## 2026-12-17 Android 续读卡修复的候选归档
 
 `python3 -B native/android/check.py --package-release` 构建 `f8ecbb1d` 对应的 Android 代码，63 项 Gradle 任务成功。APK 与 AAB 分别为 `f488c7d2…` 和 `27e8cc15…`。Release lint、系统分享入口、APK 的 16 KiB ZIP 对齐、两份归档各 4 个原生库的 16 KiB ELF 对齐、压缩完整性和校验和通过。最低 API 26，目标 API 35。此次首页实测临时签名 APK，未安装 AAB。

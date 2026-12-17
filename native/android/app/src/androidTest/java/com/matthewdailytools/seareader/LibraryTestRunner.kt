@@ -2319,9 +2319,13 @@ class LibraryTestRunner : Instrumentation() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             val panel = CloudAccountPanel(activity, library, api, storage) {}
             try {
+                waitForTransferWindow(activity)
                 check(activity.resources.configuration.fontScale == 2f) { "The original transfer dialog needs 200% system text" }
+                val email = checkNotNull(CloudSessionStore(storage).load()).identity.email
                 runOnMainSync(panel::show)
-                clickAccessibilityNode(activity.getString(R.string.cloud_originals))
+                // The scope description can push the transfer button below the fold at 200%.
+                waitForAccessibilityNode(email) { it.isVisibleToUser && it.text?.toString() == email }
+                chooseVisibleReaderOption(activity.getString(R.string.cloud_originals))
                 val blocked = activity.getString(R.string.cloud_original_other_account, "TXT · $blockedTitle")
                 val allowed = activity.getString(R.string.cloud_upload_title, "TXT · $allowedTitle")
                 val blockedRow = waitForAccessibilityNode(blocked) { it.isVisibleToUser && it.text?.toString() == blocked }
@@ -2331,7 +2335,6 @@ class LibraryTestRunner : Instrumentation() {
                 }
                 while (allowedRow != null && !allowedRow.isClickable) allowedRow = allowedRow.parent
                 check(allowedRow?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
-                val email = checkNotNull(CloudSessionStore(storage).load()).identity.email
                 val confirmation = activity.getString(R.string.cloud_upload_confirmation, "TXT · $allowedTitle", email)
                 waitForAccessibilityNode(email) { it.isVisibleToUser && it.text?.toString() == confirmation }
                 clickAccessibilityNode(activity.getString(R.string.cancel))
@@ -2343,6 +2346,12 @@ class LibraryTestRunner : Instrumentation() {
             if (previousScale == null) settings("delete system font_scale")
             else settings("put system font_scale $previousScale")
             awaitScale(originalScale)
+        }
+    }
+
+    private fun waitForTransferWindow(activity: Activity) {
+        waitForReaderView(activity, "transfer host window before showing account") { view ->
+            view.takeIf { activity.hasWindowFocus() && it.isAttachedToWindow }
         }
     }
 
@@ -2365,9 +2374,7 @@ class LibraryTestRunner : Instrumentation() {
                 activity.refreshTransferredBooks()
             }
             waitForIdleSync()
-            waitForReaderView(activity, "transfer host window before showing account") { view ->
-                view.takeIf { activity.hasWindowFocus() && it.isAttachedToWindow }
-            }
+            waitForTransferWindow(activity)
             test(activity)
         } finally {
             runOnMainSync { activity.finish() }
