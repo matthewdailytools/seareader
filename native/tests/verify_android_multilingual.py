@@ -3234,7 +3234,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if import_integrity_only:
                 output = instrument(adb, "-e", "import_integrity_only", "true")
-                if "PASS: concurrent TXT import and missing-original recovery preserve reading data" not in output:
+                if ("PASS: concurrent TXT import and missing-original recovery preserve reading data" not in output
+                        or "PASS: repaired same-length and truncated files" not in output
+                        or "PASS: verified originals only, stale preview rejected" not in output):
                     raise RuntimeError(f"{key} did not verify concurrent import and file recovery")
                 return
             if authored_epub_direction_only:
@@ -3481,7 +3483,9 @@ def main():
     modes.add_argument("--large-txt-import-only", action="store_true",
                        help="Import two 14 MiB TXT samples via Files and verify navigation and cold reopen")
     modes.add_argument("--import-integrity-only", action="store_true",
-                       help="Verify concurrent TXT import and missing-original recovery")
+                       help="Verify concurrent TXT import and repair missing and damaged originals without losing reading data")
+    parser.add_argument("--include-api26", action="store_true",
+                        help="Add Android 8.0 to --device both --import-integrity-only using the same test APK")
     modes.add_argument("--system-split-only", action="store_true",
                        help="Verify Japanese vertical EPUB, Arabic EPUB/TXT and Big5 TXT in tablet split screen")
     parser.add_argument("--split-large-text", action="store_true",
@@ -3717,6 +3721,10 @@ def main():
     default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
     sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or default_sdk).expanduser().resolve()
     selection = ("phone", "tablet") if args.device == "both" else [args.device]
+    if args.include_api26:
+        if not args.import_integrity_only or args.device != "both":
+            parser.error("--include-api26 requires --device both --import-integrity-only")
+        selection = ("api26", "phone", "tablet")
     if args.annotation_drafts_only and args.device == "both":
         selection = ("phone", "tablet35")
     if args.home_shortcuts_only and args.device == "both":

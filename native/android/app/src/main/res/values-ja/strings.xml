@@ -207,6 +207,7 @@
     <string name="pdf_password_required">この PDF にはパスワードが必要か、未対応の暗号化方式が使われています。</string>
     <string name="pdf_damaged">PDF を読み取れません。ファイルが不完全か破損している可能性があります。</string>
     <string name="document_empty">文書に読める内容がありません。</string>
+    <string name="document_restore_failed">元のファイルを復元できませんでした。読書記録は保持されています。</string>
     <string name="document_unsupported">このファイル形式には対応していません。</string>
     <string name="document_text_limit">テキスト文書が 64 MiB を超えています。</string>
     <string name="document_import_limit">ファイルが 512 MiB を超えています。</string>
@@ -227,6 +228,8 @@
     <string name="exchange_applied">読書データを統合しました。</string>
     <string name="exchange_exported">書き出しが完了しました。</string>
     <string name="exchange_export_omitted">書き出しが完了しました。対応先のない %1$d 件の位置情報はこの端末に残っています。</string>
+    <string name="exchange_unverified">元のファイルを確認できなかった %1$d 冊をスキップしました。元のファイルを再度読み込んでください。</string>
+    <string name="exchange_original_changed">プレビュー後に元のファイルが変更されました。読書データを再度読み込んでください。</string>
     <string name="exchange_preview">一致した本 %1$d 冊、原本なし %2$d 冊、対応先のない位置情報 %3$d 件、読書統計 %4$d 日分。</string>
     <string name="exchange_note_conflicts">ファイル内の同じ位置に異なるページメモがあります。各位置の最初のメモを採用し、%d 件をスキップします。端末の既存メモは保持されます。</string>
     <string name="exchange_explanation">この端末の同じ本を照合し、読書位置、しおり、メモ、読みたい本、読了日、再読記録、本棚を補います。読書目標、時間、ライブラリの表示設定、起動時と取り込み時の設定も統合します。書き出したファイルには個人のメモとしおりの位置が含まれます。取り扱いにご注意ください。本の原本と個別に設定したしおりの名前は含まれません。</string>

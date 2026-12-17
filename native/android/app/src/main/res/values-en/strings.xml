@@ -208,6 +208,7 @@
     <string name="pdf_password_required">This PDF requires a password or uses unsupported encryption.</string>
     <string name="pdf_damaged">The PDF could not be read. It may be incomplete or damaged.</string>
     <string name="document_empty">The document has no readable content.</string>
+    <string name="document_restore_failed">Could not restore the original file. Your reading data has been kept.</string>
     <string name="document_unsupported">The file format is unsupported.</string>
     <string name="document_text_limit">The text document is larger than 64 MiB.</string>
     <string name="document_import_limit">The file is larger than 512 MiB.</string>
@@ -228,6 +229,8 @@
     <string name="exchange_applied">Reading data merged.</string>
     <string name="exchange_exported">Export complete.</string>
     <string name="exchange_export_omitted">Export complete. Unmapped locations kept on this device: %1$d.</string>
+    <string name="exchange_unverified">Skipped %1$d books whose original files could not be verified. Import the originals again.</string>
+    <string name="exchange_original_changed">An original file changed after the preview. Import the reading data again.</string>
     <string name="exchange_preview">Matched books: %1$d · Missing originals: %2$d · Unmapped locations: %3$d · Reading days: %4$d.</string>
     <string name="exchange_note_conflicts">The file contains different notes at the same location. Only the first at each location is used. Notes skipped: %d. Existing local notes are kept.</string>
     <string name="exchange_explanation">Matches identical books on this device and adds reading positions, bookmarks, notes, reading status, finish dates, rereads, and shelves. It also merges reading goals, time, library display, and startup and import settings. Keep the export private. It includes personal notes and bookmark locations but excludes original books and custom bookmark names.</string>

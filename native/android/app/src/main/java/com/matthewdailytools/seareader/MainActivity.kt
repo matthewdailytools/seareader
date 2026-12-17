@@ -10225,10 +10225,13 @@ class MainActivity : Activity() {
                 result.onSuccess { plan ->
                     val summary = getString(R.string.exchange_preview, plan.matched, plan.missing, plan.unmapped,
                         plan.goalDays.size)
+                    val failed = if (plan.unverified.isEmpty()) "" else
+                        "\n\n" + getString(R.string.exchange_unverified, plan.unverified.size) +
+                            "\n" + plan.unverified.take(3).joinToString("\n")
                     val warning = if (plan.noteConflicts > 0)
                         "\n\n" + getString(R.string.exchange_note_conflicts, plan.noteConflicts) else ""
                     AlertDialog.Builder(this).setTitle(R.string.exchange_merge)
-                        .setMessage(summary + warning)
+                        .setMessage(summary + failed + warning)
                         .setNegativeButton(getString(R.string.cancel), null)
                         .setPositiveButton(R.string.exchange_apply) { _, _ -> applyExchange(plan) }
                         .show()
@@ -10249,7 +10252,7 @@ class MainActivity : Activity() {
     private fun applyExchange(plan: ReadingExchange.Plan) {
         worker.execute {
             val result = runCatching {
-                library.applyExchange(plan.changes, plan.shelves, plan.manualOrder)
+                plan.applyTo(library)
                 goals.applyExchange(plan.goalDays, plan.goalSettings)
             }
             runOnUiThread {
@@ -10260,7 +10263,10 @@ class MainActivity : Activity() {
                     reload()
                     if (document == null) showShelf()
                     alert(getString(R.string.reading_data), getString(R.string.exchange_applied))
-                }.onFailure { alert(getString(R.string.exchange_merge_failed), it.localizedMessage.orEmpty()) }
+                }.onFailure {
+                    val detail = if (it is ReadingExchange.Failure) getString(it.messageResource) else it.localizedMessage.orEmpty()
+                    alert(getString(R.string.exchange_merge_failed), detail)
+                }
             }
         }
     }

@@ -227,7 +227,10 @@ class LibraryTestRunner : Instrumentation() {
             val folder = File(targetContext.cacheDir, name)
             val result = runCatching {
                 verifyImportAndResume(name, folder)
-                "PASS: concurrent TXT import and missing-original recovery preserve reading data"
+                verifyOriginalExchangeIntegrity(folder)
+                "PASS: verified originals only, stale preview rejected, repaired data merged once\n" +
+                    "PASS: concurrent TXT import and missing-original recovery preserve reading data\n" +
+                    "PASS: repaired same-length and truncated files, protected symlinks, directories, rereads and notes"
             }
             folder.deleteRecursively()
             targetContext.deleteDatabase(name)
@@ -5266,6 +5269,52 @@ class LibraryTestRunner : Instrumentation() {
         check(grip().rangeInfo.current > 0f) { "Dragging did not move the reading guide" }
     }
 
+    private fun verifyOriginalExchangeIntegrity(folder: File) {
+        val name = "verified-exchange-${UUID.randomUUID()}.db"
+        val originals = File(folder, name)
+        try {
+            Library(targetContext, name, originals).use { library ->
+                val books = listOf("Harbor", "Coast", "Tide").map { title ->
+                    val book = library.importBook("$title.txt", "Original $title".byteInputStream())
+                    library.saveMark(book.id, 0, "Desktop note")
+                    library.setFavorite(book.id, true)
+                    book
+                }
+                val bytes = ReadingExchange.export(library).bytes
+                for (book in books) {
+                    library.setFavorite(book.id, false)
+                    library.deleteMark(book.id, 0)
+                }
+                fun preview() = ReadingExchange.prepare(bytes.inputStream(), library)
+                val pending = preview()
+                check(pending.matched == 3)
+                val target = books.first()
+                library.file(target).writeText("Original harbor")
+                val failure = runCatching { pending.applyTo(library) }.exceptionOrNull()
+                check(failure is ReadingExchange.Failure && failure.messageResource == R.string.exchange_original_changed)
+                check(library.books().all { !it.favorite && library.marks(it.id).isEmpty() })
+                check(library.file(books.last()).delete())
+                val mixed = preview()
+                check(mixed.matched == 1 && mixed.missing == 1 && mixed.unverified == listOf(target.title))
+                check(mixed.changes.none { it.id == target.id })
+                mixed.applyTo(library)
+                check(library.books().filter { it.favorite }.single().id == books[1].id)
+                library.importBook("repaired.txt", "Original Harbor".byteInputStream())
+                val repaired = preview()
+                check(repaired.matched == 2 && repaired.unverified.isEmpty())
+                repeat(2) { repaired.applyTo(library) }
+                Library(targetContext, name, originals).use { restored ->
+                    check(restored.books().count { it.favorite } == 2)
+                    for (book in books.take(2)) check(restored.marks(book.id).single().note == "Desktop note")
+                    check(restored.marks(books.last().id).isEmpty())
+                }
+            }
+        } finally {
+            targetContext.deleteDatabase(name)
+            originals.deleteRecursively()
+        }
+    }
+
     private fun verifyImportAndResume(name: String, folder: File) {
         val text = "第一章 港口\n" + "海岸潮汐。\n".repeat(500) + "END"
         val book = Library(targetContext, name, folder).use { library ->
@@ -5286,7 +5335,7 @@ class LibraryTestRunner : Instrumentation() {
                     }
                     library.importBook(filename, input()).also {
                         check(other.get(10, TimeUnit.SECONDS) == it)
-                        check(library.file(it).readBytes().contentEquals(bytes))
+                        check(library.file(it).readBytes().contentEquals(bytes)) { "Concurrent import left damaged bytes" }
                     }
                 } finally {
                     workers.shutdownNow()
@@ -5320,6 +5369,43 @@ class LibraryTestRunner : Instrumentation() {
             check(library.books().single() == saved)
             check(library.marks(saved.id) == listOf(PageMark(1, "Return to the harbor")))
             check(library.highlights(saved.id, 1).size == 1)
+            val local = library.file(saved)
+            library.markFinished(saved.id)
+            check(library.startReread(saved.id))
+            library.setPosition(saved.id, 1)
+            library.markFinished(saved.id)
+            check(library.startReread(saved.id))
+            val before = library.books().single()
+            val rounds = library.rereads(saved.id)
+            check(rounds.size == 2 && rounds.last().finished == null)
+            val damaged = bytes.copyOf()
+            damaged[bytes.size / 2] = (damaged[bytes.size / 2].toInt() xor 1).toByte()
+            local.writeBytes(damaged)
+            check(concurrentImport("改名.txt") == before) { "Damaged duplicate changed the library row" }
+            local.writeBytes(bytes.copyOf(10))
+            check(library.importBook("另一个名字.epub", bytes.inputStream()) == before)
+            check(local.readBytes().contentEquals(bytes)) { "Truncated original was not repaired" }
+            val inode = android.system.Os.stat(local.path).st_ino
+            check(library.importBook("Healthy.txt", bytes.inputStream()) == before)
+            check(android.system.Os.stat(local.path).st_ino == inode)
+            check(local.delete())
+            val other = File(folder, "other.txt").apply { writeBytes(bytes) }
+            android.system.Os.symlink(other.path, local.path)
+            check(runCatching { library.importBook("Blocked.txt", bytes.inputStream()) }.isFailure)
+            check(android.system.Os.readlink(local.path) == other.path && other.readBytes().contentEquals(bytes))
+            check(local.delete() && other.delete() && local.mkdir())
+            check(runCatching { library.importBook("Blocked.txt", bytes.inputStream()) }.isFailure)
+            check(local.isDirectory && local.delete())
+            check(library.importBook("Recovered.txt", bytes.inputStream()) == before)
+            Library(targetContext, name, folder).use { reopened ->
+                check(reopened.books().single() == before && reopened.rereads(saved.id) == rounds)
+                check(reopened.marks(saved.id) == listOf(PageMark(1, "Return to the harbor")))
+                check(reopened.highlights(saved.id, 1).size == 1)
+                NativeDocument.open(reopened.file(before), before).use { document ->
+                    check((0 until document.pageCount).joinToString("") { document.text(it)!! } == text)
+                }
+            }
+            check(library.cancelReread(saved.id))
             val rejected = listOf(
                 Triple("empty.txt", byteArrayOf(), R.string.document_empty),
                 Triple("blank.txt", " \t\n".toByteArray(), R.string.document_empty),

@@ -150,7 +150,9 @@ Android 可用 `--measured-txt-only` 复验原生 TXT 阅读界面的缩略图�
 
 Android 可用 `--device api26 --large-txt-import-only` 通过系统文件选择器导入两份约 14 MiB 的中英混排 TXT。分行样书通过目录跳到末章，单行样书按页码跳到末页，两份均核对返回第 1 页及删除下载原件后的末页续读。用例同时记录点按书目后观测到正文绘制和完整页数的耗时，包含界面自动化开销。用 `--device phone` 可在 Android 15 模拟器复跑。
 
-Android 可用 `--import-integrity-only` 复验两个书库实例同时导入同一份 TXT，以及私有原件缺失时并发重导能否恢复文件并保留阅读数据。
+移动端重新导入相同内容时，按 SHA-256 核对书库私有副本。缺失、截断或内容损坏时，用本次导入的已校验文件修复，保留原书的阅读记录。健康副本不重写。阅读数据恢复预览分别列出缺少原书和原书校验失败的数量，最多显示三本校验失败的书名。先重新导入对应原书，再重新预览。预览后已匹配的文件发生变化时，合并会中止。
+
+Android 可用 `python3 -B native/tests/verify_android_multilingual.py --device both --import-integrity-only --include-api26` 复验并发导入、修复、异常路径保护和恢复冲突。三台模拟器共用一次构建，单测最低版本可用 `--device api26 --import-integrity-only`。Apple 通过 `native/ios/check.sh` 运行 MobileLibraryTests 中的并发重导和损坏修复用例，以及 MobileExchangeTests 中的 `testExchangeRejectsChangedOriginalAndRestoresOnlyVerifiedBooks`。
 
 Android 可用 `--device tablet --system-split-only` 与系统「设置」并排。iPad 可用 `python3 -B native/tests/verify_apple_multilingual.py --system-split-only` 与 Safari 并排。两端都核对日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 和繁体 Big5 TXT 在分屏前后的可见正文与实际窗口宽度。
 

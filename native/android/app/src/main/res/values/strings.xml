@@ -207,6 +207,7 @@
     <string name="pdf_password_required">此 PDF 需要密码，或使用了暂不支持的加密方式。</string>
     <string name="pdf_damaged">无法读取 PDF，文件可能不完整或已损坏。</string>
     <string name="document_empty">文档没有可阅读的内容。</string>
+    <string name="document_restore_failed">无法恢复原书。已有阅读记录已保留。</string>
     <string name="document_unsupported">无法识别文件格式。</string>
     <string name="document_text_limit">文本文档超过 64 MiB。</string>
     <string name="document_import_limit">文件超过 512 MiB。</string>
@@ -227,6 +228,8 @@
     <string name="exchange_applied">已合并阅读数据。</string>
     <string name="exchange_exported">已导出。</string>
     <string name="exchange_export_omitted">已导出，%1$d 条无法映射的位置留在设备上。</string>
+    <string name="exchange_unverified">另有 %1$d 本原书校验失败，已跳过。请重新导入原书。</string>
+    <string name="exchange_original_changed">预览后原书发生变化，请重新导入阅读数据。</string>
     <string name="exchange_preview">匹配 %1$d 本，缺少原书 %2$d 本，无法定位 %3$d 条，文件含 %4$d 天阅读统计。</string>
     <string name="exchange_note_conflicts">文件中同一位置有不同的页笔记。仅导入每处的第一条，跳过 %d 条。已有本机笔记不会被覆盖。</string>
     <string name="exchange_explanation">匹配本机同一原书，补充可定位的阅读位置、书签、笔记、想读状态、完成日期、重读记录和收藏书架，并合并阅读目标、时长、书库显示及启动与导入设置。导出文件包含私人笔记，请妥善保管。文件保留书签位置，不含原书和单独设置的书签名称。</string>

@@ -15,6 +15,10 @@ import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.CharBuffer
 import java.nio.charset.Charset
 import java.security.DigestInputStream
@@ -576,6 +580,21 @@ class Library(
 
     fun file(book: Book) = File(files, book.id)
 
+    internal fun originalMatches(book: Book): Boolean {
+        val source = file(book)
+        if (!Files.isRegularFile(source.toPath(), NOFOLLOW_LINKS)) return false
+        val digest = MessageDigest.getInstance("SHA-256")
+        source.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val size = input.read(buffer)
+                if (size < 0) break
+                digest.update(buffer, 0, size)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) } == book.id
+    }
+
     fun books(): List<Book> = readableDatabase.rawQuery(
         """SELECT id,title,format,imported,opened,page,favorite,author,source_offset,finished,
            EXISTS(SELECT 1 FROM reread_rounds WHERE book_id = books.id AND reread_rounds.finished IS NULL),
@@ -645,16 +664,26 @@ class Library(
                 }
                 return existing
             }
-            fun restoreMissingFile(book: Book): Book {
-                // The existing row's ownership is committed before any restored cloud bytes appear in the library.
-                if (!file(book).exists()) {
-                    check(stage.renameTo(file(book))) { "无法恢复原书" }
+            fun restoreOriginal(book: Book): Book {
+                // Ownership is already committed. A fresh import has moved its stage into place.
+                if (!stage.exists()) return book
+                val destination = file(book).toPath()
+                try {
+                    if (originalMatches(book)) return book
+                    if (!Files.notExists(destination, NOFOLLOW_LINKS) &&
+                        !Files.isRegularFile(destination, NOFOLLOW_LINKS)) {
+                        throw DocumentReadFailure(R.string.document_restore_failed)
+                    }
+                    // The verified stage and the original are in the same private directory.
+                    Files.move(stage.toPath(), destination, ATOMIC_MOVE, REPLACE_EXISTING)
                     absentThumbnail(book).delete()
+                } catch (_: java.io.IOException) {
+                    throw DocumentReadFailure(R.string.document_restore_failed)
                 }
                 return book
             }
 
-            bookTransaction { reuseImportedBook() }?.let { return restoreMissingFile(it) }
+            bookTransaction { reuseImportedBook() }?.let { return restoreOriginal(it) }
             val details = preview ?: NativeDocument.open(stage, initialTextPages = 1).use {
                 ImportDetails(it.format, it.title, it.author)
             }
@@ -702,7 +731,7 @@ class Library(
                     keepVerticalRunsTogether = keepVerticalRuns, readingLayoutOverride = details.readingLayout?.name,
                     readingPageCount = details.physicalPageCount, cloudOriginalOwner = cloudAccount)
             }
-            return restoreMissingFile(imported)
+            return restoreOriginal(imported)
         } finally {
             stage.delete()
         }
