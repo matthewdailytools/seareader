@@ -2648,6 +2648,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    catalog_refresh_position_only=False, catalog_offline_only=False,
                    catalog_return_focus_only=False, catalog_download_actions_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
+                   manage_shelf_only=False,
                    reader_find_continuity_only=False, pdf_find_step_only=False, epub_printed_find_only=False,
                    shelf_arrival_expiry_only=False, continuous_source_sync_only=False, chapter_reading_order_only=False,
                    directory_scroll_only=False, reader_bookmark_controls_only=False, large_page_note_only=False,
@@ -3075,6 +3076,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                         failed_cases.append(attach)
                 if failed_cases:
                     raise RuntimeError(f"Vertical dock accessibility diagnostic failed in {', '.join(failed_cases)}")
+                return
+            if manage_shelf_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "manage-shelf")
+                if "SHELF MANAGEMENT PASS" not in output:
+                    raise RuntimeError(f"{key} did not verify active shelf rename and delete recovery")
                 return
             if shelf_batch_actions_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "shelf-batch-actions")
@@ -3504,6 +3510,8 @@ def main():
                        help="Verify that adding and removing a favorite preserves a scrolled book list")
     modes.add_argument("--series-overview-viewport-only", action="store_true",
                        help="Verify book details, next volume and return to a scrolled, filtered series overview")
+    modes.add_argument("--manage-shelf-only", action="store_true",
+                       help="Verify the shelf viewport, rename, deletion rollback and retry")
     modes.add_argument("--shelf-batch-actions-only", action="store_true",
                        help="Verify native grid and list selection, batch favorites and custom bookshelf membership")
     modes.add_argument("--shelf-arrival-expiry-only", action="store_true",
@@ -3805,6 +3813,7 @@ def main():
                            catalog_return_focus_only=args.catalog_return_focus_only,
                            download_faults_only=args.download_faults_only,
                            series_overview_viewport_only=args.series_overview_viewport_only,
+                           manage_shelf_only=args.manage_shelf_only,
                            shelf_batch_actions_only=args.shelf_batch_actions_only,
                            shelf_arrival_expiry_only=args.shelf_arrival_expiry_only,
                            continuous_source_sync_only=args.continuous_source_sync_only,

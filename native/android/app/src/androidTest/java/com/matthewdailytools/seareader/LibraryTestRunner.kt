@@ -314,6 +314,7 @@ class LibraryTestRunner : Instrumentation() {
                     "annotation-upgrade-seed" -> verifyUpgradeAnnotations(seed = true)
                     "annotation-upgrade-restore" -> verifyUpgradeAnnotations(seed = false)
                     "series-overview-viewport" -> verifySeriesOverviewViewport()
+                    "manage-shelf" -> verifyManageShelf()
                     "shelf-batch-actions" -> verifyShelfBatchActions()
                     "shelf-arrival-seed", "shelf-arrival-expire", "shelf-arrival-reopen" ->
                         verifyShelfArrivalScreen(multilingual)
@@ -1769,6 +1770,166 @@ class LibraryTestRunner : Instrumentation() {
             edit.commit()
             library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
             library.file(book).delete()
+            library.close()
+        }
+    }
+
+    private fun verifyManageShelf(): String {
+        val library = Library(targetContext)
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val rowsKey = ShelfDisplaySettings.ROWS_KEY
+        val previousRows = settings.all[rowsKey] as? Boolean
+        val previousResume = settings.all[ShelfDisplaySettings.RESUME_KEY] as? Boolean
+        val fixtures = mutableListOf<Book>()
+        val suffix = UUID.randomUUID().toString().take(6)
+        val original = "Port $suffix"
+        val renamed = "Bay $suffix"
+        val other = "Dock $suffix"
+        val temporary = "Tide $suffix"
+        val trigger = "block_shelf_$suffix"
+        var activity: Activity? = null
+        try {
+            check(settings.edit().putBoolean(rowsKey, true).putBoolean(ShelfDisplaySettings.RESUME_KEY, false).commit())
+            repeat(32) {
+                fixtures += library.importBook("Shelf $suffix $it.txt", "Harbor $suffix $it".byteInputStream())
+            }
+            val ids = fixtures.dropLast(1).map(Book::id)
+            val id = library.saveCollection(original, null, ids.toSet())
+            val temporaryId = library.saveCollection(temporary)
+            val owner = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            activity = owner
+            val sidebar = owner.resources.configuration.screenWidthDp >= 720
+            fun press(label: String) {
+                val node = waitForAccessibilityNode(label) {
+                    it.isClickable && it.isVisibleToUser && it.text?.toString().equals(label, ignoreCase = true)
+                }
+                check(node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitForIdleSync()
+            }
+            fun pressString(resource: Int) = press(owner.getString(resource))
+            fun manage(name: String) {
+                if (!sidebar) press(name)
+                pressString(R.string.shelf_manage)
+            }
+            fun selectEntry(name: String, count: Int = ids.size) {
+                val entry = owner.resources.getQuantityString(R.plurals.shelf_book_count, count, name, count)
+                chooseVisibleReaderOption(entry)
+            }
+            fun saveName(value: String) {
+                waitForIdleSync()
+                val edit = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                check(edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+                }))
+                waitForIdleSync()
+                waitForAccessibilityNode(value) { it.isEditable && it.isVisibleToUser && it.text?.toString() == value }
+                pressString(R.string.save)
+            }
+            fun list(size: Int) = waitForReaderView(owner, "shelf with $size members") { view ->
+                (view as? ListView)?.takeIf { it.count == size + 1 && it.childCount > 2 }
+            }
+            fun rows(): List<Pair<String, Int>> {
+                val list = list(ids.size)
+                waitForIdleSync()
+                var result = emptyList<Pair<String, Int>>()
+                runOnMainSync {
+                    result = (0 until list.childCount).mapNotNull { i ->
+                        val child = list.getChildAt(i)
+                        if (list.firstVisiblePosition + i == 0) return@mapNotNull null
+                        val card = (child as ViewGroup).getChildAt(0)
+                        checkNotNull(card.contentDescription).toString() to child.top
+                    }
+                }
+                return result
+            }
+            fun assertIntact(name: String) {
+                val current = library.collections().single { it.id == id }
+                check(current.name == name && current.bookIDs == ids.toSet())
+                check(library.shelfOrder()[ShelfOrder.collection(id)] == ids)
+            }
+            clickMultilingualControl(owner, R.string.library)
+            if (!sidebar) clickMultilingualControl(owner, R.string.shelf_picker)
+            chooseVisibleReaderOption(original)
+            val list = list(ids.size)
+            if (sidebar) runOnMainSync { list.setSelectionFromTop(14, -11) }
+            val before = rows()
+            check(before.size >= 2 && (!sidebar || before.first().second == -11)) { before }
+            manage(original)
+            pressString(R.string.shelf_create)
+            saveName(other)
+            pressString(R.string.done)
+            val afterCreate = rows()
+            check(afterCreate == before) { "Creating a shelf moved the library: $before -> $afterCreate" }
+            manage(original)
+            selectEntry(original)
+            chooseVisibleReaderOption(owner.getString(R.string.shelf_rename))
+            saveName(other)
+            val duplicate = owner.getString(R.string.shelf_duplicate_name)
+            waitForAccessibilityNode(duplicate) { it.text?.toString() == duplicate && it.isVisibleToUser }
+            assertIntact(original)
+            saveName(renamed)
+            pressString(R.string.done)
+            assertIntact(renamed)
+            val afterRename = rows()
+            check(afterRename == before) { "Renaming a shelf moved the library: $before -> $afterRename" }
+
+            manage(renamed)
+            selectEntry(temporary, 0)
+            chooseVisibleReaderOption(owner.getString(R.string.shelf_edit_members))
+            chooseVisibleReaderOption(fixtures.first().title)
+            pressString(R.string.save)
+            pressString(R.string.done)
+            check(library.collections().single { it.id == temporaryId }.bookIDs == setOf(ids.first()))
+            check(rows() == before) { "Editing members in a different shelf moved the current library" }
+            manage(renamed)
+            selectEntry(temporary, 1)
+            chooseVisibleReaderOption(owner.getString(R.string.shelf_delete))
+            pressString(R.string.shelf_delete)
+            pressString(R.string.done)
+            check(library.collections().none { it.id == temporaryId })
+            check(rows() == before) { "Deleting a different shelf moved the current library" }
+            assertIntact(renamed)
+
+            manage(renamed)
+            selectEntry(renamed)
+            chooseVisibleReaderOption(owner.getString(R.string.shelf_delete))
+            // The deletion of manual ranks happens before this statement, within the same transaction.
+            library.writableDatabase.execSQL("CREATE TRIGGER $trigger BEFORE DELETE ON collection_shelves " +
+                "WHEN OLD.id = $id BEGIN SELECT RAISE(ABORT, 'injected shelf failure'); END")
+            pressString(R.string.shelf_delete)
+            val message = owner.getString(R.string.shelf_delete_failed, renamed)
+            waitForAccessibilityNode(message) { it.isVisibleToUser && it.text?.toString() == message }
+            val retry = owner.getString(R.string.retry)
+            waitForAccessibilityNode(retry) { it.isClickable && it.text?.toString().equals(retry, ignoreCase = true) }
+            assertIntact(renamed)
+            library.writableDatabase.execSQL("DROP TRIGGER $trigger")
+            press(retry)
+            pressString(R.string.done)
+            list(fixtures.size)
+            Library(targetContext).use { reopened ->
+                check(reopened.collections().none { it.id == id })
+                check(reopened.collections().single { it.name == other }.bookIDs.isEmpty())
+                check(ShelfOrder.collection(id) !in reopened.shelfOrder())
+                check(reopened.books().map(Book::id).containsAll(fixtures.map(Book::id)))
+                fixtures.forEachIndexed { i, book -> check(reopened.file(book).readText() == "Harbor $suffix $i") }
+            }
+            return "SHELF MANAGEMENT PASS sidebar=$sidebar rows=" + before.size +
+                " top=" + before.first().second + " other=edited-and-removed rollback=ok originals=" + fixtures.size
+        } finally {
+            activity?.let { runOnMainSync { it.finish() } }
+            waitForIdleSync()
+            library.writableDatabase.execSQL("DROP TRIGGER IF EXISTS $trigger")
+            settings.edit().apply {
+                if (previousRows == null) remove(rowsKey) else putBoolean(rowsKey, previousRows)
+                if (previousResume == null) remove(ShelfDisplaySettings.RESUME_KEY)
+                else putBoolean(ShelfDisplaySettings.RESUME_KEY, previousResume)
+            }.commit()
+            library.collections().filter { it.name in setOf(original, renamed, other, temporary) }.forEach { library.removeCollection(it.id) }
+            fixtures.forEach { book ->
+                library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
+                library.file(book).delete()
+            }
             library.close()
         }
     }
