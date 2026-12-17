@@ -756,17 +756,19 @@ struct ReaderSelectableText: UIViewRepresentable {
 
 @MainActor
 final class MobileTextViewportNavigator {
+    // SwiftUI can keep the fallback leaves alive while measured pages replace them.
+    // Two leaves that overlap in the source can have entirely different scroll geometry.
     private struct Block {
-        let chapter: Int
+        let page: MobilePage
         let range: NSRange
         weak var view: UITextView?
     }
 
     private var blocks: [ObjectIdentifier: Block] = [:]
 
-    func register(_ view: UITextView, chapter: Int, range: NSRange) {
+    func register(_ view: UITextView, page: MobilePage, range: NSRange) {
         blocks = blocks.filter { $0.value.view != nil }
-        blocks[ObjectIdentifier(view)] = Block(chapter: chapter, range: range, view: view)
+        blocks[ObjectIdentifier(view)] = Block(page: page, range: range, view: view)
     }
 
     func dismissActiveSelection() -> Bool {
@@ -786,28 +788,28 @@ final class MobileTextViewportNavigator {
     }
 
     func visiblePosition(in page: MobilePage, retaining anchor: ReadingPosition? = nil) -> ReadingPosition? {
-        for block in blocks.values where block.chapter == page.chapter &&
-            NSIntersectionRange(page.range, block.range).length > 0 {
-            guard let view = block.view, let scroll = enclosingScrollView(of: view) else { continue }
+        for block in blocks.values where block.page == page {
+            guard let view = block.view, view.window != nil, let scroll = enclosingScrollView(of: view) else { continue }
             let top = view.convert(CGPoint(x: scroll.bounds.minX, y: scroll.bounds.minY + scroll.adjustedContentInset.top),
                                    from: scroll).y
             guard top >= 0, top < view.bounds.height,
                   let position = view.closestPosition(to: CGPoint(x: view.textContainerInset.left, y: top + 1)) else { continue }
             let offset = view.offset(from: view.beginningOfDocument, to: position)
             guard offset >= 0, offset < block.range.length else { continue }
-            if let anchor, anchor.chapter == block.chapter, NSLocationInRange(anchor.offset, block.range),
+            if let anchor, anchor.chapter == page.chapter, NSLocationInRange(anchor.offset, block.range),
                let retained = view.position(from: view.beginningOfDocument, offset: anchor.offset - block.range.location),
                abs(view.caretRect(for: retained).minY - view.caretRect(for: position).minY) < 1 {
                 return anchor
             }
-            return ReadingPosition(chapter: block.chapter, offset: block.range.location + offset)
+            return ReadingPosition(chapter: page.chapter, offset: block.range.location + offset)
         }
         return nil
     }
 
-    func scrollOffset(for anchor: ReadingPosition) -> CGFloat? {
-        for block in blocks.values where block.chapter == anchor.chapter && NSLocationInRange(anchor.offset, block.range) {
-            guard let view = block.view, let scroll = enclosingScrollView(of: view),
+    func scrollOffset(for anchor: ReadingPosition, in page: MobilePage) -> CGFloat? {
+        guard anchor.chapter == page.chapter, NSLocationInRange(anchor.offset, page.range) else { return nil }
+        for block in blocks.values where block.page == page && NSLocationInRange(anchor.offset, block.range) {
+            guard let view = block.view, view.window != nil, let scroll = enclosingScrollView(of: view),
                   let position = view.position(from: view.beginningOfDocument, offset: anchor.offset - block.range.location)
             else { continue }
             let caret = view.caretRect(for: position)
@@ -818,8 +820,7 @@ final class MobileTextViewportNavigator {
     }
 
     func viewport(in page: MobilePage) -> (offset: CGFloat, width: CGFloat, maximumOffset: CGFloat)? {
-        for block in blocks.values where block.chapter == page.chapter &&
-            NSIntersectionRange(page.range, block.range).length > 0 {
+        for block in blocks.values where block.page == page {
             guard let view = block.view, view.window != nil, let scroll = enclosingScrollView(of: view),
                   scroll.bounds.width > 0, scroll.bounds.height > 0, scroll.contentSize.height > 0 else { continue }
             let inset = scroll.adjustedContentInset

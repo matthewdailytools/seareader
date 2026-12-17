@@ -1514,6 +1514,26 @@ final class MobileLayoutTests: XCTestCase {
             XCTAssertEqual(recorded.width, viewport.width)
             XCTAssertEqual(MobileTextScrollProgress.continuousResume(anchor: target, page: index, entry: entry,
                                                                       saved: recorded), recorded)
+            if format == .epub {
+                // The repeated paragraphs have no unique quote. Without a verified spine
+                // order neither device can safely use just the chapter and offset.
+                let numeric = SeaReaderCloudAnchor.epub(chapter: chapter, offset: target.offset)
+                XCTAssertNil(MobileCloudReading.anchor(recorded.anchor, document: document))
+                XCTAssertNil(MobileCloudReading.resolve(numeric, document: document))
+                var quotedChapters = chapters
+                let unique = NSMutableString(string: text)
+                unique.insert("霧の向こうの港。", at: target.offset)
+                quotedChapters[chapter] = ReaderChapter(id: "body", title: "Journal", text: unique as String)
+                let quoted = ReaderDocument(url: document.url, format: .epub, title: "Journal",
+                                            author: "", chapters: quotedChapters)
+                let excerpt = try XCTUnwrap(MobileCloudReading.anchor(recorded.anchor, document: quoted))
+                XCTAssertNotEqual(excerpt, numeric)
+                XCTAssertEqual(MobileCloudReading.resolve(excerpt, document: quoted), target)
+
+                // Model the loader's verified one-to-one reflowable XHTML spine.
+                document.epubSharesDesktopChapterOrder = true
+                XCTAssertEqual(MobileCloudReading.anchor(recorded.anchor, document: document), numeric)
+            }
             let cloud = try XCTUnwrap(MobileCloudReading.anchor(recorded.anchor, document: document))
             let received = try XCTUnwrap(MobileCloudReading.resolve(cloud, document: document))
             let remote = try XCTUnwrap(MobileTextScrollProgress.continuousResume(anchor: received, page: index,
@@ -1522,6 +1542,59 @@ final class MobileLayoutTests: XCTestCase {
             XCTAssertNil(remote.width)
             XCTAssertNil(remote.typographyKey)
         }
+    }
+
+    func testTextReflowIgnoresOverlappingFallbackPagesAndOutOfPageCheckpoints() throws {
+        let fallback = MobilePage(chapter: 0, range: NSRange(1380..<2775), title: "")
+        let measured = MobilePage(chapter: 0, range: NSRange(1947..<2318), title: "")
+        let target = ReadingPosition(chapter: 0, offset: 2262)
+        var saved = MobileTextScrollProgress(anchor: target, page: 5, fraction: 0,
+            visibleText: ReadingPosition(chapter: 0, offset: 2589), paged: true, pagedOffset: 1411.5)
+        XCTAssertTrue(saved.matches(anchor: target, page: 5))
+        XCTAssertNotNil(saved.visibleAnchor(in: fallback))
+        XCTAssertNil(saved.visibleAnchor(in: measured))
+        saved.visibleText = ReadingPosition(chapter: 1, offset: target.offset)
+        XCTAssertNil(saved.visibleAnchor(in: measured))
+        saved.visibleText = ReadingPosition(chapter: 0, offset: measured.range.upperBound)
+        XCTAssertNil(saved.visibleAnchor(in: measured))
+        saved.visibleText = target
+        XCTAssertEqual(saved.visibleAnchor(in: measured), target)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let navigator = MobileTextViewportNavigator()
+        func addBlock(_ page: MobilePage, range: NSRange, width: CGFloat) -> UIScrollView {
+            let list = UIScrollView(frame: CGRect(x: 0, y: 0, width: width, height: 200))
+            list.contentInsetAdjustmentBehavior = .never
+            list.contentSize = CGSize(width: width, height: 2000)
+            let view = UITextView(frame: CGRect(origin: .zero, size: list.contentSize))
+            view.isScrollEnabled = false
+            view.text = String(repeating: "a", count: range.length)
+            list.addSubview(view)
+            window.rootViewController?.view.addSubview(list)
+            list.layoutIfNeeded()
+            navigator.register(view, page: page, range: range)
+            return list
+        }
+        let old = addBlock(fallback, range: fallback.range, width: 604)
+        XCTAssertEqual(navigator.viewport(in: fallback)?.width, 604)
+        XCTAssertNil(navigator.viewport(in: measured))
+        XCTAssertNil(navigator.visiblePosition(in: measured))
+        XCTAssertNil(navigator.scrollOffset(for: target, in: measured))
+
+        // A page may contain several blocks separated by illustrations.
+        let current = addBlock(measured, range: NSRange(2100..<2317), width: 416)
+        XCTAssertEqual(navigator.viewport(in: measured)?.width, 416)
+        XCTAssertNotNil(navigator.visiblePosition(in: measured))
+        XCTAssertNotNil(navigator.scrollOffset(for: target, in: measured))
+        current.removeFromSuperview()
+        XCTAssertNil(navigator.viewport(in: measured))
+        XCTAssertNil(navigator.visiblePosition(in: measured))
+        XCTAssertNil(navigator.scrollOffset(for: target, in: measured))
+        XCTAssertNotNil(old.window)
     }
 
     func testContinuousTextResumeKeepsExplicitTargetsAndValidatesLegacyViewports() throws {

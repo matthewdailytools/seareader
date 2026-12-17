@@ -784,6 +784,12 @@ struct MobileTextScrollProgress: Codable, Hashable {
         self.anchor == anchor && self.page == page && page >= 0 && (0...1).contains(fraction)
     }
 
+    func visibleAnchor(in entry: MobilePage) -> ReadingPosition? {
+        guard let visibleText, visibleText.chapter == entry.chapter,
+              NSLocationInRange(visibleText.offset, entry.range) else { return nil }
+        return visibleText
+    }
+
     // A cloud or exchange position has no local pixel geometry. Older local records
     // can instead pair a chunk-start anchor with the actual line in visibleText.
     static func continuousResume(anchor: ReadingPosition, page: Int, entry: MobilePage,
@@ -804,8 +810,7 @@ struct MobileTextScrollProgress: Codable, Hashable {
     // Promote a measured line only for a reader gesture. A programmatic scroll
     // may clamp to another line near the end of a chapter.
     func recordingUserScroll(in entry: MobilePage) -> Self {
-        guard let visibleText, visibleText.chapter == entry.chapter, anchor.chapter == entry.chapter,
-              NSLocationInRange(visibleText.offset, entry.range) else { return self }
+        guard anchor.chapter == entry.chapter, let visibleText = visibleAnchor(in: entry) else { return self }
         var updated = self
         updated.anchor = visibleText
         return updated

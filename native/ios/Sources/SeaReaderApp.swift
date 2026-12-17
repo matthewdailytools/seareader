@@ -3241,8 +3241,9 @@ struct MobileReader: View {
         guard let current = sourceAnchor else { return }
         let previousViewport = [pagedResumeProgress, lastTextViewport].compactMap { progress -> ReadingPosition? in
             guard let progress, progress.matches(anchor: current, page: position),
-                  progress.pagedOffset.map({ $0 > 1 }) == true || progress.fraction > 0 else { return nil }
-            return progress.visibleText
+                  progress.pagedOffset.map({ $0 > 1 }) == true || progress.fraction > 0,
+                  let pages, pages.entries.indices.contains(position) else { return nil }
+            return progress.visibleAnchor(in: pages.entries[position])
         }.first
         let anchor = document?.hasAuthoredReadingFlow == true || bodyFontReflow?.anchor == current
             ? current : previousViewport ?? current
@@ -3384,7 +3385,8 @@ struct MobileReader: View {
                   let saved = savedText, saved.matches(anchor: sourceAnchor, page: position) {
             if scrolling && saved.paged != true {
                 continuousReturn = ContinuousOrigin(page: position, fraction: saved.fraction, textProgress: saved)
-            } else if !scrolling && saved.paged == true {
+            } else if !scrolling && saved.paged == true, index.entries.indices.contains(position),
+                      saved.visibleText == nil || saved.visibleAnchor(in: index.entries[position]) != nil {
                 pagedResumeProgress = saved
                 pagedRestorePending = saved.visibleText != nil
             }
@@ -4876,7 +4878,8 @@ struct MobileReader: View {
                     retainedTextPosition = saved?.visibleText
                     if let saved,
                        saved.typographyKey != textTypographyKey || saved.width != frame.size.width,
-                       let anchor = saved.visibleText, let textOffset = textViewportNavigator.scrollOffset(for: anchor) {
+                       pages.entries.indices.contains(restore.origin.page), let anchor = saved.visibleText,
+                       let textOffset = textViewportNavigator.scrollOffset(for: anchor, in: pages.entries[restore.origin.page]) {
                         destination = textOffset
                     }
                     continuousReturn = nil
@@ -5003,7 +5006,7 @@ struct MobileReader: View {
                             pagedTextPosition.scrollTo(edge: .top)
                             return
                         } else if NSLocationInRange(anchor.offset, entry.range), let viewport,
-                                  let y = textViewportNavigator.scrollOffset(for: anchor) {
+                                  let y = textViewportNavigator.scrollOffset(for: anchor, in: entry) {
                             pagedTextPosition.scrollTo(y: min(y, viewport.maximumOffset))
                             return
                         }
@@ -5368,7 +5371,7 @@ struct MobileReader: View {
                                             offset: entry.range.location + range.location, document: document)
                                     } : nil,
                                     onTranslate: translateSelection, onUpdateView: thumbnail ? nil : { view in
-                                        textViewportNavigator.register(view, chapter: entry.chapter, range: range)
+                                        textViewportNavigator.register(view, page: page, range: range)
                                     }, emphasis: chapter.emphasis.compactMap { $0.relative(to: range) },
                                     searchRange: activeTextMatch?.range(in: entry),
                                     paragraphDirections: paragraphs?.relativeSpans(in: range) ?? [],

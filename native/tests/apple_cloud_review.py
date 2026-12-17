@@ -136,8 +136,9 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
     book, = json.loads((shelf / "library.json").read_text())["books"]
     if book["id"] != selected or book["title"] != sample.stem or (shelf / book["filename"]).read_bytes() != original:
         raise RuntimeError(f"{key} did not import the confirmed edition")
-    if book["sourcePosition"]["offset"] < original.index(b"Chapter 2: The Return"):
-        raise RuntimeError(f"{key} lost the local reader position on return to the cloud shelf")
+    chapter = original.index(b"Chapter 2: The Return")
+    if book["sourcePosition"]["offset"] != chapter:
+        raise RuntimeError(f"{key} expected chapter 2 at {chapter}, got {book['sourcePosition']['offset']} after returning")
     if browse:
         ledger = json.loads((shelf / "CloudReading" / (identity["accountId"] + "-v1.json")).read_text())
         if ledger["remote"]["cursor"] != 0 or list(ledger["remote"]["books"]) != [books[1]["id"]]:
