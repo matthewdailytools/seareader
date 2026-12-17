@@ -1505,6 +1505,75 @@ final class MobileCloudSyncTests: XCTestCase {
         }
     }
 
+    func testOfflineNameChangesReviewTheReplacementAndRejectStaleChoices() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = MobileLibrary(directory: folder.appendingPathComponent("Library"))
+        let source = folder.appendingPathComponent("Harbor.txt")
+        let bytes = Data("T000000\nT000001\nT000002\nT000003\nT000004".utf8)
+        try bytes.write(to: source)
+        let book = try await library.importFile(source)
+        let id = try XCTUnwrap(book.cloudID)
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        func anchor(_ offset: Int) -> SeaReaderCloudAnchor { .txt(offset: offset, encoding: "utf-8") }
+        func key(_ offset: Int) -> String { anchor(offset).bookmarkID(bookId: id) }
+        await relay.seedOriginal(bytes)
+        let sync = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        sync.signIn(locale: "en")
+        await waitForSignIn(sync)
+        let offsets = [0, 8]
+        var marks = offsets.map { MobileMark(chapter: 0, offset: $0, note: "Private \($0)", bookmarkLabel: "Original") }
+        library.update(book.id) { $0.marks = marks }
+        await sync.synchronize()
+        let replacements = ["a1497a92801608c15863c7d0ea03ecc5", "e82ead7897545a5359ead92c6df1694e"]
+        for (i, offset) in offsets.enumerated() {
+            let position = ReadingPosition(chapter: 0, offset: offset)
+            marks[i] = try XCTUnwrap(library.editPageMark(bookID: book.id, at: position, expected: marks[i],
+                                                          edit: .name(i == 0 ? "离线" : "")))
+            try await relay.changeBookmark(key(offset), label: nil)
+            await relay.addBookmark(bookID: id, anchor: anchor(offset), id: replacements[i])
+        }
+        await sync.synchronize()
+        XCTAssertEqual(sync.message, .attention)
+        XCTAssertEqual(library.books.first?.marks, marks)
+        XCTAssertEqual(Set(sync.bookmarkReviews.map(\.id)), Set(replacements))
+        let resumed = MobileCloudSync(library: library, client: client)
+        await resumed.prepare()
+        let local = try XCTUnwrap(resumed.bookmarkReviews.first { $0.id == replacements[0] })
+        let stale = try XCTUnwrap(resumed.bookmarkReviews.first { $0.id == replacements[1] })
+        XCTAssertTrue(local.canKeepLocal && local.canKeepCloud && !local.cloudWasDeleted)
+        XCTAssertEqual(local.localLabel, "离线")
+        XCTAssertEqual(stale.localLabel, "")
+        XCTAssertEqual(stale.cloudLabel, "Remote marker")
+        await resumed.resolveBookmark(local, keepCloud: false)
+        XCTAssertEqual(resumed.bookmarkReviews, [stale])
+        try await relay.changeBookmark(stale.id, label: nil)
+        let latest = "023c12e64a839d89dbddbe8398ce47f3"
+        await relay.addBookmark(bookID: id, anchor: anchor(8), id: latest)
+        await resumed.resolveBookmark(stale, keepCloud: true)
+        XCTAssertEqual(resumed.message, .bookmarkChanged)
+        XCTAssertEqual(library.books.first?.marks, marks)
+        let updated = try XCTUnwrap(resumed.bookmarkReviews.first)
+        XCTAssertEqual(updated.id, latest)
+        XCTAssertTrue(updated.canKeepCloud && updated.canKeepLocal)
+        await resumed.resolveBookmark(updated, keepCloud: true)
+        marks[1].bookmarkLabel = "Remote marker"
+        await resumed.synchronize()
+        XCTAssertEqual(resumed.message, .complete)
+        XCTAssertEqual(MobileLibrary(directory: library.directory).books.first?.marks, marks)
+        let writes = await relay.bookmarkPushes
+        XCTAssertEqual(writes.count, 3)
+        XCTAssertEqual(writes.last?.id, replacements[0])
+        XCTAssertEqual(writes.last?.value?.label, "离线")
+        XCTAssertFalse(writes.contains { $0.value?.label?.contains("Private") == true })
+    }
+
     func testOfflineBookmarkReplacementKeepsThePrivateNoteInOneSync() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

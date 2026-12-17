@@ -319,6 +319,7 @@ final class MobileCloudSync: ObservableObject {
         let local: MobileCloudObserved
         let matchesProgress: Bool
         let unavailable: Bool
+        var replacements: [String: String] = [:]
     }
 
     @Published private(set) var identity: SeaReaderCloudIdentity?
@@ -954,6 +955,7 @@ final class MobileCloudSync: ObservableObject {
             }
         }
         let existing = remote.bookmarks.values.filter { $0.bookId == id }.sorted { $0.id < $1.id }
+        var replacements = [String: String]()
         let observedIDs = Dictionary((old?.bookmarks ?? [:]).map { ($0.value.id, $0.key) }, uniquingKeysWith: { first, _ in first })
         for mark in marks {
             let position = ReadingPosition(chapter: mark.chapter, offset: mark.offset)
@@ -962,11 +964,18 @@ final class MobileCloudSync: ObservableObject {
                 continue
             }
             let previous = observedIDs[mark.id]
-            let matches = existing.first {
-                let remotePosition = MobileCloudReading.resolve($0.anchor, document: source)
+            func matchesPosition(_ record: SeaReaderCloudBookmark) -> Bool {
+                let remotePosition = MobileCloudReading.resolve(record.anchor, document: source)
                 return MobileCloudReading.samePosition(position, remotePosition, document: source)
             }
+            let matches = existing.first(where: matchesPosition)
             var key = previous ?? matches?.id ?? anchor.bookmarkID(bookId: id)
+            if let previous, remote.removedBookmarks.contains(previous), let matches,
+               old?.bookmarks[matches.id] == nil, local.bookmarks[matches.id] == nil,
+               !existing.contains(where: { $0.id != matches.id && matchesPosition($0) }) {
+                key = matches.id
+                replacements[previous] = key
+            }
             if previous == nil, matches == nil, let old, old.bookmarks[key] == nil {
                 // Only skip deletions seen on a previous sync. A newly received deletion
                 // still needs review. Android derives the same ID for a simultaneous re-add.
@@ -980,7 +989,8 @@ final class MobileCloudSync: ObservableObject {
                 local.bookmarks[key] = .init(id: mark.id, anchor: anchor, label: MobileCloudReading.label(mark.cloudLabel))
             }
         }
-        return Capture(local: local, matchesProgress: matchesProgress, unavailable: unavailable)
+        return Capture(local: local, matchesProgress: matchesProgress, unavailable: unavailable,
+                       replacements: replacements)
     }
 
     private func synchronize(account: String, resolving requested: Resolution?,
@@ -1017,6 +1027,15 @@ final class MobileCloudSync: ObservableObject {
                   !ledger.deletedBooks.contains(id) || remote.books[id] != nil else { continue }
             let capture = try await capture(book, id: id, account: account, remote: remote, old: ledger.observed[id],
                                             knownDeletions: previous?.removedBookmarks ?? [])
+            // Follow the same local row and any pending review, but never inherit the
+            // deleted record's server revision or apply a choice made for its old ID.
+            for (removed, replacement) in capture.replacements {
+                let original = ledger.observed[id]?.bookmarks.removeValue(forKey: removed)
+                ledger.observed[id]?.bookmarks[replacement] = original
+                if ledger.declinedBookmarks.remove(removed) != nil {
+                    ledger.declinedBookmarks.insert(replacement)
+                }
+            }
             captures[id] = capture
             books[id] = book
             if capture.unavailable { unavailableIDs.insert(id) }
