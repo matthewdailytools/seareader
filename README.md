@@ -187,6 +187,10 @@ scripts/with-scratch.sh bash -c '
 
 使用 `--cold-only` 可通过原生界面验证逐本导入和冷启动续读。配合已有 `--apk` 或 `--bundle <AAB>` 时，无需构建测试 APK。加上 `--upgrade-from <旧版未签名APK>` 可验证覆盖安装后续读。旧包和替换产物采用同一测试证书，覆盖安装后核对所有已安装 APK 的哈希、末页和原文。
 
+Android 的 `--cold-only --upgrade-from` 默认测三本，即 Big5 TXT、日文竖排 EPUB 和阿拉伯文 TXT。加 `--upgrade-all-languages` 测六语 TXT 与 EPUB 共 12 本。按需再加 `--verify-upgrade-session` 检查隔离设备会话，`--verify-upgrade-bookmarks` 检查书签跳转，`--verify-upgrade-annotations` 检查标注与笔记定位，全语言下另核对原书 SHA-256。
+
+Apple 覆盖安装验收可用 `python3 -B native/tests/verify_apple_multilingual.py --device both --replace-from-ref <旧提交> --upgrade-all-languages` 示范。脚本使用临时模拟器构建两版 Release，默认三本，加 `--upgrade-all-languages` 后覆盖六语 TXT 与 EPUB 共 12 本，分别核对原书、末页、书签、页笔记和选区笔记，并在结束时自动清理。
+
 用 Android 原生读取器生成跨页 TXT 交换样本时，在 Android 验收脚本传入 `--device phone --cross-page-txt-exchange-dir <目录>`。在同一临时运行中用 `SEAREADER_ANDROID_EXCHANGE_DIR="$SEAREADER_SCRATCH" native/ios/check.sh -destination "platform=iOS Simulator,id=$UDID" -only-testing:SeaReaderTests/MobileExchangeTests`，其中环境变量指向上一步的实际交换目录，UDID 指向隔离模拟器。入口将两份输入文件复制到临时 XCTest 资源包，核对输出包含 `APPLE_CROSS_PAGE_TXT_PASS`。也可沿用应用缓存输入并设置 `TEST_RUNNER_SEAREADER_ANDROID_CROSS_PAGE_TXT=1`。测试在应用缓存写出 `cross-page-txt-ios.json`。测试安装可能更换容器路径，取回文件前用 `simctl get_app_container` 重新查询数据容器。在原 Android 命令附加 `--cross-page-txt-return <iOS 导出文件>`。测试先清空隔离书库中这本测试书的旧标注，再导入两次，验证跨页高亮的两段、独立页笔记和带书签页笔记。整个过程在同一次 `scripts/with-scratch.sh` 运行中完成，交换目录放在 `$SEAREADER_SCRATCH` 下。
 
 从仓库根目录构建移动端候选包。

@@ -2403,7 +2403,8 @@ def capture_cold_failure(adb, destination, profile):
 
 
 def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=None, evidence=None,
-                       verify_upgrade_session=False, verify_upgrade_bookmarks=False, verify_upgrade_annotations=False):
+                       verify_upgrade_session=False, verify_upgrade_bookmarks=False, verify_upgrade_annotations=False,
+                       upgrade_all_languages=False):
     ui = AndroidUI(adb)
 
     def capture_page(filename, phase):
@@ -2490,13 +2491,57 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
         if subprocess.run([*adb, "shell", "pidof", APP], timeout=10, capture_output=True).stdout.strip():
             raise RuntimeError(f"Force-stop left the process running for {filename}")
         ui.shell("rm", path)
+        if install_replacement is not None:
+            print(f"UPDATE PREPARED {filename} {last}", flush=True)
         return filename, title, kind, last, ending, last_marker, pid, sample["first"], sample["headings"][0]
 
     def verify_retained(fixture):
         filename, title, kind, last, ending, last_marker, pid, first_marker, heading = fixture
         ui.launch()
         ui.button("Library", "书库")
-        ui.open_book(title, kind)
+        if upgrade_all_languages:
+            def row_or_container(nodes):
+                for node in reversed(nodes):
+                    if node.get("package") == APP and any(
+                        label == title or (label.startswith(title) and kind in label)
+                        for label in ui.labels(node)
+                    ):
+                        return node, True
+                best = None
+                best_area = 0
+                for node in nodes:
+                    if node.get("package") == APP and node.get("scrollable") == "true":
+                        bounds = ui.bounds(node)
+                        height = bounds[3] - bounds[1]
+                        if height > 200:
+                            area = (bounds[2] - bounds[0]) * height
+                            if area > best_area:
+                                best_area = area
+                                best = node
+                if best is not None:
+                    return best, False
+                return None
+
+            for attempt in range(13):
+                node, is_book = ui.wait_for_match(row_or_container)
+                if is_book:
+                    ui.tap(node)
+                    break
+                left, top, right, bottom = ui.bounds(node)
+                x = (left + right) // 2
+                height = bottom - top
+                if attempt >= 6:
+                    start_y = top + height // 4
+                    end_y = top + height * 3 // 4
+                else:
+                    start_y = top + height * 3 // 4
+                    end_y = top + height // 4
+                if attempt < 12:
+                    ui.shell("input", "swipe", str(x), str(start_y), str(x), str(end_y), "350")
+            else:
+                raise RuntimeError(f"Book {title!r} not found after scrolling")
+        else:
+            ui.open_book(title, kind)
         _, restored = show_folio(last_marker, last=True)
         process = subprocess.run([*adb, "shell", "pidof", APP], timeout=10, capture_output=True, text=True)
         new_pid = process.stdout.strip()
@@ -2529,10 +2574,18 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
                 ui.go_to_page(progress, restored.split(" / ")[-1])
                 show_folio(last_marker, last=True)
             open_reader_action("Annotations", "标注")
-            ui.tap(ui.wait_for(lambda node: node.get("class") == "android.widget.EditText"))
-            ui.shell("input", "text", "Upgrade")
+            # Wait for the dialog's editor to own input before sending ADB key events.
+            # An early burst can be truncated while the IME is attaching.
+            def editor(node):
+                return node.get("package") == APP and node.get("class") == "android.widget.EditText"
+
+            ui.tap(ui.wait_for(editor))
+            ui.wait_for(lambda node: editor(node) and node.get("focused") == "true")
+            ui.shell("input", "text", "Up")
+            ui.wait_for(lambda node: editor(node) and node.get("focused") == "true" and node.get("text") == "Up")
+            ui.shell("input", "text", "grade")
             note = f"Upgrade annotation QA · {title}"
-            ui.exact("Upgrade")
+            ui.wait_for(lambda node: editor(node) and node.get("text") == "Upgrade")
             ui.tap(ui.wait_for(lambda node: note in node.get("text", "")))
             ui.wait_for(lambda node: node.get("text", "").endswith("\n\n" + note))
             ui.button("Go to Original", "跳转")
@@ -2549,26 +2602,41 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
                 verify_retained(read_to_end(sample, kind))
         return
 
-    kinds = {"zh-hant-big5": "TXT", "ar-rtl": "TXT", "ja-vertical": "EPUB"}
-    prepared = [read_to_end(sample, kinds[sample["name"]]) for sample in samples if sample["name"] in kinds]
-    if len(prepared) != len(kinds):
-        raise RuntimeError("Missing upgrade fixtures")
+    if upgrade_all_languages:
+        expected_names = ["zh-hans", "en", "ko", "zh-hant-big5", "ja-vertical", "ar-rtl"]
+        actual_names = [sample["name"] for sample in samples]
+        if sorted(actual_names) != sorted(expected_names):
+            raise RuntimeError("Upgrade fixtures must contain each language exactly once")
+        prepared = [
+            read_to_end(sample, kind)
+            for sample in samples
+            for kind in ("TXT", "EPUB")
+        ]
+        if len({fixture[0] for fixture in prepared}) != 12:
+            raise RuntimeError("Upgrade fixtures must produce 12 distinct filenames")
+    else:
+        kinds = {"zh-hant-big5": "TXT", "ar-rtl": "TXT", "ja-vertical": "EPUB"}
+        prepared = [read_to_end(sample, kinds[sample["name"]]) for sample in samples if sample["name"] in kinds]
+        if len(prepared) != len(kinds):
+            raise RuntimeError("Missing upgrade fixtures")
     if verify_upgrade_session:
         instrument(adb, "-e", "multilingual_reader_mode", "cloud-upgrade-seed")
     if verify_upgrade_annotations:
-        output = instrument(adb, "-e", "multilingual_reader_mode", "annotation-upgrade-seed")
+        seed_mode = "annotation-upgrade-all-seed" if upgrade_all_languages else "annotation-upgrade-seed"
+        output = instrument(adb, "-e", "multilingual_reader_mode", seed_mode)
         if "ANDROID UPGRADE ANNOTATIONS SEEDED" not in output:
             raise RuntimeError("The old version did not save the test annotations")
     install_replacement()
     if verify_upgrade_annotations:
-        output = instrument(adb, "-e", "multilingual_reader_mode", "annotation-upgrade-restore")
+        restore_mode = "annotation-upgrade-all-restore" if upgrade_all_languages else "annotation-upgrade-restore"
+        output = instrument(adb, "-e", "multilingual_reader_mode", restore_mode)
         if "ANDROID UPGRADE ANNOTATIONS RESTORED" not in output:
             raise RuntimeError("The new version did not restore the test annotations")
     if verify_upgrade_session:
         output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-upgrade-restore")
         if "ANDROID CLOUD UPGRADE SESSION RESTORED" not in output:
             raise RuntimeError("Upgrade did not verify the restored cloud session")
-    for fixture in prepared:
+    for fixture in (reversed(prepared) if upgrade_all_languages else prepared):
         verify_retained(fixture)
 
 
@@ -2705,6 +2773,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    split_large_text=False, replacement=None,
                    split_archive=None, upgrade_to_splits=False, verify_upgrade_session=False,
                    verify_upgrade_bookmarks=False, verify_upgrade_annotations=False,
+                   upgrade_all_languages=False,
                    bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, epub_exchange_output=None,
@@ -3403,7 +3472,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                                        evidence=reader_evidence,
                                        verify_upgrade_session=verify_upgrade_session,
                                        verify_upgrade_bookmarks=verify_upgrade_bookmarks,
-                                       verify_upgrade_annotations=verify_upgrade_annotations)
+                                       verify_upgrade_annotations=verify_upgrade_annotations,
+                                       upgrade_all_languages=upgrade_all_languages)
                 except Exception:
                     if cold_failure_evidence is not None:
                         capture_cold_failure(adb, cold_failure_evidence, key)
@@ -3533,6 +3603,8 @@ def main():
     packages.add_argument("--bundle", type=Path, help="Existing Release AAB to verify as device-specific APK splits")
     parser.add_argument("--upgrade-from", type=Path,
                         help="Previous unsigned APK for --cold-only in-place upgrade to the current APK or --bundle splits")
+    parser.add_argument("--upgrade-all-languages", action="store_true",
+                        help="Read all six languages' TXT/EPUB before and after installation")
     parser.add_argument("--verify-upgrade-session", action="store_true",
                         help="Check Keystore session retention when both upgrade candidates support WorkOS")
     parser.add_argument("--verify-upgrade-bookmarks", action="store_true",
@@ -3779,6 +3851,8 @@ def main():
         parser.error("--verify-upgrade-bookmarks requires --upgrade-from")
     if args.verify_upgrade_annotations and not args.upgrade_from:
         parser.error("--verify-upgrade-annotations requires --upgrade-from")
+    if args.upgrade_all_languages and not args.upgrade_from:
+        parser.error("--upgrade-all-languages requires --upgrade-from")
     if args.kindlegen_fixture_port is not None:
         if not args.native_only:
             parser.error("--kindlegen-fixture-port requires --native-only")
@@ -3935,6 +4009,7 @@ def main():
                            verify_upgrade_session=args.verify_upgrade_session,
                            verify_upgrade_bookmarks=args.verify_upgrade_bookmarks,
                            verify_upgrade_annotations=args.verify_upgrade_annotations,
+                           upgrade_all_languages=args.upgrade_all_languages,
                            bundletool=args.bundletool, native_only=args.native_only,
                            reading_display_only=args.reading_display_only,
                            flow_defaults_only=args.flow_defaults_only,

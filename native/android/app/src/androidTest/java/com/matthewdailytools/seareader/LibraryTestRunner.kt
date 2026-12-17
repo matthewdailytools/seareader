@@ -326,6 +326,8 @@ class LibraryTestRunner : Instrumentation() {
                     "cloud-upgrade-restore" -> verifyCloudUpgradeSession(seed = false)
                     "annotation-upgrade-seed" -> verifyUpgradeAnnotations(seed = true)
                     "annotation-upgrade-restore" -> verifyUpgradeAnnotations(seed = false)
+                    "annotation-upgrade-all-seed" -> verifyUpgradeAnnotations(seed = true, allLanguages = true)
+                    "annotation-upgrade-all-restore" -> verifyUpgradeAnnotations(seed = false, allLanguages = true)
                     "series-overview-viewport" -> verifySeriesOverviewViewport()
                     "manage-shelf" -> verifyManageShelf()
                     "shelf-batch-actions" -> verifyShelfBatchActions()
@@ -2972,10 +2974,27 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun verifyUpgradeAnnotations(seed: Boolean): String {
+    private fun verifyUpgradeAnnotations(seed: Boolean, allLanguages: Boolean = false): String {
         Library(targetContext).use { library ->
             val books = library.books()
-            check(books.map { it.format }.sorted() == listOf("EPUB", "TXT", "TXT"))
+            if (allLanguages) {
+                fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
+                    .digest(bytes).joinToString("") { "%02x".format(it) }
+                val names = listOf("zh-hans", "en", "ko", "zh-hant-big5", "ja-vertical", "ar-rtl")
+                val exts = listOf("txt", "epub")
+                val expected = names.flatMap { name -> exts.map { ext -> name to ext } }
+                    .map { (name, ext) ->
+                        val bytes = context.assets.open("multilingual/$name.$ext").use { it.readBytes() }
+                        digest(bytes) to ext.uppercase()
+                    }.toSet()
+                check(books.size == 12)
+                check(books.map { it.id to it.format }.toSet() == expected)
+                for (book in books) {
+                    check(digest(library.file(book).readBytes()) == book.id)
+                }
+            } else {
+                check(books.map { it.format }.sorted() == listOf("EPUB", "TXT", "TXT"))
+            }
             for (book in books) {
                 NativeDocument.open(library.file(book), book).use { document ->
                     val text = checkNotNull(document.text(0))
