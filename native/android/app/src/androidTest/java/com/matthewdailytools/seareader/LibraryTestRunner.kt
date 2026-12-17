@@ -296,6 +296,7 @@ class LibraryTestRunner : Instrumentation() {
                             "OFF", layout, prepare = { library, book -> library.setReadingLayout(book.id, layout) },
                             verify = verify)
                     }
+                    "reread-restart" -> verifyRereadRestart()
                     "cloud-bookmark-relay" -> verifyBookmarkRelay(targetContext, context.assets,
                         context.assets.open("bookmark-relay.json").bufferedReader().use { JSONObject(it.readText()) })
                     "cloud-account-switch" -> listOf(
@@ -18186,19 +18187,92 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
+    private fun verifyRereadRestart(): String {
+        val name = "reread-" + UUID.randomUUID()
+        val root = File(targetContext.cacheDir, name)
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val rows = ShelfDisplaySettings.ROWS_KEY
+        val previous = settings.all[rows] as? Boolean
+        try {
+            check(settings.edit().putBoolean(rows, true).commit())
+            verifyRereading("$name-text", File(root, "text"))
+            val directory = File(root, "pdf")
+            fun shelf(activity: Activity, title: String, action: Int) {
+                clickMultilingualControl(activity, R.string.library)
+                clickAccessibilityNode(activity.getString(R.string.shelf_book_actions, title))
+                chooseVisibleReaderOption(activity.getString(action))
+            }
+            fun page(activity: Activity, library: Library, number: Int) {
+                check(multilingualFolio(activity, number) == (number to 2))
+                val book = library.books().single()
+                check(book.page == number - 1 && book.readingPageCount == 2)
+            }
+            fun menu(activity: Activity, action: Int) {
+                clickMultilingualControl(activity, R.string.reading_tools)
+                clickMultilingualControl(activity, R.string.reader_more)
+                chooseVisibleReaderOption(activity.getString(action))
+            }
+            val restarted = Library(targetContext, name, directory).use { library ->
+                val book = context.assets.open("mobile-duplicate-page-labels.pdf").use { library.importBook("Chart.pdf", it) }
+                library.setReadingLayout(book.id, ReaderLayout.SINGLE)
+                library.setPosition(book.id, 1, reopened = true, readingPageCount = 2)
+                library.markFinished(book.id, 100)
+                withTransferShelf(library) { activity ->
+                    shelf(activity, book.title, R.string.restart_reread)
+                    page(activity, library, 1)
+                    val first = library.rereads(book.id).single()
+                    clickMultilingualControl(activity, R.string.next_page)
+                    page(activity, library, 2)
+                    menu(activity, R.string.restart_reread_round)
+                    page(activity, library, 1)
+                    val reset = library.rereads(book.id).single()
+                    check(first.id == reset.id && reset.started > first.started && reset.finished == null)
+                    clickMultilingualControl(activity, R.string.next_page)
+                    page(activity, library, 2)
+                    clickMultilingualControl(activity, R.string.back)
+                    waitForAccessibilityNode(book.title) { it.isVisibleToUser && it.text?.toString() == book.title }
+                }
+                library.rereads(book.id).single()
+            }
+            Library(targetContext, name, directory).use { library ->
+                val book = library.books().single()
+                check(book.isRereading && book.page == 1 && book.completedRereads == 0)
+                withTransferShelf(library) { activity ->
+                    shelf(activity, book.title, R.string.restart_reread_round)
+                    page(activity, library, 1)
+                    val reset = library.rereads(book.id).single()
+                    check(restarted.id == reset.id && reset.started > restarted.started && reset.finished == null)
+                    menu(activity, R.string.cancel_reread_round)
+                    page(activity, library, 2)
+                    check(library.rereads(book.id).isEmpty() && library.books().single().finished == 100L)
+                }
+            }
+            return "PASS: reread restarted in reader and library with same ID, cancel restored page 2/2"
+        } finally {
+            settings.edit().apply {
+                if (previous == null) remove(rows) else putBoolean(rows, previous)
+            }.commit()
+            targetContext.deleteDatabase(name)
+            targetContext.deleteDatabase("$name-text")
+            root.deleteRecursively()
+        }
+    }
+
     private fun verifyRereading(name: String, folder: File) {
         val now = java.time.Instant.parse("2026-12-03T12:30:00Z").toEpochMilli()
         val previousViewport = ReaderOrigin(4, 500, continuousFraction = .42f, continuousTextOffset = 540)
         val id = Library(targetContext, name, folder).use { library ->
             val book = library.importBook("Reread.txt", "Return to the harbor.\n".repeat(270).byteInputStream())
             check(!library.startReread(book.id, now))
+            library.setContinueHidden(book.id, true)
             library.setPosition(book.id, 4, 500)
             library.saveReaderViewport(book.id, previousViewport)
             library.markFinished(book.id, now)
+            check(!library.restartReread(book.id, now + 1))
             check(library.startReread(book.id, now + 10))
             check(!library.startReread(book.id, now + 11))
             val started = library.books().single { it.id == book.id }
-            check(started.page == 0 && started.sourceOffset == null && started.eligibleForResume)
+            check(started.page == 0 && started.sourceOffset == null && started.showsInContinue)
             check(library.readerViewport(book.id, 4, 500) == null)
             library.setPosition(book.id, 1, 100)
             library.saveReaderViewport(book.id, ReaderOrigin(1, 100, continuousFraction = .75f))
@@ -18207,13 +18281,20 @@ class LibraryTestRunner : Instrumentation() {
         Library(targetContext, name, folder).use { library ->
             val active = library.books().single { it.id == id }
             check(active.isRereading && active.page == 1 && active.sourceOffset == 100 && active.completedRereads == 0)
+            val first = library.rereads(id).single()
+            check(library.restartReread(id, now + 15))
+            check(library.rereads(id).single() == first.copy(started = now + 15))
+            check(library.books().single { it.id == id }.let { it.page == 0 && it.sourceOffset == null })
+            check(library.readerViewport(id, 1, 100) == null)
             check(library.cancelReread(id))
             val restored = library.books().single { it.id == id }
             check(restored.page == 4 && restored.sourceOffset == 500 && !restored.eligibleForResume)
             check(library.readerViewport(id, 4, 500) == previousViewport)
             check(library.readerViewport(id, 1, 100) == null)
             check(library.startReread(id, now + 20))
+            check(library.restartReread(id, now + 25))
             library.markFinished(id, now + 30)
+            check(!library.restartReread(id, now + 35))
             library.markFinished(id, now + 40)
         }
         Library(targetContext, name, folder).use { library ->

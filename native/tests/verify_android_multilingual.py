@@ -2640,7 +2640,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
                    shelf_sidebar_only=False, shelf_layout_assets=None, shelf_evidence=None,
                    epub_link_accessibility_only=False, epub_footnote_styles_only=False,
-                   localized_preview_only=False, shelf_favorite_viewport=False, home_resume_cards_only=False,
+                   localized_preview_only=False, shelf_favorite_viewport=False, home_resume_cards_only=False, reread_restart_only=False,
                    home_shortcuts_assets=None,
                    cold_failure_evidence=None, pending_reader_back_only=False, cloud_account_switch_only=False, bookmark_relay_port=None,
                    reading_goals_only=False,
@@ -2847,6 +2847,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     raise RuntimeError("Series volume grid did not restore its own position and the overview")
                 if "PASS: removal of the last volume restored the filtered series overview" not in result:
                     raise RuntimeError("The missing series did not return to the filtered overview")
+                return
+            if reread_restart_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "reread-restart")
+                if "PASS: reread restarted in reader and library with same ID, cancel restored page 2/2" not in output:
+                    raise RuntimeError(f"{key} did not verify active reread restart and cancellation")
                 return
             if home_resume_cards_only:
                 output = instrument(adb, "-e", "home_resume_cards_only", "true")
@@ -3507,6 +3512,8 @@ def main():
     modes.add_argument("--talkback-fixed-note-actions-only", action="store_true",
                        help="Verify TalkBack focus and separate actions for fixed EPUB notes with the same quotation")
     modes.add_argument("--reading-display-only", action="store_true", help="Verify the reader display hold and release")
+    modes.add_argument("--reread-restart-only", action="store_true",
+                       help="Restart the current round in the reader and library and restore the pre-round page")
     modes.add_argument("--home-resume-cards-only", action="store_true",
                        help="Verify the three home resume cards, overflow and keyboard focus on return")
     modes.add_argument("--home-shortcuts-only", action="store_true",
@@ -3757,7 +3764,7 @@ def main():
             samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None
         if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
-                or args.reader_bookmark_controls_only or args.large_page_note_only or args.home_resume_cards_only or args.reader_find_continuity_only
+                or args.reader_bookmark_controls_only or args.large_page_note_only or args.home_resume_cards_only or args.reread_restart_only or args.reader_find_continuity_only
                 or args.cloud_account_switch_only or args.cloud_bookmark_relay or args.saved_excerpt_copy_only
                 or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.epub_footnote_styles_only
                 or args.pdf_outline_position_only
@@ -3849,7 +3856,7 @@ def main():
                                                 else None),
                            shelf_evidence=args.shelf_evidence_dir,
                            shelf_favorite_viewport=args.shelf_favorite_viewport_only,
-                           home_resume_cards_only=args.home_resume_cards_only,
+                           home_resume_cards_only=args.home_resume_cards_only, reread_restart_only=args.reread_restart_only,
                            home_shortcuts_assets=(android / "app/src/androidTest/assets/multilingual"
                                                   if args.home_shortcuts_only else None),
                            epub_link_accessibility_only=args.epub_link_accessibility_only,

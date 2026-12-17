@@ -3793,6 +3793,11 @@ class MainActivity : Activity() {
         if (library.collections().isNotEmpty()) actions += getString(R.string.shelf_assign) to { chooseBookCollection(book) }
         if (book.isRereading) {
             actions += getString(R.string.continue_reread) to { open(book) }
+            actions += getString(R.string.restart_reread_round) to {
+                if (library.restartReread(book.id)) {
+                    library.books().firstOrNull { it.id == book.id }?.let(::open)
+                }
+            }
             actions += getString(R.string.finish_reread_round) to { library.markFinished(book.id); Unit }
             actions += getString(R.string.cancel_reread_round) to { library.cancelReread(book.id); Unit }
         } else if (book.finished != null) {
@@ -3838,6 +3843,7 @@ class MainActivity : Activity() {
         }
         when {
             book.isRereading -> {
+                actions += R.string.restart_reread_round to { restart = library.restartReread(book.id) }
                 actions += R.string.finish_reread_round to { library.markFinished(book.id) }
                 actions += R.string.cancel_reread_round to { restore = library.cancelReread(book.id) }
             }
@@ -3858,7 +3864,11 @@ class MainActivity : Activity() {
                 runCatching { actions[index].second() }.onSuccess {
                     reload()
                     if (restart) {
+                        current = books.firstOrNull { it.id == book.id } ?: return@onSuccess
                         jumpHistory = ReaderJumpHistory()
+                        pendingFixedSearchFocus = null
+                        pendingFixedFragmentFocus = null
+                        textSearchMatch = emptyList()
                         pdfSearchHit = null
                         fixedZoom = 1f
                         recordPage(0)

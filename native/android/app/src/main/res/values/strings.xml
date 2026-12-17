@@ -336,6 +336,7 @@
         <item quantity="other">已重读 %1$d 轮</item>
     </plurals>
     <string name="continue_reread">继续重读</string>
+    <string name="restart_reread_round">重新开始本轮</string>
     <string name="finish_reread_round">结束本轮重读</string>
     <string name="cancel_reread_round">取消本轮重读</string>
     <string name="restart_reread">从头重读</string>

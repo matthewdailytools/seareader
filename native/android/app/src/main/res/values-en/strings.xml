@@ -341,6 +341,7 @@
         <item quantity="other">%1$d rereads completed</item>
     </plurals>
     <string name="continue_reread">Continue Reread</string>
+    <string name="restart_reread_round">Restart This Reread</string>
     <string name="finish_reread_round">Finish This Reread</string>
     <string name="cancel_reread_round">Cancel This Reread</string>
     <string name="restart_reread">Reread from the Beginning</string>

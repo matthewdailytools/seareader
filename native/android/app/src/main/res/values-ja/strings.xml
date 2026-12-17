@@ -336,6 +336,7 @@
         <item quantity="other">再読 %1$d 回完了</item>
     </plurals>
     <string name="continue_reread">再読を続ける</string>
+    <string name="restart_reread_round">今回の再読を最初から</string>
     <string name="finish_reread_round">今回の再読を完了</string>
     <string name="cancel_reread_round">今回の再読を取り消す</string>
     <string name="restart_reread">最初から読み直す</string>

@@ -1695,22 +1695,38 @@ class Library(
         }
     }
 
-    fun startReread(id: String, now: Long = System.currentTimeMillis()): Boolean = bookTransaction {
-        val book = books().firstOrNull { it.id == id && it.finished != null && !it.isRereading }
+    fun startReread(id: String, now: Long = System.currentTimeMillis()): Boolean =
+        beginReread(id, now, restarting = false)
+
+    fun restartReread(id: String, now: Long = System.currentTimeMillis()): Boolean =
+        beginReread(id, now, restarting = true)
+
+    private fun beginReread(id: String, now: Long, restarting: Boolean): Boolean = bookTransaction {
+        val book = books().firstOrNull { it.id == id && it.finished != null && it.isRereading == restarting }
             ?: return@bookTransaction false
-        insertOrThrow("reread_rounds", null, ContentValues().apply {
-            put("book_id", id)
-            put("started", now)
-            put("exchange_id", UUID.randomUUID().toString().replace("-", ""))
-            put("previous_page", book.page)
-            put("previous_offset", book.sourceOffset)
-            put("previous_viewport", readerViewport(id, book.page, book.sourceOffset)?.saveCheckpoint()?.toString())
-        })
+        if (restarting) {
+            // Keep the same exchange ID and the snapshot taken before this round.
+            check(update("reread_rounds", ContentValues().apply { put("started", now) },
+                "book_id = ? AND finished IS NULL", arrayOf(id)) == 1)
+        } else {
+            insertOrThrow("reread_rounds", null, ContentValues().apply {
+                put("book_id", id)
+                put("started", now)
+                put("exchange_id", UUID.randomUUID().toString().replace("-", ""))
+                put("previous_page", book.page)
+                put("previous_offset", book.sourceOffset)
+                put("previous_viewport", readerViewport(id, book.page, book.sourceOffset)?.saveCheckpoint()?.toString())
+            })
+        }
         update("books", ContentValues().apply {
             put("page", 0)
             putNull("publication_viewport")
             putNull("source_offset")
             put("opened", now)
+            if (book.hiddenFromContinue) {
+                put("continue_hidden", false)
+                put("continue_visibility_selected", true)
+            }
         }, "id = ?", arrayOf(id))
         true
     }
