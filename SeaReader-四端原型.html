@@ -410,7 +410,7 @@ document.addEventListener('keydown', event => {
   const accept = '.txt,.epub,.pdf,.fb2,.zip,.html,.htm,.xhtml,.docx,.odt,.cbz,.mobi,.azw,.azw3,.azw4,.prc';
   const state = {books:seed,next:6,view:'首页', device:'手机', windowSize:'宽窗', textSize:'标准字号', libraryRoute:'全部书籍', sourceRoute:'订阅', offsets:{},
     mode:'浅色', mobileTheme:'跟随系统', readerTheme:'跟随书库', format:'全部格式', downloadPolicy:'任何网络', layout:'自动', zoom:100, size:100, flow:'分页', language:'简体中文', goal:15, annual:12, minutes:6, booksView:'封面',
-    sort:'最近', tools:false, panel:'', placement:'浮动', mark:{}, note:{}, subscriptions:[], jobs:[], history:[], future:[], query:'', feedDraft:'', message:''};
+    sort:'最近', tools:false, panel:'', placement:'浮动', mark:{}, markNames:{}, note:{}, subscriptions:[], jobs:[], history:[], future:[], query:'', feedDraft:'', message:''};
   let platform = 'windows', gesture;
   const contacts = new Map();
   const cloudSession = () => ({phase:'signed-out', synced:false, browsed:false, uploaded:false, downloaded:false, pdfRemoved:false,
@@ -731,13 +731,16 @@ document.addEventListener('keydown', event => {
     const rows=chapters.map((chapter,i)=>{
       const page=i+1, key=book.id+':'+page, note=state.note[key]||'';
       const marked=state.mark[key] && book.markFilter!=='笔记';
+      const name=marked?state.markNames[key]||'':'';
       const annotated=note.trim() && book.markFilter!=='书签';
       if (!marked && !annotated) return '';
-      if (![chapter,excerpts[i],note].some(text=>text.normalize().toLocaleLowerCase().includes(term))) return '';
+      if (![chapter,excerpts[i],name,note].some(text=>text.normalize().toLocaleLowerCase().includes(term))) return '';
       const id='data-id="'+page+'"';
-      return '<section class="saved-note"><strong>'+chapter+'</strong><p>'+escape(excerpts[i])+'</p>'+
+      return '<section class="saved-note"><strong>'+chapter+'</strong>'+
+        (name?'<p><strong>'+escape(name)+'</strong></p>':'')+'<p>'+escape(excerpts[i])+'</p>'+
         (annotated?'<p>'+escape(note)+'</p>':'')+'<div class="demo-actions">'+
         button('jump',(marked?'书签 · ':'')+'第 '+page+' 页',id)+
+        (marked?button('edit-mark-name','编辑书签名称',id+' aria-label="编辑书签名称，第 '+page+' 页"'):'')+
         (annotated?button('copy-note','复制摘录',id+' aria-label="复制摘录，第 '+page+' 页"'):'')+
         '</div><div role="status"></div></section>';
     }).join('');
@@ -746,7 +749,33 @@ document.addEventListener('keydown', event => {
   function toggleBookmark(book) {
     const key=book.id+':'+book.page;
     state.mark[key]=!state.mark[key];
+    if (!state.mark[key]) delete state.markNames[key];
     return state.mark[key];
+  }
+  function editBookmarkName(book,page) {
+    const key=book.id+':'+page;
+    if (!state.mark[key]) return;
+    const dialog=document.createElement('dialog');
+    dialog.className='home-dialog';
+    dialog.setAttribute('aria-labelledby','bookmark-editor-title');
+    dialog.innerHTML='<form><h3 id="bookmark-editor-title">编辑书签名称</h3>'+
+      '<input autofocus maxlength="240" aria-label="书签名称" placeholder="书签名称">'+
+      '<p>名称随书签同步，页笔记仅保存在本机。留空可清除名称。</p>'+
+      '<div class="demo-actions"><button type="button">取消</button><button class="primary">保存</button></div></form>';
+    const field=dialog.querySelector('input');
+    field.value=state.markNames[key]||'';
+    dialog.querySelector('button').onclick=()=>dialog.close();
+    dialog.onclose=()=>dialog.remove();
+    dialog.querySelector('form').onsubmit=event=>{
+      event.preventDefault();
+      state.markNames[key]=field.value.trim();
+      dialog.close();
+      const notes=area.querySelector('[data-notes]');
+      notes.innerHTML=annotationRows(book);
+      (notes.querySelector('[data-action="edit-mark-name"][data-id="'+page+'"]')||area.querySelector('[data-mark-query]')).focus();
+    };
+    area.querySelector('.mobile-demo').append(dialog);
+    dialog.showModal();
   }
   async function copyNote(book,page,btn) {
     const status=btn.closest('.saved-note').querySelector('[role="status"]');
@@ -1127,6 +1156,7 @@ document.addEventListener('keydown', event => {
       case 'return': revisit(false);break;
       case 'forward': revisit(true);break;
       case 'mark': toggleBookmark(book);break;
+      case 'edit-mark-name': editBookmarkName(book,number);return;
       case 'copy-note': copyNote(book,number,btn);return;
       case 'finish': if(book.finished){book.finished=0;book.reread=(book.reread||0)+1;book.page=1;}else{book.finished=1;}break;
       case 'want': book.want=!book.want;break;
@@ -1356,7 +1386,7 @@ document.addEventListener('keydown', event => {
       area.querySelector('[name="term"]').focus();
       return;
     }
-    if(platform==='windows'||!active()||event.target.matches('input,select,textarea')||event.metaKey||event.ctrlKey)return;
+    if(platform==='windows'||!active()||area.querySelector('dialog[open]')||event.target.matches('input,select,textarea')||event.metaKey||event.ctrlKey)return;
     if(event.key==='Escape'){if(state.panel)state.panel='';else if(isDocked())directoryOpen[platform]=false;else state.tools=false;}
     else if(event.key.toLowerCase()==='f')state.tools=!state.tools;
     else if(event.key==='ArrowLeft')turn(active().page-pages());
