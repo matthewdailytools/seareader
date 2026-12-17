@@ -84,12 +84,13 @@ def clients(work, cert, apk):
                                     stdout=log, stderr=subprocess.STDOUT, cwd=ROOT)
             log.seek(0)
             lines = [line.strip() for line in log if any(key in line for key in
-                     ("error:", "APPLE_RELAY_", "Test Case ", "Executed ", "TEST FAILED", "TEST SUCCEEDED"))]
+                     ("error:", "APPLE_RELAY_", "APPLE_REVERSE_RELAY_", "Test Case ", "Executed ", "TEST FAILED", "TEST SUCCEEDED"))]
             for line in lines[-16:]:
                 print(line, flush=True)
             result.check_returncode()
-            if not any("APPLE_RELAY_PASS" in line for line in lines):
-                raise RuntimeError("Missing iOS relay result")
+            for marker in ("APPLE_RELAY_PASS", "APPLE_REVERSE_RELAY_PASS"):
+                if not any(marker in line for line in lines):
+                    raise RuntimeError(f"Missing iOS result {marker}")
             if peer.wait() != 0:
                 raise RuntimeError("Android relay failed")
 

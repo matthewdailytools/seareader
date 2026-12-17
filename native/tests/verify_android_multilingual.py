@@ -2760,11 +2760,15 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-bookmark-relay")
                     if "PASS: Android received the iOS deletion and kept the independent note" not in output:
                         raise RuntimeError("Missing Android relay result")
+                    if "PASS: Android reviewed its offline edit before updating the replacement iOS bookmark" not in output:
+                        raise RuntimeError("Missing Android reverse relay result")
                 finally:
                     subprocess.run([*adb, "reverse", "--remove", port], timeout=10, check=False)
                 return
             if cloud_account_switch_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-account-switch")
+                if "PASS: Android offline edits require confirmation against replacement bookmark IDs" not in output:
+                    raise RuntimeError(f"{key} did not protect offline edits across a bookmark replacement")
                 if "PASS: Android re-added plain and annotated bookmarks use fresh cloud IDs after synced deletions" not in output:
                     raise RuntimeError(f"{key} did not sync re-added bookmarks after completed deletions")
                 if "PASS: Android first-sync bookmark names, later rename, private notes and account isolation" not in output:

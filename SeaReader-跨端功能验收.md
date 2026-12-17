@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iPhone 与 Android 双向重建书签接力
+
+运行 `python3 -B native/tests/verify_mobile_bookmark_relay.py --apk release/android/735765ff0417-3dde6f7ce8f4/SeaReader-Android-unsigned.apk` 退出 0。使用 Pixel 6 API 35 的临时签名 Release APK、iPhone 16 Pro iOS 18.1 XCTest 和同一个本地 HTTPS Worker。使用模拟 WorkOS 身份签发两个独立设备会话。两端通过各自原生同步代码读写临时 D1。
+
+1. Android 删除并重加原文偏移 8 的书签，iPhone 一次同步接回韩文名称。互相改名后由 iPhone 删除，Android 同步两次，核对笔记保留和没有额外写入。
+2. Android 重加「第二轮」，iPhone 接收、删除并重建。Android 在拉取这两个变化之前将本机名称改为「离线编辑」。同步后收到新标识的冲突，发送数为 0。直接读取服务端快照，名称仍是 iPhone 设置的「重建」。Android 明确选择保留本机名称后只写一次，iPhone 收到并核对「离线编辑」。再次删除后，两边分别保留原来的私人笔记。
+
+核对两端输出和 `MOBILE_BOOKMARK_RELAY_PASS`。测试完成后两个临时模拟器均已回收。未连接线上账号，未操作实体设备。
+
 ## 2026-12-17 iOS 离线改名与重建时展示当前版本
 
 在 iPhone 16 Pro iOS 18.1 模拟器新增 `testOfflineNameChangesReviewTheReplacementAndRejectStaleChoices`。修复前两处冲突仍引用被删除的原标识，无法按当前的云端名称作选择。修复后仅当原记录已被删除，且同书同原文位置有唯一可匹配的新书签时，才把本地观察记录和待处理冲突关联到新标识。旧版本号和旧确认不会转给新记录。

@@ -44,11 +44,11 @@ final class MobileBookmarkRelayTests: XCTestCase {
         await sync.synchronize()
         XCTAssertEqual(sync.message, .complete)
         let replacement = "e82ead7897545a5359ead92c6df1694e"
-        func waitForPeer(_ label: String) async throws {
+        func waitForPeer(_ label: String, id: String) async throws {
             let deadline = ContinuousClock.now + .seconds(420)
             while ContinuousClock.now < deadline {
                 let snapshot = try await client.snapshot()
-                if snapshot.bookmarks.count == 1, let mark = snapshot.bookmarks.first, mark.id == replacement,
+                if snapshot.bookmarks.count == 1, let mark = snapshot.bookmarks.first, mark.id == id,
                    mark.label == label, mark.anchor == .txt(offset: 8, encoding: "utf-8") { return }
                 try await Task.sleep(for: .seconds(2))
             }
@@ -57,7 +57,7 @@ final class MobileBookmarkRelayTests: XCTestCase {
         print("APPLE_RELAY_PUBLISHED")
         // Read the server independently. The sync engine must consume deletion and
         // replacement together, without an intervening refresh of the local ledger.
-        try await waitForPeer("항구")
+        try await waitForPeer("항구", id: replacement)
         await sync.synchronize()
         var expected = original
         expected.bookmarkLabel = "항구"
@@ -66,9 +66,30 @@ final class MobileBookmarkRelayTests: XCTestCase {
         expected = try edit(expected, .name("灯台"))
         await sync.synchronize()
         XCTAssertEqual(sync.message, .complete)
-        try await waitForPeer("الميناء")
+        try await waitForPeer("الميناء", id: replacement)
         await sync.synchronize()
         expected.bookmarkLabel = "الميناء"
+        XCTAssertEqual(library.books.first?.marks, [expected])
+        XCTAssertEqual(try edit(expected, .bookmark(false)), note)
+        await sync.synchronize()
+        XCTAssertEqual(sync.message, .complete)
+        XCTAssertEqual(MobileLibrary(directory: library.directory).books.first?.marks, [note])
+
+        // Reverse direction. Android edits its now-stale name without pulling either
+        // of our changes. Both cloud records start at revision one.
+        try await waitForPeer("第二轮", id: "023c12e64a839d89dbddbe8398ce47f3")
+        await sync.synchronize()
+        expected.bookmarkLabel = "第二轮"
+        XCTAssertEqual(library.books.first?.marks, [expected])
+        XCTAssertEqual(try edit(expected, .bookmark(false)), note)
+        await sync.synchronize()
+        XCTAssertEqual(sync.message, .complete)
+        expected = try edit(try edit(note, .bookmark(true)), .name("重建"))
+        await sync.synchronize()
+        XCTAssertEqual(sync.message, .complete)
+        try await waitForPeer("离线编辑", id: "e0a8bfc39fbcbbfe2fbcd4b87ccd62aa")
+        await sync.synchronize()
+        expected.bookmarkLabel = "离线编辑"
         XCTAssertEqual(library.books.first?.marks, [expected])
         XCTAssertEqual(try edit(expected, .bookmark(false)), note)
         await sync.synchronize()
@@ -76,6 +97,7 @@ final class MobileBookmarkRelayTests: XCTestCase {
         let final = try await client.snapshot()
         XCTAssertTrue(final.bookmarks.isEmpty)
         XCTAssertEqual(MobileLibrary(directory: library.directory).books.first?.marks, [note])
+        print("APPLE_REVERSE_RELAY_PASS")
         print("APPLE_RELAY_PASS")
     }
 

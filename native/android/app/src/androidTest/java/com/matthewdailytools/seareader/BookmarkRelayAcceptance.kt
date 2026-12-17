@@ -85,8 +85,28 @@ internal fun verifyBookmarkRelay(context: Context, config: JSONObject): String {
             exchange(0)
             check(!mark().bookmarked && mark().bookmarkLabel.isEmpty())
             exchange(0)
+
+            check(library.toggleBookmark(book.id, 0, 8, 0))
+            check(library.renameBookmark(book.id, mark(), "第二轮"))
+            exchange(1)
+            check(library.renameBookmark(book.id, mark(), "离线编辑"))
+            val fresh = "e0a8bfc39fbcbbfe2fbcd4b87ccd62aa"
+            awaitPeer("重建", fresh)
+            val conflict = sync.synchronize(session)
+            check(conflict.sent == 0 && conflict.rejected == 0 && conflict.pending == 0)
+            val review = conflict.bookmarkReviews.single()
+            check(review.id == fresh && review.cloud?.label == "重建" && review.local == mark())
+            check(mark().bookmarkLabel == "离线编辑" && review.canKeepCloud && review.canKeepLocal)
+            check(api.snapshot(session).getJSONArray("bookmarks").getJSONObject(0).getString("label") == "重建")
+            val resolved = sync.synchronize(session, bookmark = CloudBookmarkResolution(review, keepCloud = false))
+            check(resolved.sent == 1 && resolved.rejected == 0 && resolved.bookmarkReviews.isEmpty())
+            awaitPeer(null)
+            exchange(0)
+            check(!mark().bookmarked && mark().bookmarkLabel.isEmpty())
+            exchange(0)
         }
-        return "PASS: Android received the iOS deletion and kept the independent note"
+        return "PASS: Android received the iOS deletion and kept the independent note\n" +
+            "PASS: Android reviewed its offline edit before updating the replacement iOS bookmark"
     } finally {
         sessions.clear(session)
         scratch.deleteDatabase(name)
