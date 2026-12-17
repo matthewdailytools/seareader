@@ -592,11 +592,16 @@ final class MobileCloudAccountTests: XCTestCase {
             throw XCTSkip("Run verify_apple_workos.py --session-recovery on disposable simulators")
         }
         continueAfterFailure = false
+        let upgrading = env["SEAREADER_RECOVERY_UPGRADE"] == "1"
         let online = outcome == "restored"
         let app = XCUIApplication()
         app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
-        for key in ["SEAREADER_REVIEW_FIXTURE_ACCOUNT", "SEAREADER_REVIEW_FIXTURE_PORT"] {
-            app.launchEnvironment[key] = try XCTUnwrap(env[key])
+        app.launchEnvironment["SEAREADER_REVIEW_FIXTURE_PORT"] = try XCTUnwrap(env["SEAREADER_REVIEW_FIXTURE_PORT"])
+        if upgrading || outcome == "seed" {
+            // The replacement and the initial empty-store check must never create a test login.
+            app.launchEnvironment["SEAREADER_REVIEW_REOPEN"] = "1"
+        } else {
+            app.launchEnvironment["SEAREADER_REVIEW_FIXTURE_ACCOUNT"] = try XCTUnwrap(env["SEAREADER_REVIEW_FIXTURE_ACCOUNT"])
         }
         app.launchArguments = ["-AppleLanguages", online ? "(ja)" : "(en)", "-resumeOnLaunch", "NO"]
         defer { app.terminate() }
@@ -615,6 +620,19 @@ final class MobileCloudAccountTests: XCTestCase {
         let identity = app.staticTexts["reader@example.test"].firstMatch
         let devices = app.buttons["cloud-signed-in-devices"].firstMatch
         openAccount()
+        if outcome == "seed" {
+            XCTAssertTrue(login.waitForExistence(timeout: 15))
+            XCTAssertFalse(identity.exists || signOut.exists || retry.exists)
+            app.terminate()
+            app.launchEnvironment.removeValue(forKey: "SEAREADER_REVIEW_REOPEN")
+            app.launchEnvironment["SEAREADER_REVIEW_FIXTURE_ACCOUNT"] = try XCTUnwrap(env["SEAREADER_REVIEW_FIXTURE_ACCOUNT"])
+            openAccount()
+            XCTAssertTrue(identity.waitForExistence(timeout: 15))
+            XCTAssertTrue(signOut.exists && devices.exists)
+            XCTAssertFalse(login.exists || retry.exists)
+            print("APPLE_CLOUD_RECOVERY_PASS seed")
+            return
+        }
         XCTAssertTrue(retry.waitForExistence(timeout: 15))
         XCTAssertEqual(retry.label, online ? "もう一度サインイン状態を復元" : "Retry Session Restore")
         XCTAssertTrue(retry.isHittable && signOut.isHittable)

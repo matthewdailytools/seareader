@@ -14,11 +14,10 @@ import verify_apple_multilingual as qa
 def run_account_test(device, key, plan, work, fixture, identity, test, environment):
     log = work / f"{key}.log"
     with HTTPServer(("127.0.0.1", 0), fixture) as server:
-        test_plan = qa.test_plan_with_environment(plan, key, {
-            "SEAREADER_REVIEW_FIXTURE_ACCOUNT": identity["accountId"],
-            "SEAREADER_REVIEW_FIXTURE_PORT": str(server.server_port),
-            **environment,
-        })
+        variables = {"SEAREADER_REVIEW_FIXTURE_PORT": str(server.server_port), **environment}
+        if identity is not None:
+            variables["SEAREADER_REVIEW_FIXTURE_ACCOUNT"] = identity["accountId"]
+        test_plan = qa.test_plan_with_environment(plan, key, variables)
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -248,19 +247,24 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
     print(f"{key} cancelled {cancelled[:8]}, downloaded, removed, read locally, reuploaded and resumed chapter 2 for {selected}", flush=True)
 
 
-def verify_session_recovery(device, key, app, plan, sample, work):
-    qa.prepare_shelf_fixtures(device, key, app, [sample])
+def verify_session_recovery(device, key, app, plan, sample, work, *, previous=None):
+    qa.prepare_shelf_fixtures(device, key, previous[0] if previous else app, [sample])
     identity = dict(accountId=str(uuid.uuid4()), deviceId="simulator", email="reader@example.test")
     peer = "22222222-2222-4222-8222-000000000001"
     online = key == "ipad"
     outcome = "restored" if online else "unavailable"
     requests = []
+    seeding = previous is not None
 
     class Fixture(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
         def reply(self, status, data):
+            # Require the dedicated simulator fixture, even when simulating an outage.
+            if (self.headers.get("Cookie") != "__Host-seareader=" + "a" * 64 or
+                    self.headers.get("X-SeaReader-Device") != identity["deviceId"]):
+                status, data = 401, {"error": "unauthenticated"}
             requests.append((self.command, self.path, status))
             payload = json.dumps(data).encode()
             self.send_response(status)
@@ -279,7 +283,7 @@ def verify_session_recovery(device, key, app, plan, sample, work):
                     dict(id="33333333-3333-4333-8333-000000000001", name="Remote QA", isCurrent=False,
                          createdAt=1670000000000, lastSeenAt=1680000000000),
                 ]})
-            elif online and requests:
+            elif self.path == "/api/v1/me" and (seeding or (online and requests)):
                 self.reply(200, identity)
             else:
                 self.reply(503, {"error": "service_unavailable"})
@@ -290,8 +294,26 @@ def verify_session_recovery(device, key, app, plan, sample, work):
         def do_POST(self):
             self.reply(200 if online else 503, {} if online else {"error": "service_unavailable"})
 
-    log = run_account_test(device, key, plan, work, Fixture, identity, "testColdStartSessionRecovery",
-                           {"SEAREADER_RECOVERY_OUTCOME": outcome})
+    environment = {"SEAREADER_RECOVERY_OUTCOME": outcome}
+    if previous:
+        previous_app, previous_plan = previous
+        seed = run_account_test(device, f"{key}-seed", previous_plan, work, Fixture, identity,
+                                "testColdStartSessionRecovery", {"SEAREADER_RECOVERY_OUTCOME": "seed"})
+        if requests != [("GET", "/api/v1/me", 200)] or "APPLE_CLOUD_RECOVERY_PASS seed" not in seed.read_text():
+            raise RuntimeError(f"{key} did not establish the previous app session: {requests}")
+        old_hash = qa.installed_executable_hash(device, previous_app)
+        seeding = False
+        requests.clear()
+        qa.sim("install", device, str(app))
+        new_hash = qa.installed_executable_hash(device, app)
+        if new_hash == old_hash:
+            raise RuntimeError("Session upgrade requires a different replacement executable")
+        print(f"{key} session upgrade executable SHA-256 {old_hash} → {new_hash}", flush=True)
+        environment["SEAREADER_RECOVERY_UPGRADE"] = "1"
+
+    log = run_account_test(device, key, plan, work, Fixture, None if previous else identity,
+                           "testColdStartSessionRecovery", environment)
+    qa.installed_executable_hash(device, app)
     final = 200 if online else 503
     expected = [("GET", "/api/v1/me", 503), ("GET", "/api/v1/me", final)]
     if online:

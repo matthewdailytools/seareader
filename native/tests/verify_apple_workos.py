@@ -2,6 +2,7 @@
 """Verify native iPhone-to-iPad sync with an operator completing WorkOS in Safari."""
 
 import argparse
+from functools import partial
 import hashlib
 import json
 import os
@@ -138,6 +139,8 @@ def main():
                         help="Review same-name bookmarks and confirm local and cloud deletions on isolated iPhone SE and iPad")
     target.add_argument("--session-recovery", action="store_true",
                         help="Retry an unavailable account and sign out on isolated iPhone SE and iPad using loopback")
+    parser.add_argument("--replace-from-ref", metavar="REVISION",
+                        help="With --session-recovery, seed the isolated Keychain in an older app before upgrading")
     target.add_argument("--browse-original", action="store_true",
                         help="Browse and transfer a cloud original without the first sync on iPhone SE and iPad")
     target.add_argument("--fixed-resume", action="store_true",
@@ -150,6 +153,8 @@ def main():
     parser.add_argument("--stage", choices=("both", "publish", "retrieve"), default="both",
                         help="Rerun only the selected stage against the same environment")
     args = parser.parse_args()
+    if args.replace_from_ref is not None and (not args.session_recovery or not args.replace_from_ref.strip()):
+        parser.error("--replace-from-ref requires --session-recovery and a non-empty revision")
     local = args.progress_review or args.bookmark_review or args.session_recovery or args.original_download or args.browse_original or args.fixed_resume
     if local and (args.preflight or args.stage != "both"):
         parser.error("Local account tests are independent of WorkOS preflight and handoff stages")
@@ -162,6 +167,10 @@ def main():
         generator = qa.ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
         subprocess.run([sys.executable, "-B", str(generator), "--native-root", str(work / "native")], check=True)
     sample = reading_fixture(fixtures)
+    previous = None
+    if args.replace_from_ref:
+        previous_ios = qa.prepare_previous_project(work, ios, args.replace_from_ref)
+        previous = build_candidate(previous_ios, work / "previous")
     app, plan = build_candidate(ios, work)
     if local:
         from apple_cloud_review import verify_bookmark_review, verify_original_download, verify_review, verify_session_recovery
@@ -172,10 +181,11 @@ def main():
             from apple_cloud_review import verify_fixed_resume
             verify = verify_fixed_resume
         elif args.original_download or args.browse_original:
-            from functools import partial
             verify = partial(verify_original_download, browse=args.browse_original)
+        elif args.session_recovery:
+            verify = partial(verify_session_recovery, previous=previous)
         else:
-            verify = verify_session_recovery if args.session_recovery else verify_bookmark_review
+            verify = verify_bookmark_review
         for key in ("iphone-se", "ipad"):
             label, device_type = qa.DEVICES[key]
             with qa.booted_simulator(f"SeaReader Cloud Review {label}", device_type, args.runtime) as device:

@@ -132,6 +132,24 @@ def prepare_project(work, *, direction_variants=False):
     return ios, samples
 
 
+def prepare_previous_project(work, ios, revision):
+    """Stage the previous app sources with the same UI tests as the replacement."""
+    ref = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}"],
+                                  cwd=ROOT, text=True).strip()
+    previous_root = work / "previous"
+    previous_root.mkdir()
+    archive = work / "previous.tar"
+    subprocess.run(["git", "archive", "--output", str(archive), ref, "native/ios",
+                    "native/macos/Sources", "native/SeaReader.Native/Assets/LibraryCovers.png"], cwd=ROOT, check=True)
+    subprocess.run(["tar", "-xf", str(archive), "-C", str(previous_root)], check=True)
+    archive.unlink()
+    previous_ios = previous_root / "native/ios"
+    shutil.rmtree(previous_ios / "UITests")
+    shutil.copytree(ios / "UITests", previous_ios / "UITests")
+    print(f"Previous iOS source {ref}", flush=True)
+    return previous_ios
+
+
 def installed_executable_hash(device, app):
     installed = Path(sim("get_app_container", device, BUNDLE_ID, "app"))
     digest = hashlib.sha256((installed / "SeaReader").read_bytes()).hexdigest()
@@ -2539,19 +2557,7 @@ def main():
 
         previous = None
         if args.replace_from_ref:
-            previous_root = work / "previous"
-            previous_root.mkdir()
-            ref = subprocess.check_output(["git", "rev-parse", "--verify", f"{args.replace_from_ref}^{{commit}}"],
-                                          cwd=ROOT, text=True).strip()
-            archive = work / "previous.tar"
-            subprocess.run(["git", "archive", "--output", str(archive), ref, "native/ios",
-                            "native/macos/Sources", "native/SeaReader.Native/Assets/LibraryCovers.png"], cwd=ROOT, check=True)
-            subprocess.run(["tar", "-xf", str(archive), "-C", str(previous_root)], check=True)
-            archive.unlink()
-            previous_ios = previous_root / "native/ios"
-            shutil.rmtree(previous_ios / "UITests")
-            shutil.copytree(ios / "UITests", previous_ios / "UITests")
-            print(f"Previous iOS source {ref}", flush=True)
+            previous_ios = prepare_previous_project(work, ios, args.replace_from_ref)
             # Legacy single-action editors switch from adding a bookmark to saving a note.
             legacy = 'currentMark == nil ? "添加书签" : "保存笔记"' in (
                 previous_ios / "Sources/SeaReaderApp.swift"

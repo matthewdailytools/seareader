@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 SYS-02 Apple 覆盖安装后从钥匙串恢复隔离会话
+
+新增 `python3 -B native/tests/verify_apple_workos.py --session-recovery --replace-from-ref 2c67cef0`。iOS 18.1 的 iPhone SE（第三代）与 iPad Pro 11 英寸 M4 模拟器均通过，命令退出 0。两台先以空的测试钥匙串打开旧版并确认显示登录入口，再仅在旧版写入测试会话，访问一次账号接口。停止应用后覆盖安装，实测可执行文件 SHA-256 由 `55bb99a950dca32fcb48b79ff88ec8da8c564e7434e1f6005747e2974ac7c5b6` 变为 `9320b8b94a00c672126f1daa9be7174f9ab744088a96634cb09147f46e29537a`。新版没有用于写入测试会话的账号参数。回环服务逐次检查测试 Cookie、设备标识和请求顺序。
+
+- iPhone SE 英文界面两次读取身份均返回 503，仍能本地退出。远端未确认退出，应用显示相应提示。iPad 日文界面首次 503、重试 200，恢复原账号，显示同名设备的三个不同编号。取消第一台不发请求，确认第二台仅撤销对应设备，最后退出本机。
+- 两台退出后冷启动均只显示登录入口，没有重放身份请求，原书 SHA-256 不变。使用临时签名的 Debug 模拟器构建和独立测试钥匙串，未验证真实 WorkOS 或发行签名。测试目录与模拟器已回收。
+- 单独用合成请求核验验收逻辑。普通恢复和升级恢复两条正常路径通过，错误设备、错误会话、多余身份请求、退出后重放、相同构建、原书内容变化六种情况均被拒绝。四组错误命令行参数均以状态 2 拒绝。Apple 全文往返脚本回归 9/9。
+
 ## 2026-12-18 SYS-02 会话编号修订版 Android 16 KB 分包覆盖安装
 
 在本地 Android 15 ARM64 Pixel 6 模拟器使用隔离 SDK、Google APIs 16 KB 系统镜像和 bundletool 1.17.2。运行 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/de0d03d8b84a-468446c65295/SeaReader-Android-unsigned.aab --upgrade-from release/android/e76fc8dd0a87-bacb171eccef/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --upgrade-all-languages --bundletool <临时可执行文件>` 退出 0。运行时页大小 16,384 字节。旧 APK 和新 AAB 的 SHA-256 与各自候选一致。临时签名后覆盖安装，核对 base、arm64-v8a、xxhdpi 三个分包的签名、16 KB 对齐及安装后哈希。
