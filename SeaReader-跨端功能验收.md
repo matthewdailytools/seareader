@@ -4,6 +4,21 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 SYS-02 会话编号修订版 Android 16 KB 分包覆盖安装
+
+在本地 Android 15 ARM64 Pixel 6 模拟器使用隔离 SDK、Google APIs 16 KB 系统镜像和 bundletool 1.17.2。运行 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/de0d03d8b84a-468446c65295/SeaReader-Android-unsigned.aab --upgrade-from release/android/e76fc8dd0a87-bacb171eccef/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --upgrade-all-languages --bundletool <临时可执行文件>` 退出 0。运行时页大小 16,384 字节。旧 APK 和新 AAB 的 SHA-256 与各自候选一致。临时签名后覆盖安装，核对 base、arm64-v8a、xxhdpi 三个分包的签名、16 KB 对齐及安装后哈希。
+
+| 语言 | TXT 升级前后末页 | EPUB 升级前后末页 | 书签和笔记分别返回首屏 |
+| --- | --- | --- | --- |
+| 简体中文 | 15 → 15 | 12 → 12 | 两本均通过 |
+| 英文 | 18 → 18 | 14 → 14 | 两本均通过 |
+| 韩文 | 15 → 15 | 12 → 12 | 两本均通过 |
+| 繁体中文（TXT 为 Big5） | 15 → 15 | 12 → 12 | 两本均通过 |
+| 日文（EPUB 为竖排） | 15 → 15 | 14 → 14 | 两本均通过 |
+| 阿拉伯文（RTL） | 18 → 18 | 14 → 14 | 两本均通过 |
+
+12 本逐本核对末页和结尾正文，书签、笔记分别 12/12。升级前写入的隔离会话和标注均恢复，四次仪器码均为 −1。模拟器拒绝两次增量安装，自动切到流式安装均成功。出现三次空无障碍根节点，原有轮询恢复。已确认临时 SDK、书库和模拟器回收，复查四份归档与[候选表](#mobile-packages-dec16)一致。未使用真实 WorkOS、正式密钥或商店分发。
+
 ## 2026-12-18 SYS-02 同名设备修复后的本地候选包
 
 `bash native/ios/build-ios.sh` 和 `python3 -B native/android/check.py --package-release` 均退出 0。[四份候选归档及校验值](#mobile-packages-dec16) 已更新。Apple 主程序和分享扩展通过 Release App Group、arm64、iOS 18.0 最低版本检查，10 种文档、3 种语言资源检查通过，IPA 和应用 ZIP 共 20 个文件逐个一致，另在两份归档中核对了英日文会话编号。Android 通过 Release lint 及 16 KB 对齐检查，APK 和 AAB 各四个原生库。核对 APK 内的中英日会话编号和本轮实测 APK 的 SHA-256。四份归档完整性与校验表一致。此项未测最新 AAB 分包覆盖安装、正式签名或实体设备。
