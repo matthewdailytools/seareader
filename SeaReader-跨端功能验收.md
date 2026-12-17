@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iPhone 与 iPad 下载云端原书后定位到所选版本
+
+在 26 本书的列表中，iPad 下载同名版本后曾点按移除却未弹出确认。复查时发现 44 点高的按钮只有 1 点在列表内。首次定位调整后，短书架的 iPhone SE 末行还超出 5 点。现由原生表单在下载完成、核对账号和本地副本后按书目 ID 定位一次，等待新行布局再滚动，账号变化时取消待处理的定位。XCTest 在下载完成后不补滚动，必须同时满足「打开书籍」和「移除云端原书」两个按钮完整落在列表内且可点按。
+
+- `python3 -B native/tests/verify_apple_workos.py --browse-original` 在 iOS 和 iPadOS 18.1 退出 0。首次同步前浏览空书架和两本同名书，下载最后一本。iPhone SE 列表下沿为 631，操作下沿从 636 回到 600。iPad 下沿为 889，操作下沿为 858。两端同步游标仍为 0，只落库所选版本。模拟空间不足和同书传输占用后，手动重试成功。
+- `python3 -B native/tests/verify_apple_workos.py --original-download --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 在 iOS 和 iPadOS 26.4 退出 0。将同名版本放在 24 本其他书之间，要求从屏外滚动到目标。两端均滑动 5 次，下载后直接显示两项操作（iPad 两个按钮范围为 580–624 和 630–674，列表下沿为 889），移除确认可取消和重试。
+- 四组均为临时回环服务与原生 Debug UI 测试。iPhone SE 第三代使用英文并切换前后台，iPad Pro 11 英寸 M4 使用日文并切换横竖屏。取消 `e0898ccd`，只取 `e744e6d1`，核对原件、网络请求顺序、移除云端副本后本机阅读、重传、第二章续读和两次返回所选版本。未向线上账户写入。
+
 ## 2026-12-17 Android 上传竖排 EPUB，iPhone 接回两条相近书签
 
 运行 `python3 -B native/tests/verify_mobile_bookmark_relay.py --apk release/android/964e3e687f53-39c40a9ad1f7/SeaReader-Android-unsigned.apk`，补齐 Android 接力测试包缺失的竖排样书后整轮退出 0。Pixel 6（API 35，临时签名候选 APK）与 iPhone 16 Pro（iOS 18.1 XCTest）使用模拟 WorkOS 身份和两个独立设备会话，走本地 HTTPS Worker、临时 D1 与 R2。测试连接只在接力模式将 Android 指定来源的 PUT 和 DELETE 一同映射至回环服务。UTF-8 书签冲突、私人笔记及 Big5 原件往返均再次通过。

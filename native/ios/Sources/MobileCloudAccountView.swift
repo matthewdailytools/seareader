@@ -28,6 +28,7 @@ struct MobileCloudAccountView: View {
     @EnvironmentObject private var library: MobileLibrary
     @State private var prompt: Prompt?
     @State private var bookmarkBook: SeaReaderCloudBook?
+    @State private var downloadedBookID: String?
 
     private enum Prompt: Identifiable {
         case removeOriginal(SeaReaderCloudBook, SeaReaderCloudIdentity)
@@ -235,7 +236,20 @@ struct MobileCloudAccountView: View {
     var body: some View {
         let titles = editionTitles
         return VStack(spacing: 0) {
-            accountForm(titles)
+            ScrollViewReader { scroll in
+                accountForm(titles)
+                    .task(id: downloadedBookID) {
+                        // Wait for the form to lay out both actions. Otherwise a download
+                        // in the last row can clamp the scroll to the old content height.
+                        guard let id = downloadedBookID else { return }
+                        await Task.yield()
+                        guard !Task.isCancelled, downloadedBookID == id else { return }
+                        downloadedBookID = nil
+                        if let book = cloud.shelf.first(where: { $0.id == id }), cloud.localBook(for: book) != nil {
+                            scroll.scrollTo(id, anchor: .center)
+                        }
+                    }
+            }
             if let feedback = shelfFeedback {
                 Text(feedback.title)
                     .font(.footnote)
@@ -281,7 +295,12 @@ struct MobileCloudAccountView: View {
                 return Alert(title: Text("下载原书", tableName: "MobileCloud"),
                     message: Text("从 \(account.email) 的私有云书架下载《\(edition)》到此设备？", tableName: "MobileCloud"),
                     primaryButton: .default(Text("确认下载", tableName: "MobileCloud")) {
-                        Task { await cloud.download(book, accountID: account.accountId) }
+                        Task {
+                            await cloud.download(book, accountID: account.accountId)
+                            guard cloud.identity == account, cloud.shelf.contains(book),
+                                  cloud.localBook(for: book) != nil else { return }
+                            downloadedBookID = book.id
+                        }
                     }, secondaryButton: .cancel(Text("取消")))
             case .position(let review, let choice):
                 let device = choice.map { Text(verbatim: $0.deviceName) } ?? Text("云端阅读位置", tableName: "MobileCloud")
@@ -307,6 +326,7 @@ struct MobileCloudAccountView: View {
         .onChange(of: cloud.identity) { _, _ in
             prompt = nil
             bookmarkBook = nil
+            downloadedBookID = nil
         }
         .sheet(item: $bookmarkBook) { book in
             shelfBookmarkList(book, title: titles[book.id] ?? book.title)
@@ -511,6 +531,7 @@ struct MobileCloudAccountView: View {
                     }
                 }
                 .buttonStyle(.borderless)
+                .id(book.id)
             }
         } header: {
             Text("云端书架", tableName: "MobileCloud")

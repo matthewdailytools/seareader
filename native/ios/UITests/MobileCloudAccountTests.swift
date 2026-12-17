@@ -287,7 +287,21 @@ final class MobileCloudAccountTests: XCTestCase {
             XCTAssertFalse(read.exists || unavailable.exists)
             let marks = app.buttons["cloud-bookmarks-" + cancelled].firstMatch
             let form = app.collectionViews.firstMatch
-            if !marks.isHittable || !form.frame.contains(marks.frame) { form.swipeUp(velocity: .slow) }
+            if !browsing {
+                XCTAssertFalse(marks.exists && marks.isHittable)
+                let start = form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.76))
+                let end = form.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.27))
+                var moves = 0
+                while moves < 16 {
+                    if marks.exists && marks.isHittable && form.frame.contains(marks.frame) { break }
+                    start.press(forDuration: 0.06, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.35)
+                    moves += 1
+                }
+                XCTAssertTrue(marks.isHittable && moves > 0)
+                print("APPLE_CLOUD_LONG_SHELF_PASS moves=\(moves)")
+            } else if !marks.isHittable || !form.frame.contains(marks.frame) {
+                form.swipeUp(velocity: .slow)
+            }
             XCTAssertTrue(marks.waitForExistence(timeout: 10))
             XCTAssertTrue(form.frame.contains(marks.frame), app.debugDescription)
             XCTAssertTrue(marks.label.contains(String(cancelled.prefix(8))) && marks.label.contains("2"), marks.label)
@@ -340,6 +354,15 @@ final class MobileCloudAccountTests: XCTestCase {
         let remove = app.descendants(matching: .any)["cloud-remove-original-" + selected].firstMatch
         let upload = app.descendants(matching: .any)["cloud-upload-original-" + selected].firstMatch
         let warning = app.alerts[japanese ? "クラウドの元ファイルを削除" : "Remove Cloud Original"].firstMatch
+        let shelf = app.collectionViews.firstMatch
+        let expanded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard read.exists && remove.exists && read.isHittable && remove.isHittable else { return false }
+            let frame = shelf.frame
+            return frame.contains(read.frame) && frame.contains(remove.frame)
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 10), .completed,
+                       "Expected both actions after download without scrolling: \(shelf.frame), \(read.frame), \(remove.frame)")
+        print("APPLE_CLOUD_EXPANDED_PASS form=\(shelf.frame) read=\(read.frame) remove=\(remove.frame)")
         for cancel in [true, false] {
             tap(remove)
             XCTAssertTrue(warning.waitForExistence(timeout: 10))

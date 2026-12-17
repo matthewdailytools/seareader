@@ -94,7 +94,7 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 在 iPhone 和 iPad 的「账户与云同步」中，点「刷新云端书架」可以先查看远端书目、进度及书签，按需下载一本原书。刷新不会上传本机更改或处理等待发送的操作。「立即同步」才会双向交换阅读数据。用 `python3 -B native/tests/verify_apple_workos.py --browse-original` 检查首次同步前的浏览、下载与同名版本隔离，使用临时回环服务和模拟器。重传时依次模拟云端空间不足与同书传输占用，两次提示后均可从原书架手动重试。
 
-原书按书传输。确认下载前核对账号、格式和书名。同名且同格式的版本附有文件 SHA-256 前八位。用 `python3 -B native/tests/verify_apple_workos.py --original-download` 和 Android 的 `--cloud-account-switch-only` 验证取消不下载、确认后只取选中版本。两项均使用隔离的测试会话。
+原书按书传输。确认下载前核对账号、格式和书名。同名且同格式的版本附有文件 SHA-256 前八位。用 `python3 -B native/tests/verify_apple_workos.py --original-download` 和 Android 的 `--cloud-account-switch-only` 验证取消不下载、确认后只取选中版本。两项均使用隔离的测试会话。Apple 的下载测试把同名版本放在 26 本书的中间，首次浏览测试把目标放在仅两本书的末尾。两组均要求下载完成时「打开书籍」和「移除云端原书」完整可见且能直接点按。
 
 在隔离模拟器上复查 WorkOS 托管登录页，运行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --cloud-browser-only` 或 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only`。两者均从原生账号页打开真实表单，重开并取消，不提交账号。Apple 入口自动使用模拟器签名以访问钥匙串。Android 将最后一个参数改为 `--cloud-offline-sign-out-only` 可通过模拟响应复测授权查询期间的重开、取消、成功登录和离线退出。
 

@@ -45,6 +45,14 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
     path = f"/api/v1/books/txt:{selected}/original"
     failures = ["quota_exceeded", "upload_in_progress"] if browse else []
     pending_failures = iter(failures)
+    if not browse:
+        # Put the same-titled editions in the middle even after localized sorting.
+        for prefix in ("Archive", "Zephyr"):
+            for index in range(12):
+                title = f"{prefix} {index + 1:02d}"
+                digest = hashlib.sha256(title.encode()).hexdigest()
+                books.append(dict(id=f"txt:{digest}", bookId=f"txt:{digest}", rev=1, title=title, author="",
+                                  format="txt", sha256=digest, hasOriginal=False))
     earlier = books[0]["id"]
     position = dict(id=earlier, bookId=earlier, rev=1, percent=37.5,
                     anchor=dict(type="txt", offset=46, encoding="utf-8"))
@@ -127,6 +135,10 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
     for status in [409] * len(failures) + [200]:
         expected.extend([("GET", "/api/v1/sync/pull", 200), ("PUT", path, status)])
     output = log.read_text()
+    if "APPLE_CLOUD_EXPANDED_PASS" not in output:
+        raise RuntimeError(f"{key} did not show both actions after download")
+    if not browse and "APPLE_CLOUD_LONG_SHELF_PASS" not in output:
+        raise RuntimeError(f"{key} did not reach the initially offscreen editions")
     for resumed in ("false", "true"):
         if f"APPLE_CLOUD_SHELF_RETURN_PASS resuming={resumed}" not in output:
             raise RuntimeError(f"{key} did not return to the selected edition after reading (resuming={resumed})")
