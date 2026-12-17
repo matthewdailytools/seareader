@@ -2755,6 +2755,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if cloud_account_switch_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-account-switch")
+                if "PASS: Android re-added plain and annotated bookmarks use fresh cloud IDs after synced deletions" not in output:
+                    raise RuntimeError(f"{key} did not sync re-added bookmarks after completed deletions")
                 if "PASS: Android first-sync bookmark names, later rename, private notes and account isolation" not in output:
                     raise RuntimeError(f"{key} did not merge and isolate local and remote bookmark names")
                 if "PASS: multilingual cloud anchors Big5, surrogate and vertical EPUB" not in output:

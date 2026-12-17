@@ -297,6 +297,7 @@ class LibraryTestRunner : Instrumentation() {
                             verify = verify)
                     }
                     "cloud-account-switch" -> listOf(
+                        verifyRecreatedBookmarks(targetContext),
                         verifyBookmarkLabelMerge(targetContext),
                         verifyMultilingualCloudAnchors(targetContext, context.assets),
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),

@@ -191,6 +191,78 @@ internal fun verifyMultilingualCloudAnchors(context: Context, assets: android.co
     }
 }
 
+internal fun verifyRecreatedBookmarks(context: Context): String {
+    val name = "bookmark-recreate-" + UUID.randomUUID()
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val expires = System.currentTimeMillis() + 300_000
+    val first = CloudSession(CloudIdentity("merge-a", "device-a", "a@example.test", null), "a".repeat(64), expires)
+    val second = CloudSession(CloudIdentity("merge-b", "device-b", "b@example.test", null), "b".repeat(64), expires)
+    val server = SwitchServer(first, second)
+    val api = CloudApiClient(server::connect)
+    val sessions = CloudSessionStore(scratch)
+    val files = File(directory, "books")
+    val book = SwitchBook("Same positions", "T000000\nT000001\nT000002\nT000003\nT000004")
+    val cloud = server.accountA
+    cloud.seed(book)
+    val offsets = listOf(0, 8)
+    val used = offsets.map { CloudReadingAnchor.Txt(it, "utf-8").bookmarkId(book.id) }.toMutableSet()
+    try {
+        sessions.save(first)
+        Library(scratch, name, files).use { library ->
+            val local = library.importBook("Same positions.txt", book.bytes.inputStream())
+            check(library.toggleBookmark(local.id, 0, 0, 0))
+            library.saveMark(local.id, 0, "Private note", 8, slot = 1)
+            val sync = CloudLibrarySync(scratch, library, api)
+            check(sync.synchronize(first).bookmarkReviews.isEmpty())
+            check(cloud.bookmarkIDs() == used)
+            offsets.forEach { cloud.deleteBookmark(book, it) }
+            check(sync.synchronize(first).bookmarkReviews.isEmpty())
+            val left = library.marks(local.id).single()
+            check(!left.bookmarked && left.note == "Private note" && left.sourceOffset == 8)
+        }
+        for (round in 1..2) Library(scratch, name, files).use { library ->
+            val sync = CloudLibrarySync(scratch, library, api)
+            offsets.forEach { check(library.toggleBookmark(book.sha256, 0, it, 0)) }
+            val restored = sync.synchronize(first)
+            check(restored.sent == 2 && restored.bookmarkReviews.isEmpty()) {
+                "Re-added bookmarks still tied to a completed deletion: $restored"
+            }
+            val fresh = cloud.bookmarkIDs()
+            check(fresh.size == 2 && fresh.intersect(used).isEmpty())
+            // Offset 8 is the same UTF-8 TXT vector used by MobileCloudSyncTests.
+            check(fresh == if (round == 1) setOf("a1497a92801608c15863c7d0ea03ecc5", "e82ead7897545a5359ead92c6df1694e")
+                else setOf("2343a7a5b9b69b0061232e7ef0c7b0f6", "023c12e64a839d89dbddbe8398ce47f3")) { fresh }
+            used.addAll(fresh)
+            val rows = library.marks(book.sha256).sortedBy { it.sourceOffset }
+            check(rows.map { it.sourceOffset } == offsets && rows.all { it.bookmarked })
+            check(rows[0].note.isEmpty() && rows[1].note == "Private note")
+            for (row in rows) check(library.renameBookmark(book.sha256, row, "港 $round ${row.sourceOffset}"))
+            val renamed = sync.synchronize(first)
+            check(renamed.sent == 2 && renamed.bookmarkReviews.isEmpty() && cloud.bookmarkIDs() == fresh)
+            check(cloud.writes.takeLast(2).map { it.getJSONObject("value").getString("label") }.toSet() ==
+                offsets.map { "港 $round $it" }.toSet())
+            val repeated = sync.synchronize(first)
+            check(repeated.sent == 0 && repeated.received == 0 && repeated.bookmarkReviews.isEmpty())
+            if (round == 1) {
+                offsets.forEach { check(!library.toggleBookmark(book.sha256, 0, it, 0)) }
+                val removed = sync.synchronize(first)
+                check(removed.sent == 2 && removed.bookmarkReviews.isEmpty() && cloud.bookmarkIDs().isEmpty())
+            }
+        }
+        check(cloud.writes.none { it.toString().contains("Private note") })
+        return "PASS: Android re-added plain and annotated bookmarks use fresh cloud IDs after synced deletions"
+    } finally {
+        sessions.clear(first)
+        sessions.clear(second)
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
 internal fun verifyBookmarkLabelMerge(context: Context): String {
     val name = "bookmark-merge-" + UUID.randomUUID()
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
@@ -1501,6 +1573,8 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
             marks[id] = entity
             changes.add(JSONObject().put("kind", "bookmark").put("id", id).put("entity", entity))
         }
+
+        fun bookmarkIDs(): Set<String> = marks.keys.toSet()
 
         fun deleteBookmark(book: SwitchBook, offset: Int) {
             val id = CloudReadingAnchor.Txt(offset, "utf-8").bookmarkId(book.id)

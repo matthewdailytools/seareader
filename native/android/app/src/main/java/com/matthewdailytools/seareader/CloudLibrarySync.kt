@@ -86,6 +86,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             }
             val path = journalFile(account)
             val journal = load(path)
+            val knownDeletions = journal.bookmarkTombstones.keys.toSet()
             var remote = refresh(session, journal.remote, journal)
             var sent = 0
             var rejected = 0
@@ -139,7 +140,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                     else bookmarkUpsert(displayed.id, displayed.bookId, local, displayed.cloud?.revision ?: 0, displayed.restoredAt)
                 }
             }
-            val operations = localOperations(before.books, journal, remote, chosenId).toMutableList()
+            val operations = localOperations(before.books, journal, remote, chosenId, knownDeletions).toMutableList()
             if (resolution != null && !repeatsChoice) {
                 // A position saved since the review was opened must be synced before resolving this book.
                 if (operations.any { it.optString("type") == "progress.set" && it.optString("id") == resolution.bookId }) {
@@ -397,7 +398,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     }
 
     private fun localOperations(local: Map<String, Local>, journal: Journal, remote: Remote,
-                                reviewedId: String?): List<JSONObject> {
+                                reviewedId: String?, knownDeletions: Set<String>): List<JSONObject> {
         val operations = mutableListOf<JSONObject>()
         val remoteBookmarks = remote.bookmarks.values.groupBy { it.getString("bookId") }
         val previousBookmarks = journal.remote?.bookmarks.orEmpty().values.groupBy { it.getString("bookId") }
@@ -437,7 +438,21 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 val bookmarkId = server?.getString("id") ?: previous?.getString("id") ?: key
                 if (bookmarkId == reviewedId || journal.isReviewed(id, mark.anchor, bookmarkId)) continue
                 val reference = BookmarkRef(id, mark.anchor, restoredAt)
-                val deletedId = journal.deletedBookmark(bookmarkId, reference, matchAliases = server == null)
+                var deletedId = journal.deletedBookmark(bookmarkId, reference, matchAliases = server == null)
+                if (deletedId != null && deletedId in knownDeletions && prior?.optJSONObject("marks") != null &&
+                    !observed && previous == null && server == null) {
+                    // The last sync saw this position empty. Follow only previously known
+                    // deletions, using the same replacement IDs as iOS for concurrent adds.
+                    var next: String = deletedId
+                    while (next in knownDeletions && journal.isDeleted(next, reference)) {
+                        next = sha256OfCloudString("bookmark.next:" + next).take(32)
+                    }
+                    if (!journal.isDeleted(next, reference)) {
+                        operations.add(bookmarkUpsert(next, id, mark, 0, restoredAt))
+                        continue
+                    }
+                    deletedId = next
+                }
                 if (deletedId != null) {
                     journal.bookmarkTombstones[deletedId] = reference
                     journal.bookmarkReviews[deletedId] = reference
