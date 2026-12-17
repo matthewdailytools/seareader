@@ -471,11 +471,22 @@ document.addEventListener('keydown', event => {
     book.page=target;
     book.pageOffset=0;
   }
+  function rereadStatus(book) {
+    if (book.roundOrigin) return '重读中 · 已完成 '+(book.reread||0)+' 轮';
+    if (book.reread) return '已重读 '+book.reread+' 轮';
+    return book.finished?'已读完':'';
+  }
+  function beginRound(book) {
+    if (!book.roundOrigin) book.roundOrigin=checkpoint(book);
+    book.page=1;
+    book.pageOffset=0;
+    open(book);
+  }
   function cards(books) {
     if (!books.length) return '<p class="demo-status">暂无书籍</p>';
     return '<div class="demo-books '+(state.booksView==='列表'?'rows':'')+'">'+books.map(book=>
       button('open',cover(book)+'<strong>'+escape(book.title)+'</strong><small class="book-meta">'+(book.author?escape(book.author)+' · ':'')+escape(book.format)+(recent(book)?' · 今日上架':'')+
-        (book.finished?' · 已读完':'')+(book.reread?' · 重读 '+book.reread+' 次':'')+'</small>','data-id="'+book.id+'"')).join('')+'</div>';
+        (book.finished?' · '+rereadStatus(book):'')+'</small>','data-id="'+book.id+'"')).join('')+'</div>';
   }
   function cover(book) {
     return '<span class="cover" aria-hidden="true" data-art="'+book.id%3+'"><small>'+escape(book.format)+'</small><b>'+escape(book.title)+'</b></span>';
@@ -494,11 +505,11 @@ document.addEventListener('keydown', event => {
   }
   function shelfBooks() {
     const books=searchBooks(state.query);
-    return ({'继续阅读':books.filter(book=>!book.finished),'系列':books.filter(book=>book.format==='EPUB'),
+    return ({'继续阅读':books.filter(book=>!book.finished||book.roundOrigin),'系列':books.filter(book=>book.format==='EPUB'),
       '想读':books.filter(book=>book.want),'已读完':books.filter(book=>book.finished),'收藏':books.filter(book=>book.collection)})[state.view] || books;
   }
   function continuingBooks() {
-    return state.books.filter(book=>book.lastOpened && !book.finished)
+    return state.books.filter(book=>book.lastOpened && (!book.finished||book.roundOrigin))
       .sort((a,b)=>b.lastOpened-a.lastOpened);
   }
   function homeTools() {
@@ -541,10 +552,10 @@ document.addEventListener('keydown', event => {
     const opened=Boolean(book.lastOpened);
     const percent=Math.round(book.page/chapters.length*100);
     return button('open',cover(book)+'<span><strong>'+escape(book.title)+'</strong><small>'+
-      escape(book.format)+(opened?' · '+escape(chapters[book.page-1]):'')+'</small>'+
+      (book.roundOrigin?rereadStatus(book):escape(book.format))+(opened?' · '+escape(chapters[book.page-1]):'')+'</small>'+
       (opened?'<span class="resume-progress"><progress aria-label="阅读进度" value="'+percent+
         '" max="100"></progress><small>'+percent+'%</small></span>':'<br>')+
-      '<span class="resume-label">'+(opened?'继续阅读':'开始阅读')+' ›</span></span>',
+      '<span class="resume-label">'+(book.roundOrigin?'继续重读':opened?'继续阅读':'开始阅读')+' ›</span></span>',
       'data-id="'+book.id+'" class="demo-hero"');
   }
   function homeResume() {
@@ -821,8 +832,10 @@ document.addEventListener('keydown', event => {
         (state.result?'<p><output>'+escape(state.result)+'</output></p>':'')+'<p class="demo-status">示例结果。设备端使用相应模型。</p>';
     } else {
       body='<div class="demo-actions">'+['OCR','翻译','书签与标注','页码','缩略图'].map(x=>button('panel',x,'data-value="'+x+'"')).join('')+
-        button('want',book.want?'取消想读':'标为想读')+button('collect',book.collection?'移出收藏':'加入收藏')+
-        button('finish',book.finished?'重读':'标为读完')+'</div>';
+        button('collect',book.collection?'移出收藏':'加入收藏')+'</div>'+
+        (book.finished?'<p>'+rereadStatus(book)+'</p>':'')+'<div class="demo-actions">'+
+        (book.roundOrigin?button('restart-round','重新开始本轮')+button('finish','结束本轮重读')+button('cancel-round','取消本轮重读'):
+          book.finished?button('start-round','从头重读'):button('want',book.want?'取消想读':'标为想读')+button('finish','标为读完'))+'</div>';
     }
     return '<aside class="demo-panel '+(pinned||!mobile&&isDocked()?'':state.placement==='分离'&&!mobile?'detached':mobile?'sheet':'float')+
       '" aria-label="'+title+'"><div class="demo-head"><strong>'+title+'</strong>'+button(pinned?'close-directory':'close-panel','关闭')+'</div>'+body+'</aside>';
@@ -1158,7 +1171,23 @@ document.addEventListener('keydown', event => {
       case 'mark': toggleBookmark(book);break;
       case 'edit-mark-name': editBookmarkName(book,number);return;
       case 'copy-note': copyNote(book,number,btn);return;
-      case 'finish': if(book.finished){book.finished=0;book.reread=(book.reread||0)+1;book.page=1;}else{book.finished=1;}break;
+      case 'start-round':
+      case 'restart-round':
+        beginRound(book);
+        break;
+      case 'cancel-round':
+        Object.assign(book,book.roundOrigin);
+        delete book.roundOrigin;
+        open(book);
+        break;
+      case 'finish':
+        if (book.roundOrigin) {
+          book.reread=(book.reread||0)+1;
+          delete book.roundOrigin;
+        }
+        book.want=false;
+        book.finished=1;
+        break;
       case 'want': book.want=!book.want;break;
       case 'collect': book.collection=!book.collection;break;
       case 'result': state.result=state.panel==='OCR'?excerpts[book.page-1]:'The coast is quiet in the morning.';break;
