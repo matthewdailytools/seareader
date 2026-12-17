@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 SYS-02 核对移动端 WorkOS 邮箱登录和注册入口
+
+本轮用真实线上内测的匿名托管页面。只检查入口、返回、重开和取消，未提交邮箱、密码或验证码，未创建账号或设备会话，未执行线上同步。改动限验收工具与文档。
+
+- Android 15 Pixel 6 使用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --apk release/android/2c74b935f90c-8813438ad355/SeaReader-Android-unsigned.apk`。前两轮失败。第一轮恢复 Chrome 后三次界面读取超时，单独重跑读到登录标题但 45 秒内表单未就绪。托管页单次等待改为最多 100 秒，原生界面仍为 45 秒。第三轮退出 0。停用 Chrome 后看到失败提示且可以重试。启用后两次核对 AuthKit 主机名、邮箱继续和注册入口，返回时同时要求重开按钮可见、错误消失，随后取消并恢复可登录状态。期间有一次界面根节点暂不可用，后续读取成功。
+- iPhone 16 Pro 和 iPad Pro 11 英寸 M4（18.1）运行 `python3 -B native/tests/verify_apple_workos.py --default-staging --preflight`。两台原有预检通过后，改为在同一个 Safari 网页内核对输入框、邮箱继续按钮和注册链接，确认输入框和链接启用。加强后的两阶段都通过，取消后重开和同步按钮均不存在。测试使用带样书的 iPhone 和空书库的 iPad。
+- `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --cloud-browser-only` 退出 0。Release 模拟器可执行文件 SHA-256 为 `a14d37f727881211ddd6aa5f2ce205be5d311515ddffb92496c909daf9c77afd`。首次与重开均核对表单，取消后登录入口恢复可用，同步范围仍在，未显示重开或同步操作。
+- 修正 Android 公共轮询把布尔假值当成结果的问题。修复前两组浏览器状态和一组书库顺序反例复现误判，修复后均通过。XML 叶节点和以假值开头的元组仍可作为结果。浏览器表单和返回等待超时均隐藏界面标签。运行 `scripts/with-scratch.sh python3 -B -m unittest discover -s native/tests -p 'test_*.py'` 通过 19／19。
+
 ## 2026-12-18 SYS-02 iPhone 与 Android 原书损坏后的双向接力
 
 `python3 -B native/tests/verify_mobile_bookmark_relay.py --apk release/android/2c74b935f90c-8813438ad355/SeaReader-Android-unsigned.apk` 退出 0，出现 `MOBILE_BOOKMARK_RELAY_PASS`。使用本地 HTTPS Worker、临时 D1 和 R2、模拟 WorkOS 授权，两个独立设备会话属于同一测试账号。Pixel 6 API 35 使用临时签名的 Release APK（SHA-256 `2c74b935f90c8d244c8624af5630fcefd9d20e1117179568f5670dbb15bdd32c`），iPhone 16 Pro 18.1 运行当前源码 XCTest。两端首先用完整原书同步，随后保留本地修改并逐端制造同长度损坏。

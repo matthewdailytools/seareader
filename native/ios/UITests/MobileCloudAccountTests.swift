@@ -1,6 +1,20 @@
 import XCTest
 
 final class MobileCloudAccountTests: XCTestCase {
+    private func assertHostedSignInForm(_ safari: XCUIApplication,
+                                        file: StaticString = #filePath, line: UInt = #line) {
+        let page = safari.webViews.firstMatch
+        let email = page.textFields.firstMatch
+        let proceed = page.buttons.matching(NSPredicate(format: "label IN %@",
+            ["Continue with email", "使用电子邮件继续", "使用電子郵件繼續"])).firstMatch
+        let registration = page.links.matching(NSPredicate(format: "label IN %@",
+            ["Sign up", "注册", "註冊"])).firstMatch
+        XCTAssertTrue(email.waitForExistence(timeout: 60), "Missing hosted email field", file: file, line: line)
+        XCTAssertTrue(proceed.waitForExistence(timeout: 15), "Missing email sign-in button", file: file, line: line)
+        XCTAssertTrue(registration.waitForExistence(timeout: 15), "Missing registration link", file: file, line: line)
+        XCTAssertTrue(email.isEnabled && registration.isEnabled, "Disabled sign-in form", file: file, line: line)
+    }
+
     func testHostedWorkOSPageCanBeReopenedAndCancelled() throws {
         guard ProcessInfo.processInfo.environment["SEAREADER_HOSTED_WORKOS_BROWSER"] == "1" else {
             throw XCTSkip("This test opens the real WorkOS staging sign-in page in Safari")
@@ -32,7 +46,6 @@ final class MobileCloudAccountTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed)
         signIn.tap()
 
-        let signInField = safari.webViews.textFields.firstMatch
         if !safari.wait(for: .runningForeground, timeout: 45) {
             let statuses = ["Connection failed. Try again later.", "The system browser could not be opened.",
                             "Could not access your sign-in credentials in Keychain. Try again later.",
@@ -41,14 +54,14 @@ final class MobileCloudAccountTests: XCTestCase {
             let status = statuses.first { app.staticTexts[$0].firstMatch.exists }
             XCTFail("Safari did not open. Account status: \(status ?? "none")")
         }
-        XCTAssertTrue(signInField.waitForExistence(timeout: 60), "WorkOS hosted sign-in form did not appear")
+        assertHostedSignInForm(safari)
         app.activate()
 
         let reopen = app.buttons["Reopen Sign-In Page"].firstMatch
         reveal(reopen)
         reopen.tap()
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30))
-        XCTAssertTrue(signInField.waitForExistence(timeout: 60), "WorkOS hosted sign-in form did not reopen")
+        assertHostedSignInForm(safari)
         app.activate()
 
         let cancel = app.buttons["Cancel Sign-In"].firstMatch
@@ -147,10 +160,12 @@ final class MobileCloudAccountTests: XCTestCase {
         }
         print("APPLE_LIVE_WORKOS_SAFARI_READY \(stage)")
         if ProcessInfo.processInfo.environment["SEAREADER_WORKOS_PREFLIGHT"] == "1" {
-            XCTAssertTrue(safari.webViews.textFields.firstMatch.waitForExistence(timeout: 60))
+            assertHostedSignInForm(safari)
             app.activate()
             tap(app.buttons["Cancel Sign-In"].firstMatch)
             XCTAssertTrue(app.buttons["cloud-workos-sign-in"].firstMatch.isEnabled)
+            XCTAssertFalse(app.buttons["Reopen Sign-In Page"].firstMatch.exists)
+            XCTAssertFalse(sync.exists)
             print("APPLE_LIVE_WORKOS_PREFLIGHT_PASS \(stage)")
             return
         }

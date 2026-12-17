@@ -307,8 +307,8 @@ class AndroidUI:
     def wait_for(self, predicate):
         return self.wait_for_match(lambda nodes: next((node for node in reversed(nodes) if predicate(node)), None))
 
-    def wait_for_match(self, match):
-        deadline = time.monotonic() + 45
+    def wait_for_match(self, match, *, timeout=45, include_labels=True):
+        deadline = time.monotonic() + timeout
         nodes = []
         dump_timeouts = 0
         killed_dumps = 0
@@ -334,12 +334,16 @@ class AndroidUI:
                 continue
             nodes = list(ET.fromstring(xml).iter("node"))
             found = match(nodes)
-            if found is not None:
+            # Leaf XML elements can be falsey. Only None and the boolean False mean retry.
+            if found is not None and found is not False:
                 return found
-        texts = [label for node in nodes for label in self.labels(node) if label]
+        details = ""
+        if include_labels:
+            texts = [label for node in nodes for label in self.labels(node) if label]
+            details = f" Visible labels: {texts[:35]}"
         raise RuntimeError(f"Expected control or text was absent after {dump_timeouts} UI dump timeouts, "
-                           f"{killed_dumps} killed dumps and {transport_interruptions} transport interruptions. "
-                           f"Visible labels: {texts[:35]}")
+                           f"{killed_dumps} killed dumps and {transport_interruptions} transport interruptions."
+                           f"{details}")
 
     def tap(self, node):
         x1, y1, x2, y2 = self.bounds(node)
@@ -482,8 +486,9 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
         def browser_state(nodes):
             browser_nodes = [node for node in nodes if node.get("package") == browser]
             labels = {label for node in browser_nodes for label in ui.labels(node)}
-            if (any(".authkit.app" in label for label in labels) and
-                    labels.intersection({"Continue with email", "使用电子邮件继续"})):
+            if (any(re.match(r"^(?:https://)?[a-z0-9-]+\.authkit\.app(?:/|$)", label) for label in labels) and
+                    labels.intersection({"Continue with email", "使用电子邮件继续"}) and
+                    labels.intersection({"Sign up", "注册"})):
                 return True, None
             for node in nodes:
                 if (node.get("resource-id", "").endswith(":id/permission_deny_button") or
@@ -492,7 +497,9 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
             return None
 
         for _ in range(5):
-            ready, node = ui.wait_for_match(browser_state)
+            # Cold Chrome startup and the remote page can outlast a native UI transition.
+            # Browser labels may contain the full authorization URL.
+            ready, node = ui.wait_for_match(browser_state, timeout=100, include_labels=False)
             if ready:
                 return
             ui.tap(node)
@@ -533,7 +540,7 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
             ui.shell("input", "keyevent", "KEYCODE_BACK")
         else:
             ui.launch()
-        ui.wait_for_match(recovered)
+        ui.wait_for_match(recovered, include_labels=False)
     cancel_sign_in()
     check_reader_anr(adb)
     print(f"HOSTED WORKOS BROWSER PASS: unavailable, opened in {browser}, reopened and cancelled", flush=True)

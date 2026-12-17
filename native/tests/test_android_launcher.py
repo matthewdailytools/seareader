@@ -35,6 +35,47 @@ Cmd line: {qa.APP}
             qa.check_reader_anr(["adb"])
 
 
+class ScreenPollingTests(unittest.TestCase):
+    def replay(self, frames, match):
+        ui = qa.AndroidUI([])
+        dumps = []
+        for labels in frames:
+            nodes = "".join(f'<node text="{label}"/>' for label in labels)
+            dumps.extend(("dumped to: qa.xml", f"<hierarchy>{nodes}</hierarchy>"))
+        with patch.object(ui, "shell", side_effect=dumps) as shell:
+            result = ui.wait_for_match(match)
+            self.assertEqual(shell.call_count, len(dumps))
+            return result
+
+    def test_browser_return_waits_for_action_without_stale_error(self):
+        def recovered(nodes):
+            labels = {node.get("text") for node in nodes}
+            return "action" in labels and "error" not in labels
+
+        for frames in ((["error"], ["action", "error"], ["action"]),
+                       (["error"], ["other"], ["other"], ["action"]), (["action"],)):
+            with self.subTest(frames=frames):
+                self.assertIs(self.replay(frames, recovered), True)
+
+    def test_shelf_waits_for_expected_first_row(self):
+        self.assertTrue(self.replay([[], ["B", "A"], ["A", "B"]],
+                                    lambda nodes: [n.get("text") for n in nodes] == ["A", "B"]))
+
+    def test_leaf_element_and_tuple_starting_with_false_are_matches(self):
+        leaf = self.replay([[], ["book"]], lambda nodes: next(iter(nodes), None))
+        self.assertEqual(leaf.get("text"), "book")
+        self.assertEqual(self.replay([[]], lambda nodes: (False, None)), (False, None))
+
+    def test_persistent_error_times_out_without_exposing_browser_labels(self):
+        ui = qa.AndroidUI([])
+        xml = '<hierarchy><node text="example.test/?state=private"/></hierarchy>'
+        with patch.object(ui, "shell", side_effect=["dumped to: qa.xml", xml]), \
+                patch.object(qa.time, "monotonic", side_effect=[0, 1, 2, 101]):
+            with self.assertRaisesRegex(RuntimeError, "absent") as raised:
+                ui.wait_for_match(lambda nodes: False, timeout=100, include_labels=False)
+        self.assertNotIn("private", str(raised.exception))
+
+
 class LauncherTests(unittest.TestCase):
     def run_gate(self, provider=None, lost_focus=()):
         self.seconds = 0
