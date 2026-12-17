@@ -2,6 +2,7 @@ package com.matthewdailytools.seareader
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.AssetManager
 import android.os.SystemClock
 import org.json.JSONObject
 import java.io.File
@@ -14,7 +15,7 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
 
 /** One temporary account and certificate, supplied only by verify_mobile_bookmark_relay.py. */
-internal fun verifyBookmarkRelay(context: Context, config: JSONObject): String {
+internal fun verifyBookmarkRelay(context: Context, assets: AssetManager, config: JSONObject): String {
     val cert = CertificateFactory.getInstance("X.509").generateCertificate(config.getString("certificate").byteInputStream())
     val store = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
         load(null)
@@ -105,8 +106,10 @@ internal fun verifyBookmarkRelay(context: Context, config: JSONObject): String {
             check(!mark().bookmarked && mark().bookmarkLabel.isEmpty())
             exchange(0)
             exchangeBig5Original(library, sync, session)
+            exchangeVerticalOriginal(assets, library, sync, session)
         }
-        return "PASS: Android downloaded the Big5 original, sent progress and retained its local copy\n" +
+        return "PASS: Android sent the vertical EPUB and received the first of two near-identical passages\n" +
+            "PASS: Android downloaded the Big5 original, sent progress and retained its local copy\n" +
             "PASS: Android received the iOS deletion and kept the independent note\n" +
             "PASS: Android reviewed its offline edit before updating the replacement iOS bookmark"
     } finally {
@@ -159,4 +162,56 @@ private fun exchangeBig5Original(library: Library, sync: CloudLibrarySync, sessi
     check(library.marks(hash).single().let {
         it.bookmarked && it.sourceOffset == 72 && it.bookmarkLabel == label && it.note == "Private Big5 note"
     })
+}
+
+private fun exchangeVerticalOriginal(assets: AssetManager, library: Library, sync: CloudLibrarySync, session: CloudSession) {
+    val fixture = JSONObject(assets.open("cloud-vertical.json").bufferedReader().use { it.readText() })
+    val id = fixture.getString("bookID")
+    val second = fixture.getJSONObject("anchor").getString("context")
+    check(second.length == 240 && second.endsWith("乙"))
+    val quotes = listOf(second.dropLast(1) + "甲", second)
+    val bytes = assets.open("cloud-vertical.epub").use { it.readBytes() }
+    val book = library.importBook("cloud-vertical.epub", bytes.inputStream())
+    check("epub:" + book.id == id)
+    val points = NativeDocument.open(library.file(book), book).use { doc ->
+        check(doc is Epub && doc.hasVerticalScreenText)
+        quotes.map { quote ->
+            val point = checkNotNull(CloudReadingAnchor.Chapter(0, 1, quote).resolve(doc))
+            check(library.toggleBookmark(book.id, point.page, point.sourceOffset, 0))
+            val mark = library.marks(book.id).single { it.page == point.page && it.sourceOffset == point.sourceOffset }
+            check(library.renameBookmark(book.id, mark, "港・" + quote.last()))
+            point
+        }
+    }
+    check(points[0] != points[1])
+    library.setPosition(book.id, points[1].page, points[1].sourceOffset, reopened = true)
+    val sent = sync.synchronize(session)
+    check(sent.sent == 4 && sent.pending == 0 && sent.rejected == 0 && sent.unavailable == 0) { sent }
+    sync.upload(session, id)
+    val deadline = SystemClock.elapsedRealtime() + 120_000
+    while (true) {
+        val row = sync.shelf(session).single { it.book.id == id }
+        if (row.bookmarks.any { it.label == "帰港・甲" }) {
+            check(row.bookmarks.map { it.label } == listOf("帰港・甲", "港・乙"))
+            check(row.bookmarks.map { (it.anchor as CloudReadingAnchor.Chapter).context } == quotes)
+            check((row.position as CloudReadingAnchor.Chapter).context == quotes.first())
+            break
+        }
+        check(SystemClock.elapsedRealtime() < deadline) { "iOS did not return the first EPUB passage" }
+        SystemClock.sleep(1000)
+    }
+    val received = sync.synchronize(session)
+    check(received.sent == 0 && received.pending == 0 && received.rejected == 0 && received.unavailable == 0 &&
+        received.conflicts.isEmpty() && received.bookmarkReviews.isEmpty()) { received }
+    val changed = sync.localShelfBook(session, id)
+    check(changed.page == points[0].page && changed.sourceOffset == points[0].sourceOffset)
+    val marks = library.marks(book.id)
+    check(marks.size == 2)
+    points.forEachIndexed { index, point ->
+        val mark = marks.single { it.page == point.page && it.sourceOffset == point.sourceOffset }
+        check(mark.bookmarked && mark.bookmarkLabel == if (index == 0) "帰港・甲" else "港・乙")
+    }
+    sync.removeOriginal(session, sync.originals(session).single { it.id == id })
+    check(!sync.originals(session).single { it.id == id }.original)
+    check(library.file(changed).readBytes().contentEquals(bytes))
 }

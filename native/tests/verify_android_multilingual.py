@@ -2764,6 +2764,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                         raise RuntimeError("Missing Android reverse relay result")
                     if "PASS: Android downloaded the Big5 original, sent progress and retained its local copy" not in output:
                         raise RuntimeError("Missing Android Big5 original relay result")
+                    if "PASS: Android sent the vertical EPUB and received the first of two near-identical passages" not in output:
+                        raise RuntimeError("Missing Android vertical EPUB relay result")
                 finally:
                     subprocess.run([*adb, "reverse", "--remove", port], timeout=10, check=False)
                 return
@@ -3750,7 +3752,7 @@ def main():
         study_assets = None
         if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
                 or args.reader_bookmark_controls_only or args.large_page_note_only or args.home_resume_cards_only or args.reader_find_continuity_only
-                or args.cloud_account_switch_only or args.saved_excerpt_copy_only
+                or args.cloud_account_switch_only or args.cloud_bookmark_relay or args.saved_excerpt_copy_only
                 or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.epub_footnote_styles_only
                 or args.pdf_outline_position_only
                 or args.authored_epub_direction_only or args.epub_illustration_viewer_only

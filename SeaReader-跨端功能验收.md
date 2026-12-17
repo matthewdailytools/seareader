@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 上传竖排 EPUB，iPhone 接回两条相近书签
+
+运行 `python3 -B native/tests/verify_mobile_bookmark_relay.py --apk release/android/964e3e687f53-39c40a9ad1f7/SeaReader-Android-unsigned.apk`，补齐 Android 接力测试包缺失的竖排样书后整轮退出 0。Pixel 6（API 35，临时签名候选 APK）与 iPhone 16 Pro（iOS 18.1 XCTest）使用模拟 WorkOS 身份和两个独立设备会话，走本地 HTTPS Worker、临时 D1 与 R2。测试连接只在接力模式将 Android 指定来源的 PUT 和 DELETE 一同映射至回环服务。UTF-8 书签冲突、私人笔记及 Big5 原件往返均再次通过。
+
+- Android 解析日文竖排 EPUB，取两段各 240 个 UTF-16 码元的引文。两段都含跨第 96、97 个码元的 🐋，仅末字「甲」「乙」不同。创建两条书签、定位到乙，核对 4 条写入后上传原件。
+- iPhone 从云端书架下载，原件逐字节相同，首章为从右向左排列的竖排文本。两条书签分别命中偏移 629 和 870，进度为 870。将「港・甲」改为「帰港・甲」，进度移到 629 后同步。
+- Android 核对两条完整引文、名称与本机位置，接收时 0 回写、0 冲突。移除云端原书后本机原件不变，iPhone 核对乙的书签标识、重开书库的两条书签、进度和原件。两端专用断言及 `MOBILE_BOOKMARK_RELAY_PASS` 通过。此项覆盖解析与同步，竖排画面另由阅读器用例验收。
+
 ## 2026-12-17 iPhone 与 Android 接力同步 Big5 原书、位置和多语言书签
 
 运行 `python3 -B native/tests/verify_mobile_bookmark_relay.py --apk release/android/964e3e687f53-39c40a9ad1f7/SeaReader-Android-unsigned.apk`，退出 0。iPhone 16 Pro（iOS 18.1 XCTest）与 Pixel 6（API 35，临时签名 Release APK）通过本地 HTTPS Worker、临时 D1 和 R2 交换实际数据。模拟 WorkOS 身份，经原生授权和兑换流程签发同一账号的两个不同设备会话。未连接生产服务。

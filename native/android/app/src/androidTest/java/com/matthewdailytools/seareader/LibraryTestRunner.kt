@@ -296,7 +296,7 @@ class LibraryTestRunner : Instrumentation() {
                             "OFF", layout, prepare = { library, book -> library.setReadingLayout(book.id, layout) },
                             verify = verify)
                     }
-                    "cloud-bookmark-relay" -> verifyBookmarkRelay(targetContext,
+                    "cloud-bookmark-relay" -> verifyBookmarkRelay(targetContext, context.assets,
                         context.assets.open("bookmark-relay.json").bufferedReader().use { JSONObject(it.readText()) })
                     "cloud-account-switch" -> listOf(
                         verifyOfflineBookmarkReplacement(targetContext),

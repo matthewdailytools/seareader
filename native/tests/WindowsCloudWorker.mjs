@@ -80,7 +80,8 @@ async function respond(request) {
   // Android pins its API origin. Only the isolated relay maps that header
   // to the loopback server, matching the URL mapped by the test connection.
   if (process.argv[6] === "--mobile-relay" && request.headers["x-relay-client"] === "android" &&
-      request.method === "POST" && request.headers.origin === "https://seareader-staging.onlinefreetools.org") {
+      ["POST", "PUT", "DELETE"].includes(request.method) &&
+      request.headers.origin === "https://seareader-staging.onlinefreetools.org") {
     request.headers.origin = origin;
   }
   const params = { method: request.method, headers: request.headers, redirect: "manual" };

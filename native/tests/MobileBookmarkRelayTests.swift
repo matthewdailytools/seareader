@@ -102,6 +102,83 @@ final class MobileBookmarkRelayTests: XCTestCase {
 
         // No bookmark on the second book until Android has consumed the deletion above.
         try await exchangeOriginal(library, sync: sync, client: client, account: identity)
+        try await receiveVerticalBook(library, sync: sync, client: client, account: identity)
+    }
+
+    private struct VerticalFixture: Decodable {
+        let bookID, bookmarkID: String
+        let anchor: SeaReaderCloudAnchor
+    }
+
+    private func receiveVerticalBook(_ library: MobileLibrary, sync: MobileCloudSync,
+                                     client: SeaReaderCloudClient, account: SeaReaderCloudIdentity) async throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let fixture = try JSONDecoder().decode(VerticalFixture.self,
+            from: Data(contentsOf: fixtures.appendingPathComponent("cloud-vertical.json")))
+        guard case let .epub(0, _, context) = fixture.anchor else { return XCTFail("Expected a vertical book") }
+        let second = try XCTUnwrap(context)
+        let quotes = [String(second.dropLast()) + "甲", second]
+        XCTAssertEqual(second.utf16.count, 240)
+        let id = fixture.bookID
+        let deadline = ContinuousClock.now + .seconds(120)
+        while true {
+            let state = try await client.snapshot()
+            if state.books.contains(where: { $0.id == id && $0.hasOriginal }) {
+                let marks = state.bookmarks.filter { $0.bookId == id }
+                XCTAssertEqual(marks.count, 2)
+                XCTAssertEqual(marks.first { $0.id == fixture.bookmarkID }?.label, "港・乙")
+                break
+            }
+            guard ContinuousClock.now < deadline else { throw RelayTimeout.waitingForPeer }
+            try await Task.sleep(for: .seconds(1))
+        }
+
+        await sync.refreshShelf()
+        let remote = try XCTUnwrap(sync.shelf.first { $0.id == id })
+        XCTAssertNil(sync.localBook(for: remote))
+        await sync.download(remote, accountID: account.accountId)
+        XCTAssertEqual(sync.message, .originalDownloaded)
+        let book = try XCTUnwrap(sync.localBook(for: remote))
+        let file = library.url(for: book)
+        let bytes = try Data(contentsOf: fixtures.appendingPathComponent("cloud-vertical.epub"))
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        let document = try DocumentLoader.load(url: file)
+        let chapter = try XCTUnwrap(document.chapters.first)
+        XCTAssertEqual(chapter.writingMode, .verticalRightToLeft)
+        let offsets = quotes.map { (chapter.text as NSString).range(of: $0, options: .literal).location }
+        XCTAssertLessThan(offsets[0], offsets[1])
+        XCTAssertLessThan(offsets[1], chapter.text.utf16.count)
+        let marks = (book.marks ?? []).sorted { $0.offset < $1.offset }
+        XCTAssertEqual(marks.map(\.offset), offsets)
+        XCTAssertEqual(marks.map(\.cloudLabel), ["港・甲", "港・乙"])
+        XCTAssertEqual(book.sourcePosition, ReadingPosition(offset: offsets[1]))
+        let destination = ReadingPosition(offset: offsets[0])
+        let mark = try XCTUnwrap(marks.first)
+        _ = try library.editPageMark(bookID: book.id, at: destination, expected: mark, edit: .name("帰港・甲"))
+        library.update(book.id) {
+            $0.opened = Date()
+            $0.sourcePosition = destination
+        }
+        await sync.synchronize()
+        XCTAssertEqual(sync.message, .complete)
+        let end = ContinuousClock.now + .seconds(120)
+        while true {
+            let state = try await client.snapshot()
+            if state.books.contains(where: { $0.id == id && !$0.hasOriginal }) {
+                let rows = state.bookmarks.filter { $0.bookId == id }
+                XCTAssertEqual(rows.count, 2)
+                XCTAssertEqual(rows.first { $0.id == fixture.bookmarkID }?.label, "港・乙")
+                break
+            }
+            guard ContinuousClock.now < end else { throw RelayTimeout.waitingForPeer }
+            try await Task.sleep(for: .seconds(1))
+        }
+        let reopened = MobileLibrary(directory: library.directory)
+        let stored = try XCTUnwrap(reopened.books.first { $0.cloudID == id })
+        XCTAssertEqual(stored.sourcePosition, destination)
+        XCTAssertEqual(try Data(contentsOf: reopened.url(for: stored)), bytes)
+        XCTAssertEqual(stored.marks?.sorted { $0.offset < $1.offset }.map(\.cloudLabel), ["帰港・甲", "港・乙"])
+        print("APPLE_RELAY_VERTICAL_PASS offsets=\(offsets)")
     }
 
     private func exchangeOriginal(_ library: MobileLibrary, sync: MobileCloudSync,
