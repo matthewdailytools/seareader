@@ -3667,14 +3667,19 @@ final class MultilingualReadingTests: XCTestCase {
             return status()
         }
         func waitForMarker(_ marker: String, textViewOnly: Bool = false) {
-            let match = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker)
-            let texts = app.descendants(matching: .any).matching(match)
             let visible = NSPredicate { _, _ in
-                let window = app.windows.firstMatch.frame
-                return texts.allElementsBoundByIndex.contains {
-                    ($0.elementType == .textView || (!textViewOnly && $0.elementType == .staticText)) &&
-                        !$0.frame.isEmpty && window.intersects($0.frame)
+                // WebKit can replace its accessibility tree between a query and a frame read.
+                // Match text and geometry from the same window snapshot on each poll.
+                guard let window = try? app.windows.firstMatch.snapshot() else { return false }
+                func containsMarker(_ node: XCUIElementSnapshot) -> Bool {
+                    if node.elementType == .textView || (!textViewOnly && node.elementType == .staticText),
+                       !node.frame.intersection(window.frame).isEmpty,
+                       node.label.contains(marker) || (node.value as? String)?.contains(marker) == true {
+                        return true
+                    }
+                    return node.children.contains(where: containsMarker)
                 }
+                return containsMarker(window)
             }
             let expectation = XCTNSPredicateExpectation(predicate: visible, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 15), .completed,
@@ -3875,11 +3880,11 @@ final class MultilingualReadingTests: XCTestCase {
                         tap(app.buttons["完成"].firstMatch)
                         try jump(to: XCTUnwrap(totalPages(opening)))
                     }
-                    waitForMarker(sample.last)
                     let ending = waitForStatus {
                         $0.contains(sample.headings[1]) &&
                         $0.range(of: #"第 (?:[0-9]+[–-])?([0-9]+) 页，共 \1 页"#, options: .regularExpression) != nil
                     }
+                    waitForMarker(sample.last)
                     if updatePhase == "AFTER" {
                         openSavedMarks()
                         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
