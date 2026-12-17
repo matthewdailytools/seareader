@@ -341,6 +341,7 @@ final class MobileCloudSync: ObservableObject {
     @Published private(set) var bookmarkReviews: [BookmarkReview] = []
     @Published private(set) var unavailable: [String] = []
     @Published private(set) var devices: [SeaReaderCloudDevice]?
+    @Published private var originalChecks: [String: OriginalCheck] = [:]
 
     private let library: MobileLibrary
     private let client: SeaReaderCloudClient
@@ -513,13 +514,59 @@ final class MobileCloudSync: ObservableObject {
         }
     }
 
+    private struct OriginalCheck {
+        let account: String
+        let stamp: MobileExchange.OriginalSnapshot
+        let matches: Bool
+    }
+
+    private func verify(_ book: MobileBook, account: String) async -> Bool {
+        guard identity?.accountId == account, ownership.contains(book, account: account) else { return false }
+        guard let stamp = MobileExchange.OriginalSnapshot(book, in: library.directory) else { return false }
+        if let cached = originalChecks[book.id], cached.account == account, cached.stamp == stamp {
+            return cached.matches
+        }
+        let url = library.url(for: book)
+        let id = book.id
+        let matches = await Task.detached(priority: .utility) {
+            (try? MobileLibrary.originalMatches(url, id: id)) ?? false
+        }.value
+        if Task.isCancelled { return false }
+        guard identity?.accountId == account,
+              let current = MobileExchange.OriginalSnapshot(book, in: library.directory),
+              current == stamp else { return false }
+        originalChecks[book.id] = .init(account: account, stamp: stamp, matches: matches)
+        return matches
+    }
+
     func localBook(for cloudBook: SeaReaderCloudBook) -> MobileBook? {
         library.books.first { isLocalOriginal($0, for: cloudBook) }
     }
 
     func isLocalOriginal(_ book: MobileBook?, for cloudBook: SeaReaderCloudBook) -> Bool {
-        guard let book, book.cloudID == cloudBook.id, let account = identity?.accountId else { return false }
-        return ownership.contains(book, account: account) && library.isOriginalAvailable(book)
+        originalCheckState(book, for: cloudBook) != false
+    }
+
+    func needsVerification(_ book: MobileBook?, for cloudBook: SeaReaderCloudBook) -> Bool {
+        originalCheckState(book, for: cloudBook) == nil
+    }
+
+    func damagedOriginal(_ book: MobileBook?, for cloudBook: SeaReaderCloudBook) -> Bool {
+        guard let book, book.cloudID == cloudBook.id, let account = identity?.accountId, ownership.contains(book, account: account), MobileExchange.OriginalSnapshot(book, in: library.directory) != nil else { return false }
+        return originalCheckState(book, for: cloudBook) == false
+    }
+
+    func verifyLocalOriginal(_ book: MobileBook, for cloudBook: SeaReaderCloudBook) async -> Bool {
+        guard book.cloudID == cloudBook.id, let account = identity?.accountId else { return false }
+        return await verify(book, account: account)
+    }
+
+    private func originalCheckState(_ book: MobileBook?, for cloudBook: SeaReaderCloudBook) -> Bool? {
+        guard let book, book.cloudID == cloudBook.id, let account = identity?.accountId,
+              ownership.contains(book, account: account),
+              let stamp = MobileExchange.OriginalSnapshot(book, in: library.directory) else { return false }
+        guard let check = originalChecks[book.id], check.account == account, check.stamp == stamp else { return nil }
+        return check.matches
     }
 
     func originalBelongsToAnotherAccount(_ book: SeaReaderCloudBook) -> Bool {
@@ -534,6 +581,12 @@ final class MobileCloudSync: ObservableObject {
             defer { refreshingShelf = false }
             let preview = MobileCloudRemote(try await client.snapshot())
             try Task.checkCancellation()
+            guard identity == account else { return }
+            for book in library.books {
+                guard let id = book.cloudID, let remote = preview.books[id] else { continue }
+                try Task.checkCancellation()
+                _ = await verifyLocalOriginal(book, for: remote)
+            }
             guard identity == account else { return }
             browsedShelf = preview
             showShelf(preview)
@@ -668,6 +721,7 @@ final class MobileCloudSync: ObservableObject {
             guard let remote = try await currentOriginal(book, ledger: ledger) else { return }
             let bytes = try await client.downloadOriginal(for: book.id)
             try Task.checkCancellation()
+            guard identity?.accountId == account, shelf.contains(book), !originalBelongsToAnotherAccount(book) else { return }
             if localBook(for: book) != nil { return }
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -726,6 +780,7 @@ final class MobileCloudSync: ObservableObject {
         identity = nil
         devices = nil
         bookmarkReviews = []
+        originalChecks = [:]
         show(nil)
         unavailable = []
     }
@@ -908,7 +963,21 @@ final class MobileCloudSync: ObservableObject {
     }
 
     private func document(for book: MobileBook) async throws -> ReaderDocument {
-        try await loadDocument(library.url(for: book), book.textEncodingOverride ?? .automatic)
+        guard let account = identity?.accountId, ownership.contains(book, account: account) else {
+            throw SeaReaderCloudError.originalMismatch
+        }
+        let snapshot = MobileExchange.OriginalSnapshot(book, in: library.directory)
+        guard await verify(book, account: account) else {
+            throw SeaReaderCloudError.originalMismatch
+        }
+        let document = try await loadDocument(library.url(for: book), book.textEncodingOverride ?? .automatic)
+        guard let current = library.books.first(where: { $0.id == book.id }),
+              current.textEncodingOverride == book.textEncodingOverride,
+              ownership.contains(current, account: account),
+              MobileExchange.OriginalSnapshot(current, in: library.directory) == snapshot else {
+            throw SeaReaderCloudError.originalMismatch
+        }
+        return document
     }
 
     private func capture(_ book: MobileBook, id: String, account: String,

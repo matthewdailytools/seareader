@@ -297,6 +297,10 @@ final class MobileCloudAccountTests: XCTestCase {
         let cancelled = try XCTUnwrap(env["SEAREADER_DOWNLOAD_CANCEL_SHA256"])
         continueAfterFailure = false
         let app = XCUIApplication()
+        // Avoid XCTAutomationSupport log fault on iOS 18.1 simulators.
+        if #unavailable(iOS 18.2) {
+            app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
+        }
         app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
         for key in ["SEAREADER_REVIEW_FIXTURE_ACCOUNT", "SEAREADER_REVIEW_FIXTURE_PORT"] {
             app.launchEnvironment[key] = try XCTUnwrap(env[key])
@@ -422,6 +426,50 @@ final class MobileCloudAccountTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 10), .completed,
                        "Expected both actions after download without scrolling: \(shelf.frame), \(read.frame), \(remove.frame)")
         print("APPLE_CLOUD_EXPANDED_PASS form=\(shelf.frame) read=\(read.frame) remove=\(remove.frame)")
+        if browsing {
+            let refresh = app.buttons["cloud-refresh-shelf"].firstMatch
+            var refreshVisible = false
+            for _ in 0..<6 {
+                if refresh.exists && refresh.isHittable && shelf.frame.contains(refresh.frame) {
+                    refreshVisible = true
+                    break
+                }
+                shelf.swipeDown(velocity: .slow)
+            }
+            XCTAssertTrue(refreshVisible, "Expected the cloud refresh control to be visible and hittable")
+            tap(refresh)
+            XCTAssertTrue(complete.waitForExistence(timeout: 15))
+            let repairDownload = download(selected)
+            var repairDownloadVisible = false
+            for _ in 0..<6 {
+                if repairDownload.exists && repairDownload.isHittable {
+                    repairDownloadVisible = true
+                    break
+                }
+                shelf.swipeUp(velocity: .slow)
+            }
+            XCTAssertTrue(repairDownloadVisible, "Expected the selected download action to be visible and hittable")
+            XCTAssertFalse(read.exists)
+            XCTAssertFalse(remove.exists)
+            XCTAssertFalse(upload.exists)
+            let verificationFailed = app.staticTexts[japanese ? "検証に失敗しました。再ダウンロードしても記録は保持されます。" : "Verification failed. Re-downloading will keep your records."].firstMatch
+            XCTAssertTrue(verificationFailed.waitForExistence(timeout: 10))
+            tap(repairDownload)
+            XCTAssertTrue(confirmation.waitForExistence(timeout: 10))
+            tap(confirmation.buttons[japanese ? "キャンセル" : "Cancel"].firstMatch)
+            XCTAssertTrue(confirmation.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(repairDownload.exists && repairDownload.isEnabled)
+            tap(repairDownload)
+            XCTAssertTrue(confirmation.waitForExistence(timeout: 10))
+            tap(confirmation.buttons[japanese ? "ダウンロードする" : "Confirm Download"].firstMatch)
+            XCTAssertTrue(repairDownload.waitForNonExistence(timeout: 20))
+            let repaired = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                read.exists && remove.exists && read.isHittable && remove.isHittable
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [repaired], timeout: 10), .completed)
+            XCTAssertFalse(repairDownload.exists)
+            print("APPLE_CLOUD_REPAIR_PASS")
+        }
         for cancel in [true, false] {
             tap(remove)
             XCTAssertTrue(warning.waitForExistence(timeout: 10))

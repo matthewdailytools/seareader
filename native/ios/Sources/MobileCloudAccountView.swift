@@ -244,10 +244,10 @@ struct MobileCloudAccountView: View {
                         guard let id = downloadedBookID else { return }
                         await Task.yield()
                         guard !Task.isCancelled, downloadedBookID == id else { return }
-                        downloadedBookID = nil
                         if let book = cloud.shelf.first(where: { $0.id == id }), cloud.localBook(for: book) != nil {
                             scroll.scrollTo(id, anchor: .center)
                         }
+                        downloadedBookID = nil
                     }
             }
             if let feedback = shelfFeedback {
@@ -298,7 +298,11 @@ struct MobileCloudAccountView: View {
                         Task {
                             await cloud.download(book, accountID: account.accountId)
                             guard cloud.identity == account, cloud.shelf.contains(book),
-                                  cloud.localBook(for: book) != nil else { return }
+                                  let local = cloud.localBook(for: book),
+                                  await cloud.verifyLocalOriginal(local, for: book),
+                                  cloud.identity == account, cloud.shelf.contains(book),
+                                  let current = cloud.localBook(for: book),
+                                  !cloud.needsVerification(current, for: book) else { return }
                             downloadedBookID = book.id
                         }
                     }, secondaryButton: .cancel(Text("取消")))
@@ -479,15 +483,32 @@ struct MobileCloudAccountView: View {
                         .accessibilityLabel(label + Text(verbatim: " · " + title))
                         .accessibilityIdentifier("cloud-bookmarks-\(book.sha256)")
                     }
+                    if cloud.damagedOriginal(localBooks[book.sha256], for: book) {
+                        if book.hasOriginal {
+                            Text("校验失败，重新下载会保留记录。", tableName: "MobileCloud")
+                        } else {
+                            Text("原书校验失败。", tableName: "MobileCloud")
+                        }
+                    }
                     if cloud.originalBelongsToAnotherAccount(book) {
                         Text(MobileCloudSync.Message.originalOtherAccount.title)
                             .foregroundStyle(.secondary)
+                    } else if cloud.needsVerification(localBooks[book.sha256], for: book), let local = localBooks[book.sha256] {
+                        ProgressView()
+                            .task {
+                                _ = await cloud.verifyLocalOriginal(local, for: book)
+                            }
                     } else if cloud.isLocalOriginal(localBooks[book.sha256], for: book) {
                         if let account = cloud.identity {
                             Button {
                                 guard !cloud.busy, cloud.identity == account, cloud.shelf.contains(book),
                                       let local = cloud.localBook(for: book) else { return }
-                                openBook(local)
+                                Task {
+                                    guard await cloud.verifyLocalOriginal(local, for: book),
+                                          !cloud.busy, cloud.identity == account, cloud.shelf.contains(book),
+                                          let verified = cloud.localBook(for: book) else { return }
+                                    openBook(verified)
+                                }
                             } label: {
                                 Label("打开书籍", systemImage: "book")
                                     .frame(minHeight: 44)

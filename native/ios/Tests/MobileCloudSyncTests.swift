@@ -363,6 +363,24 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(restored.sourcePosition, ReadingPosition(offset: 5))
         XCTAssertEqual(restored.marks?.map(\.id), [bookmark.id])
         XCTAssertEqual(try Data(contentsOf: library.url(for: restored)), bytes)
+        let url = library.url(for: restored)
+        try Data(repeating: 65, count: bytes.count).write(to: url)
+        XCTAssertTrue(mobile.needsVerification(restored, for: original))
+        await mobile.refreshShelf()
+        XCTAssertFalse(mobile.needsVerification(restored, for: original))
+        XCTAssertTrue(mobile.damagedOriginal(restored, for: original))
+        XCTAssertFalse(mobile.damagedOriginal(nil, for: original))
+        XCTAssertNil(mobile.localBook(for: original))
+        XCTAssertFalse(mobile.isLocalOriginal(restored, for: original))
+        await mobile.download(original, accountID: firstAccount.accountId)
+        XCTAssertEqual(mobile.message, .originalDownloaded)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        XCTAssertEqual(library.books.map(\.id), [downloaded.id])
+        let repairedBook = try XCTUnwrap(mobile.localBook(for: original))
+        XCTAssertFalse(mobile.damagedOriginal(repairedBook, for: original))
+        XCTAssertEqual(repairedBook.imported, downloaded.imported)
+        XCTAssertEqual(repairedBook.sourcePosition, restored.sourcePosition)
+        XCTAssertEqual(repairedBook.marks, restored.marks)
         let repaired = await relay.snapshot
         XCTAssertTrue(repaired.progress.isEmpty)
         XCTAssertTrue(repaired.bookmarks.isEmpty)
@@ -387,7 +405,7 @@ final class MobileCloudSyncTests: XCTestCase {
         await mobile.download(sharedDigest, accountID: try XCTUnwrap(mobile.identity?.accountId))
         XCTAssertEqual(mobile.message, .originalOtherAccount)
         let downloadRequests = await relay.originalDownloads
-        XCTAssertEqual(downloadRequests, 2)
+        XCTAssertEqual(downloadRequests, 3)
         XCTAssertEqual(try Data(contentsOf: library.url(for: downloaded)), bytes)
     }
 

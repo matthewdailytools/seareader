@@ -144,6 +144,23 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
                 data = identity
             elif url.path == "/api/v1/sync/snapshot":
                 first = not any(route == url.path for _, route, _ in requests)
+                if browse and sum(route == url.path for _, route, _ in requests) == 2:
+                    shelf = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+                    try:
+                        books_on_disk = json.loads((shelf / "library.json").read_text())["books"]
+                        if len(books_on_disk) != 1:
+                            raise ValueError
+                        book = books_on_disk[0]
+                        filename = book["filename"]
+                        target = shelf / filename
+                        if (book["id"] != selected or not isinstance(filename, str) or not filename or Path(filename).name != filename
+                                or target.is_symlink() or not target.is_file() or target.read_bytes() != original):
+                            raise ValueError
+                        corrupted = bytes([original[0] ^ 1]) + original[1:]
+                        target.write_bytes(corrupted)
+                    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+                        self.send_error(500)
+                        return
                 data = (dict(books=[], progress=[], conflicts=[], bookmarks=[], cursor=0) if browse and first else
                         dict(books=books, progress=[position], conflicts=[], bookmarks=marks, cursor=1))
             elif url.path == "/api/v1/sync/pull" and parse_qs(url.query).get("cursor") == ["1"]:
@@ -196,6 +213,9 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
     expected = [("GET", route, 200) for route in ("/api/v1/me", "/api/v1/sync/snapshot", "/api/v1/sync/pull", path)]
     if browse:
         expected.insert(1, ("GET", "/api/v1/sync/snapshot", 200))
+        expected.extend([("GET", "/api/v1/sync/snapshot", 200), ("GET", "/api/v1/sync/pull", 200), ("GET", path, 200)])
+        if "APPLE_CLOUD_REPAIR_PASS" not in log.read_text():
+            raise RuntimeError(f"{key} did not repair the original download")
         if "APPLE_CLOUD_BROWSE_FIRST" not in log.read_text():
             raise RuntimeError(f"{key} did not browse before syncing")
         if "APPLE_CLOUD_UPLOAD_RETRY_PASS" not in log.read_text():

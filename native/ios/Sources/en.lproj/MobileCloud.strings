@@ -21,6 +21,7 @@
 "无法打开系统浏览器。" = "The system browser could not be opened.";
 "原书超过 25 MB，无法上传。" = "The original file exceeds the 25 MB upload limit.";
 "原书校验失败。" = "The original file could not be verified.";
+"校验失败，重新下载会保留记录。" = "Verification failed. Re-downloading will keep your records.";
 "无法保存同步状态，请检查书库和磁盘空间。" = "Could not save sync state. Check your library and available storage.";
 "无法访问系统钥匙串中的登录凭据，请稍后重试。" = "Could not access your sign-in credentials in Keychain. Try again later.";
 "立即同步" = "Sync Now";
