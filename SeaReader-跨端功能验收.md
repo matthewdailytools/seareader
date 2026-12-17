@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 新候选包的账户切换与同步回归
+
+运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk release/android/3e076eecd56b-3f8872f6cb73/SeaReader-Android-unsigned.apk`。Android 15 手机与 Android 14 平板各输出 18 条 PASS，两次原生测试正常结束。覆盖 SQLite v30 迁移、账号 A → B → A 隔离、从云端书架打开本地版本与离线返回、同名版本区分、原书删除与重新上传、上传配额失败重试、单本传输、进度及书签冲突选择和过期确认。重建的书签使用新标识，旧离线编辑仍须确认。
+
+两台模拟器均通过 Big5、UTF-16 代理对及竖排 EPUB 位置和书签检查，竖排样本核对第 0 页、偏移 870。另验固定版 EPUB 物理页和书签上传、同页视口保留及 SQLite 冷读。此轮运行原生应用及隔离测试数据，未向线上提交身份或传输用户书籍。[四端真实授权与同步](#workos-public-all-four-native)另有内测版本和环境记录。
+
 ## 2026-12-17 Android 系列最后一卷移除后返回总览（LIB-02）
 
 用 `57dcb5d1` 对应的 Release APK `3e076eecd56b-3f8872f6cb73` 重跑 `--device both --series-overview-viewport-only`。在隔离书库中将总览滚到第 11 个系列，从第 13 个系列内搜索 `Volume`，直接从临时数据库移除其唯一书目，再重建 Activity。Android 15 手机和 Android 14 平板均回到筛选后的 47 个系列，首行第 11 个系列、顶部 −11 px，前两行内容与坐标不变，第三行由第 13 个变为第 14 个。此项模拟书目在窗口重建前消失，未操作用户书库。第 16 个系列内的卷册返回与第 18 个系列的跨卷导航也再次通过。
