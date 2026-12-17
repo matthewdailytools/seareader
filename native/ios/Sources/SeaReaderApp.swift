@@ -4607,12 +4607,7 @@ struct MobileReader: View {
                     .task(id: findRequest) { [request = findRequest] in
                         await searchBook(request)
                     }
-                    .task(id: selectedFindResult) { [target = selectedFindResult] in
-                        guard let target else { return }
-                        await Task.yield()
-                        guard !Task.isCancelled, selectedFindResult == target else { return }
-                        scroll.scrollTo(target, anchor: .center)
-                    }
+                    .modifier(FindViewportRestoration(target: selectedFindResult, scroll: scroll))
             }
         } else {
             list
@@ -7808,6 +7803,34 @@ struct NativeComicPage: UIViewRepresentable {
             let insets = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical, right: horizontal)
             if contentInset != insets { contentInset = insets }
         }
+    }
+}
+
+private struct FindViewportRestoration: ViewModifier {
+    let target: String?
+    let scroll: ScrollViewProxy
+    @State private var pending: String?
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: target) {
+                pending = target
+                guard let target else { return }
+                await Task.yield()
+                guard !Task.isCancelled, pending == target else { return }
+                scroll.scrollTo(target, anchor: .center)
+                // List estimates offscreen row heights while the sheet opens.
+                // End corrections even on systems where List omits drag phases.
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                pending = nil
+            }
+            .onScrollGeometryChange(for: CGSize.self) { $0.contentSize } action: { _, _ in
+                guard let pending, pending == target else { return }
+                scroll.scrollTo(pending, anchor: .center)
+            }
+            .onScrollPhaseChange { _, phase in
+                if phase == .tracking || phase == .interacting { pending = nil }
+            }
     }
 }
 

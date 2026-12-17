@@ -1586,6 +1586,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                 raise RuntimeError(f"{label} changed the fixed EPUB or persisted a temporary search highlight")
         return
     if mode == "pdf-find-step":
+        if "APPLE_MULTILINGUAL_PDF_RESELECT_PASS 251 251 252" not in output:
+            raise RuntimeError(f"{label} lost the PDF forward branch after reselecting the visible result")
         if "APPLE_MULTILINGUAL_PDF_FORWARD_PASS" not in output:
             raise RuntimeError(f"{label} did not restore the PDF selection on forward navigation")
         completed = re.findall(r"^APPLE_MULTILINGUAL_PDF_FIND_STEP_PASS (\S+)$", output, re.MULTILINE)
