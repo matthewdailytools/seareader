@@ -304,6 +304,7 @@ class LibraryTestRunner : Instrumentation() {
                         verifyBookmarkLabelMerge(targetContext),
                         verifyMultilingualCloudAnchors(targetContext, context.assets),
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
+                        verifyCloudShelfRecreation(targetContext, ::exerciseCloudShelfRecreation),
                         verifyCloudShelfReader(targetContext, ::exerciseCloudShelfReader),
                         verifyCloudShelfTransfers(targetContext, ::exerciseCloudShelfTransfers),
                         verifyScopedOriginalTransfers(targetContext, ::exerciseSingleOriginalTransfer, ::exerciseRemoteShelf),
@@ -2487,6 +2488,81 @@ class LibraryTestRunner : Instrumentation() {
             val matches = arrayListOf<View>()
             view.findViewsWithText(matches, badge, View.FIND_VIEWS_WITH_TEXT)
             matches.firstOrNull { it is TextView && it.text == badge && it.isShown && it.getGlobalVisibleRect(Rect()) }
+        }
+    }
+
+    private fun exerciseCloudShelfRecreation(api: CloudApiClient, title: String, changeAccount: () -> Unit) {
+        var activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
+            .setAction("test.transfer.SHELF").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val library = MainActivity::class.java.getDeclaredField("library").apply { isAccessible = true }
+        val panel = CloudAccountPanel(activity, library.get(activity) as Library, api, openBook = activity::openFromCloud) {
+            error("Returning must not trigger a cloud transfer")
+        }
+        val dialog = CloudAccountPanel::class.java.getDeclaredField("accountDialog").apply { isAccessible = true }
+        fun rows(owner: CloudAccountPanel) = (dialog.get(owner) as android.app.AlertDialog).listView
+        val account = MainActivity::class.java.getDeclaredField("cloudAccountPanel").apply { isAccessible = true }
+        fun returnedPanel() = account.get(activity) as Lazy<*>
+        fun waitForBook() {
+            waitForReaderView(activity, "chapter 2 of $title", attempts = 200) { view ->
+                (view as? TextView)?.takeIf {
+                    activity.hasWindowFocus() && it.isTextSelectable && "Recreated harbor signal." in it.text
+                }
+            }
+        }
+        try {
+            runOnMainSync(panel::show)
+            waitForAccessibilityNode("owner@example.test") { it.isVisibleToUser }
+            clickAccessibilityNode(activity.getString(R.string.cloud_shelf))
+            waitForAccessibilityNode("Harbor return 01") { it.isVisibleToUser }
+            runOnMainSync { rows(panel).setSelectionFromTop(10, -11) }
+            waitForIdleSync()
+            val action = activity.getString(R.string.open_downloaded_book) + " · TXT · " + title
+            fun read() = waitForAccessibilityNode(action) { it.isVisibleToUser && it.isClickable }
+            read()
+            var firstTop = 0
+            runOnMainSync {
+                val list = rows(panel)
+                check(list.firstVisiblePosition == 10)
+                firstTop = list.getChildAt(0).top
+            }
+            val initialLandscape = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            repeat(3) { attempt ->
+                check(read().performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitForBook()
+                // The injected first panel is outside the Activity's lifetime management.
+                if (attempt == 0) runOnMainSync(panel::close)
+                activity = when (attempt) {
+                    0 -> recreateReader(activity)
+                    1 -> rotateReader(activity, !initialLandscape)
+                    else -> rotateReader(activity, initialLandscape)
+                } as MainActivity
+                waitForBook()
+                if (attempt == 2) changeAccount()
+                sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                if (attempt != 2) read()
+                if (attempt == 0) {
+                    runOnMainSync {
+                        val list = rows(returnedPanel().value as CloudAccountPanel)
+                        check(list.firstVisiblePosition == 10 && list.getChildAt(0).top == firstTop) {
+                            "Cloud return expected row 11 at $firstTop, got index ${list.firstVisiblePosition} at ${list.getChildAt(0)?.top}"
+                        }
+                        // Put the open action near the bottom before changing the window height.
+                        list.setSelectionFromTop(10, list.height - list.getChildAt(0).height - list.paddingBottom)
+                    }
+                    waitForIdleSync()
+                    runOnMainSync { check(rows(returnedPanel().value as CloudAccountPanel).firstVisiblePosition < 10) }
+                }
+            }
+            val parent = CloudAccountPanel::class.java.getDeclaredField("dialog").apply { isAccessible = true }
+            waitForReaderView(activity, "changed session closed the restored account panel") { view ->
+                val owner = returnedPanel()
+                view.takeIf { owner.isInitialized() && parent.get(owner.value) == null && activity.hasWindowFocus() }
+            }
+            expectResumeCard(activity, title, opened = true)
+            check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText("owner@example.test").isEmpty())
+        } finally {
+            runOnMainSync { panel.close(); activity.finish() }
+            waitForIdleSync()
         }
     }
 

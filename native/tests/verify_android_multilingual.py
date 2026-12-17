@@ -2777,6 +2777,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     raise RuntimeError(f"{key} did not verify legacy text encoding and vertical EPUB cloud positions")
                 if "PASS: Android download confirmation, same-title editions, cancel, sign-out and account switch" not in output:
                     raise RuntimeError(f"{key} did not verify account-bound original downloads")
+                if "PASS: cloud shelf restored row 11 after recreation and rotation offline, then discarded the old session" not in output:
+                    raise RuntimeError(f"{key} did not restore the cloud shelf safely after Activity recreation")
                 if "PASS: Android cloud shelf opened the local edition twice" not in output:
                     raise RuntimeError(f"{key} did not verify opening the local edition from its cloud shelf")
                 if "PASS: Android shelf row download, remove, reupload, cancellation, foreign edition and stale confirmation" not in output:

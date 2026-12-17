@@ -383,7 +383,8 @@ class MainActivity : Activity() {
     }
 
     private data class CatalogNavigation(val current: CatalogPage, val parents: List<CatalogPage>)
-    private class RetainedNavigation(val catalog: CatalogNavigation?, var find: RetainedReaderFind?, var note: ReaderNoteDraft?)
+    private class RetainedNavigation(val catalog: CatalogNavigation?, var find: RetainedReaderFind?,
+                                     var note: ReaderNoteDraft?, var cloudShelf: CloudShelfReturn?)
 
     private data class CatalogCheckpoint(
         val address: String,
@@ -602,6 +603,8 @@ class MainActivity : Activity() {
         navigation?.find = null
         val readerNote = navigation?.note
         navigation?.note = null
+        val cloudShelf = navigation?.cloudShelf
+        navigation?.cloudShelf = null
         query = state?.getString("shelfQuery").orEmpty()
         favorites = state?.getBoolean("shelfFavorites") == true
         seriesMode = state?.getBoolean("seriesMode") == true
@@ -718,6 +721,7 @@ class MainActivity : Activity() {
         val continuousViewport = state?.getString("continuousViewport")?.let { restoreOriginCheckpoint(JSONObject(it)) }
             ?: checkpoint?.optJSONObject("continuousViewport")?.let(::restoreOriginCheckpoint)
         if (book != null) {
+            cloudShelfReturn = cloudShelf?.takeIf { it.bookId == "${book.format.lowercase()}:${book.id}" }
             openReader(book.title, book, viewport, restoredTools, restoredFixedViewport = fixedViewport,
                 restoredPdfMatch = pdfMatch, restoredTextMatch = textMatch, restoredContinuousFraction = continuousFraction,
                 restoredContinuousViewport = continuousViewport, restoredFind = savedFind,
@@ -818,7 +822,7 @@ class MainActivity : Activity() {
     @Deprecated("Used by Activity to retain navigation across configuration changes")
     override fun onRetainNonConfigurationInstance(): Any? =
         RetainedNavigation(catalogPage?.let { CatalogNavigation(it, catalogBack.toList()) }, retainReaderFind() ?: readerOpenRequest?.find,
-            noteEditor?.snapshot() ?: readerOpenRequest?.note)
+            noteEditor?.snapshot() ?: readerOpenRequest?.note, cloudShelfReturn)
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         val nightModeChanged = (readerUiMode and Configuration.UI_MODE_NIGHT_MASK) !=
@@ -4052,11 +4056,13 @@ class MainActivity : Activity() {
         open(book)
     }
 
-    // A reader entered through the account panel returns there within this Activity only.
+    // Live dialogs stay in their Activity. Only the shelf snapshot survives recreation.
     private var cloudReadingReturn: ((Boolean) -> Unit)? = null
+    private var cloudShelfReturn: CloudShelfReturn? = null
 
-    internal fun openFromCloud(book: Book, onReturn: (Boolean) -> Unit): Boolean {
+    internal fun openFromCloud(book: Book, shelf: CloudShelfReturn, onReturn: (Boolean) -> Unit): Boolean {
         if (opening || document != null || isFinishing || isDestroyed) return false
+        cloudShelfReturn = shelf
         cloudReadingReturn = onReturn
         open(book)
         return true
@@ -4064,8 +4070,11 @@ class MainActivity : Activity() {
 
     private fun finishCloudReading(resumeShelf: Boolean = true) {
         val action = cloudReadingReturn
+        val snapshot = cloudShelfReturn
         cloudReadingReturn = null
-        action?.invoke(resumeShelf)
+        cloudShelfReturn = null
+        if (action != null) action(resumeShelf)
+        else if (resumeShelf && snapshot != null) cloudAccountPanel.value.show(snapshot)
     }
 
     private fun open(book: Book, restoreResumeFocus: ResumeFocus? = null) {

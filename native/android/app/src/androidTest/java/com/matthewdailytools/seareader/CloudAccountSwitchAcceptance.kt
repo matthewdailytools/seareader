@@ -634,6 +634,39 @@ internal enum class CloudTransferCase { REMOVE, CANCEL_REMOVE, REMOVE_SESSION_CH
 internal data class CloudTransferStep(val title: String, val scenario: CloudTransferCase,
                                       val edition: String? = null, val beforeAction: () -> Unit = {})
 
+internal fun verifyCloudShelfRecreation(context: Context, read: (CloudApiClient, String, () -> Unit) -> Unit): String {
+    // Activity.recreate() reopens the application library and its Keystore session.
+    val store = CloudSessionStore(context)
+    check(store.load() == null)
+    val expires = System.currentTimeMillis() + 300_000
+    val owner = CloudSession(CloudIdentity("return-test", "phone", "owner@example.test", null), "c".repeat(64), expires)
+    val other = CloudSession(CloudIdentity("other-test", "tablet", "other@example.test", null), "d".repeat(64), expires)
+    val server = SwitchServer(owner, other)
+    val title = "Harbor return 11"
+    val first = "Chapter 1: Departure\n\n" + "Through the mist. ".repeat(480) + "\n\n"
+    val book = SwitchBook(title, first + "Chapter 2: Return\n\nRecreated harbor signal. " + UUID.randomUUID())
+    for (i in 1..24) {
+        val item = if (i == 11) book else SwitchBook("Harbor return " + i.toString().padStart(2, '0'), "edition $i")
+        server.accountA.seed(item, progress = 7, bookmarks = listOf(5))
+    }
+    Library(context).use { library ->
+        val local = library.importCloudBook(book.cloudOriginal, book.bytes.inputStream(), sha256OfCloudString("return-test"))
+        try {
+            store.save(owner)
+            library.setPosition(local.id, 0, first.length, reopened = true)
+            read(CloudApiClient(server::connect), title) { store.save(other) }
+            check(store.load()?.token == other.token)
+            check(server.accountA.requestCount == 1 && server.accountA.writes.isEmpty() && server.accountB.requestCount == 0)
+        } finally {
+            store.clear(owner)
+            store.clear(other)
+            library.writableDatabase.delete("books", "id = ?", arrayOf(local.id))
+            library.file(local).delete()
+        }
+    }
+    return "PASS: cloud shelf restored row 11 after recreation and rotation offline, then discarded the old session"
+}
+
 internal fun verifyCloudShelfReader(context: Context,
     read: (Context, Library, CloudApiClient, String, String, () -> Unit) -> Unit): String {
     val name = "cloud-reader-" + UUID.randomUUID()

@@ -55,13 +55,22 @@ private class RejectedCloudSessions(private val context: Context) {
     }
 }
 
+// Retain only data, never the old Activity, dialogs or credentials. This snapshot
+// is in-memory navigation state and is not serialized into saved instance state.
+internal class CloudShelfReturn(
+    val books: List<CloudShelfBook>, val bookId: String, val first: Int, val top: Int,
+    private val sessionDigest: String,
+) {
+    fun matches(session: CloudSession) = sessionDigest == sha256OfCloudString(session.token)
+}
+
 internal class CloudAccountPanel(
     private val activity: Activity,
     private val library: Library,
     private val api: CloudApiClient = CloudApiClient(),
     private val storageContext: Context = activity.applicationContext,
     private val launchBrowser: (Intent) -> Unit = activity::startActivity,
-    private val openBook: ((Book, (Boolean) -> Unit) -> Boolean)? = null,
+    private val openBook: ((Book, CloudShelfReturn, (Boolean) -> Unit) -> Boolean)? = null,
     private val libraryChanged: () -> Unit,
 ) {
     private val sessionStore = CloudSessionStore(storageContext)
@@ -86,7 +95,9 @@ internal class CloudAccountPanel(
     private var generation = 0L
     private var status = R.string.cloud_loading
 
-    fun show() {
+    fun show() = show(null)
+
+    fun show(returning: CloudShelfReturn?) {
         if (dialog?.isShowing == true) return
         status = R.string.cloud_loading
         session = null
@@ -107,7 +118,25 @@ internal class CloudAccountPanel(
         dialog = current
         current.setOnDismissListener { if (dialog === current) dismissPanel() }
         current.show()
-        runTask(::loadAccount, accepted = ::showAccount)
+        if (returning == null) {
+            runTask(::loadAccount, accepted = ::showAccount)
+            return
+        }
+        // Never fetch a new shelf or display a former account after a configuration change.
+        runTask({
+            val saved = sessionStore.load()?.takeIf(returning::matches) ?: return@runTask null
+            val account = readAccount(saved)
+            val originals = sync.localOriginals(saved)
+            if (sessionStore.load()?.token == saved.token) Triple(saved, account, originals) else null
+        }, rejected = { current.dismissAttached() }) { result ->
+            if (result == null) {
+                current.dismissAttached()
+                return@runTask
+            }
+            val (saved, account, originals) = result
+            showAccount(account)
+            presentShelf(saved, returning.books, originals, returning = returning)
+        }
     }
 
     fun resume() {
@@ -413,103 +442,113 @@ internal class CloudAccountPanel(
         runTask({ sync.shelf(current) to sync.localOriginals(current) }) { (books, originals) ->
             if (transferredId == null) status = 0
             render()
-            val shelf = AlertDialog.Builder(activity).setTitle(R.string.cloud_shelf)
-                .setNegativeButton(R.string.close, null)
-            if (books.isEmpty()) {
-                showAccountDialog(shelf.setMessage(R.string.cloud_shelf_empty))
-                return@runTask
-            }
-            val titles = reviewTitles(books.associate { it.book.id to it.book.title })
-            val percent = NumberFormat.getPercentInstance(activity.resources.configuration.locales[0]).apply {
-                maximumFractionDigits = 1
-            }
-            val labels = books.map { item ->
-                buildString {
-                    append(titles.getValue(item.book.id))
-                    item.book.author?.takeIf { it.isNotBlank() }?.let { append("\n").append(it) }
-                    item.position?.let { anchor ->
-                        append("\n").append(describe(anchor))
-                        item.percent?.let { append(" · ").append(percent.format(it / 100)) }
-                    }
-                    append("\n").append(activity.getString(if (item.book.original)
-                        R.string.cloud_shelf_original else R.string.cloud_shelf_waiting))
-                    if (item.bookmarks.isNotEmpty()) {
-                        append(" · ").append(activity.getString(R.string.cloud_shelf_bookmarks, item.bookmarks.size))
-                    }
-                    if (item.book.id == transferredId) append("\n").append(activity.getString(status))
-                }
-            }
-            fun showMarks(index: Int) {
-                val selected = books[index]
-                if (selected.bookmarks.isEmpty() || current != session || busy || accountDialog?.isShowing != true) return
-                val entries = selected.bookmarks.map { mark ->
-                    mark.label.ifBlank { activity.getString(R.string.cloud_bookmark_untitled) } + "\n" + describe(mark.anchor)
-                }
-                val details = AlertDialog.Builder(activity).setTitle(titles.getValue(selected.book.id))
-                    .setAdapter(ArrayAdapter(activity, android.R.layout.simple_list_item_1, entries), null)
-                    .setNegativeButton(R.string.close, null).show()
-                bookmarkDialog = details
-                details.setOnDismissListener { if (bookmarkDialog === details) bookmarkDialog = null }
-            }
+            presentShelf(current, books, originals, transferredId, downloaded)
+        }
+    }
 
-            val adapter = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, labels) {
-                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
-                    val row = convertView as? LinearLayout ?: LinearLayout(context).apply {
-                        orientation = LinearLayout.VERTICAL
-                        val inset = (20 * resources.displayMetrics.density).roundToInt()
-                        setPaddingRelative(inset, inset / 3, inset, inset / 3)
-                        addView(text("").apply { textSize = 17f })
-                        addView(Button(context).apply { setText(R.string.open_downloaded_book); setAllCaps(false) })
-                        addView(Button(context).apply { setAllCaps(false) })
-                    }
-                    val item = books[position]
-                    (row.getChildAt(0) as TextView).apply {
-                        text = labels[position]
-                        setOnClickListener { showMarks(position) }
-                        isClickable = item.bookmarks.isNotEmpty()
-                        isFocusable = isClickable
-                    }
-                    val id = item.book.id
-                    val title = titles.getValue(id)
-                    (row.getChildAt(1) as Button).apply {
-                        visibility = if (openBook != null && id in originals.available) View.VISIBLE else View.GONE
-                        contentDescription = "$text · $title"
-                        setOnClickListener { readLocal(current, id, this) }
-                    }
-                    val action = originalAction(item.book, originals)
-                    (row.getChildAt(2) as Button).apply {
-                        visibility = if (action == null) View.GONE else View.VISIBLE
-                        if (action != null) {
-                            setText(action.button)
-                            contentDescription = "$text · $title"
-                            setOnClickListener {
-                                val owner = accountDialog ?: return@setOnClickListener
-                                confirmOriginal(current, item.book, title, action, owner)
-                            }
-                        } else setOnClickListener(null)
-                    }
-                    return row
+    private fun presentShelf(current: CloudSession, books: List<CloudShelfBook>, originals: CloudLocalOriginals,
+                             transferredId: String? = null, downloaded: Boolean = false,
+                             returning: CloudShelfReturn? = null) {
+        val shelf = AlertDialog.Builder(activity).setTitle(R.string.cloud_shelf)
+            .setNegativeButton(R.string.close, null)
+        if (books.isEmpty()) {
+            showAccountDialog(shelf.setMessage(R.string.cloud_shelf_empty))
+            return
+        }
+        val titles = reviewTitles(books.associate { it.book.id to it.book.title })
+        val percent = NumberFormat.getPercentInstance(activity.resources.configuration.locales[0]).apply {
+            maximumFractionDigits = 1
+        }
+        val labels = books.map { item ->
+            buildString {
+                append(titles.getValue(item.book.id))
+                item.book.author?.takeIf { it.isNotBlank() }?.let { append("\n").append(it) }
+                item.position?.let { anchor ->
+                    append("\n").append(describe(anchor))
+                    item.percent?.let { append(" · ").append(percent.format(it / 100)) }
                 }
+                append("\n").append(activity.getString(if (item.book.original)
+                    R.string.cloud_shelf_original else R.string.cloud_shelf_waiting))
+                if (item.bookmarks.isNotEmpty()) {
+                    append(" · ").append(activity.getString(R.string.cloud_shelf_bookmarks, item.bookmarks.size))
+                }
+                if (item.book.id == transferredId) append("\n").append(activity.getString(status))
             }
-            val list = showAccountDialog(shelf.setAdapter(adapter, null))
-            list.listView.setItemsCanFocus(true)
-            val index = books.indexOfFirst { it.book.id == transferredId }
-            if (index >= 0) with(list.listView) {
-                setSelectionFromTop(index, 0)
-                post {
-                    if (accountDialog !== list || !list.isShowing) return@post
-                    val row = getChildAt(index - firstVisiblePosition) as? LinearLayout ?: return@post
-                    val target = row.getChildAt(if (downloaded && openBook != null) 1 else 2)
-                    if (target.isShown) {
-                        target.requestFocus()
-                        target.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
-                    }
+        }
+        fun showMarks(index: Int) {
+            val selected = books[index]
+            if (selected.bookmarks.isEmpty() || current != session || busy || accountDialog?.isShowing != true) return
+            val entries = selected.bookmarks.map { mark ->
+                mark.label.ifBlank { activity.getString(R.string.cloud_bookmark_untitled) } + "\n" + describe(mark.anchor)
+            }
+            val details = AlertDialog.Builder(activity).setTitle(titles.getValue(selected.book.id))
+                .setAdapter(ArrayAdapter(activity, android.R.layout.simple_list_item_1, entries), null)
+                .setNegativeButton(R.string.close, null).show()
+            bookmarkDialog = details
+            details.setOnDismissListener { if (bookmarkDialog === details) bookmarkDialog = null }
+        }
+
+        val adapter = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, labels) {
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                val row = convertView as? LinearLayout ?: LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    val inset = (20 * resources.displayMetrics.density).roundToInt()
+                    setPaddingRelative(inset, inset / 3, inset, inset / 3)
+                    addView(text("").apply { textSize = 17f })
+                    addView(Button(context).apply { setText(R.string.open_downloaded_book); setAllCaps(false) })
+                    addView(Button(context).apply { setAllCaps(false) })
+                }
+                val item = books[position]
+                (row.getChildAt(0) as TextView).apply {
+                    text = labels[position]
+                    setOnClickListener { showMarks(position) }
+                    isClickable = item.bookmarks.isNotEmpty()
+                    isFocusable = isClickable
+                }
+                val id = item.book.id
+                val title = titles.getValue(id)
+                (row.getChildAt(1) as Button).apply {
+                    visibility = if (openBook != null && id in originals.available) View.VISIBLE else View.GONE
+                    contentDescription = "$text · $title"
+                    setOnClickListener { readLocal(current, books, id, this) }
+                }
+                val action = originalAction(item.book, originals)
+                (row.getChildAt(2) as Button).apply {
+                    visibility = if (action == null) View.GONE else View.VISIBLE
+                    if (action != null) {
+                        setText(action.button)
+                        contentDescription = "$text · $title"
+                        setOnClickListener {
+                            val owner = accountDialog ?: return@setOnClickListener
+                            confirmOriginal(current, item.book, title, action, owner)
+                        }
+                    } else setOnClickListener(null)
+                }
+                return row
+            }
+        }
+        val list = showAccountDialog(shelf.setAdapter(adapter, null))
+        list.listView.setItemsCanFocus(true)
+        val index = books.indexOfFirst { it.book.id == (returning?.bookId ?: transferredId) }
+        if (index >= 0) with(list.listView) {
+            setSelectionFromTop(returning?.first ?: index, returning?.top ?: 0)
+            post {
+                if (accountDialog !== list || !list.isShowing) return@post
+                // A narrower window can show fewer rows than the previous layout.
+                if (returning != null && index !in firstVisiblePosition..lastVisiblePosition) {
+                    setSelectionFromTop(index, 0)
+                }
+                val row = getChildAt(index - firstVisiblePosition) as? LinearLayout ?: return@post
+                val target = row.getChildAt(if ((returning != null || downloaded) && openBook != null) 1 else 2)
+                if (target.isShown) {
+                    target.requestFocus()
+                    target.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
                 }
             }
         }
     }
 
-    private fun readLocal(current: CloudSession, bookId: String, button: Button) {
+    private fun readLocal(current: CloudSession, books: List<CloudShelfBook>, bookId: String, button: Button) {
         val open = openBook ?: return
         val parent = dialog ?: return
         val shelf = accountDialog ?: return
@@ -520,7 +559,11 @@ internal class CloudAccountPanel(
         }) { book ->
             if (!shelf.isShowing || accountDialog !== shelf || current != session) return@runTask
             val owner = generation
-            if (!open(book) { resume ->
+            val returning = with(shelf.listView) {
+                CloudShelfReturn(books, bookId, firstVisiblePosition, (getChildAt(0)?.top ?: listPaddingTop) - listPaddingTop,
+                    sha256OfCloudString(current.token))
+            }
+            if (!open(book, returning) { resume ->
                 if (generation == owner && dialog === parent) {
                     if (!resume) parent.dismissAttached()
                     else restoreAfterReading(current, parent, shelf, button)
@@ -535,7 +578,9 @@ internal class CloudAccountPanel(
     private fun restoreAfterReading(current: CloudSession, parent: AlertDialog, shelf: AlertDialog, button: Button) {
         val owner = generation
         task = worker.submit {
-            val valid = runCatching { sessionStore.load()?.token == current.token }.getOrDefault(false)
+            val valid = runCatching {
+                sessionStore.load()?.token == current.token && !rejectedSessions.contains(current)
+            }.getOrDefault(false)
             handler.post {
                 if (owner != generation || dialog !== parent || activity.isDestroyed || activity.isFinishing) return@post
                 task = null
