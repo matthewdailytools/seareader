@@ -4,6 +4,13 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 SYS-02 iPhone 和 iPad 等待授权期间重开 Safari
+
+修复前，在 iPhone 16 Pro 18.1 模拟器上用 `native/ios/check.sh` 跑新增的三个登录测试，三项均失败，共 16 处断言失败。首个授权查询尚未回复，连续点两次重开，浏览器打开回调已累计 3 次。当前把查询中的重复操作合并，返回成功时直接完成登录。需继续登录且仍在有效期时才重开。取消、超时、离开账户页或应用转入非活跃状态后不执行排队操作。共用客户端仅开放已有单调时钟期限给模块内部读取，未改变 macOS 登录流程。
+
+- iPhone 16 Pro 18.1 用 `native/ios/check.sh -destination "platform=iOS Simulator,name=iPhone 16 Pro,OS=18.1" -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileCloudSyncTests` 对应的隔离设备 ID 执行，40 项通过，无跳过。模拟网络在返回 202 和 200 前分别暂停，重复点按后总共只打开两次同一个地址。取消或跨过 4 秒测试期限后仅首开一次。离开页面时只丢弃重开意图，首次打开后仍能接收登录成功并保存凭据。另测浏览器首次启动失败、暂时不可用、重试、旧回调及账号隔离。
+- `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --cloud-browser-only` 退出 0。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 上 Release 模拟器可执行文件 SHA-256 均为 `62c1d8ae8992259193b2b23b24f5160e4da97b63ffdbb755d2682e82f49fe2b2`。从设置打开真实托管页、返回、重开、再返回和取消全部通过，两次均检查邮箱输入框、邮箱登录和注册链接。未提交账号信息。时序控制使用模拟响应，未以真实账号验证登录或同步。
+
 ## 2026-12-18 SYS-02 Android 修订版 AAB 在 16 KB 系统覆盖安装六语十二本
 
 用 bundletool 1.17.2 与临时 SDK 中的 Android 15 ARM64 Pixel 6 镜像，运行 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/e76fc8dd0a87-bacb171eccef/SeaReader-Android-unsigned.aab --upgrade-from release/android/2c74b935f90c-8813438ad355/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --upgrade-all-languages --bundletool <临时可执行文件>`。宿主 SDK 未保留 16 KB 系统镜像，首次在设备预检停止。隔离安装镜像后复跑退出 0，页大小实测 16,384 字节。旧 APK 和新版 AAB 的哈希与两版候选一致。两次增量安装不可用，流式安装成功。覆盖后核对 base、arm64-v8a 和 xxhdpi 三个分包哈希。

@@ -15,7 +15,7 @@ struct SeaReaderWorkOSFlow: Sendable {
     fileprivate let id: String
     fileprivate let verifier: String
     fileprivate let attempt: UUID
-    fileprivate let deadline: ContinuousClock.Instant
+    let deadline: ContinuousClock.Instant
     var isExpired: Bool { ContinuousClock.Instant.now >= deadline }
 }
 

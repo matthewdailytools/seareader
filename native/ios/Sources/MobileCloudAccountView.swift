@@ -264,6 +264,10 @@ struct MobileCloudAccountView: View {
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)
         .task { await cloud.prepare() }
+        .onDisappear { cloud.discardQueuedReopen() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { cloud.discardQueuedReopen() }
+        }
         .onChange(of: cloud.accountAction) { _, action in
             pendingFocus = action
         }

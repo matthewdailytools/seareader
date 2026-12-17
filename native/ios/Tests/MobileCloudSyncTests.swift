@@ -813,6 +813,89 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(browserOpens, 1)
     }
 
+    private enum ReopenOutcome { case pendingThenSuccess, cancelled, expired, screenClosed }
+
+    private func exerciseReopenDuringRedemption(_ outcome: ReopenOutcome) async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin, lifetime: outcome == .expired ? 4 : 60)
+        let gate = RedemptionGate()
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            let reply = try await relay.response(request)
+            if request.url?.path == "/api/v1/auth/native/redeem" { try await gate.holdReply() }
+            return reply
+        }
+        var opened: [URL] = []
+        let model = MobileCloudSync(library: MobileLibrary(directory: directory), client: client, openBrowser: {
+            opened.append($0)
+            return true
+        })
+        defer { model.cancelSignIn() }
+        model.signIn(locale: "en")
+        func requestReopen(during number: Int) async throws {
+            let timeout = ContinuousClock.now.advanced(by: .seconds(8))
+            while gate.received < number && ContinuousClock.now < timeout {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertEqual(gate.received, number)
+            XCTAssertEqual(opened.count, number)
+            await model.reopenBrowser()
+            await model.reopenBrowser()
+            XCTAssertTrue(model.reopeningBrowser)
+            XCTAssertEqual(model.accountAction, .cancel)
+            XCTAssertEqual(opened.count, number, "Do not launch Safari before the authorization reply")
+        }
+        try await requestReopen(during: 1)
+        let original = try XCTUnwrap(model.browserURL)
+        if outcome == .cancelled { model.cancelSignIn() }
+        if outcome == .expired {
+            // The first poll started two seconds into a four-second authorization.
+            try await Task.sleep(for: .milliseconds(2200))
+        }
+        if outcome == .screenClosed {
+            model.discardQueuedReopen()
+            XCTAssertFalse(model.reopeningBrowser)
+            XCTAssertTrue(model.signingIn)
+        }
+        gate.released = outcome == .screenClosed ? 2 : 1
+        if outcome == .pendingThenSuccess {
+            try await requestReopen(during: 2)
+            gate.released = 2
+        }
+        await waitForSignIn(model)
+        XCTAssertFalse(model.reopeningBrowser)
+        XCTAssertNil(model.browserURL)
+        if outcome == .pendingThenSuccess || outcome == .screenClosed {
+            XCTAssertEqual(opened, outcome == .screenClosed ? [original] : [original, original])
+            XCTAssertEqual(model.message, .signedIn)
+            XCTAssertEqual(try credentials.load()?.identity, try XCTUnwrap(model.identity))
+        } else {
+            XCTAssertEqual(opened, [original])
+            XCTAssertNil(try credentials.load())
+            XCTAssertEqual(model.accountAction, .signIn)
+            if outcome == .expired { XCTAssertEqual(model.message, .signInExpired) }
+        }
+    }
+
+    func testWorkOSReopenOnlyOnceAfterPendingAndNeverAfterSuccess() async throws {
+        try await exerciseReopenDuringRedemption(.pendingThenSuccess)
+    }
+
+    func testWorkOSCancelDropsQueuedReopen() async throws {
+        try await exerciseReopenDuringRedemption(.cancelled)
+    }
+
+    func testWorkOSDeadlineDropsQueuedReopen() async throws {
+        try await exerciseReopenDuringRedemption(.expired)
+    }
+
+    func testWorkOSLeavingAccountDropsOnlyQueuedReopen() async throws {
+        try await exerciseReopenDuringRedemption(.screenClosed)
+    }
+
     func testSuccessfulWorkOSReopenClearsBrowserErrorWithoutRestartingSignIn() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -848,6 +931,7 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(model.accountAction, .reopen)
         let first = Task { await model.reopenBrowser() }
         while opened.count < 2 && ContinuousClock.now < deadline { await Task.yield() }
+        model.discardQueuedReopen()
         XCTAssertTrue(model.reopeningBrowser)
         XCTAssertEqual(model.accountAction, .cancel)
         await model.reopenBrowser()
@@ -2414,8 +2498,25 @@ private final class FailingSignOutStore: SeaReaderCloudCredentialStore, @uncheck
     }
 }
 
+@MainActor
+private final class RedemptionGate {
+    private(set) var received = 0
+    var released = 0
+
+    func holdReply() async throws {
+        received += 1
+        let current = received
+        let timeout = ContinuousClock.now.advanced(by: .seconds(8))
+        while released < current && ContinuousClock.now < timeout {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertGreaterThanOrEqual(released, current)
+    }
+}
+
 private actor MockMobileCloud {
     let origin: URL
+    private let lifetime: Int
     private let flowID = String(repeating: "a", count: 32)
     private let deviceID = UUID().uuidString.lowercased()
     private var otherDeviceID: String? = UUID().uuidString.lowercased()
@@ -2450,8 +2551,9 @@ private actor MockMobileCloud {
     private var disconnectsNextBookmarkPush = false
     private(set) var bookmarkPushes: [SeaReaderCloudOperation] = []
 
-    init(origin: URL, firstRedemptionStatus: Int? = nil) {
+    init(origin: URL, firstRedemptionStatus: Int? = nil, lifetime: Int = 60) {
         self.origin = origin
+        self.lifetime = lifetime
         self.firstRedemptionStatus = firstRedemptionStatus
     }
 
@@ -2563,7 +2665,7 @@ private actor MockMobileCloud {
             pollCount = 0
             var browser = URLComponents(url: origin.appendingPathComponent("auth/native"), resolvingAgainstBaseURL: false)
             browser?.queryItems = [URLQueryItem(name: "flow", value: flowID)]
-            return try reply(["flowId": flowID, "browserUrl": XCTUnwrap(browser?.url).absoluteString, "expiresIn": 60], request)
+            return try reply(["flowId": flowID, "browserUrl": XCTUnwrap(browser?.url).absoluteString, "expiresIn": lifetime], request)
         case "/api/v1/auth/native/redeem":
             let body = try object(from: request)
             XCTAssertEqual(body["flowId"], flowID)

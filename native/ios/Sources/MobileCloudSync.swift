@@ -328,9 +328,18 @@ final class MobileCloudSync: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var signingIn = false
     @Published private(set) var refreshingShelf = false
-    @Published private(set) var browserURL: URL?
-    @Published private var reopenAttempt: UUID?
-    var reopeningBrowser: Bool { reopenAttempt != nil }
+    private enum BrowserState: Equatable {
+        case idle, redeeming, reopenQueued, opening(UUID)
+    }
+    @Published private var browser: (url: URL, deadline: ContinuousClock.Instant)?
+    @Published private var browserState: BrowserState = .idle
+    var browserURL: URL? { browser?.url }
+    var reopeningBrowser: Bool {
+        switch browserState {
+        case .idle, .redeeming: false
+        case .reopenQueued, .opening: true
+        }
+    }
     @Published private(set) var message: Message?
     // A read-only preview must not advance the sync cursor or drain pending edits.
     private var browsedShelf: MobileCloudRemote?
@@ -390,8 +399,8 @@ final class MobileCloudSync: ObservableObject {
         signingIn = true
         signInTask = Task {
             defer {
-                reopenAttempt = nil
-                browserURL = nil
+                browserState = .idle
+                browser = nil
                 signInBrowserOpened = false
                 signingIn = false
                 signInTask = nil
@@ -413,22 +422,23 @@ final class MobileCloudSync: ObservableObject {
                     #endif
                     signInBrowserOpened = await openBrowser(flow.browserURL)
                     try Task.checkCancellation()
-                    browserURL = flow.browserURL
+                    browser = (flow.browserURL, flow.deadline)
                     if !signInBrowserOpened { message = .browserUnavailable }
                     var pollDelay = Duration.seconds(2)
                     while true {
-                        try await Task.sleep(for: pollDelay)
+                        let next = min(flow.deadline, ContinuousClock.now.advanced(by: pollDelay))
+                        try await Task.sleep(until: next, clock: .continuous)
                         if flow.isExpired { throw SeaReaderCloudError.signInExpired }
-                        guard signInBrowserOpened else { continue }
+                        guard signInBrowserOpened, browserState == .idle else { continue }
+                        browserState = .redeeming
                         do {
-                            guard let account = try await client.redeemWorkOS(flow) else {
-                                pollDelay = .seconds(2)
-                                if message == .signInRetrying { message = nil }
-                                continue
+                            if let account = try await client.redeemWorkOS(flow) {
+                                try activate(account)
+                                message = .signedIn
+                                return
                             }
-                            try activate(account)
-                            message = .signedIn
-                            return
+                            pollDelay = .seconds(2)
+                            if message == .signInRetrying { message = nil }
                         } catch is URLError where !Task.isCancelled {
                             pollDelay = .seconds(5)
                             if message == nil { message = .signInRetrying }
@@ -436,6 +446,11 @@ final class MobileCloudSync: ObservableObject {
                             pollDelay = .seconds(5)
                             if message == nil { message = .signInRetrying }
                         }
+                        try Task.checkCancellation()
+                        if flow.isExpired { throw SeaReaderCloudError.signInExpired }
+                        let queued = browserState == .reopenQueued
+                        browserState = .idle
+                        if queued { await reopenBrowser() }
                     }
                 } catch {
                     await client.cancelWorkOS(flow)
@@ -451,14 +466,25 @@ final class MobileCloudSync: ObservableObject {
         openBooks[window] = bookID
     }
 
+    func discardQueuedReopen() {
+        if browserState == .reopenQueued { browserState = .redeeming }
+    }
+
     func reopenBrowser() async {
-        guard let browserURL, signInTask?.isCancelled == false, !reopeningBrowser else { return }
+        guard let browser, ContinuousClock.now < browser.deadline,
+              signInTask?.isCancelled == false, !reopeningBrowser else { return }
+        // Reopening replaces the server's browser attempt. Wait for any outstanding
+        // redemption before deciding whether another browser visit is needed.
+        if browserState == .redeeming {
+            browserState = .reopenQueued
+            return
+        }
         let attempt = UUID()
-        reopenAttempt = attempt
-        let opened = await openBrowser(browserURL)
-        guard reopenAttempt == attempt else { return }
-        reopenAttempt = nil
-        guard self.browserURL == browserURL, signInTask?.isCancelled == false else { return }
+        browserState = .opening(attempt)
+        let opened = await openBrowser(browser.url)
+        guard browserState == .opening(attempt) else { return }
+        browserState = .idle
+        guard signInTask?.isCancelled == false, ContinuousClock.now < browser.deadline else { return }
         if !opened {
             message = .browserUnavailable
         } else {
