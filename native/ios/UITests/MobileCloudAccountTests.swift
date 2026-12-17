@@ -637,6 +637,12 @@ final class MobileCloudAccountTests: XCTestCase {
             XCTAssertEqual(activity[0], activity[1])
             XCTAssertNotEqual(activity[0], activity[2])
             XCTAssertEqual(Set(details).count, 3)
+            XCTAssertEqual(details[0].components(separatedBy: "セッション番号")[0],
+                           details[1].components(separatedBy: "セッション番号")[0])
+            for (detail, number) in zip(details, ["1140-77DD-C78B", "299E-D1A9-09F9", "D5E7-8C96-3C3F"]) {
+                XCTAssertTrue(detail.hasSuffix("セッション番号 " + number), detail)
+            }
+            XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "608C-5951-CA67")).firstMatch.exists)
             for (index, action) in ["キャンセル", "アクセスを取り消す"].enumerated() {
                 peers.element(boundBy: index).tap()
                 let alert = app.alerts.firstMatch

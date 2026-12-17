@@ -251,7 +251,7 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
 def verify_session_recovery(device, key, app, plan, sample, work):
     qa.prepare_shelf_fixtures(device, key, app, [sample])
     identity = dict(accountId=str(uuid.uuid4()), deviceId="simulator", email="reader@example.test")
-    peer = str(uuid.uuid4())
+    peer = "22222222-2222-4222-8222-000000000001"
     online = key == "ipad"
     outcome = "restored" if online else "unavailable"
     requests = []
@@ -273,9 +273,11 @@ def verify_session_recovery(device, key, app, plan, sample, work):
             if online and self.path == "/api/v1/devices":
                 self.reply(200, {"devices": [
                     dict(id=identity["deviceId"], name="iPad QA", isCurrent=True, createdAt=1, lastSeenAt=1700000000000),
-                    dict(id=str(uuid.uuid4()), name="Remote QA", isCurrent=False, createdAt=1650000000000, lastSeenAt=1690000000000),
+                    dict(id="11111111-1111-4111-8111-000000000001", name="Remote QA", isCurrent=False,
+                         createdAt=1660000000001, lastSeenAt=1690000000000),
                     dict(id=peer, name="Remote QA", isCurrent=False, createdAt=1660000000000, lastSeenAt=1690000000000),
-                    dict(id=str(uuid.uuid4()), name="Remote QA", isCurrent=False, createdAt=1670000000000, lastSeenAt=1680000000000),
+                    dict(id="33333333-3333-4333-8333-000000000001", name="Remote QA", isCurrent=False,
+                         createdAt=1670000000000, lastSeenAt=1680000000000),
                 ]})
             elif online and requests:
                 self.reply(200, identity)
