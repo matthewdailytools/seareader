@@ -4,6 +4,16 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 SYS-02b Android 与 iPad 跨页 TXT 实际往返
+
+按 [README](README.md) 的跨页 TXT 交换流程，在一次 `scripts/with-scratch.sh` 内用 Android 15 手机模拟器和 iPad Pro 11 英寸 M4 模拟器（iPadOS 18.1）传递真实导出文件。Android 使用 `6628e6d55236-accdd7359953` 下的 APK，Apple 使用 `40b24edd` 的源码。
+
+1. Android 用 `--device phone --cross-page-txt-exchange-dir` 导出 3,200 字节 Windows-1252 原文和 1,955 字节 JSON。原文 SHA-256 为 `09e8412524dbf2d084ab41d3619cb1a327c7cb9e6f1fa4f6c2f60411d13eec97`。
+2. iPad 通过 `SEAREADER_ANDROID_EXCHANGE_DIR` 使用这两份文件。完整 MobileExchangeTests 28 项、书库导入 4 项、账号与原书归属 2 项均通过，无跳过。覆盖 EUC-KR 韩文、Windows-1256 阿拉伯文、UTF-32 阅读位置与标注、EPUB 章节及固定版式、PDF 和 AZW4 区域。核对 iPad 重新导出的 2,062 字节 JSON，跨页高亮起止仍为 1296、1306，独立页笔记在 1288，带书签的页笔记在 1312。
+3. Android 用 `--cross-page-txt-return` 读回 iPad 的输出，清空测试书原有标注后连续导入两次。两段高亮对应一条标注，页笔记两条、书签一个，无重复。
+
+本次为原生文件交换与位置回归，不包含旧编码正文的全量视觉验收或线上同步。日志可定位的十个临时目录均已移除，清理预览无待清项。
+
 ## 2026-12-17 原书修复后的移动端设备包与 WorkOS 回归
 
 已更新[四份设备包校验表](#mobile-packages-dec16)。Apple `40b24edd` 的 IPA 与应用 ZIP 内 20 个文件逐一匹配，Android `8c3eb9c9` 的 APK 与 AAB 通过压缩完整性检查，APK 复核 16 KiB 对齐。已核对当前版及回退版 `f36322f94278-093988838f78` 的 SHA-256 清单，清理脚本仅移除被替代的 `8fa0eacc3441-ccb9580dc936`，八份固定候选保留。两套真机样书包分别核对 12、17 项哈希。本机没有有效 Apple 签名身份或连接的移动实体设备，设备包未签名，Android 模拟器使用临时签名。
