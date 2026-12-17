@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 本地 WorkOS 预览与四端并发取消
+
+运行 `scripts/with-scratch.sh node website/workflow.mjs preview`，使用被 Git 忽略的本机配置及临时数据库。HTTPS 账户页 200，可用性接口报告注册开放、WorkOS 启用、旧邮件验证码停用。以 iOS、Android、macOS 和 Windows 设备名各发起独立的原生协议请求，四次启动均为 200，同源浏览器入口 302 到 WorkOS AuthKit，应用 ID 与本机配置相同，S256、四个不同的 state 及 `https://localhost:8787/auth/callback` 均符合预期。四次兑换均为 202 等待授权。
+
+携带对应的浏览器 Cookie 和 state 模拟 Android 拒绝授权，回调 303，兑换 410，其他三份请求仍为 202。再依次取消 Windows、iOS、macOS，三次各为 303 和 410，全程没有签发设备会话。退出预览后确认 8787 已释放。本次验证限本机协议，未向 WorkOS 提交身份、变更线上配置或创建用户。此前四个原生客户端真实授权与同步结果见[线上内测](#workos-public-all-four-native)。
+
 ## 2026-12-17 重选查找结果修复后的 Android 候选包
 
 `55c8e43f` 的 Android 生产代码通过 `python3 -B native/android/check.py --package-release`，Release lint 和系统分享入口通过。下方归档表已更新 APK 和 AAB 的路径及 SHA-256，二者各四个原生库通过 16 KB ELF 对齐，APK 通过 16 KB ZIP 对齐，最低 API 26、目标 API 35。上轮 Apple 设备包未改，IPA 和应用 ZIP 的 20 个文件逐一匹配。两份真机样书包分别通过 12 和 17 项哈希核对。
