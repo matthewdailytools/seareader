@@ -4,6 +4,19 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iPhone 与 iPad 系列卷册冷启动返回（LIB-02）
+
+扩展原生 UI 验收书库。48 个匹配系列之外，另一个系列包含 52 本英语 EPUB。搜索 `part`，确认首卷被排除且目标卷起初在屏幕外。滚动并打开目标卷，核对书名与英文正文，回到主屏幕、终止应用并重新启动，再核对同一卷和正文。返回书库后先验证目标书卡在屏幕内且可点击，再找回搜索栏核对 `part`。该检查要求目标卷可见，未要求像素级对齐。保留原有总览与卷内独立搜索、纯空格与首尾空格查询、详情打开第 2 卷及下一卷 1.5、再次冷启动与总览返回检查。
+
+| Release 模拟器 | 长列表目标 | 总览首行与打开系列 | 冷启动检查点 |
+| --- | --- | --- | --- |
+| iPhone 16 Pro，iOS 18.1 | 第 23 卷 | 14 → 17 | `qa-series-15` |
+| iPad Pro 11 英寸 M4，iPadOS 26.4 | 第 45 卷 | 19 → 22 | `qa-series-20` |
+
+两端均通过，返回总览后首行与原先相差不超过一行，持久化的总览查询仍为 ` h `。复跑命令为 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --series-overview-only` 和 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --series-overview-only`。
+
+iPhone 初测从列表深处下拉一次未能露出搜索栏，改为核实目标卷后按需连续下拉。后续一次在读取总览快照时触发 iOS 18.1 的 `XCTAutomationSupport.runtime_issue_os_log_fault_callback` 崩溃，堆栈显示高日志量隔离。仅本测试在 iOS 18.2 以前关闭活动日志，应用源码未变。另一次模拟器启动失去响应已中止并清理，新建临时模拟器后全流程通过。
+
 ## 2026-12-17 系列卷册修复后的设备候选包与清理
 
 用 `python3 -B native/android/check.py --package-release` 生成未签名 APK、AAB，更新[设备归档表](#mobile-packages-dec16)。两份 Android 归档的 SHA-256、ZIP 完整性和各 4 个原生库的 16 KB ELF 对齐均通过，APK 另验 16 KB ZIP 对齐、最低 API 26 和目标 API 35。Apple 应用源码未改，沿用现有未签名 IPA 和应用 ZIP，重新逐项比对 20 个文件。设备样书包分别核对 12 和 17 个文件哈希。

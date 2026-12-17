@@ -487,6 +487,8 @@ def prepare_series_overview(device, label, app, sample):
                                   "position": {"label": position, "sortKey": key}}]})
 
     add_volume(0, "1", "Dock Volume 00")
+    for part in range(2, 53):
+        add_volume(0, str(part), f"Part {part:02}")
     for number in range(1, 49):
         # Deliberately import the extra volumes out of order.
         add_volume(number, "2", f"Finale {number:02}")
@@ -1815,6 +1817,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "series-overview":
         if ("APPLE_MULTILINGUAL_SERIES_OVERVIEW_PASS" not in output or
                 "APPLE_SERIES_PADDED_SEARCH_PASS" not in output or
+                "APPLE_SERIES_VOLUME_POSITION_PASS" not in output or
                 "APPLE_SERIES_DETAILS_PASS" not in output):
             raise RuntimeError(f"{label} did not complete the native series viewport checks")
         container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
