@@ -1218,15 +1218,22 @@ final class MobileCloudSync: ObservableObject {
             if let target = MobileCloudReading.resolve(progress.anchor, document: source) {
                 let localPosition = current.sourcePosition ?? expected.progress?.position
                 let same = MobileCloudReading.samePosition(localPosition, target, document: source)
-                if !same {
+                if same {
+                    // Older synced entries may have a physical page but no total.
+                    // Preserve local fragments and zoom when the page hasn't changed.
+                    if let count = source.physicalPageCount, current.location == target.chapter {
+                        updated.readingPageCount = count
+                    }
+                } else {
                     if openBooks.values.contains(current.id) || isReading(current.id) ||
                         current.sourcePosition != original.sourcePosition || current.location != original.location {
                         deferred = true
                     } else {
                         // Only physical pages have a stable index across devices.
                         // Reflowable text gets a page number after local pagination.
-                        if source.format.hasPDFPages || source.fixedLayout {
+                        if let count = source.physicalPageCount {
                             updated.location = target.chapter
+                            updated.readingPageCount = count
                         } else {
                             updated.location = nil
                             updated.readingPageCount = nil

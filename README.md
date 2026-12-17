@@ -98,6 +98,8 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 原书按书传输。确认下载前核对账号、格式和书名。同名且同格式的版本附有文件 SHA-256 前八位。用 `python3 -B native/tests/verify_apple_workos.py --original-download` 和 Android 的 `--cloud-account-switch-only` 验证取消不下载、确认后只取选中版本。两项均使用隔离的测试会话。Apple 的下载测试把同名版本放在 26 本书的中间，首次浏览测试把目标放在仅两本书的末尾。两组均要求下载完成时「打开书籍」和「移除云端原书」完整可见且能直接点按。
 
+用 `python3 -B native/tests/verify_apple_workos.py --fixed-resume` 验证 iPhone SE 和 iPad 的云端续读。测试在临时模拟器和本机回环服务上分别下载印刷页码重复的 PDF 和固定版 EPUB，只提供原文位置。先退出应用再冷启动，检查首次打开前的首页页码、点卡片后实际到达的页面和原书内容。可加 `--runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 指定系统版本。
+
 在隔离模拟器上复查 WorkOS 托管登录页，运行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --cloud-browser-only` 或 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only`。两者均从原生账号页打开真实表单，重开并取消，不提交账号。Apple 入口自动使用模拟器签名以访问钥匙串。Android 将最后一个参数改为 `--cloud-offline-sign-out-only` 可通过模拟响应复测授权查询期间的重开、取消、成功登录和离线退出。
 
 用 `python3 -B native/tests/verify_apple_workos.py --session-recovery` 从 iPhone SE 和 iPad 原生账户页复测冷启动恢复失败。回环服务分别模拟持续不可用和重试后恢复。两端退出并重启，核对请求次数、登录入口和原书字节。Android 的 `--cloud-offline-sign-out-only` 还覆盖同步日志损坏、会话被拒绝、清除凭据失败和切换账户后保护新会话。这些故障测试无需提供线上账号。

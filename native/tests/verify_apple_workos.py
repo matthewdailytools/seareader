@@ -140,6 +140,8 @@ def main():
                         help="Retry an unavailable account and sign out on isolated iPhone SE and iPad using loopback")
     target.add_argument("--browse-original", action="store_true",
                         help="Browse and transfer a cloud original without the first sync on iPhone SE and iPad")
+    target.add_argument("--fixed-resume", action="store_true",
+                        help="Download a PDF and a fixed EPUB, check cold home cards and open the physical page")
     target.add_argument("--original-download", action="store_true",
                         help="Cancel and confirm downloads of same-title editions on isolated iPhone SE and iPad using loopback")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
@@ -148,7 +150,7 @@ def main():
     parser.add_argument("--stage", choices=("both", "publish", "retrieve"), default="both",
                         help="Rerun only the selected stage against the same environment")
     args = parser.parse_args()
-    local = args.progress_review or args.bookmark_review or args.session_recovery or args.original_download or args.browse_original
+    local = args.progress_review or args.bookmark_review or args.session_recovery or args.original_download or args.browse_original or args.fixed_resume
     if local and (args.preflight or args.stage != "both"):
         parser.error("Local account tests are independent of WorkOS preflight and handoff stages")
     certificate = args.root_certificate.resolve(strict=True) if args.root_certificate else None
@@ -156,6 +158,9 @@ def main():
     work.mkdir()
     print(f"Disposable Apple WorkOS run: {work}", flush=True)
     ios, fixtures = qa.prepare_project(work)
+    if args.fixed_resume:
+        generator = qa.ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
+        subprocess.run([sys.executable, "-B", str(generator), "--native-root", str(work / "native")], check=True)
     sample = reading_fixture(fixtures)
     app, plan = build_candidate(ios, work)
     if local:
@@ -163,6 +168,9 @@ def main():
         if args.progress_review:
             qa.build_exchange_fixture_provider(work)
             verify = verify_review
+        elif args.fixed_resume:
+            from apple_cloud_review import verify_fixed_resume
+            verify = verify_fixed_resume
         elif args.original_download or args.browse_original:
             from functools import partial
             verify = partial(verify_original_download, browse=args.browse_original)

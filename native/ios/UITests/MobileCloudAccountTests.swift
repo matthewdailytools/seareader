@@ -230,6 +230,65 @@ final class MobileCloudAccountTests: XCTestCase {
         print("APPLE_LIVE_WORKOS_KEYCHAIN_SIGN_OUT \(stage)")
     }
 
+    func testFixedResumeFromShelf() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let pdf = env["SEAREADER_RESUME_PDF"] else {
+            throw XCTSkip("Run verify_apple_workos.py --fixed-resume on disposable simulators")
+        }
+        let epub = try XCTUnwrap(env["SEAREADER_RESUME_EPUB"])
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        for key in ["SEAREADER_REVIEW_FIXTURE_ACCOUNT", "SEAREADER_REVIEW_FIXTURE_PORT"] {
+            app.launchEnvironment[key] = try XCTUnwrap(env[key])
+        }
+        let japanese = UIDevice.current.userInterfaceIdiom == .pad
+        app.launchArguments = ["-AppleLanguages", japanese ? "(ja)" : "(en)", "-resumeOnLaunch", "NO",
+                               "-mobileReaderLayout", "单页"]
+        defer { app.terminate() }
+        func tap(_ item: XCUIElement, line: UInt = #line) {
+            XCTAssertTrue(item.waitForExistence(timeout: 15), line: line)
+            if !item.isHittable { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(item.isHittable && item.isEnabled, line: line)
+            item.tap()
+        }
+        let caption = japanese ? "全 2 ページ中 2" : "Page 2 of 2"
+        for (format, digest) in [("PDF", pdf), ("EPUB", epub)] {
+            app.launch()
+            tap(app.buttons[japanese ? "設定" : "Settings"].firstMatch)
+            tap(app.buttons[japanese ? "アカウントとクラウド同期" : "Account and Cloud Sync"].firstMatch)
+            XCTAssertTrue(app.staticTexts["reader@example.test"].firstMatch.waitForExistence(timeout: 20))
+            tap(app.buttons["cloud-refresh-shelf"].firstMatch)
+            let refreshed = japanese ? "クラウドライブラリを更新しました。" : "Cloud library refreshed."
+            XCTAssertTrue(app.staticTexts[refreshed].firstMatch.waitForExistence(timeout: 15))
+            let download = app.descendants(matching: .any)["cloud-download-original-" + digest].firstMatch
+            let list = app.collectionViews.firstMatch
+            for _ in 0..<3 {
+                if download.exists && download.isHittable && list.frame.contains(download.frame) { break }
+                list.swipeUp(velocity: .slow)
+            }
+            XCTAssertTrue(download.exists && download.label.contains("Chart " + format), app.debugDescription)
+            tap(download)
+            let alert = app.alerts[japanese ? "元ファイルをダウンロード" : "Download Original"].firstMatch
+            tap(alert.buttons[japanese ? "ダウンロードする" : "Confirm Download"].firstMatch)
+            XCTAssertTrue(app.buttons["cloud-read-" + digest].firstMatch.waitForExistence(timeout: 20))
+            // A first reader launch measures pages, so check the saved card before opening the book.
+            app.terminate()
+            app.launch()
+            let card = app.buttons["home-resume-" + digest].firstMatch
+            XCTAssertTrue(card.waitForExistence(timeout: 15))
+            XCTAssertTrue(card.label.contains("Chart " + format) && card.label.contains(caption), card.label)
+            tap(card)
+            let progress = app.buttons[japanese ? "読書の進捗" : "Reading Progress"].firstMatch
+            let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                progress.exists && (progress.value as? String)?.contains(caption) == true
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 20), .completed, progress.debugDescription)
+            app.terminate()
+            print("APPLE_FIXED_RESUME_PASS \(format)")
+        }
+    }
+
     func testConfirmOriginalDownload() throws {
         let env = ProcessInfo.processInfo.environment
         guard let selected = env["SEAREADER_DOWNLOAD_SHA256"] else {

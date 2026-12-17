@@ -1,6 +1,14 @@
 import Foundation
 import PDFKit
 
+extension ReaderDocument {
+    // Each PDF page or fixed sheet is one chapter. Reflowable chapter counts
+    // and the chunks used to resolve desktop anchors are not screen page counts.
+    var physicalPageCount: Int? {
+        format.hasPDFPages || fixedLayout ? chapters.count : nil
+    }
+}
+
 struct MobilePage: Hashable {
     let chapter: Int
     let range: NSRange

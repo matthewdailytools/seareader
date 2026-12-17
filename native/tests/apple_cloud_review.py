@@ -34,6 +34,75 @@ def run_account_test(device, key, plan, work, fixture, identity, test, environme
     return log
 
 
+def verify_fixed_resume(device, key, app, plan, sample, work):
+    qa.sim("install", device, str(app))
+    identity = dict(accountId=str(uuid.uuid4()), deviceId="simulator", email="reader@example.test")
+    fixtures = work / "native/ios/Tests/Fixtures"
+    books, progress, originals, requests = [], [], {}, []
+    digests = {}
+    for filename, anchor in [("mobile-duplicate-page-labels.pdf", dict(type="pdf", page=2)),
+                             ("mobile-fixed-epub.epub", dict(type="epub", chapter=1, offset=0))]:
+        data = (fixtures / filename).read_bytes()
+        fmt = anchor["type"]
+        digest = hashlib.sha256(data).hexdigest()
+        book_id = f"{fmt}:{digest}"
+        digests[f"SEAREADER_RESUME_{fmt.upper()}"] = digest
+        originals[f"/api/v1/books/{book_id}/original"] = data
+        books.append(dict(id=book_id, bookId=book_id, rev=1, title=f"Chart {fmt.upper()}", author="",
+                          format=fmt, sha256=digest, hasOriginal=True))
+        # No server percentage. The downloaded document determines the physical page count.
+        progress.append(dict(id=book_id, bookId=book_id, rev=1, anchor=anchor))
+
+    class Fixture(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def log_request(self, code="-", size="-"):
+            requests.append((self.command, self.path, code))
+
+        def do_GET(self):
+            if self.headers.get("Cookie") != "__Host-seareader=" + "a" * 64:
+                return self.send_error(401)
+            if self.path == "/api/v1/me":
+                payload = json.dumps(identity).encode()
+            elif self.path == "/api/v1/sync/snapshot":
+                payload = json.dumps(dict(books=books, progress=progress, conflicts=[], bookmarks=[], cursor=1)).encode()
+            elif self.path == "/api/v1/sync/pull?cursor=1":
+                payload = json.dumps(dict(changes=[], cursor=1, hasMore=False)).encode()
+            elif self.path in originals:
+                payload = originals[self.path]
+            else:
+                return self.send_error(404)
+            self.send_response(200)
+            if self.path in originals:
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("X-Content-SHA256", hashlib.sha256(payload).hexdigest())
+            else:
+                self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    log = run_account_test(device, key, plan, work, Fixture, identity, "testFixedResumeFromShelf", digests)
+    if any(verb != "GET" or code != 200 for verb, _, code in requests):
+        raise RuntimeError(f"{key} unexpected transfer request: {requests}")
+    if [path for _, path, _ in requests if path in originals] != list(originals):
+        raise RuntimeError(f"{key} expected exactly one transfer per original: {requests}")
+    shelf = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+    local = json.loads((shelf / "library.json").read_text())["books"]
+    if len(local) != 2:
+        raise RuntimeError(f"{key} expected two local copies")
+    for book, original in zip(books, originals.values(), strict=True):
+        row, = [item for item in local if item["id"] == book["sha256"]]
+        if (row["location"], row["readingPageCount"], row["sourcePosition"]["chapter"]) != (1, 2, 1):
+            raise RuntimeError(f"{key} wrong physical position in {book['format']}")
+        if (shelf / row["filename"]).read_bytes() != original:
+            raise RuntimeError(f"{key} original changed after reading")
+        if f"APPLE_FIXED_RESUME_PASS {book['format'].upper()}" not in log.read_text():
+            raise RuntimeError(f"{key} missing {book['format']} resume result")
+    print(f"{key} PDF and fixed EPUB cold resume cards and readers on page 2 of 2", flush=True)
+
+
 def verify_original_download(device, key, app, plan, sample, work, *, browse=False):
     qa.sim("install", device, str(app))
     identity = dict(accountId=str(uuid.uuid4()), deviceId="simulator", email="reader@example.test")

@@ -1091,6 +1091,7 @@ final class MobileCloudSyncTests: XCTestCase {
             XCTAssertEqual(moved.sourcePosition, target)
         }
         XCTAssertEqual(reopened.bookForRestoration(pdf.id)?.location, 0)
+        XCTAssertEqual(reopened.bookForRestoration(pdf.id)?.readingPageCount, 2)
         let resumed = try XCTUnwrap(reopened.bookForRestoration(txt.id))
         let exact = try XCTUnwrap(MobileCloudReading.localPosition(resumed, pages: measured))
         XCTAssertEqual(measured.index(chapter: exact.chapter, offset: exact.offset), middlePage)
@@ -1105,6 +1106,50 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(review.local?.source, middle)
         XCTAssertNil(review.local?.page)
         XCTAssertEqual(library.bookForRestoration(txt.id)?.sourcePosition, middle)
+    }
+
+    func testDownloadRestoresPhysicalProgressBeforeFirstOpen() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = MobileLibrary(directory: directory)
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        let account = try XCTUnwrap(mobile.identity?.accountId)
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let samples: [(String, SeaReaderCloudFormat, SeaReaderCloudAnchor)] = [
+            ("mobile-duplicate-page-labels.pdf", .pdf, .pdf(page: 2)),
+            ("mobile-fixed-epub.epub", .epub, .epub(chapter: 1, offset: 0)),
+        ]
+        for (file, format, anchor) in samples {
+            let bytes = try Data(contentsOf: fixtures.appendingPathComponent(file))
+            await relay.seedOriginal(bytes, format: format)
+            let state = await relay.snapshot
+            let remote = try XCTUnwrap(state.books.first { $0.format == format })
+            await relay.setProgress(bookID: remote.id, anchor: anchor, percent: nil)
+            await mobile.refreshShelf()
+            await mobile.download(remote, accountID: account)
+            XCTAssertEqual(mobile.message, .originalDownloaded)
+            let reopened = MobileLibrary(directory: directory)
+            let stored = try XCTUnwrap(reopened.bookForRestoration(remote.sha256))
+            XCTAssertTrue(stored.showsInContinue)
+            XCTAssertEqual(stored.sourcePosition, ReadingPosition(chapter: 1))
+            XCTAssertEqual(stored.location, 1)
+            XCTAssertEqual(stored.readingPageCount, 2, file)
+            XCTAssertEqual(try Data(contentsOf: reopened.url(for: stored)), bytes)
+        }
+        await mobile.synchronize()
+        XCTAssertEqual(mobile.message, .complete)
+        let final = await relay.snapshot
+        XCTAssertEqual(final.progress.map(\.rev), [1, 1])
+        XCTAssertTrue(final.progress.allSatisfy { $0.percent == nil })
     }
 
     func testFixedEPUBSyncKeepsTheLocalFragmentAndViewportOnTheSamePage() async throws {
@@ -1156,6 +1201,8 @@ final class MobileCloudSyncTests: XCTestCase {
         library.update(book.id) {
             $0.sourcePosition = laterFragment
             $0.publicationProgress = laterViewport
+            // Simulate a shelf entry synced before physical page totals were persisted.
+            $0.readingPageCount = nil
             $0.marks = [separateMark, mark]
         }
         await relay.setProgress(bookID: bookID, anchor: secondPage)
@@ -1169,6 +1216,7 @@ final class MobileCloudSyncTests: XCTestCase {
         let reopened = try XCTUnwrap(MobileLibrary(directory: directory).books.first)
         XCTAssertEqual(reopened.sourcePosition, laterFragment)
         XCTAssertEqual(reopened.publicationProgress, laterViewport)
+        XCTAssertEqual(reopened.readingPageCount, 2)
         var renamed = mark
         renamed.note = "Updated on the peer"
         XCTAssertEqual(reopened.marks, [separateMark, renamed])
@@ -2408,10 +2456,10 @@ private actor MockMobileCloud {
         events = []
     }
 
-    func seedOriginal(_ bytes: Data) {
+    func seedOriginal(_ bytes: Data, format: SeaReaderCloudFormat = .txt) {
         let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-        let id = "txt:\(digest)"
-        let book = SeaReaderCloudBook(id: id, bookId: id, rev: 1, format: .txt, sha256: digest,
+        let id = "\(format.rawValue):\(digest)"
+        let book = SeaReaderCloudBook(id: id, bookId: id, rev: 1, format: format, sha256: digest,
                                       title: "Private cloud sample", author: "", hasOriginal: true, restoredAtRev: nil)
         books[id] = book
         originals["/api/v1/books/\(id)/original"] = bytes
