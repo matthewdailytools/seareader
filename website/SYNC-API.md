@@ -15,7 +15,7 @@ Web 客户端和原生客户端从 `/api/v1/` 发起请求，使用 `Secure`、`
 | `POST /auth/native/start` | `{locale, deviceName, codeChallenge}` 开始原生端 WorkOS 注册或登录，返回 `{flowId, browserUrl, expiresIn}`，有效期的单位为秒。原生端使用系统浏览器打开同源 `browserUrl`。 |
 | `POST /auth/native/redeem` | `{flowId, codeVerifier}`。授权进行中返回 `202 {status:"pending"}`。成功兑换一次设备会话，返回 `200 {account:{id,email},device:{id,name},reauthAt:null}` 和 `Set-Cookie`。过期、取消、验证失败或已兑换返回 `410 native_flow_expired`。 |
 | `GET /me` | `{accountId, deviceId, email, reauthAt}`。时间使用 Unix 毫秒。 |
-| `GET /devices` | 当前账号的会话及各自设备名称、最近活跃时间。 |
+| `GET /devices` | 当前账号的设备会话。每行包含 `id`、`name`、登录时间 `createdAt`、最近活动时间 `lastSeenAt` 和本机标记 `isCurrent`。 |
 | `DELETE /devices/{id}` | 撤销对应设备的会话。 |
 | `POST /auth/logout` | 结束当前设备会话。 |
 | `POST /auth/reauth/start`、`POST /auth/reauth/verify` | 分别提交 `{locale}`、`{code}`，为当前设备完成删除前的身份验证。 |
@@ -25,6 +25,8 @@ Web 客户端和原生客户端从 `/api/v1/` 发起请求，使用 `Secure`、`
 原生端为每次请求生成 32 个随机字节，使用无填充的 Base64URL 表示作为 `codeVerifier`。`codeChallenge` 是该字符串的 UTF-8 字节做 SHA-256 后的无填充 Base64URL。验证器留在发起登录的应用内存中。WorkOS 浏览器继续使用现有 `/auth/callback`，页面提示完成后返回应用。应用可以在前台按间隔轮询兑换，取消或过期时丢弃验证器。只接受与 API 同一 HTTPS 源的 `/auth/native?flow=…` 地址，并使用系统凭据存储保存兑换得到的会话。
 
 原生登录回调重定向到 `/auth/native/result`。授权码交换未完成且当前浏览器尝试仍匹配有效的待授权请求时，回调使用 `status=retry`。仅在应用仍等待时重开登录网页。取消、身份被拒、过期、已完成或被新尝试取代的回调不会给出重开提示。结果页仅按语言和状态展示固定文案，不带流程或设备标识。刷新旧标签页不会查询当前账号，应用始终根据兑换结果判断是否登录。
+
+iOS 与 Android 在已登录设备页为本机和同名设备显示会话编号。对设备记录的 `id` 原样按 UTF-8 取 SHA-256，取前 6 字节，以大写十六进制每四位一组，用短横线连接。用户可以在对应设备上核对这个编号，重新登录后编号随会话变化。编号仅用于显示，不参与鉴权或目标查找。撤销请求须使用所选行的完整 `id`。
 
 ## 同步快照与增量
 

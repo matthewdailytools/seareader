@@ -537,6 +537,7 @@
     <string name="cloud_sign_out_local_failed">The sign-in credentials couldn’t be cleared on this device. Try signing out again.</string>
     <string name="cloud_devices">Signed-in devices</string>
     <string name="cloud_signed_in_at">Signed in: %1$s %2$s</string>
+    <string name="cloud_session_number">Sign-in reference: %1$s</string>
     <string name="cloud_last_active">Last active: %1$s %2$s</string>
     <string name="cloud_current_device">%1$s (this device)</string>
     <string name="cloud_revoke_device">Sign out device</string>

@@ -3284,6 +3284,10 @@ class LibraryTestRunner : Instrumentation() {
         val session = CloudSession(CloudIdentity("device-account", "current-device", "devices@example.test", null),
             "c".repeat(64), System.currentTimeMillis() + 120_000)
         val remote = "macOS test peer"
+        // Shared with the Apple recovery fixture. The public IDs even share their last twelve digits.
+        val otherId = "11111111-1111-4111-8111-000000000001"
+        val targetId = "22222222-2222-4222-8222-000000000001"
+        val listRequests = java.util.concurrent.atomic.AtomicInteger()
         val revoked = java.util.concurrent.atomic.AtomicBoolean()
         val sessionEnded = java.util.concurrent.atomic.AtomicBoolean()
         val authorizationStarts = java.util.concurrent.atomic.AtomicInteger()
@@ -3303,13 +3307,16 @@ class LibraryTestRunner : Instrumentation() {
                     "GET" to "/api/v1/devices" -> {
                         val devices = JSONArray().put(JSONObject().put("id", "current-device")
                             .put("name", "Android QA").put("isCurrent", true).put("createdAt", 1).put("lastSeenAt", 2))
-                        devices.put(JSONObject().put("id", "other-peer").put("name", remote)
-                            .put("isCurrent", false).put("createdAt", 1680000000000L).put("lastSeenAt", 1700000000000L))
-                        if (!revoked.get()) devices.put(JSONObject().put("id", "peer-device").put("name", remote)
-                            .put("isCurrent", false).put("createdAt", 1690000000000L).put("lastSeenAt", 1700000000000L))
+                        val request = listRequests.incrementAndGet()
+                        fun peer(id: String, created: Long) = JSONObject().put("id", id).put("name", remote)
+                            .put("isCurrent", false).put("createdAt", created).put("lastSeenAt", 1700000000000L)
+                        val target = peer(targetId, 1690000000000L)
+                        if (request == 3 && !revoked.get()) devices.put(target)
+                        devices.put(peer(otherId, if (request == 1) 1680000000000L else 1690000000001L))
+                        if (request != 3 && !revoked.get()) devices.put(target)
                         JSONObject().put("devices", devices)
                     }
-                    "DELETE" to "/api/v1/devices/peer-device" -> {
+                    "DELETE" to "/api/v1/devices/$targetId" -> {
                         check(revoked.compareAndSet(false, true))
                         JSONObject().put("ok", true)
                     }
@@ -3371,11 +3378,19 @@ class LibraryTestRunner : Instrumentation() {
                             android.text.format.DateFormat.getTimeFormat(activity).format(date))
                     }
                     val lastActive = timestamp(R.string.cloud_last_active, 1700000000000L)
-                    val target = lastActive + "\n" + timestamp(R.string.cloud_signed_in_at, 1690000000000L)
-                    val other = lastActive + "\n" + timestamp(R.string.cloud_signed_in_at, 1680000000000L)
-                    fun choosePeer(detail: String = target) {
-                        waitForAccessibilityNode(other) { it.isVisibleToUser && it.text?.toString() == other }
+                    fun peerDetail(created: Long, number: String) =
+                        lastActive + "\n" + timestamp(R.string.cloud_signed_in_at, created) + "\n" +
+                            activity.getString(R.string.cloud_session_number, number)
+                    val target = peerDetail(1690000000000L, "299E-D1A9-09F9")
+                    val other = peerDetail(1690000000001L, "1140-77DD-C78B")
+                    fun choosePeer(detail: String, companion: String, selectedFirst: Boolean) {
+                        val local = activity.getString(R.string.cloud_session_number, "2509-A38E-6FEB")
+                        waitForAccessibilityNode(local) { it.isVisibleToUser && it.text?.toString()?.endsWith(local) == true }
+                        val peer = waitForAccessibilityNode(companion) { it.isVisibleToUser && it.text?.toString() == companion }
                         val node = waitForAccessibilityNode(detail) { it.isVisibleToUser && it.text?.toString() == detail }
+                        val peerBounds = android.graphics.Rect().also(peer::getBoundsInScreen)
+                        val selectedBounds = android.graphics.Rect().also(node::getBoundsInScreen)
+                        check(if (selectedFirst) selectedBounds.top < peerBounds.top else selectedBounds.top > peerBounds.top)
                         check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(remote).count {
                             it.text?.toString() == remote
                         } == 2)
@@ -3395,7 +3410,7 @@ class LibraryTestRunner : Instrumentation() {
                         current.getBoundsInScreen(bounds)
                         tapReaderScreenPoint(bounds.centerX(), bounds.centerY())
                         waitForIdleSync()
-                        choosePeer()
+                        choosePeer(target, peerDetail(1680000000000L, "1140-77DD-C78B"), selectedFirst = false)
                     } finally {
                         runOnMainSync(closing::close)
                     }
@@ -3405,11 +3420,11 @@ class LibraryTestRunner : Instrumentation() {
                     runOnMainSync(panel::show)
                     clickAccessibilityNode(devices)
                     waitForAccessibilityNode(activity.getString(R.string.cloud_current_device, "Android QA")) { it.isVisibleToUser }
-                    choosePeer(other)
+                    choosePeer(other, target, selectedFirst = true)
                     clickAccessibilityNode(activity.getString(R.string.cancel))
                     check(!revoked.get() && store.load()?.token == session.token)
                     clickAccessibilityNode(devices)
-                    choosePeer()
+                    choosePeer(target, other, selectedFirst = true)
                     clickAccessibilityNode(revoke)
                     waitForAccessibilityNode(activity.getString(R.string.cloud_device_revoked)) { it.isVisibleToUser }
                     check(revoked.get() && store.load()?.token == session.token)
@@ -3585,7 +3600,7 @@ class LibraryTestRunner : Instrumentation() {
             "PASS: Android locked credentials after 401 and 409, local retry and replacement session protection\n" +
             "PASS: Android WorkOS single reopen during pending redemption, no reopen after cancellation or success\n" +
             "PASS: WorkOS expiry while idle, on resume, at reopen and after pending reply, successful redemption retained\n" +
-            "PASS: Same-name device revocation by sign-in time\n" +
+            "PASS: Same-name device revocation by sign-in time and reference after reordering\n" +
             "PASS: Device activity time, current row protection and confirmation dismissal\n" +
             "PASS: WorkOS accessibility focus on cancel, sign-in and sync"
     }

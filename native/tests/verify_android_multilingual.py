@@ -2964,7 +2964,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-offline-sign-out")
                 if "closed a detached window" not in output:
                     raise RuntimeError(f"{key} did not verify detached account window cleanup")
-                if "PASS: Same-name device revocation by sign-in time" not in output:
+                if "PASS: Same-name device revocation by sign-in time and reference after reordering" not in output:
                     raise RuntimeError(f"{key} did not verify same-name device revocation")
                 if "PASS: Device activity time, current row protection and confirmation dismissal" not in output:
                     raise RuntimeError(f"{key} did not verify device activity and revocation dialog cleanup")

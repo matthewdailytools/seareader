@@ -530,6 +530,7 @@
     <string name="cloud_sign_out_local_failed">この端末のサインイン情報を消去できませんでした。もう一度サインアウトしてください。</string>
     <string name="cloud_devices">サインイン中の端末</string>
     <string name="cloud_signed_in_at">ログイン日時：%1$s %2$s</string>
+    <string name="cloud_session_number">セッション番号 %1$s</string>
     <string name="cloud_last_active">最終利用日時：%1$s %2$s</string>
     <string name="cloud_current_device">%1$s（この端末）</string>
     <string name="cloud_revoke_device">端末をサインアウト</string>

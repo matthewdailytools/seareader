@@ -536,6 +536,7 @@
     <string name="cloud_sign_out_local_failed">无法清除此设备的登录凭据，请重试退出登录。</string>
     <string name="cloud_devices">已登录的设备</string>
     <string name="cloud_signed_in_at">登录时间：%1$s %2$s</string>
+    <string name="cloud_session_number">会话编号：%1$s</string>
     <string name="cloud_last_active">上次活动：%1$s %2$s</string>
     <string name="cloud_current_device">%1$s（本设备）</string>
     <string name="cloud_revoke_device">退出该设备</string>
