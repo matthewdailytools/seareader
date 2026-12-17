@@ -2187,7 +2187,51 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
         print(f"SHELF SIDEBAR PASS 2.0 full-manage-width={full[2] - full[0]} narrow={narrow}px menu", flush=True)
 
 
-def verify_reader_appearance(adb, assets, *, system_only=False):
+def verify_navigation_tint(ui, *, finished=False, compact=False):
+    """Compare the painted glyphs as well as the accessibility enabled flags."""
+    previous = ("Previous Page", "上一页", "Previous Chapter", "上一章")
+    forward = ("Finished", "已读完") if finished else ("Next Page", "下一页", "Next Chapter", "下一章")
+
+    def controls(nodes):
+        def find(labels):
+            return next((node for node in nodes if node.get("package") == APP and
+                         any(label in labels for label in ui.labels(node))), None)
+        back, ahead = find(previous), find(forward)
+        if back is None or ahead is None:
+            return None
+        enabled, disabled = (back, ahead) if finished else (ahead, back)
+        if enabled.get("enabled") == "true" and disabled.get("enabled") == "false":
+            return enabled, disabled
+        return None
+
+    enabled, disabled = ui.wait_for_match(controls)
+    width, height, pixels = ui.screen_pixels()
+
+    def ink(node):
+        if compact and node.get("class") != "android.widget.ImageButton":
+            raise RuntimeError("Expected a compact reader icon")
+        left, top, right, bottom = ui.bounds(node)
+        if not (0 <= left < right <= width and 0 <= top < bottom <= height):
+            raise RuntimeError(f"Reader action out of bounds: {ui.bounds(node)}")
+        # Both actions sit on the same solid toolbar. Use the strongest foreground pixels
+        # so the proportions of antialiased edges in different labels do not affect the test.
+        brightest, darkest = 0, 765
+        for y in range(top, bottom):
+            for x in range(left, right):
+                index = 4 * (y * width + x)
+                intensity = pixels[index] + pixels[index + 1] + pixels[index + 2]
+                brightest = max(brightest, intensity)
+                darkest = min(darkest, intensity)
+        return brightest - darkest
+
+    active, inactive = ink(enabled), ink(disabled)
+    if active < 150 or not active * 0.40 < inactive < active * 0.86:
+        raise RuntimeError(f"Indistinct or absent reader actions, enabled={active}, disabled={inactive}")
+    print(f"NAVIGATION PASS {disabled.get('class')} {ui.labels(disabled)} "
+          f"enabled={active}, disabled={inactive}", flush=True)
+
+
+def verify_reader_appearance(adb, assets, *, system_only=False, compact_check=False):
     ui = AndroidUI(adb)
     samples = {sample["name"]: sample for sample in json.loads((assets / "manifest.json").read_text())}
     books = []
@@ -2305,7 +2349,26 @@ def verify_reader_appearance(adb, assets, *, system_only=False):
             ui.open_book(title, kind)
             ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
             check_paper(filename, english, rgb, marker)
+            verify_navigation_tint(ui)
             ui.shell("input", "keyevent", "KEYCODE_BACK")
+
+    # Check both ends of one book, including the transition from an enabled finish
+    # action to a disabled checkmark. Restart so compact controls use the new font scale.
+    try:
+        if compact_check:
+            ui.shell("am", "force-stop", APP)
+            ui.shell("settings", "put", "system", "font_scale", "2.0")
+            ui.launch()
+            ui.button("Library", "书库")
+        ui.open_book("ar-rtl", "TXT")
+        verify_navigation_tint(ui, compact=compact_check)
+        folio = ui.wait_for(lambda node: re.match(r"^(?:1[–-])?\d+ / \d+", node.get("text", "")))
+        ui.go_to_page(folio, folio.get("text").splitlines()[0].split(" / ")[-1])
+        ui.button("Mark as Finished", "标为读完")
+        verify_navigation_tint(ui, finished=True, compact=compact_check)
+    finally:
+        if compact_check:
+            ui.shell("settings", "put", "system", "font_scale", "1.0")
 
 
 def install_replacement_apk(adb, replacement):
@@ -3288,7 +3351,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                         raise RuntimeError(f"{key} did not verify measured EPUB reflow for {direction}")
                 return
             if appearance_only or system_theme_only:
-                verify_reader_appearance(adb, cold_assets, system_only=system_theme_only)
+                verify_reader_appearance(adb, cold_assets, system_only=system_theme_only, compact_check=not tablet)
                 return
             if talkback_split_focus_only:
                 enable_talkback(adb)
@@ -3817,7 +3880,7 @@ def main():
             fixture = ROOT / "native/tests/FormatFeed/epub-exchange/epub-default-from-ios.json"
             shutil.copy2(fixture, android / "app/src/androidTest/assets" / fixture.name)
         ui_only = (args.system_split_only or args.catalog_download_formats_only or args.large_text_only or args.shelf_layout_only
-                   or args.cloud_browser_only or args.shelf_sidebar_only
+                   or args.cloud_browser_only or args.shelf_sidebar_only or args.appearance_only
                    or args.shelf_favorite_viewport_only or (args.cold_only and args.upgrade_from is None))
         tasks = [] if ui_only else [":app:assembleReleaseAndroidTest"]
         if args.apk is None and args.bundle is None:

@@ -4689,6 +4689,20 @@ class MainActivity : Activity() {
         val nextLabel = getString(nextPageLabel)
         val next = if (compactChrome) readerIcon(nextLabel, R.drawable.ic_reader_next, nextAction)
             else button(nextLabel, nextAction)
+        // The same control becomes the finish action at the end of a book. Let Android
+        // follow its enabled state across pagination, chapter changes and completion.
+        val accent = palette.accent
+        val inactiveAlpha = if (usesHighContrast()) 200 else 153
+        val navigationTint = ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(Color.argb(inactiveAlpha, Color.red(accent), Color.green(accent), Color.blue(accent)), accent)
+        )
+        for (control in listOf(previous, next)) {
+            when (control) {
+                is ImageButton -> control.imageTintList = navigationTint
+                is Button -> control.setTextColor(navigationTint)
+            }
+        }
         zoomButton = if (doc.hasFixedPages || canRenderFixedEpub(doc)) button(zoomLabel(), ::chooseFixedZoom).apply {
             contentDescription = getString(R.string.zoom_value, zoomLabel())
             if (compactChrome) {
