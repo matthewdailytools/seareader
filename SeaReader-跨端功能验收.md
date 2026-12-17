@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 系列卷册与总览分别恢复（LIB-02）
+
+Android 15 手机在旧 APK `4a36b4352409-314555db8626` 上稳定到达第 16 个系列的第 15 卷（顶部 −17 px）。重建 Activity 后首行回到列表头（书名为空，偏移 0）。EPUB 元数据尚未返回时，书库过早绘制总览，丢失了卷册列表位置。现在索引期间保留卷册位置并允许返回，加载完成后按书籍 ID 和像素偏移还原。索引完成后若系列已经不存在，则回到原总览。系列消失这条分支本次未单独实测。
+
+使用 `python3 -B native/tests/verify_android_multilingual.py --device both --series-overview-viewport-only --apk release/android/3e076eecd56b-3f8872f6cb73/SeaReader-Android-unsigned.apk` 对临时签名的 Release 包回归。49 个系列中有 48 个匹配总览关键词，第 16 个系列有 53 本。筛选 `Part` 后，Android 15 手机首行第 15 卷、Android 14 平板首行第 23 卷，重建 Activity 及打开该书、结束并重新启动 Activity、读到英文正文再返回后，两者的首行书名和 −17 px 偏移均完全一致。再返回核对总览的全部可见行和位置，并检查阅读检查点分别保留两层搜索词。
+
+原第 18 个系列的工具栏返回、系统返回、详情打开第 2 卷和下一卷 1.5、续读返回、纯空白与首尾有空白的查询均通过。总览首行是第 16 个系列（−11 px），手机 14 行、平板 13 行逐行一致。平板首轮在返回总览时超时，测试改为等标题完成布局、窗口获得焦点且输入法隐藏再操作，保留两条返回路径和全部位置断言，两种模拟器全程重跑通过。
+
 ## 2026-12-17 WorkOS 四端重开登录页与旧回调隔离
 
 用 `scripts/with-scratch.sh node website/workflow.mjs preview` 读取本地配置。HTTPS 账户页返回 200，注册开放，WorkOS 可用，旧邮件验证码关闭。以 iOS、Android、macOS、Windows 为设备名各发起一个原生授权请求，均为 200、有效期 600 秒。每个入口连续打开两次，八次均返回 302，目标为 WorkOS AuthKit，采用 S256，回调指向 `https://localhost:8787/auth/callback`。逐对核对两次打开的浏览器 Cookie 与 state 均有变化。

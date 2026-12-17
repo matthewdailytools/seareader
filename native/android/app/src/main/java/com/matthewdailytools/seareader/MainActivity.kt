@@ -160,6 +160,7 @@ class MainActivity : Activity() {
     private var query = ""
     private var seriesOverviewQuery = ""
     private var seriesOverviewViewport: ShelfViewport? = null
+    private var pendingVolumeViewport: ShelfViewport? = null
     private var current: Book? = null
     private class ScrollReaderList(
         context: Context, val sourcePages: IntRange, val bodyWidth: Int, val typography: String
@@ -1433,7 +1434,7 @@ class MainActivity : Activity() {
     }
 
     private fun captureShelf(openingBookId: String? = null): ShelfViewport? {
-        val list = shelfScroll ?: return null
+        val list = shelfScroll ?: return pendingVolumeViewport
         val first = list.firstVisiblePosition
         val firstChild = list.getChildAt(0) ?: return null
         if (first == 0 || shelfItems.isEmpty()) {
@@ -1525,6 +1526,7 @@ class MainActivity : Activity() {
                           sidebarFocus: ResumeFocus? = null) {
         readingHandler.removeCallbacks(shelfExpiry)
         shelfScroll = null
+        pendingVolumeViewport = null
         shelfSelectionBar = null
         shelfSeriesKeys = emptyList()
         sourceScroll = null
@@ -1553,6 +1555,11 @@ class MainActivity : Activity() {
         if (inSeries) indexSeries()
         val groups = if (inSeries) SeriesShelf.group(books, seriesMetadata) else emptyList()
         val series = groups.firstOrNull { it.key == selectedSeriesKey }
+        if (inSeries && selectedSeriesKey != null && series == null && !seriesLoading) {
+            // The last volume may have been removed since the reader was saved.
+            showSeriesOverview()
+            return
+        }
         val headerWidth = resources.configuration.screenWidthDp - railWidth
         val stackedActions = tab == 1 && headerWidth < 600 && resources.configuration.fontScale >= 1.3f
         val header = row()
@@ -1645,7 +1652,7 @@ class MainActivity : Activity() {
                         selectFavorites(!favorites)
                     })
                 }
-                if (series != null) add(button(getString(R.string.series_back), ::showSeriesOverview))
+                if (inSeries && selectedSeriesKey != null) add(button(getString(R.string.series_back), ::showSeriesOverview))
                 if (sidebarWidth == 0) {
                     add(button(if (inSeries) getString(R.string.shelf_series) else shelf?.name
                         ?: readingFilter?.let { getString(it.titleResource) } ?: getString(R.string.shelf_picker),
@@ -1674,6 +1681,16 @@ class MainActivity : Activity() {
             }
         }
         if (inSeries && series == null) {
+            if (selectedSeriesKey != null) {
+                // Keep the volume anchor separate from the series overview while
+                // EPUB metadata reloads. A second recreation can capture it too.
+                pendingVolumeViewport = viewport
+                shelfItems = emptyList()
+                list.addView(label(getString(R.string.series_loading), 16))
+                addLibraryContent(content, ScrollView(this).apply { addView(list) }, sidebarWidth)
+                addNavigation(content)
+                return
+            }
             shelfSelection = null
             val term = shelfSearchKey(query)
             val matching = groups.mapNotNull { group ->
@@ -1723,14 +1740,12 @@ class MainActivity : Activity() {
             shelfSeriesKeys = matching.map(SeriesShelf::key)
             shelfColumns = 1
             addLibraryContent(content, seriesList, sidebarWidth)
-            if (selectedSeriesKey == null) {
-                val saved = viewport ?: seriesOverviewViewport
-                seriesOverviewViewport = saved.takeIf { seriesLoading && matching.isEmpty() }
-                if (saved != null && seriesOverviewViewport == null) {
-                    val index = saved.anchorId?.let(shelfSeriesKeys::indexOf) ?: -1
-                    val row = if (index >= 0) index + seriesList.headerViewsCount else saved.row
-                    seriesList.setSelectionFromTop(row.coerceIn(0, seriesList.count - 1), saved.top)
-                }
+            val saved = viewport ?: seriesOverviewViewport
+            seriesOverviewViewport = saved.takeIf { seriesLoading && matching.isEmpty() }
+            if (saved != null && seriesOverviewViewport == null) {
+                val index = saved.anchorId?.let(shelfSeriesKeys::indexOf) ?: -1
+                val row = if (index >= 0) index + seriesList.headerViewsCount else saved.row
+                seriesList.setSelectionFromTop(row.coerceIn(0, seriesList.count - 1), saved.top)
             }
             addNavigation(content)
             return
@@ -3398,7 +3413,7 @@ class MainActivity : Activity() {
                 seriesMetadata.putAll(indexed)
                 seriesLoading = false
                 updateDetailsSeries?.invoke()
-                if (tab == 1 && seriesMode && document == null) showShelf()
+                if (tab == 1 && seriesMode && document == null) showShelf(pendingVolumeViewport)
             }
         }
     }

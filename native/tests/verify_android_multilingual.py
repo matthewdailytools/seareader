@@ -2833,6 +2833,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     raise RuntimeError("Book details did not complete the cross-volume navigation checks")
                 if "PASS: whitespace-only series search and padded multiword query preserved through reader restart" not in result:
                     raise RuntimeError("Series search did not restore the trimmed query")
+                if "PASS: series volume search and anchor" not in result:
+                    raise RuntimeError("Series volume grid did not restore its own position and the overview")
                 return
             if home_resume_cards_only:
                 instrument(adb, "-e", "home_resume_cards_only", "true")

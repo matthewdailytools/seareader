@@ -795,6 +795,8 @@ class LibraryTestRunner : Instrumentation() {
                 addVolume(name, "Volume", "1")
                 if (inTargetArea) addVolume(name, "Interlude", "1.5")
             }
+            val longSeries = "$groupPrefix 16"
+            for (part in 3..52) addVolume(longSeries, "Part $part", part.toString())
             verifyNextVolumeRules(fixtures.filter { it.title.startsWith("$groupPrefix 18 ") })
             var owner = launch()
             activity = owner
@@ -806,9 +808,12 @@ class LibraryTestRunner : Instrumentation() {
             } else {
                 clickAccessibilityNode(seriesLabel)
             }
-            fun seriesList(expectedCount: Int) = waitForReaderView(owner, "$expectedCount native series rows") { view ->
-                (view as? ListView)?.takeIf { it.count == expectedCount + 1 && it.childCount > 2 }
-            }
+            fun seriesList(expectedCount: Int, path: String = "search") =
+                waitForReaderView(owner, "$expectedCount native series rows after $path") { view ->
+                    (view as? ListView)?.takeIf {
+                        owner.hasWindowFocus() && it.isLaidOut && it.count == expectedCount + 1 && it.childCount > 2
+                    }
+                }
             fun searchSeries(query: String) {
                 clickMultilingualControl(owner, R.string.search)
                 waitForAccessibilityNode(owner.getString(R.string.library_search)) { it.text != null }
@@ -835,7 +840,15 @@ class LibraryTestRunner : Instrumentation() {
                 return rows
             }
             fun waitForDetail(title: String) {
-                waitForReaderView(owner, title) { (it as? TextView)?.takeIf { view -> view.text.toString() == title } }
+                // A newly attached title can be found before the window accepts Back.
+                waitForReaderView(owner, title) { view ->
+                    (view as? TextView)?.takeIf {
+                        owner.hasWindowFocus() && it.isLaidOut && it.text.toString() == title &&
+                            (android.os.Build.VERSION.SDK_INT < 30 ||
+                                it.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == false)
+                    }
+                }
+                waitForIdleSync()
             }
             fun openVisibleSeries(list: ListView, expected: String) {
                 val bounds = Rect()
@@ -862,7 +875,7 @@ class LibraryTestRunner : Instrumentation() {
                 openVisibleSeries(list, target)
                 if (useSystemBack) sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
                 else clickMultilingualControl(owner, R.string.series_back)
-                list = seriesList(groupCount)
+                list = seriesList(groupCount, if (useSystemBack) "system Back" else "toolbar Back")
                 waitForIdleSync()
                 val after = snapshot(list)
                 check(before == after) { "Series return reset the original rows: $before → $after" }
@@ -914,7 +927,59 @@ class LibraryTestRunner : Instrumentation() {
             waitForIdleSync()
             val restored = snapshot(list)
             check(before == restored) { "Reader startup restoration reset the series rows: $before → $restored" }
-            return "PASS: opened volume 2 and next volume 1.5 from book details. $target retained " +
+            // The group list and its volume grid have different scroll anchors.
+            runOnMainSync { list.setSelectionFromTop(14, -11) }
+            waitForIdleSync()
+            val overview = snapshot(list)
+            openVisibleSeries(list, longSeries)
+            searchSeries("Part")
+            fun volumeGrid() = waitForReaderView(owner, "filtered volumes of $longSeries") { view ->
+                (view as? ListView)?.takeIf {
+                    owner.hasWindowFocus() && it.childCount >= 2 && it.count > 8 &&
+                        (it.getItemAtPosition(1) as? Book)?.title == "$longSeries Part 3"
+                }
+            }
+            val grid = volumeGrid()
+            runOnMainSync { grid.setSelectionFromTop(5, -17) }
+            waitForIdleSync()
+            fun leadingVolume(grid: ListView): Pair<String?, Int> {
+                var anchor: Pair<String?, Int>? = null
+                runOnMainSync {
+                    anchor = (grid.getItemAtPosition(grid.firstVisiblePosition) as? Book)?.title to grid.getChildAt(0).top
+                }
+                return checkNotNull(anchor)
+            }
+            val anchor = leadingVolume(grid)
+            check(anchor.first?.startsWith("$longSeries Part ") == true && anchor.second == -17) { anchor }
+            owner = recreateReader(owner)
+            activity = owner
+            waitForDetail(longSeries)
+            val reloaded = leadingVolume(volumeGrid())
+            check(reloaded == anchor) { "Series volume grid lost position on recreation: $anchor -> $reloaded" }
+            val title = checkNotNull(anchor.first)
+            val card = waitForAccessibilityNode(title) {
+                it.isVisibleToUser && it.isClickable && it.contentDescription?.startsWith(title) == true
+            }
+            check(card.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            multilingualText(owner, "English opening marker.")
+            val savedDetail = JSONObject(checkNotNull(settings.getString(readerShelfKey, null)))
+            check(savedDetail.getString("book") == fixtures.single { it.title == title }.id)
+            check(savedDetail.getString("seriesOverviewQuery") == groupPrefix && savedDetail.getString("query") == "Part")
+            runOnMainSync { owner.finish() }
+            waitForIdleSync()
+            owner = launch()
+            activity = owner
+            multilingualText(owner, "English opening marker.")
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            waitForDetail(longSeries)
+            val returned = leadingVolume(volumeGrid())
+            check(returned == anchor) { "Reader restart lost the volume viewport: $anchor -> $returned" }
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            list = seriesList(groupCount)
+            waitForIdleSync()
+            check(snapshot(list) == overview) { "Volume recreation overwrote the overview viewport" }
+            return "PASS: series volume search and anchor $anchor survived recreation, reader restart and return to the overview\n" +
+                "PASS: opened volume 2 and next volume 1.5 from book details. $target retained " +
                 "${before.first().first.substringBefore(" · ")} at y=${before.first().second} " +
                 "and all ${before.size} visible rows after toolbar Back, system Back and reader startup restoration\n" +
                 "PASS: whitespace-only series search and padded multiword query preserved through reader restart"
