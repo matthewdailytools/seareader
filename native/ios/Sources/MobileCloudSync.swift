@@ -1229,11 +1229,14 @@ final class MobileCloudSync: ObservableObject {
 
         var marks = updated.marks ?? []
         var reviewApplied = false
-        let originalMarks = Dictionary((original.marks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var expectedMarks = Dictionary((original.marks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         func removeBookmark(at index: Int) {
             if marks[index].hasSeparateNote {
                 // Retain both the local note's identity and its account boundary.
                 marks[index].setBookmarked(false)
+                // The caller verified this row before removing its bookmark. A replacement
+                // in this same pull can now attach to the retained note without a second sync.
+                expectedMarks[marks[index].id] = marks[index]
             } else {
                 owners.bookmarks.removeValue(forKey: marks.remove(at: index).id)
             }
@@ -1260,7 +1263,7 @@ final class MobileCloudSync: ObservableObject {
             if let index = matches.first(where: { index in
                 owners.bookmarks[marks[index].id].map { $0 == account } ?? true
             }) {
-                guard marks[index] == originalMarks[marks[index].id] else { return nil }
+                guard marks[index] == expectedMarks[marks[index].id] else { return nil }
                 marks[index].setBookmarked(true)
                 marks[index].bookmarkLabel = label
                 id = marks[index].id
@@ -1279,7 +1282,7 @@ final class MobileCloudSync: ObservableObject {
         }
         for key in deleted {
             guard let saved = expected.bookmarks[key], let index = marks.firstIndex(where: { $0.id == saved.id }),
-                  marks[index] == originalMarks[saved.id] else { continue }
+                  marks[index] == expectedMarks[saved.id] else { continue }
             removeBookmark(at: index)
             observed.bookmarks.removeValue(forKey: key)
             if key == reviewedID { reviewApplied = true }
@@ -1292,7 +1295,7 @@ final class MobileCloudSync: ObservableObject {
             var id: UUID
             if let saved = expected.bookmarks[remoteMark.id] {
                 guard let index = marks.firstIndex(where: { $0.id == saved.id }),
-                      marks[index] == originalMarks[saved.id] else { continue }
+                      marks[index] == expectedMarks[saved.id] else { continue }
                 let old = marks[index]
                 let position = ReadingPosition(chapter: old.chapter, offset: old.offset)
                 let same = MobileCloudReading.samePosition(position, target, document: source)

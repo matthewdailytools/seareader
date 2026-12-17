@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iOS 离线期间另一端删除又重加书签
+
+使用本机隔离服务和带私人笔记的 TXT 书签，先由另一端删除旧书签，再在原文偏移 8 新增不同 ID 的书签。此时 iPhone 只执行一次同步。修复前提示完成，但重开书库后只剩笔记，直接改名触发记录已变更。修复后，移除旧书签前仍然检查记录是否被编辑，仅对本轮已验证并保留下来的笔记更新比对值，使同批新增的书签能接回原笔记。
+
+iPhone 16 Pro iOS 18.1 模拟器经 `native/ios/check.sh` 验证。新增 `testOfflineBookmarkReplacementKeepsThePrivateNoteInOneSync` 从失败转为通过，核对本地 UUID、笔记、远端新名称和重开后的记录。接着改名再删除，确认两次操作都指向新 ID，私人笔记保留且未进入请求。MobileCloudSyncTests 34 项、MobileBookmarkPreviewTests 5 项、页笔记独立与过期写入 1 项共 40／40 通过。
+
 ## 2026-12-17 重新添加书签修复后的移动端候选归档
 
 - `bash native/ios/build-ios.sh` 生成未签名 IPA 与应用 ZIP。主应用和分享扩展均为 arm64、iOS 18.0，核对 App Group、10 种文档类型、三套本地化和两种设备支持。两份归档内容的 20 个文件逐一核对 SHA-256。

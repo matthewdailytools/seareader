@@ -1505,6 +1505,64 @@ final class MobileCloudSyncTests: XCTestCase {
         }
     }
 
+    func testOfflineBookmarkReplacementKeepsThePrivateNoteInOneSync() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = MobileLibrary(directory: folder.appendingPathComponent("Library"))
+        let source = folder.appendingPathComponent("Harbor.txt")
+        let bytes = Data("T000000\nT000001\nT000002\nT000003\nT000004".utf8)
+        try bytes.write(to: source)
+        let book = try await library.importFile(source)
+        let id = try XCTUnwrap(book.cloudID)
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        func anchor(_ offset: Int) -> SeaReaderCloudAnchor { .txt(offset: offset, encoding: "utf-8") }
+        func key(_ offset: Int) -> String { anchor(offset).bookmarkID(bookId: id) }
+        await relay.seedOriginal(bytes)
+        let sync = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        sync.signIn(locale: "en")
+        await waitForSignIn(sync)
+        let position = ReadingPosition(chapter: 0, offset: 8)
+        let mark = MobileMark(chapter: 0, offset: 8, note: "Private note", bookmarkLabel: "Original")
+        library.update(book.id) { $0.marks = [mark] }
+        await sync.synchronize()
+        let initial = await relay.snapshot
+        XCTAssertEqual(initial.bookmarks.map(\.id), [key(8)])
+
+        // A peer removed and recreated the mark before this device pulled either change.
+        try await relay.changeBookmark(key(8), label: nil)
+        let replacement = "e82ead7897545a5359ead92c6df1694e"
+        await relay.addBookmark(bookID: id, anchor: anchor(8), id: replacement)
+        await sync.synchronize()
+        var expected = mark
+        expected.bookmarkLabel = "Remote marker"
+        XCTAssertEqual(sync.message, .complete)
+        XCTAssertEqual(library.books.first?.marks, [expected])
+        let reopened = MobileLibrary(directory: library.directory)
+        XCTAssertEqual(reopened.books.first?.marks, [expected])
+        let resumed = MobileCloudSync(library: reopened, client: client)
+        await resumed.prepare()
+        let renamed = try XCTUnwrap(reopened.editPageMark(bookID: book.id, at: position, expected: expected, edit: .name("港")))
+        await resumed.synchronize()
+        let next = await relay.snapshot
+        XCTAssertEqual(next.bookmarks.map(\.id), [replacement])
+        XCTAssertEqual(next.bookmarks.first?.label, "港")
+        let retained = try XCTUnwrap(reopened.editPageMark(bookID: book.id, at: position, expected: renamed, edit: .bookmark(false)))
+        await resumed.synchronize()
+        expected.setBookmarked(false)
+        XCTAssertEqual(retained, expected)
+        let final = await relay.snapshot
+        XCTAssertTrue(final.bookmarks.isEmpty)
+        let pushes = await relay.bookmarkPushes
+        XCTAssertEqual(pushes.map(\.id), [key(8), replacement, replacement])
+        XCTAssertFalse(pushes.contains { $0.value?.label?.contains("Private") == true })
+    }
+
     func testPlainBookmarkCanBeRecreatedAfterSyncedRemovalWithoutResurrectingDeletedIDs() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -2296,8 +2354,8 @@ private actor MockMobileCloud {
         addBookmark(bookID: bookID, anchor: .txt(offset: 32, encoding: "utf-8"))
     }
 
-    func addBookmark(bookID: String, anchor: SeaReaderCloudAnchor) {
-        let key = anchor.bookmarkID(bookId: bookID)
+    func addBookmark(bookID: String, anchor: SeaReaderCloudAnchor, id: String? = nil) {
+        let key = id ?? anchor.bookmarkID(bookId: bookID)
         let bookmark = SeaReaderCloudBookmark(id: key, bookId: bookID, rev: 1, anchor: anchor, label: "Remote marker")
         bookmarks[key] = bookmark
         events.append(.init(kind: .bookmark, id: key, entity: .bookmark(bookmark)))
