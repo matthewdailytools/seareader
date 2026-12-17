@@ -20,6 +20,21 @@ class ReaderTraversalTests(unittest.TestCase):
     def test_odd_last_leaf_and_intact_return_spread(self):
         check_book([self.start, self.end, self.start], self.original, 3, 2, facing=True)
 
+    def test_complete_single_page_trace_cannot_pass_as_facing(self):
+        visits = [spread(i, ["ABCD"[i - 1]], total=4) for i in (1, 2, 3, 4, 3, 2, 1)]
+        check_book(visits, "ABCD", 4, 6, facing=False)
+        with self.assertRaisesRegex(ValueError, "Incomplete coverage"):
+            check_book(visits, "ABCD", 4, 6, facing=True)
+
+    def test_reversed_facing_leaves_fail_even_when_return_matches(self):
+        first = spread(1, ["الفصل"], ["الأول"], total=4)
+        second = spread(3, ["الفصل"], ["الثاني"], total=4)
+        original = "الفصل الأول الفصل الثاني"
+        check_book([first, second, first], original, 4, 2, facing=True)
+        swapped = spread(1, ["الأول"], ["الفصل"], total=4)
+        with self.assertRaisesRegex(ValueError, "Page 1"):
+            check_book([swapped, second, swapped], original, 4, 2, facing=True)
+
     def test_repeated_body_with_correct_numbers_and_return(self):
         a, b, c = [spread(i, [value]) for i, value in enumerate(["abc", "abc", "ghi"], 1)]
         with self.assertRaisesRegex(ValueError, "Page 2"):

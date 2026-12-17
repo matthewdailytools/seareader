@@ -4,11 +4,13 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
-## 2026-12-18 iPad 双页逐页回归重启交接
+## 2026-12-18 FMT-01 / FMT-02 iPad 双页六语全文往返
 
-已推送 `0a7bd33b`，包含下方 iPhone 12 本完整验收、Apple 逐页往返用例及 7 项本地检查。iPad Pro 11 英寸 M4（18.1）使用相同 Release 模拟器构建，12 本导入哈希已匹配。简体 TXT 10 页 8 次翻页、EPUB 8 页 6 次翻页，两份快照单独比对通过。进入英语 TXT 后为重启 Codex 主动停止，包装器退出 143。**iPad 全套待验**，不合并两次运行的记录。
+`python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --page-roundtrip-only` 在 iPad Pro 11 英寸 M4 模拟器独立重跑，退出 0。Release 模拟器可执行文件 SHA-256 为 `51cf50fcf98a112064dd1392b04335d289d682428382266ae7e9189d4b26bcdb`。上次重启前的两份记录未计入。通过系统文件入口导入 12 本并校验哈希，逐本获得唯一的 verified 记录，合计 108 页、84 次翻页。
 
-恢复时先核对分支 `codex/mobile-native-acceptance` 与 Git 状态，运行 `scripts/with-scratch.sh python3 -B native/tests/test_apple_page_roundtrip.py` 和 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --page-roundtrip-only`。逐本检查 12 条 verified、正反顺序、日文竖排注音、阿拉伯文 EPUB 双页顺序和退出码。发现问题须修复并重跑，验收后提交推送。签名真机及当前候选的真实 WorkOS 四端同步仍待验。
+简体中文、英语、韩文、繁体中文、日文、阿拉伯文各一份 TXT 和 EPUB。每份 TXT 为 10 页、往返 8 次，每份 EPUB 为 8 页、往返 6 次。正翻从原件解码并逐页比对，倒翻核对每次访问的页码范围、双页次序和全部正文片段。Big5 TXT、日文竖排 EPUB 注音、日文和阿拉伯文 EPUB 右页在先的次序均通过。与 iPhone 相同，允许辅助功能文本边界省略空白，不涵盖像素裁切或实际读屏。
+
+`scripts/with-scratch.sh python3 -B native/tests/test_apple_page_roundtrip.py` 通过 9 项，新增两个反例。全程单页即使页码和全文无误也不能算双页通过。两侧正文互换即使倒翻时重复同一错误，也会因原文次序错误被拒绝。已确认本次临时构建目录和模拟器移除。
 
 ## 2026-12-18 FMT-01 / FMT-02 iPhone 单页六语全文往返
 
