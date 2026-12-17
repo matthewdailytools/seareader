@@ -355,6 +355,8 @@ final class MobileCloudAccountTests: XCTestCase {
                 XCTAssertTrue(download(cancelled).isEnabled && !remove.exists)
             }
         }
+        if japanese { XCUIDevice.shared.orientation = .portrait }
+        defer { if japanese { XCUIDevice.shared.orientation = .portrait } }
         func readFromShelf(resuming: Bool) {
             XCTAssertFalse(unavailable.exists)
             XCTAssertTrue(read.waitForExistence(timeout: 10))
@@ -375,11 +377,34 @@ final class MobileCloudAccountTests: XCTestCase {
                 if close.exists { tap(close) }
             }
             findPassage("The harbor signal was restored.")
+            if japanese {
+                XCUIDevice.shared.orientation = resuming ? .portrait : .landscapeLeft
+                let resized = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    (app.frame.width > app.frame.height) == !resuming
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [resized], timeout: 12), .completed)
+            } else {
+                XCUIDevice.shared.press(.home)
+                let background = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    app.state == .runningBackground || app.state == .runningBackgroundSuspended
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [background], timeout: 10), .completed)
+                app.activate()
+                XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+            }
+            findPassage("The harbor signal was restored.")
             let back = app.buttons[japanese ? "戻る" : "Back"].firstMatch
             if !back.isHittable { tap(tools) }
             tap(back)
             XCTAssertTrue(read.waitForExistence(timeout: 15))
+            let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                read.isHittable && read.isEnabled && read.label.contains(edition) &&
+                    app.frame.contains(CGPoint(x: read.frame.midX, y: read.frame.midY))
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 10), .completed,
+                           "Lost the selected cloud edition after leaving the reader")
             XCTAssertTrue(download(cancelled).isEnabled && !unavailable.exists)
+            print("APPLE_CLOUD_SHELF_RETURN_PASS resuming=\(resuming)")
         }
         readFromShelf(resuming: false)
         func confirmUpload() {

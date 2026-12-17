@@ -126,7 +126,11 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
     expected.extend([("GET", "/api/v1/sync/pull", 200), ("DELETE", path + "/revisions/1", 200)])
     for status in [409] * len(failures) + [200]:
         expected.extend([("GET", "/api/v1/sync/pull", 200), ("PUT", path, status)])
-    if requests != expected or any(flag not in log.read_text() for flag in ("APPLE_CLOUD_SHELF_PASS", "APPLE_CLOUD_READ_PASS", "APPLE_CLOUD_DOWNLOAD_PASS")):
+    output = log.read_text()
+    for resumed in ("false", "true"):
+        if f"APPLE_CLOUD_SHELF_RETURN_PASS resuming={resumed}" not in output:
+            raise RuntimeError(f"{key} did not return to the selected edition after reading (resuming={resumed})")
+    if requests != expected or any(flag not in output for flag in ("APPLE_CLOUD_SHELF_PASS", "APPLE_CLOUD_READ_PASS", "APPLE_CLOUD_DOWNLOAD_PASS")):
         raise RuntimeError(f"{key} unexpected original requests: {requests}")
     shelf = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
     book, = json.loads((shelf / "library.json").read_text())["books"]
