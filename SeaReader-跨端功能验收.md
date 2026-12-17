@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 原型阅读目标的数值边界
+
+在独立 Chrome 临时配置中加载四端原型，分别操作 iOS、Android、macOS 的阅读目标页。每日 1–1440 分钟、每年 1–9999 本。验证上限可保存，清空、0、负号、小数、指数、加号及超过上限均保留原值。输入全角和阿拉伯文数字后回到首页再进入，三种页面均保留 135 分钟和 365 本。此处只验证当前页面会话。
+
 ## 2026-12-17 本轮重读功能的本地候选包与清理
 
 基于 Apple `49079e9e` 和 Android `7c59acce` 的应用代码运行 `bash native/ios/build-ios.sh` 和 `python3 -B native/android/check.py --package-release`。Apple 主应用和分享扩展均为 arm64、最低 iOS 18.0，共享 App Group 配置正确。IPA 与应用 ZIP 中 20 个文件内容一致。Android Release lint、系统分享入口、ZIP 及原生库的 16 KiB 对齐通过，APK 最低 API 26、目标 API 35。下方四份候选包的 SHA-256、12 份多语言样书和 17 份混合分享材料的哈希已核对。

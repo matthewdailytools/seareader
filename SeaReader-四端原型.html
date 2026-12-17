@@ -601,7 +601,13 @@ document.addEventListener('keydown', event => {
       const continuing=continuingBooks();
       return continuing.length ? '<div class="demo-resume-list">'+continuing.map(resumeCard).join('')+'</div>' : '<p>暂无在读书籍。</p>';
     }
-    if (state.view==='阅读目标') return '<section class="demo-card"><label>每日目标分钟数 <input data-setting="goal" type="number" min="1" max="1440" value="'+state.goal+'"></label><label>年度目标本数 <input data-setting="annual" type="number" min="1" value="'+state.annual+'"></label><h3>今年读完的书</h3>'+cards(books.filter(book=>book.finished))+'</section>';
+    if (state.view==='阅读目标') {
+      const field=(key,label,max)=>'<label>'+label+' <input inputmode="numeric" data-setting="'+key+
+        '" data-limit="'+max+'" aria-describedby="'+key+'-tip" value="'+state[key]+'"></label>'+
+        '<p id="'+key+'-tip" role="status">请输入 1 至 '+max+' 之间的整数。</p>';
+      return '<section class="demo-card">'+field('goal','每日目标分钟数',1440)+field('annual','年度目标本数',9999)+
+        '<h3>今年读完的书</h3>'+cards(books.filter(book=>book.finished))+'</section>';
+    }
     if (state.view==='设置') return '<section class="demo-card">'+(mobile?select('mobileTheme','书库外观',libraryThemes):select('mode','主题',['浅色','护眼','深色']))+select('language','界面语言',['简体中文','English','日本語'])+select('downloadPolicy','下载网络',['任何网络','仅 Wi-Fi'])+(mobile?button('route',cloudTitle(),'data-value="cloud-account"'):'')+'</section>';
     if (mobile && state.view==='cloud-account') return cloudAccount();
     if (mobile && state.view==='cloud-devices') return cloudDevices();
@@ -1310,6 +1316,17 @@ document.addEventListener('keydown', event => {
     }
     const key=el.dataset.setting;
     if(!key||key==='note')return;
+    if(key==='goal'||key==='annual'){
+      const digits=el.value.trim().replace(/[０-９]/g,c=>c.normalize('NFKC'))
+        .replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
+      const number=Number(digits), max=Number(el.dataset.limit);
+      const valid=/^[0-9]+$/.test(digits) && number>=1 && number<=max;
+      if(valid) state[key]=number;
+      el.value=String(state[key]);
+      area.querySelector('#'+key+'-tip').textContent='请输入 1 至 '+max+' 之间的整数。'+
+        (valid?'已保存。':'已保留原值 '+state[key]+'。');
+      return;
+    }
     if(key==='markFilter'){
       active().markFilter=el.value;
       area.querySelector('[data-notes]').innerHTML=annotationRows(active());
