@@ -4,6 +4,64 @@ import XCTest
 
 @MainActor
 final class MobileExchangeTests: XCTestCase {
+    func testExchangeRejectsChangedOriginalAndRestoresOnlyVerifiedBooks() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let directory = root.appendingPathComponent("library")
+        let library = MobileLibrary(directory: directory)
+        var originals: [MobileBook] = []
+        for name in ["Harbor", "Coast", "Tide"] {
+            let source = root.appendingPathComponent(name + ".txt")
+            try Data("Original \(name)".utf8).write(to: source)
+            let book = try await library.importFile(source)
+            originals.append(book)
+        }
+        let target = originals[0]
+        let destination = library.url(for: target)
+        let mark = MobileMark(chapter: 0, offset: 0, note: "Desktop note", bookmarkLabel: "")
+        let exported = originals.map { book in
+            var item = book
+            item.favorite = true
+            item.marks = [mark]
+            return item
+        }
+        let data = try WindowsReadingData.decode(MobileExchange.makeExport(books: exported, directory: directory).data)
+        func preview() throws -> MobileExchange.Plan {
+            try MobileExchange.prepare(data, books: library.books, directory: directory)
+        }
+        let pending = try preview()
+        XCTAssertEqual(pending.matched, 3)
+        let index = directory.appendingPathComponent("library.json")
+        let before = try Data(contentsOf: index)
+        try Data("Original harbor".utf8).write(to: destination)
+        XCTAssertThrowsError(try pending.apply(to: library)) { error in
+            guard case LibraryError.originalChanged = error else { return XCTFail("Unexpected error: \(error)") }
+        }
+        XCTAssertEqual(try Data(contentsOf: index), before)
+        XCTAssertEqual(library.books.count, 3)
+        XCTAssertTrue(library.books.allSatisfy { !$0.favorite && $0.marks == nil })
+        try files.removeItem(at: library.url(for: originals[2]))
+        let mixed = try preview()
+        XCTAssertEqual(mixed.matched, 1)
+        XCTAssertEqual(mixed.missing, 1)
+        XCTAssertEqual(mixed.unverified, [target.title])
+        XCTAssertNil(mixed.changes[target.id])
+        try mixed.apply(to: library)
+        XCTAssertEqual(library.books.filter(\.favorite).map(\.id), [originals[1].id])
+        _ = try await library.importFile(root.appendingPathComponent("Harbor.txt"))
+        let repaired = try preview()
+        XCTAssertEqual(repaired.matched, 2)
+        XCTAssertTrue(repaired.unverified.isEmpty)
+        try repaired.apply(to: library)
+        try repaired.apply(to: library)
+        let reopened = MobileLibrary(directory: directory)
+        XCTAssertEqual(reopened.books.filter(\.favorite).count, 2)
+        for item in reopened.books {
+            XCTAssertEqual(item.marks?.map(\.note) ?? [], item.id == originals[2].id ? [] : [mark.note])
+        }
+    }
+
     func testBookMetadataExchangesWithoutReadingPosition() async throws {
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)

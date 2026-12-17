@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import ImageIO
 import PDFKit
@@ -656,14 +657,14 @@ final class MobileLibrary: ObservableObject {
             return digest.finalize().map { String(format: "%02x", $0) }.joined()
         }.value
         try Task.checkCancellation()
-        if let existing = try reuseImportedBook(id: id, stagedAt: stage) { return (existing, nil) }
+        if let existing = try await reuseImportedBook(id: id, stagedAt: stage) { return (existing, nil) }
         let encoding = previewPosition?.textEncoding ?? .automatic
         let document = try await Task.detached(priority: .userInitiated) {
             try DocumentLoader.load(url: stage, textEncoding: encoding)
         }.value
         try Task.checkCancellation()
         // Another import may have installed the same bytes while this task parsed them.
-        if let existing = try reuseImportedBook(id: id, stagedAt: stage) { return (existing, nil) }
+        if let existing = try await reuseImportedBook(id: id, stagedAt: stage) { return (existing, nil) }
         let filename = id + (source.pathExtension.isEmpty ? "" : "." + source.pathExtension)
         var book = MobileBook(id: id, filename: filename, title: details?.title ?? document.title,
                               author: details?.author ?? document.author,
@@ -714,21 +715,61 @@ final class MobileLibrary: ObservableObject {
         return (book, document.relocatedPlainText(to: destination))
     }
 
-    private func reuseImportedBook(id: String, stagedAt source: URL) throws -> MobileBook? {
+    // Check the app-owned copy against its content ID without reading a whole publication into memory.
+    nonisolated static func originalMatches(_ url: URL, id: String) throws -> Bool {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        guard attributes[.type] as? FileAttributeType == .typeRegular else {
+            throw BookDetailsError.cannotRestore
+        }
+        let input = try FileHandle(forReadingFrom: url)
+        defer { try? input.close() }
+        var digest = SHA256()
+        while let chunk = try input.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+            try Task.checkCancellation()
+            digest.update(data: chunk)
+        }
+        return digest.finalize().map { String(format: "%02x", $0) }.joined() == id
+    }
+
+    private func reuseImportedBook(id: String, stagedAt source: URL) async throws -> MobileBook? {
         guard let book = books.first(where: { $0.id == id }) else { return nil }
         let destination = url(for: book)
+        guard book.filename == destination.lastPathComponent,
+              book.filename == id || destination.deletingPathExtension().lastPathComponent == id else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
         if !FileManager.default.fileExists(atPath: destination.path) {
             try FileManager.default.moveItem(at: source, to: destination)
+            return book
         }
-        return book
+        let intact = try await Task.detached(priority: .userInitiated) {
+            try Self.originalMatches(destination, id: id)
+        }.value
+        try Task.checkCancellation()
+        // Other imports and reading updates can finish while hashing. Never return a stale position.
+        guard let current = books.first(where: { $0.id == id && $0.filename == book.filename }) else {
+            throw BookDetailsError.missingBook
+        }
+        if !intact {
+            // The staging folder is on the same volume. Keep the old file in place until commit.
+            let attributes = try FileManager.default.attributesOfItem(atPath: destination.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else {
+                throw CocoaError(.fileWriteInvalidFileName)
+            }
+            guard Darwin.rename(source.path, destination.path) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        }
+        return current
     }
 
     enum BookDetailsError: LocalizedError {
-        case invalidDetails, missingBook, cannotSave
+        case invalidDetails, missingBook, cannotSave, cannotRestore
 
         var errorDescription: String? {
             switch self {
             case .invalidDetails: String(localized: "请输入有效的书名和作者。")
+            case .cannotRestore: String(localized: "无法恢复原书。已有阅读记录已保留。")
             case .missingBook: String(localized: "这本书已不在书库中。")
             case .cannotSave: String(localized: "无法保存书籍信息，请重试。")
             }

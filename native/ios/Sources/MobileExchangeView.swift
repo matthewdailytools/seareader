@@ -78,6 +78,10 @@ struct MobileExchangeView: View {
                 NavigationStack {
                     Form {
                         Text("匹配 \(prepared.matched) 本，缺少原书 \(prepared.missing) 本，无法定位 \(prepared.unmapped) 条，文件含 \(prepared.goalDays.count) 天阅读统计。")
+                        if !prepared.unverified.isEmpty {
+                            Text("另有 \(prepared.unverified.count) 本原书校验失败，已跳过。请重新导入原书。")
+                            Text(verbatim: prepared.unverified.prefix(3).joined(separator: "\n")).foregroundStyle(.secondary)
+                        }
                         if prepared.noteConflicts > 0 {
                             Text("文件中同一位置有不同的页笔记。仅导入每处的第一条，跳过 \(prepared.noteConflicts) 条。已有本机笔记不会被覆盖。")
                         }
@@ -110,7 +114,7 @@ struct MobileExchangeView: View {
 
     private func merge(_ prepared: MobileExchange.Plan) {
         do {
-            try library.applyExchange(prepared.changes, collections: prepared.collections, manualOrder: prepared.manualOrder)
+            try prepared.apply(to: library)
             goals.applyExchange(days: prepared.goalDays, preferences: prepared.goalPreferences)
             prepared.shelfPreferences.merge()
             prepared.readerPreferences.merge()

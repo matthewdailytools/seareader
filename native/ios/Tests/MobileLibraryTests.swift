@@ -766,6 +766,76 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertFalse(try remaining.contains { try $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true })
     }
 
+    func testReimportRepairsDamagedOriginalAndProtectsExistingPaths() async throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: folder) }
+        let storage = folder.appendingPathComponent("library")
+        let library = MobileLibrary(directory: storage)
+        let original = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "harbor-notes",
+            withExtension: "epub", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: original)
+        let book = try await library.importFile(original)
+        let copy = folder.appendingPathComponent("another name.txt")
+        try bytes.write(to: copy)
+        let local = library.url(for: book)
+        library.update(book.id) {
+            $0.location = 3
+            $0.sourcePosition = ReadingPosition(chapter: 1, offset: 7)
+            $0.marks = [MobileMark(chapter: 1, offset: 7, note: "Retain this note")]
+            $0.favorite = true
+        }
+        library.markFinished(book.id)
+        XCTAssertNotNil(library.startReread(book.id))
+        library.markFinished(book.id)
+        XCTAssertNotNil(library.startReread(book.id))
+        let saved = try XCTUnwrap(library.books.first)
+        let index = storage.appendingPathComponent("library.json")
+        let originalIndex = try Data(contentsOf: index)
+        var damaged = bytes
+        damaged[bytes.count / 2] ^= 1
+        try damaged.write(to: local)
+        let results = try await withThrowingTaskGroup(of: MobileBook.self) { group in
+            for input in [original, copy] {
+                group.addTask { try await library.importFile(input) }
+            }
+            var imported: [MobileBook] = []
+            for try await item in group { imported.append(item) }
+            return imported
+        }
+        XCTAssertEqual(results, [saved, saved])
+        XCTAssertEqual(try Data(contentsOf: local), bytes, "Same-size damage survived duplicate import")
+        try Data(bytes.prefix(10)).write(to: local)
+        _ = try await library.importFileForReading(copy)
+        XCTAssertEqual(try Data(contentsOf: local), bytes)
+        let inode = try files.attributesOfItem(atPath: local.path)[.systemFileNumber] as? NSNumber
+        _ = try await library.importFile(original)
+        XCTAssertEqual(try files.attributesOfItem(atPath: local.path)[.systemFileNumber] as? NSNumber, try XCTUnwrap(inode))
+        XCTAssertEqual(try Data(contentsOf: index), originalIndex)
+        XCTAssertEqual(MobileLibrary(directory: storage).books, [saved])
+        XCTAssertEqual(try DocumentLoader.load(url: local).format, .epub)
+
+        try files.removeItem(at: local)
+        try files.createSymbolicLink(at: local, withDestinationURL: copy)
+        do {
+            _ = try await library.importFile(original)
+            XCTFail("Refuse a symbolic link in the original's slot")
+        } catch {}
+        XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: local.path), copy.path)
+        XCTAssertEqual(try Data(contentsOf: copy), bytes)
+        try files.removeItem(at: local)
+        try files.createDirectory(at: local, withIntermediateDirectories: false)
+        do {
+            _ = try await library.importFile(original)
+            XCTFail("Refuse a directory in the original's slot")
+        } catch {}
+        XCTAssertEqual(try local.resourceValues(forKeys: [.isDirectoryKey]).isDirectory, true)
+        XCTAssertEqual(try Data(contentsOf: index), originalIndex)
+        let remaining = try files.contentsOfDirectory(at: storage, includingPropertiesForKeys: [.isDirectoryKey])
+        XCTAssertEqual(try remaining.filter { try $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true }
+            .map(\.lastPathComponent), [book.filename])
+    }
+
     func testUnsupportedZIPDoesNotAddBookOrLeaveImportFiles() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

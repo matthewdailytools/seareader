@@ -1,8 +1,10 @@
 import Foundation
+import Darwin
 import CoreFoundation
 import PDFKit
 
 enum LibraryError: LocalizedError {
+    case originalChanged
     case readingExchange(String)
     case invalidCollection(String)
 
@@ -10,6 +12,7 @@ enum LibraryError: LocalizedError {
 
     func description(in bundle: Bundle) -> String {
         switch self {
+        case .originalChanged: String(localized: "预览后原书发生变化，请重新导入阅读数据。", bundle: bundle)
         case .readingExchange(let detail):
             String(localized: "阅读数据无效：\(String(localized: String.LocalizationValue(detail), bundle: bundle))。", bundle: bundle)
         case .invalidCollection(let message): String(localized: String.LocalizationValue(message), bundle: bundle)
@@ -292,8 +295,45 @@ enum MobileExchange {
         var recognizedPages: [Int: String] = [:]
     }
 
+    // A preview can stay on screen while another import repairs an original. Remember the file
+    // verified by the worker so confirmation only needs a metadata check on the main actor.
+    struct OriginalSnapshot: Equatable {
+        let filename: String
+        let format: String
+        let inode: UInt64
+        let size: Int64
+        let changed: Int
+        let nanoseconds: Int
+
+        init?(_ book: MobileBook, in directory: URL) {
+            let url = directory.appendingPathComponent(book.filename)
+            var info = stat()
+            guard book.filename == url.lastPathComponent, lstat(url.path, &info) == 0,
+                  info.st_mode & S_IFMT == S_IFREG else { return nil }
+            filename = book.filename
+            format = book.format.rawValue
+            inode = info.st_ino
+            size = info.st_size
+            changed = info.st_ctimespec.tv_sec
+            nanoseconds = info.st_ctimespec.tv_nsec
+        }
+    }
+
     struct Plan {
-        let matched: Int
+        let originals: [String: OriginalSnapshot]
+        let unverified: [String]
+        var matched: Int { originals.count }
+
+        @MainActor func apply(to library: MobileLibrary) throws {
+            let indexed = Dictionary(uniqueKeysWithValues: library.books.map { ($0.id, $0) })
+            for (id, snapshot) in originals {
+                guard let book = indexed[id], OriginalSnapshot(book, in: library.directory) == snapshot else {
+                    throw LibraryError.originalChanged
+                }
+            }
+            try library.applyExchange(changes, collections: collections, manualOrder: manualOrder)
+        }
+
         let missing: Int
         let unmapped: Int
         let noteConflicts: Int
@@ -327,9 +367,9 @@ enum MobileExchange {
         let annotations = Dictionary(grouping: data.annotations, by: \.bookId)
         let ocr = Dictionary(grouping: data.recognizedPages, by: \.bookId)
         var changes: [String: Change] = [:]
-        var matchedIDs = Set<String>()
+        var originals: [String: OriginalSnapshot] = [:]
+        var unverified: [String] = []
         var missing = 0
-        var matched = 0
         var unmapped = 0
         var noteConflicts = 0
         for incoming in data.books {
@@ -339,8 +379,15 @@ enum MobileExchange {
                 missing += 1
                 continue
             }
-            matched += 1
-            matchedIDs.insert(book.id)
+            let url = directory.appendingPathComponent(book.filename)
+            guard let stamp = OriginalSnapshot(book, in: directory),
+                  (try? MobileLibrary.originalMatches(url, id: book.id)) == true,
+                  OriginalSnapshot(book, in: directory) == stamp else {
+                try Task.checkCancellation()
+                unverified.append(book.title)
+                continue
+            }
+            originals[book.id] = stamp
             let rows = bookmarks[book.id] ?? []
             let notes = annotations[book.id] ?? []
             let resume = [epubPositions[book.id], positions[book.id]].compactMap { $0 }
@@ -473,6 +520,7 @@ enum MobileExchange {
             }
             changes[book.id] = change
         }
+        let matchedIDs = Set(originals.keys)
         let members = Dictionary(grouping: data.collectionMemberships, by: \.collectionId)
         var orderKeys: [Int64: String] = [:]
         for id in favoriteIDs { orderKeys[id] = "favorites" }
@@ -490,7 +538,8 @@ enum MobileExchange {
                 manualOrder[row.shelf, default: []].append(row.bookId)
             }
         }
-        return Plan(matched: matched, missing: missing, unmapped: unmapped, noteConflicts: noteConflicts, changes: changes, collections: collections,
+        try Task.checkCancellation()
+        return Plan(originals: originals, unverified: unverified, missing: missing, unmapped: unmapped, noteConflicts: noteConflicts, changes: changes, collections: collections,
                     manualOrder: manualOrder,
                     goalDays: data.readingGoals.days, goalPreferences: data.preferences["reading-goals"],
                     shelfPreferences: MobileShelfPreferences(exchange: data.preferences),

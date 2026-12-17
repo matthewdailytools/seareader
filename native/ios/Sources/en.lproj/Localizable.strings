@@ -164,6 +164,8 @@
 "已导出。" = "Export complete.";
 "已导出，%lld 条无法映射的位置留在设备上。" = "Export complete. Unmapped locations kept on this device: %lld.";
 "文件中同一位置有不同的页笔记。仅导入每处的第一条，跳过 %lld 条。已有本机笔记不会被覆盖。" = "The file contains different notes at the same location. Only the first at each location is used. Notes skipped: %lld. Existing local notes are kept.";
+"另有 %lld 本原书校验失败，已跳过。请重新导入原书。" = "Skipped %lld books whose original files could not be verified. Import the originals again.";
+"预览后原书发生变化，请重新导入阅读数据。" = "An original file changed after the preview. Import the reading data again.";
 "匹配 %lld 本，缺少原书 %lld 本，无法定位 %lld 条，文件含 %lld 天阅读统计。" = "Matched books: %1$lld · Missing originals: %2$lld · Unmapped locations: %3$lld · Reading days: %4$lld.";
 "匹配本机同一原书，补充可定位的阅读位置、书签、笔记、想读状态、完成日期、重读记录和收藏书架，并合并阅读目标、时长、书库显示及启动与导入设置。导出文件包含私人笔记，请妥善保管。文件保留书签位置，不含原书和单独设置的书签名称。" = "Matches identical books on this device and adds reading positions, bookmarks, notes, reading status, finish dates, rereads, and shelves. It also merges reading goals, time, library display, and startup and import settings. Keep the export private. It includes personal notes and bookmark locations but excludes original books and custom bookmark names.";
 "阅读数据无效：%@。" = "Invalid reading data: %@.";
@@ -486,6 +488,7 @@
 "找不到原书，请重新导入。" = "The original book file is missing. Import it again to open this book.";
 "编辑书籍信息" = "Edit Book Details";
 "请输入有效的书名和作者。" = "Enter a valid title and author.";
+"无法恢复原书。已有阅读记录已保留。" = "Could not restore the original file. Your reading data has been kept.";
 "这本书已不在书库中。" = "This book is no longer in the library.";
 "无法保存书籍信息，请重试。" = "Could not save book details. Try again.";
 "添加下载" = "Add Download";
