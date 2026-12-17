@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 SYS-02 登录修复后复验 Android Chrome 与双向接力
+
+- `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --apk release/android/e76fc8dd0a87-bacb171eccef/SeaReader-Android-unsigned.apk` 在 Android 15 Pixel 6 隔离模拟器退出 0。临时签名的 APK 校验通过。停用 Chrome 时提示浏览器不可用并保留登录请求，恢复后首次和重开两次均找到真实 AuthKit 域名、邮箱按钮和注册链接。回到应用后错误消失，取消后登录按钮恢复可用。出现一次短暂空界面树，后续读取成功。未提交任何账号。
+- `python3 -B native/tests/verify_mobile_bookmark_relay.py --apk release/android/e76fc8dd0a87-bacb171eccef/SeaReader-Android-unsigned.apk` 退出 0。用当前 iPhone 16 Pro 18.1 测试构建与 Android 15 Release APK，通过本地 HTTPS Worker、临时 D1 和 R2 及模拟 WorkOS 授权，确认一个账号、两个设备。iPhone XCTest 0 失败，Android 仪器码 −1，收到 `MOBILE_BOOKMARK_RELAY_PASS`。UTF-8 书签删除重建与离线冲突选择、Big5 原书恢复后再发进度、日文竖排 EPUB 拒绝错误账号修复及两处相近长引文定位（629、870）、PDF 重复页码均通过。此处验证的是本地接力，真实登录与线上四端全流程未重跑。
+- 核对当前 Android `e76fc8dd0a87-bacb171eccef` 和回退版 `2c74b935f90c-8813438ad355` 的 SHA-256 清单。清理预览后执行 `python3 -B scripts/with-scratch.py --cleanup --apply`，移除已替换的 `1b538809aefc-283fbfdc2599`（206,932 KiB），保留 8 份固定候选。再次预览无符合条件的过期包或遗留临时目录，现有四份移动归档与候选表一致。
+
 ## 2026-12-18 SYS-02 Apple 登录状态修复后重建设备归档
 
 用 `bash native/ios/build-ios.sh` 构建包含 `2c67cef0` 的 iPhone 与 iPad 本地候选 0.1.0（1）。主程序和系统分享扩展均为 arm64、最低 iOS 18.0，Release App Group 一致。10 种文档和 3 种语言资源检查通过。IPA 与应用 ZIP 校验完整，两个包的 20 个文件逐一匹配。[候选表](#mobile-packages-dec16) 中的两份 Apple 归档及 Android APK、AAB 共四个 SHA-256 重新核对通过。设备包未签名，未进行真机安装。
