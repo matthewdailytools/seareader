@@ -3153,6 +3153,36 @@ final class MultilingualReadingTests: XCTestCase {
             return amount
         }
 
+        func checkNavigationInk() throws {
+            func ink(_ button: XCUIElement) throws -> Int {
+                let image = try XCTUnwrap(button.screenshot().image.cgImage)
+                let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+                let bitmap = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
+                    bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                bitmap.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+                let data = try XCTUnwrap(bitmap.data).assumingMemoryBound(to: UInt8.self)
+                var darkest = 765, brightest = 0
+                for offset in stride(from: 0, to: bitmap.bytesPerRow * image.height, by: 4) {
+                    let intensity = Int(data[offset]) + Int(data[offset + 1]) + Int(data[offset + 2])
+                    darkest = min(darkest, intensity)
+                    brightest = max(brightest, intensity)
+                }
+                return brightest - darkest
+            }
+            let previous = app.buttons.matching(NSPredicate(format: "label IN %@", ["上一页", "上一章"])).firstMatch
+            let next = app.buttons.matching(NSPredicate(format: "label IN %@", ["下一页", "下一章"])).firstMatch
+            XCTAssertTrue(next.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+            XCTAssertTrue(previous.exists)
+            XCTAssertFalse(previous.isEnabled)
+            let active = try ink(next)
+            let inactive = try ink(previous)
+            XCTAssertGreaterThan(active, 150)
+            XCTAssertGreaterThan(inactive * 100, active * 40)
+            XCTAssertLessThan(inactive * 100, active * 86)
+            print("APPLE_MULTILINGUAL_NAVIGATION_INK_PASS enabled=\(active) disabled=\(inactive)")
+        }
+
         func openBook(_ name: String, _ format: String) throws -> Sample {
             let sample = try XCTUnwrap(samples.first { $0.name == name })
             tap(app.buttons["书库"].firstMatch)
@@ -3213,9 +3243,13 @@ final class MultilingualReadingTests: XCTestCase {
         for (theme, expected) in [("暖纸书房", (242, 240, 230)), ("清透浅色", (235, 242, 247)), ("墨色夜读", (26, 33, 31))] {
             tap(app.buttons["首页"].firstMatch)
             tap(app.buttons["设置"].firstMatch)
-            let appearance = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "书库外观")).firstMatch
+            // The Home toolbar also exposes “书库外观” while the settings sheet animates.
+            let appearance = app.buttons["settings-library-appearance"].firstMatch
+            XCTAssertTrue(appearance.wait(for: \.isHittable, toEqual: true, timeout: 15))
             tap(appearance)
             tap(app.buttons[theme].firstMatch)
+            XCTAssertTrue(appearance.wait(for: \.isHittable, toEqual: true, timeout: 15))
+            XCTAssertTrue(appearance.label.contains(theme) || appearance.value as? String == theme)
             tap(app.buttons["完成"].firstMatch)
             app.terminate()
             app.launch()
@@ -3223,11 +3257,12 @@ final class MultilingualReadingTests: XCTestCase {
             tap(app.buttons["首页"].firstMatch)
             tap(app.buttons["设置"].firstMatch)
             XCTAssertTrue(appearance.waitForExistence(timeout: 15))
-            XCTAssertTrue(appearance.label.contains(theme))
+            XCTAssertTrue(appearance.label.contains(theme) || appearance.value as? String == theme)
             tap(app.buttons["完成"].firstMatch)
             for (name, format) in [("ar-rtl", "TXT"), ("ja-vertical", "EPUB")] {
                 let sample = try openBook(name, format)
                 let pixels = try checkPage(sample.first, vertical: format == "EPUB", paper: expected)
+                try checkNavigationInk()
                 print("APPLE_MULTILINGUAL_APPEARANCE_PASS \(name).\(format.lowercased()) \(theme) pixels=\(pixels)")
                 tap(app.buttons["返回"].firstMatch)
             }

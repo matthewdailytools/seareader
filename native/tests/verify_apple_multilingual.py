@@ -2096,6 +2096,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         expected = [(sample.name, theme) for sample in samples for theme in ("暖纸书房", "清透浅色", "墨色夜读")]
         if sorted(samples_and_themes) != sorted(expected):
             raise RuntimeError(f"{label} did not verify all three persisted appearances")
+        navigation = re.findall(r"^APPLE_MULTILINGUAL_NAVIGATION_INK_PASS enabled=\d+ disabled=\d+$", output, re.MULTILINE)
+        if len(navigation) != len(expected):
+            raise RuntimeError(f"{label} did not verify the previous and next controls on each opening page")
         return
     if mode in ("directory", "direction", "study-cards", "search", "progress-scrubber"):
         marker = mode.upper().replace("-", "_")

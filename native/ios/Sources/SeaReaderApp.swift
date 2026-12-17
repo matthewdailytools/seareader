@@ -677,6 +677,7 @@ private struct MobileShelf: View {
             NavigationStack {
                 Form {
                     libraryAppearancePicker
+                        .accessibilityIdentifier("settings-library-appearance")
                     Section("启动与导入") {
                         Toggle("启动时继续上次阅读", isOn: $resumeOnLaunch)
                         Toggle("单文件导入后立即打开", isOn: $openAfterSingleImport)
@@ -3057,6 +3058,17 @@ struct MobileReader: View {
         }
     }
 
+    // The reader supplies its own ink, so the default button tint alone doesn't
+    // distinguish disabled labels from enabled ones on every paper theme.
+    private struct ReaderControlInk: ViewModifier {
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.colorSchemeContrast) private var contrast
+
+        func body(content: Content) -> some View {
+            content.opacity(enabled ? 1 : contrast == .increased ? 0.78 : 0.6)
+        }
+    }
+
     private func readerControl(_ title: LocalizedStringKey, symbol: String, compact: Bool,
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -3069,6 +3081,7 @@ struct MobileReader: View {
                 }
             }
             .lineLimit(1)
+            .modifier(ReaderControlInk())
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
