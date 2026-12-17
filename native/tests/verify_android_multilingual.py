@@ -2642,7 +2642,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    epub_link_accessibility_only=False, epub_footnote_styles_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False, home_resume_cards_only=False,
                    home_shortcuts_assets=None,
-                   cold_failure_evidence=None, pending_reader_back_only=False, cloud_account_switch_only=False,
+                   cold_failure_evidence=None, pending_reader_back_only=False, cloud_account_switch_only=False, bookmark_relay_port=None,
                    reading_goals_only=False,
                    cloud_offline_sign_out_only=False, cloud_browser_only=False,
                    catalog_refresh_position_only=False, catalog_offline_only=False,
@@ -2752,6 +2752,16 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     output = instrument(adb, "-e", "multilingual_reader_mode", f"shelf-arrival-{phase}")
                     if f"PASS: shelf-arrival-{phase}" not in output:
                         raise RuntimeError(f"{key} did not complete the shelf arrival {phase} check")
+                return
+            if bookmark_relay_port is not None:
+                port = f"tcp:{bookmark_relay_port}"
+                run(*adb, "reverse", port, port)
+                try:
+                    output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-bookmark-relay")
+                    if "PASS: Android received the iOS deletion and kept the independent note" not in output:
+                        raise RuntimeError("Missing Android relay result")
+                finally:
+                    subprocess.run([*adb, "reverse", "--remove", port], timeout=10, check=False)
                 return
             if cloud_account_switch_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-account-switch")
@@ -3455,6 +3465,7 @@ def main():
                        help="Check numbered EPUB lines across a short middle chapter in paged and continuous layouts")
     modes.add_argument("--continuous-source-sync-only", action="store_true",
                        help="Check continuous TXT and EPUB scroll position, bookmarks and cloud anchors")
+    modes.add_argument("--cloud-bookmark-relay", type=Path, help="Temporary session from verify_mobile_bookmark_relay.py")
     modes.add_argument("--cloud-account-switch-only", action="store_true",
                        help="Verify account-owned originals, progress and bookmarks across a native Android account switch")
     modes.add_argument("--cloud-offline-sign-out-only", action="store_true",
@@ -3694,6 +3705,13 @@ def main():
         env = dict(os.environ, ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk),
                    ANDROID_AVD_HOME=str(avds), ANDROID_EMULATOR_HOME=str(emulator_home))
         android, samples = prepare_project(work, direction_variants=args.direction_only)
+        relay_port = None
+        if args.cloud_bookmark_relay:
+            relay = args.cloud_bookmark_relay.resolve(strict=True)
+            if not relay.is_relative_to(Path(os.environ["SEAREADER_SCRATCH"]).resolve()):
+                parser.error("The relay configuration must be in SEAREADER_SCRATCH")
+            relay_port = int(json.loads(relay.read_text())["port"])
+            shutil.copyfile(relay, android / "app/src/androidTest/assets/bookmark-relay.json")
         if args.directory_scroll_only:
             from verify_apple_multilingual import directory_scroll_fixture
             directory_scroll_fixture(android / "app/src/androidTest/assets/multilingual")
@@ -3811,7 +3829,7 @@ def main():
                            localized_preview_only=args.localized_preview_only,
                            cold_failure_evidence=args.cold_failure_evidence_dir,
                            pending_reader_back_only=args.pending_reader_back_only,
-                           cloud_account_switch_only=args.cloud_account_switch_only,
+                           cloud_account_switch_only=args.cloud_account_switch_only, bookmark_relay_port=relay_port,
                            reading_goals_only=args.reading_goals_only,
                            cloud_offline_sign_out_only=args.cloud_offline_sign_out_only,
                            cloud_browser_only=args.cloud_browser_only,

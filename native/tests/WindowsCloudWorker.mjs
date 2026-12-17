@@ -77,6 +77,12 @@ async function respond(request) {
   if (!url.pathname.startsWith("/api/v1/") && !url.pathname.startsWith("/auth/")) {
     return new Response(null, { status: 404 });
   }
+  // Android pins its API origin. Only the isolated relay maps that header
+  // to the loopback server, matching the URL mapped by the test connection.
+  if (process.argv[6] === "--mobile-relay" && request.headers["x-relay-client"] === "android" &&
+      request.method === "POST" && request.headers.origin === "https://seareader-staging.onlinefreetools.org") {
+    request.headers.origin = origin;
+  }
   const params = { method: request.method, headers: request.headers, redirect: "manual" };
   if (request.method !== "GET" && request.method !== "HEAD") {
     params.body = Readable.toWeb(request);

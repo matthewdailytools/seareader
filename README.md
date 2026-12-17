@@ -88,6 +88,8 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --vertical-finish-only` 复验竖排 EPUB 的书尾操作。手选连续滚动的短末章和原书指定连续滚动的长末章分别覆盖首读和重读。横滑、回退、旋转和冷启动时检查完成按钮、原文位置和读完时间。
 
+在 macOS 上运行 `python3 -B native/tests/verify_mobile_bookmark_relay.py --apk <本地未签名 Release APK 路径>`，用 iPhone 16 Pro iOS 18.1 和 Pixel 6 API 35 模拟器接力同步同一份 TXT。需要两套模拟器运行时、Node.js、npm 和支持 `req -addext` 的 OpenSSL。脚本沿用 Windows 同步验收的本地 HTTPS Worker 和模拟 WorkOS 授权，在临时 D1 上兑换同一账号的两个设备会话。两端分别运行原生同步代码，核对另一端删除并重加书签、跨端改名与各自的私人笔记。看到 `MOBILE_BOOKMARK_RELAY_PASS` 且退出码为 0 表示通过。证书、测试会话、书库、两台模拟器与编译输出随本轮回收。不会读取官网密钥或操作线上账号。
+
 复验阅读位置冲突时，Apple 运行 `python3 -B native/tests/verify_apple_workos.py --progress-review`。另用 `python3 -B native/tests/verify_apple_workos.py --bookmark-review` 在 iPhone SE 和 iPad 上核对同名书签、取消、重启以及本机和云端两种删除。Android 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only` 覆盖位置与书签。上述用例使用隔离会话和模拟同步服务。真实 WorkOS 注册登录及回调配置见[官网联调说明](website/README.md#本地-workos-登录)。
 
 在 iPhone 和 iPad 的「账户与云同步」中，点「刷新云端书架」可以先查看远端书目、进度及书签，按需下载一本原书。刷新不会上传本机更改或处理等待发送的操作。「立即同步」才会双向交换阅读数据。用 `python3 -B native/tests/verify_apple_workos.py --browse-original` 检查首次同步前的浏览、下载与同名版本隔离，使用临时回环服务和模拟器。重传时依次模拟云端空间不足与同书传输占用，两次提示后均可从原书架手动重试。

@@ -38,6 +38,10 @@ exec "$root/scripts/with-scratch.sh" bash -c '
     if [[ -n "${SEAREADER_ANDROID_EXCHANGE_DIR:-}" ]]; then
         cp "$SEAREADER_ANDROID_EXCHANGE_DIR"/cross-page-txt-android.{txt,json} "$native/ios/Tests/Fixtures/"
     fi
+    if [[ -n "${SEAREADER_RELAY_CONFIG:-}" ]]; then
+        cp "$root/native/tests/MobileBookmarkRelayTests.swift" "$native/ios/Tests/"
+        cp "$SEAREADER_RELAY_CONFIG" "$native/ios/Tests/Fixtures/relay.json"
+    fi
     cd "$native/ios"
     xcodegen generate
     exec xcodebuild -scheme SeaReader -derivedDataPath "$SEAREADER_SCRATCH/DerivedData" "$@" test
