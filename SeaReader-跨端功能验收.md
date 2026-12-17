@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iOS 与 iPadOS 删除后重新添加普通书签
+
+iPhone 16 Pro iOS 18.1 模拟器在修复前复现：同步远端删除、重开书库并用原生编辑接口在原位置重新添加无笔记书签后，返回待处理冲突，云端书签数为 0。修复后普通和带笔记的书签共用新标识规则。仅跨过上一次同步已经知道的删除，本轮收到的删除继续由冲突逻辑处理。
+
+新增 `testPlainBookmarkCanBeRecreatedAfterSyncedRemovalWithoutResurrectingDeletedIDs`。先由远端删除，再由本机删除。原文偏移 8 两轮重新添加后都只有一条书签，生成的两个新 ID 分别与 Android 及官网用例一致。改名保留对应 ID，重复同步不增加游标，旧标识未复用。
+
+用 `native/ios/check.sh` 在 iPhone 16 Pro iOS 18.1 与 iPad Pro 11 英寸 M4 iPadOS 26.4 临时模拟器复测。每台通过 33 项 MobileCloudSyncTests、5 项 MobileBookmarkPreviewTests 和 1 项页笔记独立及过期写入测试，合计 78／78。使用隔离服务，含既有的删除冲突、带笔记的重新添加、离线恢复、WorkOS 会话与账号隔离。
+
 ## 2026-12-17 Android 在已同步删除的位置重新添加书签
 
 修复前用 Pixel 6 API 35 模拟器和候选 `0505ada84d63-8bba8a84cafa` 复现。同步另一端的删除并重开书库，重新添加一条普通书签和一条带私人笔记的书签，发送数为 0，旧删除仍被当成冲突。

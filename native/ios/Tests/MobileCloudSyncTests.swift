@@ -1505,6 +1505,76 @@ final class MobileCloudSyncTests: XCTestCase {
         }
     }
 
+    func testPlainBookmarkCanBeRecreatedAfterSyncedRemovalWithoutResurrectingDeletedIDs() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = MobileLibrary(directory: folder.appendingPathComponent("Library"))
+        let source = folder.appendingPathComponent("Harbor.txt")
+        let bytes = Data("T000000\nT000001\nT000002\nT000003\nT000004".utf8)
+        try bytes.write(to: source)
+        let book = try await library.importFile(source)
+        let id = try XCTUnwrap(book.cloudID)
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        func anchor(_ offset: Int) -> SeaReaderCloudAnchor { .txt(offset: offset, encoding: "utf-8") }
+        func key(_ offset: Int) -> String { anchor(offset).bookmarkID(bookId: id) }
+        await relay.seedOriginal(bytes)
+        let sync = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        sync.signIn(locale: "en")
+        await waitForSignIn(sync)
+        let position = ReadingPosition(chapter: 0, offset: 8)
+        let first = try XCTUnwrap(library.editPageMark(bookID: book.id, at: position, expected: nil, edit: .bookmark(true)))
+        await sync.synchronize()
+        let started = await relay.snapshot
+        XCTAssertEqual(started.bookmarks.map(\.id), [key(8)])
+        try await relay.changeBookmark(key(8), label: nil)
+        await sync.synchronize()
+        XCTAssertTrue(library.books.first?.marks?.isEmpty ?? true)
+        XCTAssertTrue(sync.bookmarkReviews.isEmpty)
+
+        let reopened = MobileLibrary(directory: library.directory)
+        let resumed = MobileCloudSync(library: reopened, client: client)
+        await resumed.prepare()
+        var used = Set([key(8)])
+        for round in 1...2 {
+            let mark = try XCTUnwrap(reopened.editPageMark(bookID: book.id, at: position, expected: nil, edit: .bookmark(true)))
+            XCTAssertNotEqual(mark.id, first.id)
+            await resumed.synchronize()
+            XCTAssertEqual(resumed.message, .complete)
+            XCTAssertTrue(resumed.bookmarkReviews.isEmpty)
+            let current = await relay.snapshot
+            XCTAssertEqual(current.bookmarks.count, 1)
+            let active = try XCTUnwrap(current.bookmarks.first)
+            XCTAssertTrue(used.insert(active.id).inserted)
+            // Shared vector with Android's verifyRecreatedBookmarks, TXT offset 8.
+            XCTAssertEqual(active.id, round == 1 ? "e82ead7897545a5359ead92c6df1694e" : "023c12e64a839d89dbddbe8398ce47f3")
+            XCTAssertEqual(active.anchor, anchor(8))
+            XCTAssertEqual(active.label, "")
+            let edited = try XCTUnwrap(reopened.editPageMark(bookID: book.id, at: position, expected: mark, edit: .name("港 \(round)")))
+            await resumed.synchronize()
+            let renamed = await relay.snapshot
+            XCTAssertEqual(renamed.bookmarks.map(\.id), [active.id])
+            XCTAssertEqual(renamed.bookmarks.first?.label, "港 \(round)")
+            await resumed.synchronize()
+            let stable = await relay.snapshot
+            XCTAssertEqual(stable.cursor, renamed.cursor)
+            if round == 1 {
+                XCTAssertNil(try reopened.editPageMark(bookID: book.id, at: position, expected: edited, edit: .bookmark(false)))
+                await resumed.synchronize()
+                let deleted = await relay.snapshot
+                XCTAssertTrue(deleted.bookmarks.isEmpty)
+            }
+        }
+        let pushes = await relay.bookmarkPushes
+        XCTAssertEqual(pushes.count, 6)
+        XCTAssertEqual(pushes.filter { $0.id == key(8) }.count, 1)
+    }
+
     func testFirstSyncAndLaterBookmarkEncountersPreserveNamesAndPrivateNotes() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

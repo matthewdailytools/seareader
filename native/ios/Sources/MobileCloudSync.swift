@@ -967,11 +967,13 @@ final class MobileCloudSync: ObservableObject {
                 return MobileCloudReading.samePosition(position, remotePosition, document: source)
             }
             var key = previous ?? matches?.id ?? anchor.bookmarkID(bookId: id)
-            if mark.bookmarkLabel != nil, previous == nil, matches == nil, old != nil,
-               old?.bookmarks[key] == nil, knownDeletions.contains(key), remote.removedBookmarks.contains(key) {
-                // The last completed sync already removed this bookmark. Marking the retained
-                // note again creates a new cloud record; the original cloud ID is tombstoned.
-                key = local.bookmarks.first { $0.value.anchor == anchor }?.key ?? UUID().uuidString.lowercased()
+            if previous == nil, matches == nil, let old, old.bookmarks[key] == nil {
+                // Only skip deletions seen on a previous sync. A newly received deletion
+                // still needs review. Android derives the same ID for a simultaneous re-add.
+                while knownDeletions.contains(key), remote.removedBookmarks.contains(key) {
+                    key = SHA256.hash(data: Data(("bookmark.next:" + key).utf8)).prefix(16)
+                        .map { String(format: "%02x", $0) }.joined()
+                }
             }
             let keepsFixedPagePairing = previous != nil && source.format == .epub && source.fixedLayout
             if local.bookmarks[key] == nil || keepsFixedPagePairing {
