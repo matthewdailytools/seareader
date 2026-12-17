@@ -4,6 +4,21 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 LIB-01a iPhone 和 iPad 重复分享六个附件
+
+<a id="apple-dec18-six-attachments"></a>
+
+运行 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --mixed-files-share-only`。两台模拟器使用相同的 Release 应用，可执行文件 SHA-256 为 `50b117f49c67c25dd3d7fac5282ebae068a54b89327cdd4f941021bfca4dfce1`。
+
+每次从系统面板先发送已失效的 EPUB，再发送 Big5 繁体 TXT、日文竖排和阿拉伯文 EPUB、TXT 改名副本及损坏的 EPUB。分享扩展同时提示继续导入和重新选择 `Expired.epub`，不显示底层来源名。书库另行指出 `truncated.epub`。首次导入后从起点跳至 Big5 末页，再次分享并重启，核对末句与完整进度文本。两台设备最终均只留三份原件，逐字节与输入一致。
+
+| iOS 18.1 模拟器 | 重启前后页码 | 章节 | 系统分享 |
+| --- | --- | --- | --- |
+| iPhone 16 Pro | 16/16 | 第二章 歸帆 | 两次均通过 |
+| iPad Pro 11 英寸 M4 | 9–10/10 | 第二章 歸帆 | 两次均通过 |
+
+首轮 iPhone 在启动样书应用时超时。改为确认准备文件存在后结束准备进程，再由 XCTest 带参数启动。另用模拟的退出失败确认脚本会中止并保留错误。第二轮回到阅读器时发生 SIGSEGV，系统报告 `SeaReader-2026-12-18-062504.ips` 显示 UIKit 输入会话触发了 `XCTAutomationSupport.runtime_issue_os_log_fault_callback`。仅在 iOS 18.2 之前的这个测试中给被测应用设置 `OS_ACTIVITY_MODE=disable`。保留原有断言，从头构建复跑退出 0。此项不覆盖真机，也不重新评定日文和阿拉伯文的排版。
+
 ## 2026-12-18 LIB-01 更新 Apple 设备候选包
 
 基于 `32e0216d` 运行 `bash native/ios/build-ios.sh`。主应用与分享扩展均为 arm64，最低系统 iOS 18.0，支持 iPhone 和 iPad。两个目标的 App Group 配置、10 类文档与三种语言检查通过。
@@ -1995,7 +2010,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 | 交接项目 | 已验证的操作 |
 | --- | --- |
-| 系统交接 | iPhone、iPad 和 Android 手机／平板均从各自系统分享面板两次交付同一批五个附件。损坏附件有文件名提示，改名副本去重，最终三份有效原件与输入一致。[iPhone 和 iPad](#apple-dec14-mixed-share-sheet) · [Android 手机和平板](#android-dec14-mixed-share-sheet) |
+| 系统交接 | iPhone、iPad 和 Android 手机／平板均从各自系统分享面板两次交付同一批五个附件。[Apple 六附件复测](#apple-dec18-six-attachments)另含失效文件，已核对重试提示。损坏附件有文件名提示，改名副本去重，最终三份有效原件与输入一致。[iPhone 和 iPad](#apple-dec14-mixed-share-sheet) · [Android 手机和平板](#android-dec14-mixed-share-sheet) |
 | 触屏和窗口变化 | iPadOS 18.1 最大辅助字号下双页翻页 7／7。Android 平板系统分屏 4／4，缩窄及恢复后保留正文锚点。[iPad 翻页](#ipad18-dec14-direction) · [Android 平板分屏](#android-tablet-split-accessible-epub-dec14) |
 | 网络条件 | Android 手机和平板模拟器使用本机 HTTP 服务，蜂窝网络下受限下载等待，切到 Wi-Fi 后完成。[仅 Wi-Fi 下载](#android-dec14-wifi-download) |
 | 注册登录与同步 | 同一真实 WorkOS 内测账号已在四个原生客户端完成授权、会话、原书和阅读数据核对。该次请求固定到测试 Worker 版本，默认内测入口的托管表单另有复验。[四端线上联调](#workos-public-all-four-native) · [默认内测入口](#workos-dec14-default-preview) · [本地授权复核](#workos-mobile-preview-recheck-dec14) · [iPhone 传给 iPad](#mobile-single-original-dec14) · [Android 位置冲突](#android-progress-review-dec14) · [Apple 位置冲突](#apple-progress-review-dec14) |

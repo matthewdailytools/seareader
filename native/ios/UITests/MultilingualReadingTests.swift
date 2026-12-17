@@ -2695,6 +2695,11 @@ final class MultilingualReadingTests: XCTestCase {
                                                      fallbackBook: Bool = false, mixedBooks: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        // On 18.1, returning after page-number entry can crash the injected
+        // XCTAutomationSupport log callback during UIKit input session setup.
+        if mixedBooks, #unavailable(iOS 18.2) {
+            app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
+        }
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
         app.launch()
         let sender = XCUIApplication(bundleIdentifier: "com.matthewdailytools.seareader.qa-fixtures")
@@ -2752,6 +2757,15 @@ final class MultilingualReadingTests: XCTestCase {
             }
             XCTAssertTrue(extensionHosts.contains { $0.staticTexts.matching(message).firstMatch.exists },
                           "Share extension: \(shareExtension.debugDescription)\nSharing UI: \(sharingUI.debugDescription)")
+            if mixedBooks {
+                let warning = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@",
+                    "Expired.epub: This file is unavailable. Select or share it again.",
+                    "Expired.epub: 无法读取此文件，请重新选择或分享。")
+                XCTAssertTrue(extensionHosts.contains { $0.staticTexts.matching(warning).firstMatch.exists },
+                              "Missing attachment guidance: \(shareExtension.debugDescription)")
+                let detail = NSPredicate(format: "label CONTAINS %@", "Unavailable-Source.epub")
+                XCTAssertFalse(extensionHosts.contains { $0.staticTexts.matching(detail).firstMatch.exists })
+            }
             let frame = done.frame
             let origin = sender.frame.origin
             sender.coordinate(withNormalizedOffset: .zero)

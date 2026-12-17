@@ -1118,6 +1118,10 @@ def build_exchange_fixture_provider(work, *, books=(), fixed_epub=None, epub_exc
     NSArray<NSItemProvider *> *providers = @[provider];
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"mixedShareFixture"]) {
         NSMutableArray<NSItemProvider *> *batch = [NSMutableArray new];
+        NSURL *missing = [documents URLByAppendingPathComponent:@"Unavailable-Source.epub"];
+        NSItemProvider *expired = [[NSItemProvider alloc] initWithItem:missing typeIdentifier:UTTypeFileURL.identifier];
+        expired.suggestedName = @"Expired.epub";
+        [batch addObject:expired];
         NSURL *folder = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"Mixed Share" isDirectory:YES];
         for (NSString *name in @[@"zh-hant-big5.txt", @"ja-vertical.epub", @"ar-rtl.epub",
                                   @"renamed-big5.txt", @"truncated.epub"]) {
@@ -1358,6 +1362,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             if time.monotonic() >= deadline:
                 raise RuntimeError(f"{label} fixture app did not publish both exchange files")
             time.sleep(0.25)
+        if mode == "shared-exchange-mixed":
+            # XCTest must start the sender with the mixed-batch launch arguments.
+            # End the file preparation launch before the consumer goes foreground.
+            sim("terminate", device, FIXTURE_BUNDLE_ID)
         if geometry_roundtrip:
             original = json.loads((documents / "QA-Fixed-EPUB-Windows.json").read_text())
             prepare_fixed_geometry_notes(device, original["annotations"][:2])
@@ -2347,7 +2355,7 @@ def main():
     modes.add_argument("--authored-vertical-note-only", dest="mode", action="store_const", const="authored-vertical-note",
                        help="Open notes and authored links in a continuous vertical EPUB and verify the cold source")
     modes.add_argument("--mixed-files-share-only", dest="mode", action="store_const", const="shared-exchange-mixed",
-                       help="Verify five mixed multilingual attachments through the system share sheet")
+                       help="Verify five multilingual attachments plus an unavailable file through the system share sheet")
     modes.add_argument("--shared-exchange-fallback-only", dest="mode", action="store_const", const="shared-exchange-fallback",
                        help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
