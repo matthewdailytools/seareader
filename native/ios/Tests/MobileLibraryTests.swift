@@ -882,6 +882,136 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertFalse(try remaining.contains { try $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true })
     }
 
+    func testFreshImportInstallsVerifiedBytesOverUnindexedOriginal() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = root.appendingPathComponent("Library")
+        let library = MobileLibrary(directory: storage)
+        let source = root.appendingPathComponent("Harbor.txt")
+        let bytes = Data("Correct harbor text.".utf8)
+        try bytes.write(to: source)
+        let id = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let destination = storage.appendingPathComponent(id + ".txt")
+        try Data(repeating: 65, count: bytes.count).write(to: destination)
+
+        let result = try await library.importFileForReading(source)
+        XCTAssertEqual(result.book.id, id)
+        let reopened = MobileLibrary(directory: storage)
+        XCTAssertEqual(reopened.books, [result.book])
+        let installed = reopened.url(for: result.book)
+        XCTAssertEqual(try Data(contentsOf: installed), bytes)
+        XCTAssertTrue(try MobileLibrary.originalMatches(installed, id: id))
+        XCTAssertEqual(try Data(contentsOf: source), bytes)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: storage.path).sorted(),
+                       [id + ".txt", "library.json"].sorted())
+    }
+
+    func testFreshShareRefusesOccupiedSlotsAndCanRetry() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let storage = root.appendingPathComponent("Library")
+        let inbox = root.appendingPathComponent("Inbox")
+        let library = MobileLibrary(directory: storage)
+        let bytes = Data("Harbor lights".utf8)
+        let id = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let destination = storage.appendingPathComponent(id + ".txt")
+        let other = root.appendingPathComponent("Other.txt")
+        let sentinel = Data("Separate book".utf8)
+        try sentinel.write(to: other)
+        _ = try await ShareInbox.publish(in: inbox, named: ["Harbor.txt"]) { _, slot in
+            try bytes.write(to: slot.appendingPathComponent("Harbor.txt"))
+        }
+        for target in [other, root.appendingPathComponent("Missing.txt"), nil] {
+            if let target {
+                try files.createSymbolicLink(at: destination, withDestinationURL: target)
+            } else {
+                try files.createDirectory(at: destination, withIntermediateDirectories: false)
+                try sentinel.write(to: destination.appendingPathComponent("Keep"))
+            }
+            library.sharedImportError = nil
+            let result = await library.importSharedBatches(in: inbox)
+            XCTAssertTrue(result.isEmpty)
+            XCTAssertTrue(library.books.isEmpty)
+            XCTAssertFalse(files.fileExists(atPath: storage.appendingPathComponent("library.json").path))
+            XCTAssertEqual(try ShareInbox.batches(in: inbox).count, 1)
+            XCTAssertTrue(library.sharedImportError?.contains("Harbor.txt") == true)
+            XCTAssertFalse(library.sharedImportError?.contains(id) == true)
+            if let target {
+                XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: destination.path), target.path)
+            } else {
+                XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("Keep")), sentinel)
+            }
+            XCTAssertEqual(try Data(contentsOf: other), sentinel)
+            try files.removeItem(at: destination)
+        }
+        let result = await library.importSharedBatches(in: inbox)
+        XCTAssertEqual(result.map(\.id), [id])
+        XCTAssertTrue(try ShareInbox.batches(in: inbox).isEmpty)
+        XCTAssertEqual(try Data(contentsOf: destination), bytes)
+    }
+
+    func testFreshImportDoesNotConfuseOriginalWithCover() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let storage = root.appendingPathComponent("Library")
+        let library = MobileLibrary(directory: storage)
+        let original = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mobile-cover", withExtension: "mobi",
+                                                                subdirectory: "Fixtures"))
+        let renamed = root.appendingPathComponent("Harbor.cover")
+        try files.copyItem(at: original, to: renamed)
+        let first = try await library.importFile(renamed)
+        let reopened = MobileLibrary(directory: storage)
+        let book = try XCTUnwrap(reopened.books.first)
+        XCTAssertEqual(book, first)
+        let installed = reopened.url(for: book)
+        let cover = reopened.coverURL(for: book)
+        XCTAssertNotEqual(cover.path.lowercased(), installed.path.lowercased())
+        XCTAssertNotNil(UIImage(contentsOfFile: cover.path))
+        XCTAssertEqual(try Data(contentsOf: installed), try Data(contentsOf: original))
+        XCTAssertEqual(try DocumentLoader.load(url: installed).format, .mobi)
+    }
+
+    func testFreshImportIndexFailurePreservesExistingOriginalAndCover() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let original = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mobile-cover", withExtension: "mobi",
+                                                                subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: original)
+        let id = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        for occupied in [true, false] {
+            let storage = root.appendingPathComponent(UUID().uuidString)
+            let library = MobileLibrary(directory: storage)
+            let destination = storage.appendingPathComponent(id + ".mobi")
+            let cover = storage.appendingPathComponent(id + ".cover")
+            let old = Data("Previously stored bytes".utf8)
+            if occupied { try old.write(to: destination) }
+            try old.write(to: cover)
+            let index = storage.appendingPathComponent("library.json")
+            try files.createDirectory(at: index, withIntermediateDirectories: false)
+            let before = try files.contentsOfDirectory(atPath: storage.path).sorted()
+            do {
+                _ = try await library.importFile(original)
+                XCTFail("Import cannot commit to a directory")
+            } catch {
+                XCTAssertFalse(error.localizedDescription.contains("library.json"))
+                XCTAssertFalse(error.localizedDescription.contains(id))
+            }
+            XCTAssertTrue(library.books.isEmpty)
+            XCTAssertEqual(try files.contentsOfDirectory(atPath: storage.path).sorted(), before)
+            if occupied { XCTAssertEqual(try Data(contentsOf: destination), old) }
+            XCTAssertEqual(try Data(contentsOf: cover), old)
+            try files.removeItem(at: index)
+            let book = try await library.importFile(original)
+            XCTAssertEqual(book.id, id)
+            XCTAssertEqual(try Data(contentsOf: destination), bytes)
+            XCTAssertNotNil(UIImage(contentsOfFile: cover.path))
+            XCTAssertEqual(MobileLibrary(directory: storage).books, [book])
+        }
+    }
+
     func testReimportRepairsDamagedOriginalAndProtectsExistingPaths() async throws {
         let files = FileManager.default
         let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)

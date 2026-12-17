@@ -336,9 +336,13 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertFalse(mobile.originalBelongsToAnotherAccount(original))
         XCTAssertTrue(library.books.isEmpty)
         XCTAssertFalse(mobile.isLocalOriginal(nil, for: original))
+        // A leftover file without a shelf entry must never become an account's verified download.
+        let leftover = directory.appendingPathComponent(original.sha256).appendingPathExtension(original.format.rawValue)
+        try Data(repeating: 65, count: bytes.count).write(to: leftover)
         let downloadStarted = Date.now
         await mobile.download(original, accountID: firstAccount.accountId)
         let downloaded = try XCTUnwrap(mobile.localBook(for: original))
+        XCTAssertEqual(try Data(contentsOf: leftover), bytes)
         XCTAssertTrue(mobile.isLocalOriginal(downloaded, for: original))
         XCTAssertGreaterThanOrEqual(downloaded.imported, downloadStarted)
         XCTAssertTrue(downloaded.isNewArrival(at: .now))

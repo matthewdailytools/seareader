@@ -386,7 +386,7 @@ final class MobileLibrary: ObservableObject {
 
     private struct ImportStorageFailure: LocalizedError {
         let underlying: Error
-        var errorDescription: String? { underlying.localizedDescription }
+        var errorDescription: String? { BookImportCopy.saveError }
     }
 
     let directory: URL
@@ -425,7 +425,12 @@ final class MobileLibrary: ObservableObject {
         return book
     }
 
-    func coverURL(for book: MobileBook) -> URL { directory.appendingPathComponent(book.id + ".cover") }
+    func coverURL(for book: MobileBook) -> URL {
+        // The original may itself have a .cover suffix. Its format is detected from bytes.
+        let name = book.id + ".cover"
+        let collides = book.filename.caseInsensitiveCompare(name) == .orderedSame
+        return directory.appendingPathComponent(collides ? book.id + ".thumbnail.cover" : name)
+    }
 
     private static let shelfCovers = ShelfCoverRenderer()
 
@@ -650,7 +655,8 @@ final class MobileLibrary: ObservableObject {
         if let indexLoadError { throw indexLoadError }
         let folder = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        var keepPreviousOriginal = false
+        defer { if !keepPreviousOriginal { try? FileManager.default.removeItem(at: folder) } }
         let stage = folder.appendingPathComponent(source.lastPathComponent)
         let id = try await Task.detached(priority: .userInitiated) {
             var digest = SHA256()
@@ -699,21 +705,52 @@ final class MobileLibrary: ObservableObject {
             }
         }
         let destination = url(for: book)
-        let installed = !FileManager.default.fileExists(atPath: destination.path)
-        if installed { try FileManager.default.moveItem(at: stage, to: destination) }
-        if let data = document.coverImage,
-           let image = Self.coverPreview(data),
-           let thumbnail = CGImageDestinationCreateWithURL(coverURL(for: book) as CFURL, "public.jpeg" as CFString, 1, nil) {
-            CGImageDestinationAddImage(thumbnail, image, nil)
-            if !CGImageDestinationFinalize(thumbnail) { try? FileManager.default.removeItem(at: coverURL(for: book)) }
-        }
-        do { try save(books + [book]) }
-        catch {
-            if installed { try? FileManager.default.removeItem(at: destination) }
-            try? FileManager.default.removeItem(at: coverURL(for: book))
+        try installNewOriginal(book, from: stage, to: destination, keepPreviousOriginal: &keepPreviousOriginal)
+        // A thumbnail is a derived cache. Publish it only after the index has committed.
+        if let data = document.coverImage { saveCoverPreview(data, for: book) }
+        return (book, document.relocatedPlainText(to: destination))
+    }
+
+    private func saveCoverPreview(_ data: Data, for book: MobileBook) {
+        let encoded = NSMutableData()
+        guard let image = Self.coverPreview(data),
+              let thumbnail = CGImageDestinationCreateWithData(encoded, "public.jpeg" as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(thumbnail, image, nil)
+        guard CGImageDestinationFinalize(thumbnail) else { return }
+        try? (encoded as Data).write(to: coverURL(for: book), options: .atomic)
+    }
+
+    // No suspension between installing a verified original and committing its first index row.
+    // An interrupted import can leave unindexed bytes at the content-addressed destination.
+    private func installNewOriginal(_ book: MobileBook, from stage: URL, to destination: URL,
+                                    keepPreviousOriginal: inout Bool) throws {
+        do {
+            let created = renamex_np(stage.path, destination.path, UInt32(RENAME_EXCL)) == 0
+            if !created {
+                guard errno == EEXIST else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                let attributes = try FileManager.default.attributesOfItem(atPath: destination.path)
+                guard attributes[.type] as? FileAttributeType == .typeRegular else {
+                    throw CocoaError(.fileWriteInvalidFileName)
+                }
+                // The previous file stays in the private staging directory until save succeeds.
+                guard renamex_np(stage.path, destination.path, UInt32(RENAME_SWAP)) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+            }
+            do { try save(books + [book]) }
+            catch {
+                if created {
+                    try FileManager.default.removeItem(at: destination)
+                } else if Darwin.rename(stage.path, destination.path) != 0 {
+                    // If storage fails twice, do not erase the only copy of the previous bytes.
+                    keepPreviousOriginal = true
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                throw error
+            }
+        } catch {
             throw ImportStorageFailure(underlying: error)
         }
-        return (book, document.relocatedPlainText(to: destination))
     }
 
     // Check the app-owned copy against its content ID without reading a whole publication into memory.
