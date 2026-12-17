@@ -421,7 +421,9 @@ document.addEventListener('keydown', event => {
   let platform = 'windows', gesture;
   const contacts = new Map();
   const cloudSession = () => ({phase:'signed-out', synced:false, browsed:false, uploaded:false, downloaded:false, pdfRemoved:false,
-    peers:[{id:'mac1',signedIn:'今天 08:15'},{id:'mac2',signedIn:'昨天 18:45'}], confirmation:''});
+    peers:[{id:'mac1',signedIn:'今天 08:15',reference:'1140-77DD-C78B'},
+      {id:'mac2',signedIn:'今天 08:15',reference:'299E-D1A9-09F9'},
+      {id:'mac3',signedIn:'昨天 18:45',reference:'D5E7-8C96-3C3F'}], confirmation:''});
   const cloudDemo = {ios:cloudSession(), android:cloudSession()};
   const shelfOpen = {ios:true, android:true};
   const directoryOpen = {ios:false, android:false};
@@ -749,9 +751,12 @@ document.addEventListener('keydown', event => {
     const {peers,confirmation} = cloudDemo[platform];
     const current = platform==='ios' ? (state.device==='平板'?'iPad':'iPhone') : 'Android';
     const action = platform==='ios'?'撤销登录':'退出该设备';
-    return '<section class="demo-card"><p>'+current+' · 本设备</p><p>上次活动：刚刚</p></section>'+
+    const reference=platform==='ios'?'608C-5951-CA67':'2509-A38E-6FEB';
+    const duplicate=peers.filter(peer=>!peer.revoked).length>1;
+    return '<section class="demo-card"><p>'+current+' · 本设备</p><p>上次活动：刚刚</p><p>会话编号：'+reference+'</p></section>'+
       peers.map(peer=>{
-        const detail='macOS · 上次活动：今天 09:30 · 登录时间：'+peer.signedIn;
+        const detail='macOS · 上次活动：今天 09:30'+(duplicate||peer.revoked?
+          ' · 登录时间：'+peer.signedIn+' · 会话编号：'+peer.reference:'');
         return '<section class="demo-card" data-peer="'+peer.id+'"><p>'+detail+'</p>'+
           (peer.revoked?'<p role="status" tabindex="-1">已结束 macOS 的示例会话</p>':
             confirmation===peer.id?cloudConfirmation('结束此设备的登录会话？'+detail,'确认撤销'):
