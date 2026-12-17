@@ -73,6 +73,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     private val records = context.noBackupFilesDir
     private val cache = context.cacheDir
     private val sessionStore = CloudSessionStore(context)
+    private val measuredFolios = context.getSharedPreferences("measured_folios", Context.MODE_PRIVATE)
 
     fun synchronize(session: CloudSession, resolution: CloudProgressConflict? = null, useCandidate: Boolean = false,
                     bookmark: CloudBookmarkResolution? = null): CloudSyncResult =
@@ -365,7 +366,14 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                         val previous = prior?.anchor("position") as? CloudReadingAnchor.Chapter
                         local.position = if (current is CloudReadingAnchor.Chapter && previous?.context != null &&
                             previous.chapter == current.chapter && previous.offset == current.offset) previous else current
-                        if (local.position == null) unavailable++
+                        if (local.position == null) {
+                            unavailable++
+                        } else if (document.hasFixedPages || document is Epub && document.fixedSheets.isNotEmpty()) {
+                            local.percent = (book.page + 1) * 100.0 / document.pageCount
+                        } else {
+                            val folio = book.measuredFolio(measuredFolios.getString(book.id, null))
+                            local.percent = folio?.let { it.number * 100.0 / it.total }
+                        }
                     }
                     val observed = prior?.optJSONObject("marks")
                     val byLocation by lazy {
@@ -422,7 +430,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 conflicts[id].orEmpty().none { samePosition(anchor, it.anchor()) }) {
                 val baseline = journal.remote?.progress?.get(id)?.cloudLong("rev") ?: 0
                 operations.add(operation("progress.set", id, baseline,
-                    JSONObject().put("bookId", id).put("anchor", anchor.json()), restoredAt))
+                    JSONObject().put("bookId", id).put("anchor", anchor.json()).put("percent", item.percent), restoredAt))
             }
             val serverMarks = remoteBookmarks[id].orEmpty()
             val priorMarks = prior?.optJSONObject("marks") ?: JSONObject()
@@ -883,6 +891,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         var readable = true
         var bookmarksComplete = true
         var position: CloudReadingAnchor? = null
+        var percent: Double? = null
         val marks = linkedMapOf<String, Mark>()
 
         fun markAt(anchor: CloudReadingAnchor): Mark? = marks.values.firstOrNull { samePosition(it.anchor, anchor) }

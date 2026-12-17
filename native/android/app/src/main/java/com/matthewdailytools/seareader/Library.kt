@@ -25,6 +25,23 @@ import java.util.Locale
 
 internal const val MAX_IMPORT_BYTES = 512L * 1024 * 1024
 
+internal data class MeasuredFolio(val number: Int, val total: Int)
+
+// Only a completed layout for this exact reading position describes a screen page.
+// Reflowable books also have a block index which must not become a percentage.
+internal fun Book.measuredFolio(encoded: String?): MeasuredFolio? {
+    val values = encoded?.split(',')?.map { it.toIntOrNull() ?: return null } ?: return null
+    val matches = when (format) {
+        "TXT" -> values.size == 3 && values[0] == (sourceOffset ?: if (page == 0) 0 else return null)
+        "EPUB" -> values.size == 4 && values[0] == page && values[1] == (sourceOffset ?: 0)
+        else -> false
+    }
+    if (!matches) return null
+    val number = values[values.lastIndex - 1]
+    val total = values.last()
+    return if (number in 1..total) MeasuredFolio(number, total) else null
+}
+
 data class Book(
     val id: String, val title: String, val format: String, val imported: Long,
     val opened: Long, val page: Int, val favorite: Boolean, val author: String, val sourceOffset: Int? = null, val finished: Long? = null,

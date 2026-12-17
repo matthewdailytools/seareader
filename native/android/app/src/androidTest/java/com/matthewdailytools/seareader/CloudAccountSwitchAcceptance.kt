@@ -1152,6 +1152,73 @@ internal fun verifyCloudProgressChoices(context: Context,
 internal data class CloudReviewExample(val label: String, val local: CloudReadingAnchor?,
                                        val current: CloudReadingAnchor, val candidate: CloudReadingAnchor)
 
+internal fun verifyCloudProgressPercent(context: Context): String {
+    val name = "cloud-percent-" + UUID.randomUUID()
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val folios = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+        override fun getSharedPreferences(name: String, mode: Int) =
+            if (name == "measured_folios") folios else super.getSharedPreferences(name, mode)
+    }
+    val session = CloudSession(CloudIdentity("percent", "phone", "reader@example.test", null),
+        "a".repeat(64), System.currentTimeMillis() + 120_000)
+    val server = SwitchServer(session, CloudSession(session.identity, "b".repeat(64), session.expiresAt))
+    val text = SwitchBook("Ledger", "Harbor and lighthouse.\n".repeat(150))
+    val flow = cloudEpub(fixed = false)
+    val fixed = cloudEpub(fixed = true)
+    try {
+        Library(scratch, name, File(directory, "books")).use { library ->
+            val sync = CloudLibrarySync(scratch, library, CloudApiClient(server::connect))
+            fun send(expected: Map<SwitchBook, Double?>) {
+                val prior = server.accountA.writes.size
+                val report = sync.synchronize(session)
+                check(report.sent == expected.size && report.rejected == 0 && report.pending == 0 &&
+                    report.unavailable == 0 && report.conflicts.isEmpty()) { report }
+                val writes = server.accountA.writes.drop(prior)
+                check(writes.size == expected.size)
+                for ((source, percent) in expected) {
+                    val op = writes.single { it.getString("id") == source.id }
+                    check(op.getString("type") == "progress.set")
+                    val value = op.getJSONObject("value")
+                    check(if (percent == null) !value.has("percent") else value.getDouble("percent") == percent) { value }
+                }
+            }
+            for (source in listOf(text, flow, fixed)) {
+                server.accountA.seed(source)
+                library.importBook("${source.title}.${source.format}", source.bytes.inputStream())
+            }
+            library.setPosition(text.sha256, 0, 8, reopened = true, readingPageCount = 3)
+            library.setPosition(flow.sha256, 0, 3, reopened = true, readingPageCount = 2)
+            library.setPosition(fixed.sha256, 0, reopened = true)
+            check(folios.edit().putString(text.sha256, "8,3,8").putString(flow.sha256, "0,3,1,4")
+                .putString(fixed.sha256, "0,0,1,9").commit())
+            send(mapOf(text to 37.5, flow to 25.0, fixed to 50.0))
+            // Layout alone must not create a new cloud revision for an unchanged anchor.
+            check(folios.edit().putString(text.sha256, "8,4,9").commit())
+            send(emptyMap())
+            library.setPosition(text.sha256, 0, 12)
+            library.setPosition(flow.sha256, 1, 3)
+            library.setPosition(fixed.sha256, 1)
+            send(mapOf(text to null, flow to null, fixed to 100.0))
+            library.setPosition(text.sha256, 0, 17)
+            library.setPosition(flow.sha256, 1, 7)
+            check(folios.edit().putString(text.sha256, "17,broken,2,8").putString(flow.sha256, "1,7,5,4").commit())
+            send(mapOf(text to null, flow to null))
+            library.setPosition(text.sha256, 0, 18)
+            check(folios.edit().remove(text.sha256).commit())
+            send(mapOf(text to null))
+            send(emptyMap())
+        }
+        return "PASS: Android synced verified screen and fixed page percentages without stale layout counts"
+    } finally {
+        context.deleteSharedPreferences(name)
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
 internal fun verifyCloudProgressLocations(context: Context, pdfBytes: ByteArray,
     inspect: (Context, Library, CloudApiClient, List<CloudReviewExample>) -> Unit): String {
     val name = "cloud-review-anchors-${UUID.randomUUID()}"

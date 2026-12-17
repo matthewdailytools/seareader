@@ -309,6 +309,7 @@ class LibraryTestRunner : Instrumentation() {
                         verifyCloudShelfTransfers(targetContext, ::exerciseCloudShelfTransfers),
                         verifyScopedOriginalTransfers(targetContext, ::exerciseSingleOriginalTransfer, ::exerciseRemoteShelf),
                         verifyCloudProgressChoices(targetContext, ::exerciseProgressReviewPanel),
+                        verifyCloudProgressPercent(targetContext),
                         verifyCloudProgressLocations(targetContext, context.assets.open("harbor-notes.pdf").use { it.readBytes() },
                             ::exerciseProgressLocations),
                         verifyCloudShelfProgress(),

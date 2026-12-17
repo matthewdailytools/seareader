@@ -2212,19 +2212,14 @@ class MainActivity : Activity() {
     private data class ShelfProgress(val position: Int?, val total: Int?, val caption: String?)
 
     private fun shelfProgress(book: Book): ShelfProgress {
-        val folio = measuredFolios.getString(book.id, null)?.split(',')?.mapNotNull(String::toIntOrNull)
-            ?.takeIf { values -> when (book.format) {
-                "TXT" -> values.size == 3 && values[0] == (book.sourceOffset ?: 0)
-                "EPUB" -> values.size == 4 && values[0] == book.page && values[1] == (book.sourceOffset ?: 0)
-                else -> false
-            } }
+        val folio = book.measuredFolio(measuredFolios.getString(book.id, null))
         // Until local pagination catches up, a synced text block index is not a screen page.
         if (folio == null && book.cloudProgressOwner != null && book.readingPageCount == null &&
             (book.format == "TXT" || book.format == "EPUB")) {
             return ShelfProgress(null, null, null)
         }
-        val position = (folio?.let { it[it.lastIndex - 1] } ?: (book.page + 1)).takeIf { book.opened > 0 && it > 0 }
-        val total = (folio?.last() ?: book.readingPageCount)?.takeIf { position != null && it >= position }
+        val position = (folio?.number ?: (book.page + 1)).takeIf { book.opened > 0 && it > 0 }
+        val total = (folio?.total ?: book.readingPageCount)?.takeIf { position != null && it >= position }
         val progress = position?.let {
             if (total == null) getString(R.string.physical_page, it)
             else getString(R.string.page_of_count, it.toString(), total)

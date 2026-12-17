@@ -4,6 +4,18 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 新位置同步附带可核实的阅读百分比
+
+对照 Windows `CloudLibrarySync.cs` 与 macOS、iOS 的位置写入，Android 过去只发送原文锚点。用 `964e3e687f53-39c40a9ad1f7` 对两页同标签 PDF 运行接力，在第 2 页返回第 1 页时，Android 云端书架读到 `Pdf(page=1), percent=null`，iPhone 独立读取服务端也得到 nil，预期为 50，双方均失败。
+
+Android 现在对 PDF 与固定版 EPUB 直接读取实际页数。可重排 TXT 和 EPUB 复用书架的已完成分页缓存，核对原文位置、字段数和页码范围。换页才按已有同步规则写入，单独重新排版不发送额外进度。缺少可靠页码时只发送锚点。
+
+运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk release/android/7db58b76bcc4-758a38971de2/SeaReader-Android-unsigned.apk` 退出 0。Pixel 6（API 35）与 Pixel Tablet（API 34）各输出 20 条 PASS。临时签名 Release APK，原生界面、SQLite 和隔离模拟传输。新增用例在隔离偏好中提供已知分页记录，核对发送请求。
+
+- TXT 第 3／8 页为 37.5%，可重排 EPUB 第 1／4 页为 25%。固定版 EPUB 两页依次为 50% 和 100%，忽略无关的重排缓存。
+- TXT 偏移不匹配、EPUB 同偏移跨块、非数字字段、页码越界与无分页记录均省略百分比。仅更换分页值和最后一次重复同步均无写入。
+- 两端同时通过同名版本传输、网络失败恢复、位置和书签冲突、首次合并、重建、私人笔记、离线返回、切换账号、云端书架与本地首页进度展示。真机及线上认证单独验收。
+
 ## 2026-12-17 云书架定位修复后复核移动端候选包
 
 用 `bash native/ios/build-ios.sh` 对 `34751d9f` 的 Apple 源码生成未签名设备包 0.1.0（1）。主应用与分享扩展的 App Group 和 arm64 目标检查通过，IPA 和 ZIP 解压校验通过，归一化路径后 20 个文件逐一同哈希。已更新下方候选表。
