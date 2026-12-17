@@ -2766,7 +2766,7 @@ def wait_for_test_launcher(ui, *, wait_for_fonts=False):
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *,
                    pdf_outline_position_only=False, large_text=False, appearance_only=False,
                    system_theme_only=False, theme_accessibility_only=False, talkback_split_focus_only=False,
-                   direction_only=False, horizontal_selection=False,
+                   direction_only=False, horizontal_selection=False, page_roundtrip=False,
                    vertical_reflow_only=False, epub_illustration_viewer_only=False, large_txt_index_only=False,
                    measured_txt_only=False, authored_epub_direction_only=False,
                    large_txt_import_only=False, import_integrity_only=False, system_split_assets=None,
@@ -3526,7 +3526,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 if download_port is not None and not wifi_policy and "interrupted EPUB resumes at nonzero HTTP range" not in output:
                     raise RuntimeError(f"{key} did not complete the configured download checks")
                 return
-            mode = "horizontal-selection" if horizontal_selection else "direction" if direction_only else "all"
+            mode = ("page-roundtrip" if page_roundtrip else "horizontal-selection" if horizontal_selection
+                    else "direction" if direction_only else "all")
             if mode == "all" and version in ("android-34", "android-35"):
                 wait_for_test_launcher(AndroidUI(adb))
             options = ["-e", "multilingual_reader_mode", mode, "-e", "multilingual_trace_swipe", "true"]
@@ -3536,6 +3537,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             filenames = re.findall(r"^PASS: (\S+\.(?:txt|epub)) ", output, re.MULTILINE)
             if sorted(filenames) != sorted(samples):
                 raise RuntimeError(f"{key} did not pass every sample exactly once")
+            if page_roundtrip:
+                rows = re.findall(r"^PASS: (\S+) matched (\d+) pages over (\d+) turns, checked \d+ layout direction marks$",
+                                  output, re.MULTILINE)
+                if sorted(name for name, pages, turns in rows
+                          if int(pages) > 1 and int(turns) == 2 * (int(pages) - 1)) != sorted(samples):
+                    raise RuntimeError(f"{key} did not traverse every book in both directions")
             if mode == "all":
                 for encoding in ("Big5-HKSCS", "EUC-KR", "windows-1256"):
                     if f"PASS: {encoding} selected in Layout and rendered after reopening" not in output:
@@ -3639,6 +3646,8 @@ def main():
     parser.add_argument("--split-large-text", action="store_true",
                         help="Run the tablet split-screen checks at 200%% system text size")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
+    modes.add_argument("--page-roundtrip-only", action="store_true",
+                       help="Compare each rendered single page with source text going forward and back in all 12 books")
     modes.add_argument("--authored-epub-direction-only", action="store_true",
                        help="Verify authored horizontal EPUB paragraph directions, source offsets, and clipboard text")
     modes.add_argument("--vertical-reflow-only", action="store_true",
@@ -3995,6 +4004,7 @@ def main():
                                theme_accessibility_only=args.theme_accessibility_only,
                                talkback_split_focus_only=args.talkback_split_focus_only,
                            system_theme_only=args.system_theme_only, direction_only=args.direction_only,
+                           page_roundtrip=args.page_roundtrip_only,
                            horizontal_selection=args.horizontal_selection_only, vertical_reflow_only=args.vertical_reflow_only,
                                epub_illustration_viewer_only=args.epub_illustration_viewer_only,
                            large_txt_index_only=args.large_txt_index_only, measured_txt_only=args.measured_txt_only,

@@ -5813,13 +5813,14 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun verifyMultilingualReaders(selector: String): String {
         val directionVariants = selector == "direction"
+        val roundTrip = selector == "page-roundtrip"
         val horizontalSelection = selector == "horizontal-selection"
         val manifestName = if (directionVariants) "direction-manifest.json" else "manifest.json"
         val manifest = context.assets.open("multilingual/$manifestName").bufferedReader().use { org.json.JSONArray(it.readText()) }
         val samples = (0 until manifest.length()).map(manifest::getJSONObject)
             .filter {
                 val name = it.getString("name")
-                directionVariants || selector == "all" || selector == name ||
+                directionVariants || roundTrip || selector == "all" || selector == name ||
                     horizontalSelection && name in setOf("en", "ar-rtl")
             }
         val formats = if (directionVariants) listOf("epub")
@@ -5843,6 +5844,7 @@ class LibraryTestRunner : Instrumentation() {
                 val name = sample.getString("name")
                 if (horizontalSelection && extension != (if (name == "en") "txt" else "epub")) continue
                 val result = runCatching {
+                    if (roundTrip) return@runCatching verifyEveryPage(sample, extension)
                     val reading = verifyMultilingualReader(sample, extension, verifySearch = selector == "all" || directionVariants)
                     if (directionVariants) {
                         verifyVerticalSelectionAtPageEdge(name, sample.getString("epub_writing"), forwardOnLeft = false)
@@ -5880,6 +5882,82 @@ class LibraryTestRunner : Instrumentation() {
         }
         check(reports.all { it.startsWith("PASS:") }) { reports.filter { it.startsWith("FAIL:") }.joinToString("\n") }
         return "PASS: ${reports.size} multilingual TXT and EPUB reader sessions"
+    }
+
+    private fun verifyEveryPage(sample: JSONObject, extension: String): String {
+        val file = sample.getString("name") + "." + extension
+        val bytes = context.assets.open("multilingual/$file").use { it.readBytes() }
+        val vertical = extension == "epub" && sample.getString("epub_writing").startsWith("vertical-")
+        val id = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        var count = 0
+        var turns = 0
+        var directionMarks = 0
+        withResumedTestBook(file, bytes, "OFF", ReaderLayout.SINGLE) { activity ->
+            val field = MainActivity::class.java.getDeclaredField("measuredTextPages").apply { isAccessible = true }
+            val pages = waitForReaderView(activity, "complete pagination of $file", attempts = 300) {
+                (field.get(activity) as? MeasuredTextPages)?.takeIf(MeasuredTextPages::isComplete)
+            }
+            count = pages.count
+            val source = Library(targetContext).use { library ->
+                val book = library.books().single { it.id == id }
+                NativeDocument.open(library.file(book), book).use { doc ->
+                    val epub = (doc as? Epub)?.screenText
+                    epub?.slice(0, epub.length) ?: checkNotNull(doc.plainTextSource)
+                }
+            }
+            check(count > 1 && pages.start(0) == 0 && pages.end(count - 1) == source.length)
+            check(source.contains(sample.getString("first")) && source.contains(sample.getString("last")))
+            fun read(index: Int): String {
+                check(multilingualFolio(activity, index + 1) == (index + 1 to count))
+                if (!vertical) return waitForReaderView(activity, "visible body of $file page ${index + 1}") { view ->
+                    val block = view as? ReaderTextBlock ?: return@waitForReaderView null
+                    val layout = block.layout ?: return@waitForReaderView null
+                    if (!block.isTextSelectable || !block.getGlobalVisibleRect(Rect())) return@waitForReaderView null
+                    // Only remove directional marks inserted by layout. A mark in the source must survive.
+                    val displayed = block.text
+                    buildString {
+                        displayed.forEachIndexed { offset, char ->
+                            if (block.sourceOffset(offset) == block.sourceOffset(offset + 1)) {
+                                check(char == '\u200e' || char == '\u200f')
+                                val line = layout.getLineForOffset(offset)
+                                check(layout.getParagraphDirection(line) == (if (char == '\u200f') -1 else 1))
+                                directionMarks++
+                            } else append(char)
+                        }
+                    }.also { check(it == block.sourceText.toString()) }
+                }
+                val web = committedVerticalReader(activity, "/vertical-screen/")
+                // Read the original runs, excluding ruby pronunciation and interface text.
+                val state = JSONArray(evaluateNoteJavascript(web, """
+                    [getComputedStyle(document.body).writingMode,
+                     Array.from(document.querySelectorAll('[data-source]'), n => n.textContent).join('')]
+                """))
+                check(state.getString(0) == sample.getString("epub_writing"))
+                return state.getString(1)
+            }
+            fun compare(index: Int, direction: String) {
+                val raw = source.substring(pages.start(index), pages.end(index))
+                // Native horizontal TextViews omit the terminal line break to avoid an extra blank line.
+                val expected = if (vertical) raw else raw.removeSuffix("\n").removeSuffix("\r")
+                val actual = read(index)
+                check(expected.isNotEmpty() && actual == expected) {
+                    "$file $direction page ${index + 1}/$count at source ${pages.start(index)}, " +
+                        "first difference ${actual.commonPrefixWith(expected).length}, lengths ${actual.length}/${expected.length}"
+                }
+            }
+            compare(0, "forward")
+            for (index in 1 until count) {
+                clickMultilingualControl(activity, R.string.next_page)
+                compare(index, "forward")
+                turns++
+            }
+            for (index in count - 2 downTo 0) {
+                clickMultilingualControl(activity, R.string.previous_page)
+                compare(index, "backward")
+                turns++
+            }
+        }
+        return "matched $count pages over $turns turns, checked $directionMarks layout direction marks"
     }
 
     private fun verifyPageScrubber(activity: Activity, opening: Int, ending: Int, showEnding: () -> Unit) {
