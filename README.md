@@ -88,11 +88,11 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --reread-restart-only` 复验 Android 本轮重读。检查 TXT 取消后恢复原页及页内行位置，PDF 从书库和阅读器两次重开同一轮并取消恢复第 2 页。可加 `--apk` 指定本地候选。
 
-用 `python3 -B native/tests/verify_android_multilingual.py --device both --vertical-finish-only` 检查 Android 竖排 EPUB 的书尾操作。手选连续滚动、原书指定连续滚动和逐章滚动都要到最后一列才显示完成按钮。回滑时检查按钮消失，点按后核对原文位置和重读记录。
+用 `python3 -B native/tests/verify_android_multilingual.py --device both --vertical-finish-only` 检查 Android 竖排 EPUB 的书尾操作。手选连续滚动、原书指定连续滚动和逐章滚动都要到最后一列才显示完成按钮。连续滚动的长末章还会从最后一列重开本轮，核对轮次 ID 和书首列位置。回滑时检查按钮消失，点按后核对原文位置和重读记录。
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --reread-restart-only` 复验 iPhone 和 iPad 的重读。先从已读完的 PDF 开始重读，再从阅读器和冷启动后的书库分别选择「重新开始本轮」。核对同一轮 ID、页序和总页数，取消本轮后恢复原页。
 
-用 `python3 -B native/tests/verify_apple_multilingual.py --device both --vertical-finish-only` 复验竖排 EPUB 的书尾操作。手选连续滚动的短末章和原书指定连续滚动的长末章分别覆盖首读和重读。横滑、回退、旋转和冷启动时检查完成按钮、原文位置和读完时间。
+用 `python3 -B native/tests/verify_apple_multilingual.py --device both --vertical-finish-only` 复验竖排 EPUB 的书尾操作。手选连续滚动的短末章和原书指定连续滚动的长末章分别覆盖首读和重读。长末章从最后一列重开本轮，回到第一章首列后再次读到书末。横滑、回退、旋转和冷启动时检查完成按钮、原文位置和读完时间。
 
 在 macOS 上运行 `python3 -B native/tests/verify_mobile_bookmark_relay.py --apk <本地未签名 Release APK 路径>`，用 iPhone 16 Pro iOS 18.1 和 Pixel 6 API 35 模拟器接力同步 UTF-8、Big5 两份 TXT、日文竖排 EPUB 和带重复页码的 PDF。需要两套模拟器运行时、Node.js、npm 和支持 `req -addext` 的 OpenSSL。脚本沿用 Windows 同步验收的本地 HTTPS Worker 和模拟 WorkOS 授权，在临时 D1 上兑换同一账号的两个设备会话。两端分别运行原生同步代码。第一轮由 Android 删除并重加书签，iPhone 一次同步接回新名称。第二轮由 iPhone 删除并重加，Android 在原书签上离线改名。核对确认前云端名称不变，确认后 iPhone 收到本机选择。两轮都检查各自的私人笔记。随后 iPhone 向临时 R2 上传 Big5 原书，Android 下载并接收原文位置，再回传新位置和多语言书签。iPhone 移除云端原书后，两端核对本地原件与书签，Android 另查私人笔记。接着由 Android 上传竖排 EPUB 和两条仅末字不同的书签，iPhone 下载后从「乙」移到「甲」并改名，Android 接收后移除云端原书。检查两条书签、进度和两端本地原件。最后 iPhone 上传原书页码都为「1」的两页 PDF，Android 改名后再跨页、删除其中一条书签。检查实际页序、进度百分比、同页缩放、私人笔记和移除云端文件后的本机副本。
 

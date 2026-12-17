@@ -11095,8 +11095,29 @@ class LibraryTestRunner : Instrumentation() {
                             control(R.string.next_chapter, false)
                         }
                     }
-                    val columns = web()
+                    var columns = web()
                     reachEnd(columns)
+                    if (reread) {
+                        control(finishLabel, true)
+                        val firstRound = library.rereads(id).single()
+                        clickMultilingualControl(activity, R.string.reading_tools)
+                        clickMultilingualControl(activity, R.string.reader_more)
+                        chooseVisibleReaderOption(activity.getString(R.string.restart_reread_round))
+                        control(R.string.next_chapter, true)
+                        val reset = library.rereads(id).single()
+                        check(reset.id == firstRound.id && reset.started > firstRound.started && reset.finished == null)
+                        val openingColumns = geometry(web())
+                        check(openingColumns.getString(2) == "vertical-lr" &&
+                            kotlin.math.abs(openingColumns.getDouble(0) - openingColumns.getDouble(1)) <= 1) {
+                            "Restart did not return to the first column: $openingColumns"
+                        }
+                        check(stored().let { it.page == 0 && (it.sourceOffset ?: 0) == 0 && it.completedRereads == 0 })
+                        clickMultilingualControl(activity, R.string.next_chapter)
+                        control(R.string.previous_chapter, true)
+                        columns = web()
+                        reachEnd(columns)
+                        results += "restart returned to first column with original round ID"
+                    }
                     val first = position()
                     if (flow != "scrolled-continuous") check(first.first < last && first.second != null) {
                         "Expected the leading column before the final source block $last, got $first"

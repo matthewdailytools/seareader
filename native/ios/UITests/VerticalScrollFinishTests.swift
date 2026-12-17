@@ -7,7 +7,7 @@ extension MultilingualReadingTests {
         struct Shelf: Decodable {
             struct Book: Decodable {
                 struct Anchor: Decodable, Equatable { let chapter, offset: Int }
-                struct Round: Decodable { let id: UUID; let finished: Double? }
+                struct Round: Decodable { let id: UUID; let started: Double; let finished: Double? }
                 let title: String
                 let sourcePosition: Anchor?
                 let finished: Double?
@@ -100,6 +100,30 @@ extension MultilingualReadingTests {
                 XCTAssertFalse(finish.exists, "The long last chapter has only one source block, but many columns remain")
             }
             scrollToEnd()
+            if !short {
+                // Restart while the last column and Finish are both on screen.
+                // The source block and the visible columns must return together.
+                tap(app.buttons["Reading Tools"].firstMatch)
+                tap(app.buttons["More"].firstMatch)
+                tap(app.buttons["Restart This Reread"].firstMatch)
+                try wait("Restart must return to the opening column of chapter one") {
+                    let saved = try book()
+                    return saved.sourcePosition?.chapter == 0 && saved.sourcePosition?.offset == 0 &&
+                        visible("日本語の読み始め。") && !visible(last) && !finish.exists && next.isEnabled
+                }
+                let reset = try book()
+                XCTAssertEqual(reset.finished, initial.finished)
+                XCTAssertEqual(reset.rereads?.count, 1)
+                XCTAssertEqual(reset.rereads?.first?.id, initial.rereads?.first?.id)
+                XCTAssertGreaterThan(try XCTUnwrap(reset.rereads?.first?.started),
+                                     try XCTUnwrap(initial.rereads?.first?.started))
+                XCTAssertNil(reset.rereads?.first?.finished)
+                tap(app.buttons["Reading Tools"].firstMatch)
+                tap(next)
+                wait("Second chapter after restarting") { visible("第二章の最初の行。") }
+                scrollToEnd()
+                print("APPLE_VERTICAL_REREAD_RESTART_PASS")
+            }
             drag(forward: true)
             try wait("A swipe at the boundary must not mark the book or move the leading column to the last chapter") {
                 let saved = try book()

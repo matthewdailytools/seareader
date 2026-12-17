@@ -1640,6 +1640,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if sorted(completed) != sorted(expected) or cancellations != ["fixed-query"]:
             raise RuntimeError(f"{label} did not step through the required EPUB text occurrences")
     if mode == "vertical-finish":
+        if "APPLE_VERTICAL_REREAD_RESTART_PASS" not in output:
+            raise RuntimeError(f"{label} did not restart the long vertical reread")
         passed = re.findall(r"^APPLE_MULTILINGUAL_VERTICAL_FINISH_PASS (rl|lr) chapter=(\d+) offset=(\d+)$", output, re.MULTILINE)
         if [(name, chapter) for name, chapter, _ in passed] != [("rl", "0"), ("lr", "1")]:
             raise RuntimeError(f"{label} did not finish both vertical books from their real leading columns: {passed}")

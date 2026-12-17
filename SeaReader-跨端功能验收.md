@@ -4,6 +4,13 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 竖排 EPUB 最后一列重新开始本轮
+
+重读中的长末章只有一个原文分段，需要横向滚动多屏。测试从末列的「更多」重开，要求仍为同一轮、开始时间更新、未增加完成次数、首列和原文位置都回到开篇。再次进入末章，保留原有的末列、回滑、旋转和完成次数检查。
+
+- `python3 -B native/tests/verify_apple_multilingual.py --device both --vertical-finish-only` 退出 0。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 模拟器 18.1，Release 可执行文件 SHA-256 `998d5e7dbabb6740881460bacb7a580d5a82bdcbeb609d9988d79ba84c68549b`。两端正确显示第一章开篇日文，原文位置恢复到 0／0，完成按钮消失。左起竖排重读最终保存的章节／偏移分别为 1／626、1／428，重开后仍只完成 1 轮。右起竖排短末章首读分别保存 0／637、0／439，不新增重读。
+- `python3 -B native/tests/verify_android_multilingual.py --device both --vertical-finish-only --apk release/android/8fa0eacc3441-ccb9580dc936/SeaReader-Android-unsigned.apk` 退出 0。Pixel 6（API 35）和 Pixel Tablet（API 34）模拟器，从页面实际滚动距离确认首列，左起竖排长末章重读最终保存分段／偏移 2／542、2／554，各完成 1 轮。手选连续滚动与原书逐章滚动两种右起竖排各为 0 轮。
+
 ## 2026-12-17 Android 重新开始当前重读轮次
 
 书库图书操作和阅读器「更多」增加「重新开始本轮」，提供简中、英语和日语。SQLite 事务仅更新当前轮的开始时间，保留原轮次 ID 和取消时需要的原页与视口。重开从首屏显示，清除本轮跳转和查找定位。已隐藏的书开始重读后恢复为在读。

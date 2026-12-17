@@ -3046,6 +3046,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 run(*adb, "shell", "pm", "clear", APP)
             if vertical_finish_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "vertical-finish")
+                if "restart returned to first column with original round ID" not in output:
+                    raise RuntimeError(f"{key} did not verify vertical reread restart")
                 if "PASS: vertical EPUB finish" not in output or any(
                         mode not in output for mode in ("manual vertical-rl", "scrolled-continuous vertical-lr", "scrolled-doc vertical-rl")):
                     raise RuntimeError(f"{key} did not verify all vertical EPUB finish boundaries")
