@@ -19,10 +19,7 @@ enum MobileCloudReading {
         case .epub:
             if document.fixedLayout { return .epub(chapter: position.chapter, offset: 0) }
             guard validBoundary(position.offset, in: text) else { return nil }
-            var end = min(position.offset + 96, text.length)
-            if !validBoundary(end, in: text) { end -= 1 }
-            let excerpt = text.substring(with: NSRange(position.offset..<end))
-            let context = excerpt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : excerpt
+            let context = SeaReaderCloudAnchor.epubContext(in: text, at: position.offset)
             guard context != nil || document.epubSharesDesktopChapterOrder else { return nil }
             return .epub(chapter: position.chapter, offset: position.offset, context: context)
         default:

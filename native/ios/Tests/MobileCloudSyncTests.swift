@@ -858,14 +858,66 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertNil(try credentials.load())
     }
 
-    func testCloudUsesEntireVerticalQuoteAcrossOffsetChangesAndRestart() async throws {
-        struct Fixture: Decodable {
-            let bookID: String
-            let bookmarkID: String
-            let anchor: SeaReaderCloudAnchor
-        }
+    private struct VerticalFixture: Decodable {
+        let bookID: String
+        let bookmarkID: String
+        let anchor: SeaReaderCloudAnchor
+    }
+
+    func testLocalVerticalBookmarksWithIdenticalPrefixesSyncIndependently() async throws {
         let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
-        let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: fixtures.appendingPathComponent("cloud-vertical.json")))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = MobileLibrary(directory: root)
+        let book = try await library.importFile(fixtures.appendingPathComponent("cloud-vertical.epub"))
+        let id = try XCTUnwrap(book.cloudID)
+        let doc = try DocumentLoader.load(url: library.url(for: book))
+        let text = doc.chapters[0].text as NSString
+        let quote = try JSONDecoder().decode(VerticalFixture.self,
+            from: Data(contentsOf: fixtures.appendingPathComponent("cloud-vertical.json")))
+        guard case let .epub(_, _, value) = quote.anchor else { return XCTFail("Missing fixture quote") }
+        let second = try XCTUnwrap(value)
+        let excerpts = [String(second.dropLast()) + "甲", second]
+        let offsets = excerpts.map { text.range(of: $0, options: .literal).location }
+        XCTAssertLessThan(offsets[0], offsets[1])
+        XCTAssertLessThan(offsets[1], text.length)
+        let marks = offsets.enumerated().map { MobileMark(chapter: 0, offset: $0.element, bookmarkLabel: "Harbor \($0.offset)") }
+        library.update(book.id) { $0.marks = marks }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.Pair.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let sync = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        sync.signIn(locale: "ja")
+        await waitForSignIn(sync)
+        await sync.synchronize()
+        let uploaded = await relay.snapshot
+        XCTAssertEqual(uploaded.bookmarks.count, 2)
+        for index in offsets.indices {
+            let expected = SeaReaderCloudAnchor.epub(chapter: 0, offset: offsets[index], context: excerpts[index])
+            let row = try XCTUnwrap(uploaded.bookmarks.first { $0.id == expected.bookmarkID(bookId: id) })
+            XCTAssertEqual(row.anchor, expected)
+            XCTAssertEqual(row.label, marks[index].cloudLabel)
+            let shifted = SeaReaderCloudAnchor.epub(chapter: 0, offset: 1, context: excerpts[index])
+            XCTAssertEqual(MobileCloudReading.resolve(shifted, document: doc)?.offset, offsets[index])
+        }
+        library.update(book.id) { $0.marks = [marks[1]] }
+        await sync.synchronize()
+        let remaining = await relay.snapshot
+        XCTAssertEqual(remaining.bookmarks.map(\.id), [quote.bookmarkID])
+        await sync.synchronize()
+        let stable = await relay.snapshot
+        XCTAssertEqual(remaining, stable)
+        XCTAssertEqual(MobileLibrary(directory: root).bookForRestoration(book.id)?.marks, [marks[1]])
+        print("CLOUD_PAIR_PASS offsets=\(offsets) remaining=\(quote.bookmarkID)")
+    }
+
+    func testCloudUsesEntireVerticalQuoteAcrossOffsetChangesAndRestart() async throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let fixture = try JSONDecoder().decode(VerticalFixture.self, from: Data(contentsOf: fixtures.appendingPathComponent("cloud-vertical.json")))
         guard case let .epub(chapter, stale, context) = fixture.anchor else { return XCTFail("Missing EPUB anchor") }
         let quote = try XCTUnwrap(context)
         XCTAssertEqual(quote.utf16.count, 240)

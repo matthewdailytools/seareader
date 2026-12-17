@@ -175,13 +175,7 @@ private extension SeaReaderCloudAnchor {
         case .epub:
             if document.fixedLayout { return .epub(chapter: position.chapter, offset: 0) }
             guard validUTF16(position.offset, in: text) else { return nil }
-            var end = min(position.offset + 96, text.length)
-            if !validUTF16(end, in: text) { end -= 1 }
-            var context: String?
-            if end > position.offset {
-                let value = text.substring(with: NSRange(location: position.offset, length: end - position.offset))
-                if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { context = value }
-            }
+            let context = SeaReaderCloudAnchor.epubContext(in: text, at: position.offset)
             guard context != nil || document.epubSharesDesktopChapterOrder else { return nil }
             return .epub(chapter: position.chapter, offset: position.offset, context: context)
         default: return nil

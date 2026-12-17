@@ -4,6 +4,7 @@ import SQLite3
 @MainActor
 enum MacCloudSyncTests {
     static func run(in directory: URL) async throws {
+        try verifyCloudExcerptIdentity()
         try await preserveFixedEPUBReading(in: directory.appendingPathComponent("fixed-epub-cloud"))
         try await retryBookmarkAfterBookRestore(in: directory)
         try await revalidateBookmarkReview(in: directory)
@@ -15,6 +16,27 @@ enum MacCloudSyncTests {
         try await verifyOfflineColdStartSignOut(in: directory.appendingPathComponent("sign-out-cold"))
         try await verifyRejectedSessionCleanup(in: directory.appendingPathComponent("revoked"))
         try await verifySignInAfterStorageRecovery(in: directory.appendingPathComponent("sign-in-storage"))
+    }
+
+    private static func verifyCloudExcerptIdentity() throws {
+        let prefix = String(repeating: "海", count: 95) + "🐋" + String(repeating: "港", count: 142)
+        let first = prefix + "甲"
+        let second = prefix + "乙"
+        let chapter = (first + second) as NSString
+        try check("EPUB cloud bookmarks with identical prefixes retain distinct 240-unit quotes",
+                  SeaReaderCloudAnchor.epubContext(in: chapter, at: 0) == first &&
+                  SeaReaderCloudAnchor.epubContext(in: chapter, at: 240) == second)
+        let repeated = (first + first) as NSString
+        try check("Ambiguous or overlapping EPUB quotes use the offset key",
+                  SeaReaderCloudAnchor.epubContext(in: repeated, at: 0) == nil &&
+                  SeaReaderCloudAnchor.epubContext(in: repeated, at: 240) == nil &&
+                  SeaReaderCloudAnchor.epubContext(in: String(repeating: "海", count: 241) as NSString, at: 0) == nil)
+        let short = String(repeating: "海", count: 95)
+        let cut = String(repeating: "港", count: 239) + "🐋"
+        try check("Legacy unique EPUB keys stay short and neither quote limit splits a surrogate pair",
+                  SeaReaderCloudAnchor.epubContext(in: first as NSString, at: 0) == short &&
+                  SeaReaderCloudAnchor.epubContext(in: cut as NSString, at: 0)?.utf16.count == 239 &&
+                  SeaReaderCloudAnchor.epubContext(in: first as NSString, at: 96) == nil)
     }
 
     private static func preserveFixedEPUBReading(in directory: URL) async throws {

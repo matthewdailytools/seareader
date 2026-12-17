@@ -71,6 +71,26 @@ enum SeaReaderCloudAnchor: Hashable, Codable, Sendable {
         }
     }
 
+    // Bookmark IDs use the quote instead of the numeric offset. Preserve the
+    // usual short key when unique, then try the full cloud allowance. If even
+    // that repeats, only a shared chapter order permits an offset-only anchor.
+    static func epubContext(in text: NSString, at offset: Int) -> String? {
+        guard offset >= 0, offset < text.length,
+              !(0xDC00...0xDFFF).contains(text.character(at: offset)) else { return nil }
+        for limit in [96, 240] {
+            var end = offset + min(limit, text.length - offset)
+            if end < text.length, (0xDC00...0xDFFF).contains(text.character(at: end)) { end -= 1 }
+            let quote = text.substring(with: NSRange(offset..<end))
+            if !quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               text.range(of: quote, options: .literal).location == offset,
+               text.range(of: quote, options: .literal, range: NSRange((offset + 1)..<text.length)).location == NSNotFound {
+                return quote
+            }
+            if end == text.length { break }
+        }
+        return nil
+    }
+
     // Match the website's stable ID for Windows v1 imports, independent of exported bookmark row order.
     func bookmarkID(bookId: String) -> String {
         let key: [Any]
