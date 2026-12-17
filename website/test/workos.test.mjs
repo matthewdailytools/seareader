@@ -197,6 +197,66 @@ test("native WorkOS return pages match the app language for regional locale tags
   }
 });
 
+test("only a current pending browser attempt suggests reopening the native sign-in page", async (t) => {
+  const { call, native, DB } = await fixture(t);
+  const interrupt = (browser) => browser.callback({ state: browser.state, code: "synthetic-unavailable" });
+  const terminal = async (browser) => {
+    const result = await interrupt(browser);
+    assert.match(result.headers.get("Location"), /status=failed$/);
+    assert.equal(cookie(result, sessionCookieName), undefined);
+  };
+  for (const [locale, action] of [
+    ["zh-Hans", "重新打开登录网页"], ["en", "Reopen sign-in page"], ["ja", "サインインページを開き直す"],
+  ]) {
+    const app = await native({ locale });
+    const first = await app.authorizeBrowser();
+    const result = await interrupt(first);
+    const path = result.headers.get("Location");
+    assert.equal(result.status, 303);
+    assert.equal(path, `/auth/native/result?locale=${locale}&status=retry`);
+    assert.equal(cookie(result, sessionCookieName), undefined);
+    assert.equal((await app.redeem()).status, 202);
+    const page = await call(path);
+    assert.equal(page.headers.get("Cache-Control"), "private, no-store");
+    assert.equal(page.headers.get("Referrer-Policy"), "no-referrer");
+    assert.equal(page.headers.get("Set-Cookie"), null);
+    const html = await page.text();
+    assert.ok(html.includes(action));
+    assert.doesNotMatch(html, /<(script|form|a)\b/i);
+    assert.ok(!html.includes(app.flowId) && !html.includes(first.state));
+    const next = await app.authorizeBrowser();
+    await terminal(first);
+    const staleCancel = await first.callback({ state: first.state, error: "access_denied" });
+    assert.match(staleCancel.headers.get("Location"), /status=failed$/);
+    assert.equal((await app.redeem()).status, 202);
+    assert.match((await next.callback()).headers.get("Location"), /status=success$/);
+    await terminal(next);
+    assert.equal((await app.redeem()).status, 200);
+    // The passive tab carries no identity. Refreshing it cannot query or redeem the app's session.
+    const refreshed = await call(path);
+    assert.equal(refreshed.headers.get("Set-Cookie"), null);
+    assert.equal(await refreshed.text(), html);
+    await terminal(next);
+    assert.equal((await app.redeem()).status, 410);
+  }
+  const expired = await native();
+  const old = await expired.authorizeBrowser();
+  await DB.prepare("UPDATE native_workos_flows SET expires_at = ? WHERE id = ?").bind(Date.now(), expired.flowId).run();
+  await terminal(old);
+  const cancelled = await native();
+  const denied = await cancelled.authorizeBrowser();
+  await denied.callback({ state: denied.state, error: "access_denied" });
+  await terminal(denied);
+  const disallowed = await native({ user: { ...oauthUser, email_verified: false } });
+  const unverified = await disallowed.authorizeBrowser();
+  assert.match((await unverified.callback()).headers.get("Location"), /status=failed$/);
+  await terminal(unverified);
+  assert.equal((await disallowed.redeem()).status, 410);
+  const invalid = await call("/auth/native/result?locale=en&status=retry%3Cscript%3E");
+  assert.doesNotMatch(await invalid.text(), /Reopen sign-in page|<script>|sign-in complete/);
+  assert.equal((await DB.prepare("SELECT COUNT(*) AS n FROM devices").first()).n, 3);
+});
+
 test("cancelling a native WorkOS login leaves other devices free to finish in any order", async (t) => {
   const { native, identity } = await fixture(t);
   const flows = await Promise.all(["iOS", "Android", "macOS", "Windows"].map(async (deviceName) => {

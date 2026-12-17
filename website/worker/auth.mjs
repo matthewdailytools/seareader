@@ -259,8 +259,11 @@ async function signInWithWorkos(request, env, settings) {
       // A repeated exchange can return invalid_grant while the original callback is still completing.
       if ((cancelled || user) && env.DB) {
         await env.DB.prepare(`UPDATE native_workos_flows SET rejected = 1 WHERE ${pendingFlow}`).bind(flowId, state, now).run();
+      } else if (settings && env.DB && await env.DB.prepare(`SELECT 1 FROM native_workos_flows WHERE ${pendingFlow}`)
+        .bind(flowId, state, now).first()) {
+        return nativeWorkosRedirect(locale, "retry");
       }
-      return nativeWorkosRedirect(locale, false);
+      return nativeWorkosRedirect(locale, "failed");
     }
     return workosRedirect(locale);
   }
@@ -286,7 +289,7 @@ async function signInWithWorkos(request, env, settings) {
         rejected = NOT EXISTS (SELECT 1 FROM accounts WHERE email = ? AND workos_user_id = ? AND state = 'active')
         WHERE ${pendingFlow} RETURNING account_id AS accountId`).bind(email, userId, email, userId, ...flowBindings),
     ]);
-    return nativeWorkosRedirect(locale, Boolean(result.results[0]?.accountId));
+    return nativeWorkosRedirect(locale, result.results[0]?.accountId ? "success" : "failed");
   }
 
   const device = await newDeviceSession(now);
@@ -345,7 +348,7 @@ export async function handleAuth(request, env) {
   const allowlist = hasAllowlist(env);
   const workosAvailable = Boolean(env.DB && workos && (allowlist || workos.localWithoutAllowlist));
   if (path === "/auth/native/result") {
-    return nativeWorkosResult(url.searchParams.get("locale"), url.searchParams.get("status") === "success");
+    return nativeWorkosResult(url.searchParams.get("locale"), url.searchParams.get("status"));
   }
   if (path === "/api/v1/auth/availability" || path === "/api/v1/auth/workos/start" || path === "/auth/callback" ||
       path === "/auth/native" || path.startsWith("/api/v1/auth/native/")) {

@@ -139,6 +139,43 @@ async function verifyPublicPages(page, base, viewport) {
   console.log(`All ${pages.length * Object.keys(languages).length} localized pages passed in ${viewport} Chrome.`)
 }
 
+async function verifyNativeResults(context, base) {
+  const page = await context.newPage()
+  for (const [width, colorScheme, scale] of [[390, 'light', 100], [320, 'dark', 200]]) {
+    await page.setViewportSize({ width, height: 640 })
+    await page.emulateMedia({ colorScheme })
+    for (const locale of Object.keys(languages)) {
+      const headings = new Set()
+      for (const status of ['success', 'retry', 'failed']) {
+        const path = `/auth/native/result?locale=${locale}&status=${status}`
+        const response = await page.goto(new URL(path, base).href)
+        assert.equal(response.status(), 200, path)
+        assert.equal(await page.locator('html').getAttribute('lang'), locale, path)
+        assert.equal(await page.locator('script, form, a, button').count(), 0, path)
+        headings.add(await page.getByRole('heading', { level: 1 }).innerText())
+        const layout = await page.evaluate(percent => {
+          const root = document.documentElement
+          root.style.fontSize = percent + '%'
+          const body = getComputedStyle(document.body)
+          return {
+            textSize: parseFloat(getComputedStyle(document.querySelector('main p')).fontSize),
+            overflow: root.scrollWidth - innerWidth,
+            scheme: body.colorScheme,
+            logo: document.querySelector('main img').naturalWidth > 0,
+            top: document.querySelector('main').getBoundingClientRect().top,
+          }
+        }, scale)
+        assert.equal(layout.scheme, colorScheme, path)
+        assert.equal(layout.logo, true, path)
+        assert.ok(layout.textSize >= 16 * scale / 100 && layout.overflow < 2 && layout.top >= 0, path)
+      }
+      assert.equal(headings.size, 3, locale)
+    }
+  }
+  await page.close()
+  console.log('Native sign-in pages passed on mobile Chrome at 390px and 320px with 200% text in dark mode.')
+}
+
 async function attemptDownload(page, button) {
   const [download] = await Promise.all([page.waitForEvent('download'), button.click()])
   return readFile(await download.path())
@@ -166,6 +203,7 @@ try {
   const origin = new URL(base).origin
   const address = new URL('/en/account/', base).href
   await Promise.all([verifyPublicPages(a, base, 'desktop'), verifyPublicPages(b, base, 'mobile')])
+  await verifyNativeResults(bContext, base)
 
   const accountId = await seedAccount(db, email)
   await seedDevice(db, accountId, 'Desktop test device', base, aContext)

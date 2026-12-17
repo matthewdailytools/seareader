@@ -103,8 +103,8 @@ export async function completeWorkos(request, settings) {
   }
 }
 
-export function nativeWorkosRedirect(locale, success) {
-  const result = new URLSearchParams({ locale, status: success ? "success" : "failed" });
+export function nativeWorkosRedirect(locale, status) {
+  const result = new URLSearchParams({ locale, status });
   return new Response(null, { status: 303, headers: {
     Location: `/auth/native/result?${result}`,
     "Cache-Control": "private, no-store",

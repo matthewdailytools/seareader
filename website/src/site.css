@@ -146,6 +146,16 @@ h3 { font-size: 1.14rem; line-height: 1.4; }
   .section { padding-block: 1.5rem; }
 }
 
+.native-result { min-height: 100svh; padding: 2rem max(20px, 6vw); }
+.native-result main { flex: none; width: min(100%, 28rem); margin: auto; text-align: center; }
+.native-result img { margin: 0 auto 1.5rem; border-radius: 22%; }
+.native-result h1 { font-size: clamp(1.55rem, 5vw, 2rem); letter-spacing: normal; line-height: 1.35; }
+.native-result p { margin-top: 1rem; color: var(--muted); text-wrap: balance; }
+.native-result strong { display: inline-block; max-width: 100%; vertical-align: top; }
+@media (prefers-color-scheme: dark) {
+  .native-result { color-scheme: dark; background: #172a22; color: var(--paper); --muted: #cad7ce; }
+}
+
 @media (forced-colors: active) {
   :root, .transfer-panel { --focus: Highlight; }
   .button { border-color: ButtonText; }

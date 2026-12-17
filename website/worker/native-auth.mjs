@@ -4,12 +4,21 @@ import { base64url, workosAuthorization, workosChallenge } from "./workos.mjs";
 const flowLifetimeSeconds = 10 * 60;
 const flowToken = /^[A-Za-z0-9_-]{43}$/;
 const browserPage = {
-  en: ["SeaReader sign-in complete", "Return to SeaReader to finish signing in.",
-    "SeaReader sign-in could not finish", "Return to SeaReader and start sign-in again."],
-  "zh-Hans": ["SeaReader 登录已授权", "请返回 SeaReader 完成登录。",
-    "SeaReader 登录未完成", "请返回 SeaReader 重新发起登录。"],
-  ja: ["SeaReader のサインインが承認されました", "SeaReader に戻り、サインインを完了してください。",
-    "SeaReader のサインインが完了しませんでした", "SeaReader に戻り、サインインをやり直してください。"],
+  en: {
+    success: ["SeaReader sign-in complete", "Return to SeaReader to finish signing in."],
+    retry: ["Check SeaReader to continue", "If the app is still waiting, choose <strong>Reopen sign-in page</strong> or <strong>Reopen Browser.</strong> If you’re already signed in, close this tab."],
+    failed: ["SeaReader sign-in could not finish", "Return to SeaReader. If you’re signed out, start sign-in again."],
+  },
+  "zh-Hans": {
+    success: ["SeaReader 登录已授权", "请返回 SeaReader 完成登录。"],
+    retry: ["请返回 SeaReader 查看登录状态", "如果应用仍在等待，请点<strong>“重新打开登录网页”</strong>或<strong>“重新打开浏览器”。</strong>已登录可直接关闭此页。"],
+    failed: ["SeaReader 登录未完成", "请返回 SeaReader。如果尚未登录，请重新发起登录。"],
+  },
+  ja: {
+    success: ["SeaReader のサインインが承認されました", "SeaReader に戻り、サインインを完了してください。"],
+    retry: ["SeaReader でサインイン状況を確認してください", "アプリが待機中なら<strong>「サインインページを開き直す」</strong>または<strong>「ブラウザを開き直す」</strong>を選んでください。サインイン済みならこのページを閉じてください。"],
+    failed: ["SeaReader のサインインが完了しませんでした", "SeaReader に戻り、サインインしていない場合は、もう一度お試しください。"],
+  },
 };
 
 function language(locale) {
@@ -42,13 +51,13 @@ export async function openNativeWorkos(request, db, settings) {
   if (!flowToken.test(flowId ?? "")) throw error(400, "invalid_request");
   const flow = await db.prepare(`SELECT locale, device_name AS deviceName FROM native_workos_flows
     WHERE id = ? AND expires_at > ? AND account_id IS NULL AND rejected = 0`).bind(flowId, Date.now()).first();
-  if (!flow) return nativeWorkosResult("zh-Hans", false, 410);
+  if (!flow) return nativeWorkosResult("zh-Hans", "failed", 410);
 
   const { url, state, cookie } = await workosAuthorization(settings, { ...flow, flowId });
   // A new browser attempt supersedes the previous attempt for this device flow.
   const result = await db.prepare(`UPDATE native_workos_flows SET browser_state = ?
     WHERE id = ? AND expires_at > ? AND account_id IS NULL AND rejected = 0`).bind(state, flowId, Date.now()).run();
-  if (result.meta.changes !== 1) return nativeWorkosResult(flow.locale, false, 410);
+  if (result.meta.changes !== 1) return nativeWorkosResult(flow.locale, "failed", 410);
   return new Response(null, { status: 302, headers: {
     Location: url,
     "Cache-Control": "private, no-store",
@@ -57,18 +66,19 @@ export async function openNativeWorkos(request, db, settings) {
   } });
 }
 
-export function nativeWorkosResult(locale, success, status = 200) {
+export function nativeWorkosResult(locale, outcome, status = 200) {
   const lang = language(locale);
-  const [successTitle, successMessage, failureTitle, failureMessage] = browserPage[lang];
-  const title = success ? successTitle : failureTitle;
-  const message = success ? successMessage : failureMessage;
-  const html = `<!doctype html><html lang="${lang}"><meta charset="utf-8">
+  const [title, message] = browserPage[lang][outcome === "success" || outcome === "retry" ? outcome : "failed"];
+  const html = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
-<main><h1>${title}</h1><p>${message}</p></main></html>`;
+<meta name="robots" content="noindex"><link rel="stylesheet" href="/assets/site.css"></head>
+<body class="native-result"><main>
+<img src="/assets/logo.png" width="64" height="64" alt="">
+<h1>${title}</h1><p>${message}</p></main></body></html>`;
   return new Response(html, { status, headers: {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "private, no-store",
-    "Content-Security-Policy": "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
   } });
