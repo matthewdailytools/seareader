@@ -339,13 +339,32 @@ internal class Epub private constructor(
         if (page == first && localOffset == 0) return ResumeAnchor(chapter, null)
         if (localOffset !in 0..pages[page].text.length) return null
         val start = (first until page).sumOf { pages[it].text.length } + localOffset
-        val text = chapterText(chapter, first)
+        val context = resumeContext(chapterText(chapter, first), start, cloud = false) ?: return null
+        return ResumeAnchor(chapter, context)
+    }
+
+    fun cloudResumeContext(chapter: Int, first: Int, start: Int): String? =
+        if (start == 0) null else resumeContext(chapterText(chapter, first), start, cloud = true)
+
+    private fun resumeContext(text: String, start: Int, cloud: Boolean): String? {
         if (start !in text.indices || text[start].isLowSurrogate()) return null
-        var end = minOf(text.length, start + 96)
-        if (end < text.length && text[end].isLowSurrogate()) end--
+        fun endAt(limit: Int): Int {
+            val end = start + minOf(limit, text.length - start)
+            return if (text.getOrNull(end)?.isLowSurrogate() == true) end - 1 else end
+        }
+        val end = endAt(96)
         val lineEnd = text.indexOf('\n', start).takeIf { it in start + 12 until end }
-        val context = text.substring(start, lineEnd ?: end)
-        return ResumeAnchor(chapter, context).takeIf { uniqueContextOffset(text, context) == start }
+        val short = text.substring(start, lineEnd ?: end)
+        if (uniqueContextOffset(text, short) == start) return short
+        if (!cloud) return null
+        // Keep existing short IDs. Only the cloud protocol supports longer quotes.
+        if (lineEnd != null) {
+            val full = text.substring(start, end)
+            if (uniqueContextOffset(text, full) == start) return full
+        }
+        if (end == text.length) return null
+        val extended = text.substring(start, endAt(240))
+        return extended.takeIf { uniqueContextOffset(text, it, 240) == start }
     }
 
     fun resolveResumeAnchor(chapter: Int, context: String?): PageMark? {
@@ -366,8 +385,8 @@ internal class Epub private constructor(
         return pages.subList(first, end).joinToString("") { it.text }
     }
 
-    private fun uniqueContextOffset(text: String, context: String): Int? {
-        if (context.isBlank() || context.length > 96) return null
+    private fun uniqueContextOffset(text: String, context: String, limit: Int = 96): Int? {
+        if (context.isBlank() || context.length > limit) return null
         val start = text.indexOf(context)
         return start.takeIf { it >= 0 && text.indexOf(context, it + 1) < 0 }
     }

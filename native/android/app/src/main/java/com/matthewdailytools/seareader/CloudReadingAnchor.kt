@@ -100,7 +100,7 @@ internal sealed interface CloudReadingAnchor {
                     val text = document.text(page)
                     if (localOffset !in 0..text.length || text.getOrNull(localOffset)?.isLowSurrogate() == true) return null
                     val offset = (first until page).sumOf { document.text(it).length } + localOffset
-                    Chapter(chapter, offset, document.exchangeResumeAnchor(page, sourceOffset)?.context)
+                    Chapter(chapter, offset, document.cloudResumeContext(chapter, first, offset))
                 }
                 document.format == "PDF" -> Pdf(page + 1)
                 document.format == "TXT" -> {

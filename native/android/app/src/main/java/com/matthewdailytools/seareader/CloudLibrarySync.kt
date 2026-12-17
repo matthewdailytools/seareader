@@ -369,7 +369,8 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                     val observed = prior?.optJSONObject("marks")
                     val byLocation by lazy {
                         observed?.keys()?.asSequence()?.mapNotNull { key ->
-                            (observed.anchor(key) as? CloudReadingAnchor.Chapter)?.takeIf { it.context != null }
+                            // Preserve pre-upgrade offset-only IDs as well as quoted keys.
+                            observed.anchor(key) as? CloudReadingAnchor.Chapter
                         }?.associateBy { it.chapter to it.offset }.orEmpty()
                     }
                     for (mark in marks) {
@@ -1018,7 +1019,7 @@ private fun JSONArray.objects() = List(length(), ::getJSONObject)
 // offset is treated as an edit. No chapter search is needed on unchanged syncs.
 private fun CloudReadingAnchor.observedAt(document: NativeDocument, point: PageMark): CloudReadingAnchor {
     val local = CloudReadingAnchor.from(document, point.page, point.sourceOffset) ?: return this
-    return if (this is CloudReadingAnchor.Chapter && context != null && local is CloudReadingAnchor.Chapter)
+    return if (this is CloudReadingAnchor.Chapter && local is CloudReadingAnchor.Chapter)
         local.copy(context = context) else local
 }
 

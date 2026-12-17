@@ -18,6 +18,77 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import javax.net.ssl.HttpsURLConnection
 
+private fun verifyLocalVerticalPair(scratch: Context, original: SwitchBook, quote: String, expectedId: String) {
+    val name = "cloud-pair-" + UUID.randomUUID()
+    val expires = System.currentTimeMillis() + 120_000
+    val session = CloudSession(CloudIdentity("pair-account", "reader", "reader@example.test", null),
+        "c".repeat(64), expires)
+    val server = SwitchServer(session, CloudSession(session.identity, "d".repeat(64), expires))
+    val cloud = server.accountA
+    cloud.seed(original)
+    val files = File(scratch.cacheDir, "paired")
+    try {
+        val positions = Library(scratch, name, files).use { library ->
+            val book = library.importBook("cloud-vertical.epub", original.bytes.inputStream())
+            val anchors = listOf(quote.dropLast(1) + "甲", quote).map { CloudReadingAnchor.Chapter(0, 1, it) }
+            val points = NativeDocument.open(library.file(book), book).use { doc ->
+                check(doc is Epub)
+                anchors.map { peer ->
+                    val point = checkNotNull(peer.resolve(doc))
+                    check(doc.exchangeResumeAnchor(point.page, point.sourceOffset) == null)
+                    check(library.toggleBookmark(book.id, point.page, point.sourceOffset, 0))
+                    point
+                }
+            }
+            check(points.distinct().size == 2)
+            val sync = CloudLibrarySync(scratch, library, CloudApiClient(server::connect))
+            val sent = sync.synchronize(session)
+            check(sent.sent == 2 && sent.received == 0 && cloud.writes.size == 2) { sent }
+            for ((index, peer) in anchors.withIndex()) {
+                val row = cloud.writes.singleOrNull { it.getString("id") == peer.bookmarkId(original.id) }
+                checkNotNull(row) { "Missing distinct cloud ID for vertical bookmark $index" }
+                check(row.getString("type") == "bookmark.upsert")
+                val value = row.getJSONObject("value").getJSONObject("anchor")
+                check(value.getString("context") == peer.context && value.getInt("offset") != peer.offset)
+            }
+            check(anchors.last().bookmarkId(original.id) == expectedId)
+            val removed = library.marks(book.id).single { it.sourceOffset == points.first().sourceOffset }
+            check(library.removeBookmark(book.id, removed))
+            val deleted = sync.synchronize(session)
+            check(deleted.sent == 1 && deleted.received == 0 && cloud.writes.size == 3) { deleted }
+            val last = cloud.writes.last()
+            check(last.getString("type") == "bookmark.delete" && last.getString("id") == anchors.first().bookmarkId(original.id))
+            points
+        }
+        Library(scratch, name, files).use { library ->
+            val sync = CloudLibrarySync(scratch, library, CloudApiClient(server::connect))
+            val settled = sync.synchronize(session)
+            check(settled.sent == 0 && settled.received == 0 && cloud.writes.size == 3) { settled }
+            val remaining = library.marks(library.books().single().id).single()
+            check(remaining.page == positions.last().page && remaining.sourceOffset == positions.last().sourceOffset)
+            // An older Android client keyed this passage by offset alone. Retain
+            // that ID instead of deleting it when a longer quote becomes available.
+            val first = cloud.writes.first { it.getString("id") != expectedId }
+            val offset = first.getJSONObject("value").getJSONObject("anchor").getInt("offset")
+            val old = CloudReadingAnchor.Chapter(0, offset, null)
+            cloud.peerBookmark(original, old, "Older client")
+            val received = sync.synchronize(session)
+            check(received.received == 1 && received.sent == 0) { received }
+            val unchanged = sync.synchronize(session)
+            check(unchanged.sent == 0 && unchanged.received == 0 && cloud.writes.size == 3) { unchanged }
+            val book = library.books().single()
+            val legacy = library.marks(book.id).single { it.bookmarkLabel == "Older client" }
+            check(library.removeBookmark(book.id, legacy))
+            val removeLegacy = sync.synchronize(session)
+            check(removeLegacy.sent == 1 && removeLegacy.received == 0 && cloud.writes.size == 4) { removeLegacy }
+            check(cloud.writes.last().getString("id") == old.bookmarkId(original.id))
+            check(library.marks(book.id).single().sourceOffset == remaining.sourceOffset)
+        }
+    } finally {
+        scratch.deleteDatabase(name)
+    }
+}
+
 internal fun verifyMultilingualCloudAnchors(context: Context, assets: android.content.res.AssetManager): String {
     val name = "cloud-anchors-" + UUID.randomUUID()
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
@@ -92,6 +163,7 @@ internal fun verifyMultilingualCloudAnchors(context: Context, assets: android.co
             check(settled.sent == 0 && settled.received == 0 && cloud.writes.size == 2) { settled }
             check(reopened.marks(book.id).isEmpty() && reopened.books().single().sourceOffset == anchor.offset)
         }
+        verifyLocalVerticalPair(scratch, original, quote, fixture.getString("bookmarkID"))
         val legacy = File(directory, "cloud-big5.txt").apply {
             writeBytes(assets.open("cloud-big5.txt").use { it.readBytes() })
         }
@@ -112,7 +184,7 @@ internal fun verifyMultilingualCloudAnchors(context: Context, assets: android.co
             check(CloudReadingAnchor.Txt(3, "utf-8").resolve(doc) == PageMark(0, "", 3))
         }
         return "PASS: multilingual cloud anchors Big5, surrogate and vertical EPUB " +
-            "page=" + target.page + " offset=" + target.sourceOffset + " bookmark=" + fixture.getString("bookmarkID")
+            "independent pair verified page=" + target.page + " offset=" + target.sourceOffset + " bookmark=" + fixture.getString("bookmarkID")
     } finally {
         scratch.deleteDatabase(name)
         directory.deleteRecursively()
