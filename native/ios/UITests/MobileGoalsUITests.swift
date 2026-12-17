@@ -1,6 +1,91 @@
 import XCTest
 
 final class MobileGoalsUITests: XCTestCase {
+    // --annual-goals-only seeds seven books and one completed reread on a disposable simulator.
+    func testAnnualBooksAndCorrectFinishDate() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        if #unavailable(iOS 18.2) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-resumeOnLaunch", "NO"]
+        defer { app.terminate() }
+
+        func matchingButton(_ text: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        }
+        func openGoals(_ count: Int) {
+            app.launch()
+            let home = matchingButton("Reading Goals")
+            XCTAssertTrue(home.waitForExistence(timeout: 20))
+            XCTAssertTrue(home.label.contains("Today 37 sec / 20 min"), home.label)
+            XCTAssertTrue(home.label.contains("\(count) / 4"), home.label)
+            home.tap()
+            XCTAssertTrue(app.navigationBars["Reading Goals"].firstMatch.waitForExistence(timeout: 10))
+        }
+        func reveal(_ control: XCUIElement) {
+            for _ in 0..<6 where !control.exists || !control.isHittable {
+                app.collectionViews.firstMatch.swipeUp(velocity: .slow)
+            }
+            XCTAssertTrue(control.isHittable, control.debugDescription)
+        }
+        func progress(_ count: Int) {
+            let meter = app.descendants(matching: .any).matching(identifier: "goals-annual-progress").firstMatch
+            reveal(meter)
+            XCTAssertTrue(meter.label.contains("Finished this year: \(count) / 4"), meter.label)
+            XCTAssertEqual(meter.value as? String, "100%")
+        }
+        let tracking = app.switches["Track Reading Time"].firstMatch
+        let pdf = app.switches["Include PDF Reading"].firstMatch
+        let more = app.buttons["Show All Books"].firstMatch
+        let less = app.buttons["Show Fewer Books"].firstMatch
+        let first = matchingButton("Year Book 1")
+        let sixth = matchingButton("Year Book 2")
+        openGoals(7)
+        for toggle in [pdf, tracking] {
+            XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+            XCTAssertEqual(toggle.value as? String, "1")
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -32, dy: 0)).tap()
+            let off = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '0'"), object: toggle)
+            XCTAssertEqual(XCTWaiter.wait(for: [off], timeout: 5), .completed, toggle.debugDescription)
+            XCTAssertEqual(toggle.value as? String, "0")
+        }
+        progress(7)
+        reveal(more)
+        XCTAssertFalse(first.exists)
+        XCTAssertFalse(sixth.exists)
+        more.tap()
+        reveal(less)
+        XCTAssertTrue(first.exists)
+        XCTAssertTrue(sixth.exists)
+        less.tap()
+        reveal(more)
+        XCTAssertFalse(first.exists)
+        more.tap()
+        reveal(first)
+        first.tap()
+        let year = String(Calendar(identifier: .gregorian).component(.year, from: .now))
+        let prior = String(try XCTUnwrap(Int(year)) - 1)
+        let wheel = app.pickerWheels.matching(NSPredicate(format: "value == %@", year)).firstMatch
+        XCTAssertTrue(wheel.waitForExistence(timeout: 10), app.pickerWheels.debugDescription)
+        wheel.adjust(toPickerWheelValue: prior)
+        XCTAssertTrue(app.pickerWheels.matching(NSPredicate(format: "value == %@", prior)).firstMatch.exists)
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(app.pickerWheels.firstMatch.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(first.exists)
+        reveal(sixth)
+        progress(6)
+        app.terminate()
+        openGoals(6)
+        for toggle in [pdf, tracking] { XCTAssertEqual(toggle.value as? String, "0") }
+        progress(6)
+        reveal(more)
+        more.tap()
+        reveal(less)
+        XCTAssertFalse(first.exists)
+        XCTAssertTrue(sixth.exists)
+        print("APPLE_ANNUAL_GOALS_PASS 7/4 to 6/4, capped meter, 37 seconds, date changed and switches restored")
+    }
+
     // Use a fresh simulator with the leap-day history from --reading-goals-only.
     func testSevenDaysAndDailyGoalSurviveRelaunch() throws {
         continueAfterFailure = false

@@ -1,6 +1,7 @@
 """Run the multilingual Release UI matrix on disposable iPhone and iPad simulators."""
 
 import argparse
+from datetime import datetime
 from contextlib import contextmanager, suppress
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1258,7 +1259,25 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     shared_exchange = mode is not None and mode.startswith("shared-exchange")
     geometry_mode = mode in FIXED_GEOMETRY_MODES
     geometry_roundtrip = mode == "fixed-epub-geometry-roundtrip"
-    if shared_exchange or mode in ("cloud-account", "reading-goals", "fixed-epub-preview-search"):
+    if mode == "annual-goals":
+        prepare_shelf_fixtures(device, label, app, samples)
+        container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
+        index_path = Path("Library/Application Support/SeaReader/library.json")
+        shelf = json.loads((container / index_path).read_bytes())
+        today = datetime.now()
+        epoch = 978307200  # Date's 2001 reference instant
+        january = datetime(today.year, 1, 1, 12).timestamp() - epoch
+        for number, book in enumerate(shelf["books"], 1):
+            book.update(title=f"Year Book {number}", finished=january + number)
+        oldest = shelf["books"][0]
+        oldest["rereads"] = [dict(id=str(uuid.uuid4()).upper(), started=january-60, finished=january+1)]
+        (container / index_path).write_text(json.dumps(shelf))
+        today_record = {today.date().isoformat(): {"milliseconds": 37000, "targetMinutes": 20}}
+        preferences = container / "Library/Preferences" / f"{BUNDLE_ID}.plist"
+        preferences.parent.mkdir(parents=True, exist_ok=True)
+        preferences.write_bytes(plistlib.dumps({"mobileReadingDays": json.dumps(today_record).encode(),
+                                               "mobileAnnualGoal": 4}))
+    elif shared_exchange or mode in ("cloud-account", "reading-goals", "fixed-epub-preview-search"):
         sim("install", device, str(app))
         if mode == "reading-goals":
             # Only seed the disposable app's reading history. Check that changing the goal
@@ -1422,8 +1441,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         command.append(f"-skip-testing:{geometry_suite}")
     command.append(f"-{'only' if mode == 'cloud-account' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/MobileCloudAccountTests")
-    command.append(f"-{'only' if mode == 'reading-goals' else 'skip'}-testing:"
-                   "SeaReaderMultilingualUITests/MobileGoalsUITests")
+    for specialty, test in (("reading-goals", "testSevenDaysAndDailyGoalSurviveRelaunch"),
+                            ("annual-goals", "testAnnualBooksAndCorrectFinishDate")):
+        command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
+                       f"SeaReaderMultilingualUITests/MobileGoalsUITests/{test}")
     for specialty, test in {
         "directory": "testPrintedDirectoryJumpsToBody",
         "directory-scroll": "testReaderDirectoryRestoresScrolledChapterContext",
@@ -1492,6 +1513,26 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if "APPLE_MAXIMUM_BOOKMARK_PASS note preserved" not in output:
             raise RuntimeError(f"{label} did not verify bookmark actions at maximum text size")
         print(f"{label} verified bookmark actions, preserved note and cold restarts at maximum text size", flush=True)
+        return
+    if mode == "annual-goals":
+        if "APPLE_ANNUAL_GOALS_PASS" not in output:
+            raise RuntimeError(f"{label} did not complete the seven-book goal test")
+        # XCTest may move the data container when installing the test target.
+        container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
+        saved = plistlib.loads((container / "Library/Preferences" / f"{BUNDLE_ID}.plist").read_bytes())
+        if saved.get("mobileReadingEnabled") is not False or saved.get("mobileReadingCountPDF") is not False:
+            raise RuntimeError(f"{label} did not retain both disabled tracking switches")
+        if json.loads(saved["mobileReadingDays"]) != today_record or saved.get("mobileAnnualGoal") != 4:
+            raise RuntimeError(f"{label} changed the elapsed time or goal")
+        books = {book["id"]: book for book in json.loads((container / index_path).read_bytes())["books"]}
+        if len(books) != 7:
+            raise RuntimeError(f"{label} lost books after changing a finish date")
+        for before in shelf["books"]:
+            after = books[before["id"]]
+            expected = datetime(today.year-1, 1, 1).timestamp() - epoch if before is oldest else before["finished"]
+            if after["finished"] != expected or after.get("rereads") != before.get("rereads"):
+                raise RuntimeError(f'{label} unexpected date or rereads for {before["title"]}: {after["finished"]}, expected {expected}')
+        print(f"{label} confirmed seven books, one reread, prior-year correction, 37 seconds and tracking off", flush=True)
         return
     if mode == "reading-goals":
         if "APPLE_MULTILINGUAL_GOALS_PASS" not in output or "APPLE_GOAL_ENTRY_PASS" not in output:
@@ -2229,6 +2270,8 @@ def main():
     modes.add_argument("--fixed-epub-geometry-roundtrip-only", dest="mode", action="store_const",
                        const="fixed-epub-geometry-roundtrip",
                        help="Export and restore fixed EPUB reading data through Files on a fresh shelf")
+    modes.add_argument("--annual-goals-only", dest="mode", action="store_const", const="annual-goals",
+                       help="Expand seven finished books, correct the year and verify the capped annual progress")
     modes.add_argument("--reading-goals-only", dest="mode", action="store_const", const="reading-goals",
                        help="Check seven days, streaks, steppers and manual daily and annual goal entry across relaunch")
     modes.add_argument("--cloud-account-only", dest="mode", action="store_const", const="cloud-account",
@@ -2343,7 +2386,7 @@ def main():
             samples = [fixtures / "en.epub"]
         if args.mode == "selection-note-retry":
             samples = [fixtures / "en.txt", fixtures / "en.epub"]
-        if args.mode == "direct-selection-note":
+        if args.mode in ("direct-selection-note", "annual-goals"):
             samples = [fixtures / name for name in ("en.txt", "en.epub", "ja-vertical.epub", "zh-hant-big5.txt", "ar-rtl.txt", "zh-hans.txt", "ko.txt")]
         if args.mode == "authored-vertical-note":
             samples = [authored_vertical_note_fixture(fixtures)]

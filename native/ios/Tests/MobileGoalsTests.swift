@@ -15,6 +15,17 @@ final class MobileGoalsTests: XCTestCase {
         return calendar
     }
 
+    func testHomeAndHistoryShowSecondsOnlyInTheFirstMinute() async {
+        func seconds(_ millis: Int64) -> Int64? {
+            MobileGoals.Day(milliseconds: millis, targetMinutes: 10).secondsUnderOneMinute
+        }
+        XCTAssertNil(seconds(0))
+        XCTAssertNil(seconds(999))
+        XCTAssertEqual(seconds(1_000), 1)
+        XCTAssertEqual(seconds(59_999), 59)
+        XCTAssertNil(seconds(60_000))
+    }
+
     func testDirectEntryAcceptsDecimalDigitsAndChecksEachLimit() async throws {
         for target in [ReadingTarget.daily, .annual] {
             XCTAssertEqual(target.parse(" \n００１ "), 1)

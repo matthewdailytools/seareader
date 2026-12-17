@@ -6,6 +6,9 @@ final class MobileGoals: ObservableObject {
         var milliseconds: Int64
         var targetMinutes: Int
 
+        var secondsUnderOneMinute: Int64? {
+            (1_000..<60_000).contains(milliseconds) ? milliseconds / 1_000 : nil
+        }
         var reached: Bool { milliseconds >= Int64(targetMinutes) * 60_000 }
         var progress: Double { min(1, Double(milliseconds) / Double(max(1, targetMinutes) * 60_000)) }
     }
@@ -330,6 +333,7 @@ struct MobileGoalsView: View {
                 ProgressView(value: Double(min(finished.count, goals.annual)), total: Double(goals.annual)) {
                     Text("今年已读完 \(finished.count)／\(goals.annual) 本")
                 }
+                .accessibilityIdentifier("goals-annual-progress")
                 if finished.isEmpty {
                     Text("今年暂无已读完的书").foregroundStyle(.secondary)
                 }
@@ -388,8 +392,8 @@ struct MobileGoalsView: View {
     private func historyRow(_ id: String, day: MobileGoals.Day, label: Text) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             LabeledContent {
-                if (1..<60_000).contains(day.milliseconds) {
-                    Text("\(day.milliseconds / 1_000) 秒／\(day.targetMinutes) 分钟")
+                if let seconds = day.secondsUnderOneMinute {
+                    Text("\(seconds) 秒／\(day.targetMinutes) 分钟")
                 } else {
                     Text("\(day.milliseconds / 60_000)／\(day.targetMinutes) 分钟")
                 }

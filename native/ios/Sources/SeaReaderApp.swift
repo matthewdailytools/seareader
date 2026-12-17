@@ -738,6 +738,8 @@ private struct MobileShelf: View {
             NavigationStack {
                 Form {
                     DatePicker("完成日期", selection: $finishDate, in: ...Date.now, displayedComponents: .date)
+                        .datePickerStyle(.wheel)
+                        .labelsHidden()
                 }
                 .navigationTitle(book.title)
                 .toolbar {
@@ -749,7 +751,7 @@ private struct MobileShelf: View {
                         }
                     }
                 }
-            }.presentationDetents([.medium])
+            }.presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         }
         .task(id: shelfFocusRequest) { await restoreShelfAccessibilityFocus() }
         .fullScreenCover(item: settings ? .constant(nil) : $reader, onDismiss: dismissReader, content: readerContent)
@@ -1118,11 +1120,17 @@ private struct MobileShelf: View {
                 Label("阅读目标", systemImage: "target").font(.headline)
                 ProgressView(value: today.progress)
                 if expanded {
-                    Text("今日 \(today.milliseconds / 60_000)／\(goals.daily) 分钟")
-                        .font(.subheadline)
+                    if let seconds = today.secondsUnderOneMinute {
+                        Text("今日 \(seconds) 秒／\(goals.daily) 分钟").font(.subheadline)
+                    } else {
+                        Text("今日 \(today.milliseconds / 60_000)／\(goals.daily) 分钟").font(.subheadline)
+                    }
                     ProgressView(value: Double(min(finished, goals.annual)), total: Double(goals.annual)) {
                         Text("今年已读完 \(finished)／\(goals.annual) 本").font(.subheadline)
                     }
+                } else if let seconds = today.secondsUnderOneMinute {
+                    Text("今日 \(seconds) 秒／\(goals.daily) 分钟 · 今年 \(finished)／\(goals.annual) 本")
+                        .font(.subheadline)
                 } else {
                     Text("今日 \(today.milliseconds / 60_000)／\(goals.daily) 分钟 · 今年 \(finished)／\(goals.annual) 本")
                         .font(.subheadline)

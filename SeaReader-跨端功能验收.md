@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 LIB-03d iPhone 与 iPad 七本书跨年改期
+
+iOS 首页和目标明细统一在 1 至 59 秒内显示整秒，支持中英日文案。完成日期改用原生滚轮，可直接选择年份，面板可拉高，辅助字号下使用大面板。原型和 Android 的记录见下方。
+
+- 运行 `python3 -B native/tests/verify_apple_multilingual.py --device both --annual-goals-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。iPhone 16 Pro 与 iPad Pro 11 英寸 M4 分别在 18.1 和 26.4 上通过，四组均安装同一 Release 模拟器可执行文件 `ff690520e03de17211ac70080b8f3a50758198533db25b64f17a4807710d26df`。18.1 仍沿用旧版 XCTest 的日志兼容设置，26.4 保留默认日志。
+- 在隔离书库预置与 Android 相同的七份样书及一轮已完成的重读，文件 SHA-256 与输入逐本一致。首页显示 37 秒，年度 7／4，明细显示 100%。关闭计时与 PDF 统计，展开、收起、再展开，选择最早完成的书，年份向前调整一年。明细变为 6／4、100%。冷启动核对首页与展开列表，再读取偏好文件和书库，确认两个开关关闭、37 秒保留、七本书仍在、仅所选日期改变、原重读记录不变。此处验证预置书库的交互，未重复执行系统导入。
+- 首次在安装后用旧目录读取偏好文件失败，改为从系统重新查询容器。iPad 首次切换计时后立即读取仍为开，改为点击开关中部并等待状态变化，再断言关闭。保留冷启动及文件复核，两版系统均完成全程重测。
+- `native/ios/check.sh` 运行 MobileGoalsTests、跨午夜时长及阅读目标交换测试，9 项通过。新用例检查 0、999、1000、59999、60000 毫秒的单位切换。三份语言资源通过 `plutil -lint`。
+
 ## 2026-12-17 LIB-03d Android 七本书跨年改期
 
 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --annual-goals-only --apk release/android/f36322f94278-093988838f78/SeaReader-Android-unsigned.apk`。Android 15 手机和 Android 14 平板模拟器均安装当前候选 APK 的临时签名副本，输出 `PASS: annual-goals 7/4 to 6/4` 和 `INSTRUMENTATION_CODE: -1`。首次尝试引用了本模式未生成的 EPUB，改为直接使用多语言样书后重跑两台设备。两端样书清单统一为英文 TXT 和 EPUB、日文竖排 EPUB、繁体 Big5 TXT、阿拉伯文 TXT、简体中文 TXT 和韩文 TXT。此项检查年度统计，正文布局另验。

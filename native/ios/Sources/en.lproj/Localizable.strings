@@ -19,6 +19,7 @@
 "从继续阅读隐藏" = "Hide from Continue Reading";
 "从继续阅读隐藏《%@》" = "Hide %@ from Continue Reading";
 "阅读目标" = "Reading Goals";
+"今日 %lld 秒／%lld 分钟 · 今年 %lld／%lld 本" = "Today %1$lld sec / %2$lld min · Books this year %3$lld / %4$lld";
 "今日 %lld／%lld 分钟 · 今年 %lld／%lld 本" = "Today %1$lld / %2$lld min · Books this year %3$lld / %4$lld";
 "导入文件" = "Import Files";
 "书库显示" = "Library View";
@@ -301,6 +302,7 @@
 "收起书目" = "Show Fewer Books";
 "显示全部书目" = "Show All Books";
 "完成日期" = "Finish Date";
+"今日 %lld 秒／%lld 分钟" = "Today %1$lld sec / %2$lld min";
 "今日 %lld／%lld 分钟" = "Today %1$lld / %2$lld min";
 
 "文本编码" = "Text Encoding";
