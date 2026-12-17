@@ -299,6 +299,7 @@ class LibraryTestRunner : Instrumentation() {
                     "cloud-bookmark-relay" -> verifyBookmarkRelay(targetContext,
                         context.assets.open("bookmark-relay.json").bufferedReader().use { JSONObject(it.readText()) })
                     "cloud-account-switch" -> listOf(
+                        verifyOfflineBookmarkReplacement(targetContext),
                         verifyRecreatedBookmarks(targetContext),
                         verifyBookmarkLabelMerge(targetContext),
                         verifyMultilingualCloudAnchors(targetContext, context.assets),

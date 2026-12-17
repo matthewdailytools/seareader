@@ -191,6 +191,94 @@ internal fun verifyMultilingualCloudAnchors(context: Context, assets: android.co
     }
 }
 
+internal fun verifyOfflineBookmarkReplacement(context: Context): String {
+    val name = "bookmark-offline-" + UUID.randomUUID()
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val expires = System.currentTimeMillis() + 300_000
+    val first = CloudSession(CloudIdentity("merge-a", "device-a", "a@example.test", null), "a".repeat(64), expires)
+    val second = CloudSession(CloudIdentity("merge-b", "device-b", "b@example.test", null), "b".repeat(64), expires)
+    val server = SwitchServer(first, second)
+    val api = CloudApiClient(server::connect)
+    val sessions = CloudSessionStore(scratch)
+    val files = File(directory, "books")
+    val book = SwitchBook("Same positions", "T000000\nT000001\nT000002\nT000003\nT000004")
+    val cloud = server.accountA
+    val positions = listOf(0, 8, 16)
+    val ids = positions.associateWith { offset ->
+        sha256OfCloudString("bookmark.next:" + CloudReadingAnchor.Txt(offset, "utf-8").bookmarkId(book.id)).take(32)
+    }
+    cloud.seed(book, bookmarks = positions, labels = positions.associateWith { "Original $it" })
+    fun checkNotes(library: Library, labels: List<String>) {
+        val rows = library.marks(book.sha256).sortedBy { it.sourceOffset }
+        check(rows.map { it.sourceOffset } == positions && rows.map { it.bookmarkLabel } == labels)
+        for ((slot, row) in rows.withIndex()) {
+            check(row.slot == slot && row.bookmarked && row.note == "Private $slot")
+        }
+    }
+    try {
+        sessions.save(first)
+        Library(scratch, name, files).use { library ->
+            val local = library.importBook("Same positions.txt", book.bytes.inputStream())
+            for ((slot, offset) in positions.withIndex()) library.saveMark(local.id, 0, "Private $slot", offset, slot)
+            val sync = CloudLibrarySync(scratch, library, api)
+            check(sync.synchronize(first).bookmarkReviews.isEmpty())
+            checkNotes(library, positions.map { "Original $it" })
+            val rows = library.marks(local.id)
+            check(library.renameBookmark(local.id, rows[0], "离线"))
+            check(library.renameBookmark(local.id, rows[1], ""))
+            // Both old and replacement records have revision 1. Only the IDs distinguish them.
+            for (offset in positions) {
+                cloud.deleteBookmark(book, offset)
+                cloud.peerBookmark(book, CloudReadingAnchor.Txt(offset, "utf-8"), "Peer $offset", ids.getValue(offset))
+            }
+            val received = sync.synchronize(first)
+            check(received.sent == 0 && cloud.writes.isEmpty()) {
+                "An offline label edit was sent against a different bookmark: sent=" + received.sent
+            }
+            check(received.bookmarkReviews.map { it.id }.toSet() == setOf(ids[0], ids[8]))
+            checkNotes(library, listOf("离线", "", "Peer 16"))
+        }
+        Library(scratch, name, files).use { library ->
+            val sync = CloudLibrarySync(scratch, library, api)
+            val saved = sync.savedReviews(first).bookmarks
+            val keepLocal = saved.single { it.id == ids[0] }
+            val keepCloud = saved.single { it.id == ids[8] }
+            check(keepLocal.local?.bookmarkLabel == "离线" && keepLocal.cloud?.label == "Peer 0")
+            check(keepCloud.local?.bookmarkLabel == "" && keepCloud.cloud?.label == "Peer 8")
+            val kept = sync.synchronize(first, bookmark = CloudBookmarkResolution(keepLocal, keepCloud = false))
+            check(kept.sent == 1 && kept.bookmarkReviews == listOf(keepCloud))
+            val sent = cloud.writes.single()
+            check(sent.getString("id") == ids[0] && sent.getLong("baseRev") == 1L &&
+                sent.getJSONObject("value").getString("label") == "离线")
+            // A displayed choice must also expire if a third device replaces the record again.
+            val latest = sha256OfCloudString("bookmark.next:" + keepCloud.id).take(32)
+            cloud.deleteBookmarkById(keepCloud.id)
+            cloud.peerBookmark(book, CloudReadingAnchor.Txt(8, "utf-8"), "第三端", latest)
+            val stale = sync.synchronize(first, bookmark = CloudBookmarkResolution(keepCloud, keepCloud = true))
+            check(stale.bookmarkReviewChanged && stale.sent == 0)
+            checkNotes(library, listOf("离线", "", "Peer 16"))
+            val updated = stale.bookmarkReviews.single()
+            check(updated.id == latest && updated.cloud?.label == "第三端" && updated.canKeepCloud && updated.canKeepLocal)
+            val resolved = sync.synchronize(first, bookmark = CloudBookmarkResolution(updated, keepCloud = true))
+            check(resolved.bookmarkReviews.isEmpty() && !resolved.bookmarkReviewChanged)
+            val settled = sync.synchronize(first)
+            check(settled.sent == 0 && settled.received == 0 && settled.bookmarkReviews.isEmpty())
+            checkNotes(library, listOf("离线", "第三端", "Peer 16"))
+            check(cloud.writes.size == 1 && !sent.toString().contains("Private"))
+        }
+        return "PASS: Android offline edits require confirmation against replacement bookmark IDs"
+    } finally {
+        sessions.clear(first)
+        sessions.clear(second)
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
 internal fun verifyRecreatedBookmarks(context: Context): String {
     val name = "bookmark-recreate-" + UUID.randomUUID()
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
@@ -1559,8 +1647,7 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
             changes.add(JSONObject().put("kind", "progress").put("id", book.id).put("entity", entity))
         }
 
-        fun peerBookmark(book: SwitchBook, anchor: CloudReadingAnchor, label: String) {
-            val id = anchor.bookmarkId(book.id)
+        fun peerBookmark(book: SwitchBook, anchor: CloudReadingAnchor, label: String, id: String = anchor.bookmarkId(book.id)) {
             val entity = anchoredRow(id, book.id, anchor, (marks[id]?.getLong("rev") ?: 0) + 1).put("label", label)
             marks[id] = entity
             changes.add(JSONObject().put("kind", "bookmark").put("id", id).put("entity", entity))
@@ -1576,8 +1663,10 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
 
         fun bookmarkIDs(): Set<String> = marks.keys.toSet()
 
-        fun deleteBookmark(book: SwitchBook, offset: Int) {
-            val id = CloudReadingAnchor.Txt(offset, "utf-8").bookmarkId(book.id)
+        fun deleteBookmark(book: SwitchBook, offset: Int) =
+            deleteBookmarkById(CloudReadingAnchor.Txt(offset, "utf-8").bookmarkId(book.id))
+
+        fun deleteBookmarkById(id: String) {
             removedMarks[id] = checkNotNull(marks.remove(id)).getLong("rev") + 1
             changes.add(JSONObject().put("kind", "bookmark").put("id", id).put("entity", JSONObject.NULL))
         }

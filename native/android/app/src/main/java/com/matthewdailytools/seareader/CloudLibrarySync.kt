@@ -461,7 +461,9 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 val serverLabel = server?.bookmarkVersion()?.label
                 if (server != null) {
                     if (serverLabel == mark.label) continue
-                    if (!observed || previous == null) {
+                    // Revision numbers are scoped to one bookmark. A peer may have
+                    // replaced it at the same position with a different ID at revision 1.
+                    if (!observed || previous?.getString("id") != bookmarkId) {
                         if (observed || mark.label.isNotEmpty() && mark.position.cloudBookmarkOwner == null) {
                             journal.bookmarkReviews[bookmarkId] = reference
                         }
@@ -614,13 +616,22 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
 
     private fun refresh(session: CloudSession, current: Remote?, journal: Journal): Remote {
         fun observed(remote: Remote): Remote {
-            for (entry in journal.bookmarkReviews.entries) {
-                val reference = entry.value
-                if (!reference.awaitingReplacement) continue
-                val replacement = remote.books[reference.bookId] ?: continue
-                if (replacement.restoration() != reference.restoredAt) {
-                    entry.setValue(reference.copy(restoredAt = replacement.restoration(), awaitingReplacement = false))
+            for ((id, reference) in journal.bookmarkReviews.toMap()) {
+                val book = remote.books[reference.bookId] ?: continue
+                if (reference.awaitingReplacement) {
+                    if (book.restoration() != reference.restoredAt) {
+                        journal.bookmarkReviews[id] = reference.copy(restoredAt = book.restoration(), awaitingReplacement = false)
+                    }
+                    continue
                 }
+                // A pending choice belongs to the record that was displayed. Re-key the
+                // review, never the user's decision, if that record has been replaced.
+                if (id in remote.bookmarks || book.restoration() != reference.restoredAt) continue
+                val next = remote.bookmarks.values.singleOrNull {
+                    it.optString("bookId") == reference.bookId && samePosition(reference.anchor, it.anchor())
+                } ?: continue
+                journal.bookmarkReviews.remove(id)
+                journal.bookmarkReviews.putIfAbsent(next.getString("id"), reference)
             }
             return remote
         }

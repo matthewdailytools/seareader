@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 离线改名不能自动覆盖同一位置的新书签
+
+修复前用 `4ed3c76256a0-46d2354c72da` 在 Pixel 6 模拟器复现。安卓离线改名和清空名称时，另一端删除原书签并在原位置重加。两代记录的版本号均为 1，旧版错误地向两条新记录各写入一次。
+
+修复后同时核对书签标识和版本。针对原记录的改名与清空都留待确认，未编辑的第三条书签直接接收新名称。关闭并重开 SQLite 书库，第一条选本机，写入新标识一次。另一条在确认前被第三端再次重建，旧选择失效，重看后选云端。核对三条笔记、位置和所属行，重复同步无写入。
+
+运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk release/android/735765ff0417-3dde6f7ce8f4/SeaReader-Android-unsigned.apk` 退出 0。Pixel 6 API 35 和 Pixel Tablet API 34 两台模拟器各 18 组通过，包含现有的删除冲突、书目换代、旧离线队列及账号隔离。使用临时签名 Release APK 和隔离服务。
+
 ## 2026-12-17 iPad 离线重加书签复验与 Apple 设备归档
 
 iPad Pro 11 英寸 M4、iPadOS 26.4 模拟器在 `native/ios/check.sh` 运行 MobileCloudSyncTests 34 项、MobileBookmarkPreviewTests 5 项、MobileLibraryTests 页笔记独立与过期写入 1 项。共 40／40 通过，包含一次同步接回新书签与原笔记的用例。与 iPhone 合计 80／80。两台模拟器的独立测试使用隔离服务，另一次 iPhone 和 Android 共享 Worker 的接力测试见下文。
