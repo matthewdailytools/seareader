@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 移动端重新添加书签的并发写入验证
+
+在临时 D1 运行网站同步服务，使用与移动端测试相同的 UTF-8 TXT，偏移为 8。两个独立设备同时重加书签，第一轮同名，第二轮分别为「港」和「항구」。分别得到一次写入和一次内容相同、一次写入和一次版本冲突。每轮仅返回一条增量，快照中仅有一个书签，迟到的旧记录写入均被 `record_deleted` 拒绝。移动端标识计算规则记录在 [同步接口](website/SYNC-API.md)。
+
+`scripts/with-scratch.sh node website/workflow.mjs check` 退出 0。34 项通过，失败、取消、跳过均为零。HTTP 冒烟和内测部署预演通过。未修改 Worker 生产代码或部署。
+
 ## 2026-12-17 同位置书签名称合并后的移动设备包与登录入口
 
 - Android `f2949568` 使用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only --apk release/android/0505ada84d63-8bba8a84cafa/SeaReader-Android-unsigned.apk` 退出 0。Pixel 6 API 35 和 Pixel Tablet API 34 模拟器上，TXT、EPUB、PDF 的名称编辑和清空全部通过，保留私人笔记、账号归属和阅读位置。两台模拟器的三种格式均在冷启动后完成笔记搜索和跳转。另验证文本与 EPUB 同页两条相似书签独立定位及删除、筛选和旧数据库迁移。

@@ -180,6 +180,41 @@ test("vertical EPUB bookmarks with 239 shared UTF-16 units stay distinct through
   assert.deepEqual((await laptop.snapshot()).bookmarks, [receipts[2].entity]);
 });
 
+test("mobile re-adds converge on one new bookmark while old records remain deleted", async (t) => {
+  const { laptop, tablet } = await fixture(t);
+  // Same UTF-8 text and offset as the Android and Apple native sync tests.
+  const hash = sha256("T000000\nT000001\nT000002\nT000003\nT000004");
+  const id = `txt:${hash}`;
+  let key = sha256(JSON.stringify([id, JSON.stringify(["txt", 8, "utf-8"])])).slice(0, 32);
+  const mark = (opId, label) => operation("bookmark.upsert", key, opId, 0, { bookId: id, anchor: anchor(8), label });
+  const started = await laptop.push(operation("book.upsert", id, "initial-book", 0,
+    { format: "txt", sha256: hash, title: "Same positions" }), mark("initial-bookmark", ""));
+  assert.deepEqual(started.map(row => row.status), ["applied", "applied"]);
+
+  const expected = ["e82ead7897545a5359ead92c6df1694e", "023c12e64a839d89dbddbe8398ce47f3"];
+  for (const [round, next] of expected.entries()) {
+    const [removed] = await tablet.push(operation("bookmark.delete", key, "remove-" + round, 1));
+    assert.equal(removed.status, "applied");
+    const empty = await laptop.snapshot();
+    assert.deepEqual(empty.bookmarks, []);
+    const stale = mark("delayed-" + round, "Delayed edit");
+    key = sha256("bookmark.next:" + key).slice(0, 32);
+    assert.equal(key, next);
+    const [[a], [b]] = await Promise.all([
+      laptop.push(mark("first-" + round, "港")),
+      tablet.push(mark("second-" + round, round === 0 ? "港" : "항구")),
+    ]);
+    assert.deepEqual([a.status, b.status].sort(), ["applied", round === 0 ? "unchanged" : "conflict"]);
+    assert.deepEqual(a.entity, b.entity);
+    assert.equal(a.entity.id, key);
+    const [late] = await laptop.push(stale);
+    assert.equal(late.code, "record_deleted");
+    assert.equal(late.status, "rejected");
+    assert.deepEqual((await tablet.pull(empty.cursor)).changes, [{ kind: "bookmark", id: key, entity: a.entity }]);
+    assert.deepEqual((await laptop.snapshot()).bookmarks, [a.entity]);
+  }
+});
+
 test("a larger library syncs through bounded uploads and more than one delta page", async (t) => {
   const { laptop, tablet } = await fixture(t);
   const batchCount = 6;
