@@ -197,6 +197,7 @@
     <string name="no_file_received">没有收到文件</string>
     <string name="share_book_file_hint">请从其他应用分享书籍文件，或在本机选择文件。</string>
     <string name="unsupported_shared_files">部分附件无法导入。请在本机选择对应的书籍文件。</string>
+    <string name="import_file_unavailable">无法访问此文件，请重新选择或分享。</string>
     <string name="import_book_ready">《%1$s》已在书库中。</string>
     <plurals name="import_books_ready">
         <item quantity="other">%d 本书已在书库中。</item>

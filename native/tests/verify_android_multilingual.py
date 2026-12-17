@@ -814,13 +814,36 @@ def verify_epub_system_exchange(adb, work, exchange_output=None):
         print(f"Android system export SHA-256 {hashlib.sha256(export_bytes).hexdigest()}", flush=True)
 
 
+def open_downloads_for_batch(ui):
+    # Recents can also contain the UI dump. A drawer entry is not proof that
+    # Downloads is the active directory, even if the expected books are visible.
+    def location(nodes):
+        picker = [node for node in nodes if "documentsui" in node.get("package", "")]
+        downloads = [node for node in picker if "Downloads" in ui.labels(node)]
+        if any(node.get("resource-id", "").endswith("/breadcrumb_text") for node in downloads):
+            return "ready", None
+        if (any(not node.get("resource-id") and node.get("class") == "android.widget.TextView"
+                for node in downloads) and not any("Recent files" in ui.labels(node) for node in picker)):
+            return "ready", None
+        if downloads:
+            return "folder", downloads[0]
+        for node in picker:
+            if any(label in ("Show roots", "Open navigation drawer") for label in ui.labels(node)):
+                return "drawer", node
+        return None
+
+    # The first tap during the picker's launch animation can be lost. Only
+    # repeat an action after a fresh snapshot still shows its original control.
+    for _ in range(5):
+        action, node = ui.wait_for_match(location)
+        if action == "ready":
+            return
+        ui.tap(node)
+    raise RuntimeError("DocumentsUI did not enter Downloads before batch selection")
+
+
 def select_downloads_batch(ui, names):
-    # On the tablet, Recents also lists the accessibility dump. Restrict Select all
-    # to Downloads even when all of the book names are already visible.
-    location = ui.exact("Show roots", "Open navigation drawer", "Downloads")
-    if "Downloads" not in ui.labels(location):
-        ui.tap(location)
-        ui.button("Downloads")
+    open_downloads_for_batch(ui)
     layout = ui.exact("List view", "Grid view")
     if "List view" in ui.labels(layout):
         ui.tap(layout)
@@ -898,8 +921,17 @@ def verify_mixed_files_import(adb, work, *, share=False):
         expect_missing_attachment("SEND", "--es", "android.intent.extra.TEXT", "OnlyTextNotABook")
         ui.button("Cancel", "取消")
         ui.exact("Library", "书库")
+        expect_missing_attachment("SEND", "--eu", "android.intent.extra.STREAM", "file:///sdcard/Download/Rejected.txt")
+        ui.button("Cancel", "取消")
+        ui.shell("am", "start", "-W", "-a", "android.intent.action.SEND", "-t", "text/plain",
+                 "-n", f"{APP}/.MainActivity", "--eu", "android.intent.extra.STREAM",
+                 "content://example.invalid/not-readable/Expired.txt")
+        ui.exact("Expired.txt: This file is unavailable. Select or share it again.",
+                 "Expired.txt: 无法访问此文件，请重新选择或分享。")
+        ui.button("OK", "好")
+        ui.exact("No books yet", "暂无书籍")
         ui.shell("am", "force-stop", APP)
-        print("Text-only share offered a file picker and could be cancelled", flush=True)
+        print("Text-only share cancelled and unavailable attachment showed only its filename and guidance", flush=True)
     else:
         ui.launch()
     saved_folio = None
@@ -935,7 +967,7 @@ def verify_mixed_files_import(adb, work, *, share=False):
                 ui.choose_file("truncated.epub")
                 ui.wait_for(lambda node: node.get("package") == APP and any(
                     "truncated.epub" in label for label in ui.labels(node)))
-                ui.button("OK", "确定")
+                ui.button("OK", "好")
                 expect_filtered_shelf()
                 print("Cancellation and failed import retained the search and TXT filter", flush=True)
             ui.open_import_picker()
@@ -961,7 +993,9 @@ def verify_mixed_files_import(adb, work, *, share=False):
         error = ui.wait_for(lambda node: node.get("package") == APP and any(
             "truncated.epub" in label for label in ui.labels(node)))
         summaries.append(error.get("text", ""))
-        ui.button("OK", "确定")
+        if any(message in summaries[-1] for message in ("This file is unavailable.", "无法访问此文件")):
+            raise RuntimeError("A damaged EPUB was incorrectly reported as an inaccessible attachment")
+        ui.button("OK", "好")
         print("Mixed file batch displayed the damaged EPUB error", flush=True)
         if attempt:
             ui.exact("Format · All Formats", "格式 · 全部格式")

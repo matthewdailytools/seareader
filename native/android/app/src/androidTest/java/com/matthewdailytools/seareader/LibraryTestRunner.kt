@@ -4181,6 +4181,23 @@ class LibraryTestRunner : Instrumentation() {
                 val book = library.books().single { it.id == id }
                 check(library.file(book).readBytes().contentEquals(bytes))
                 println("PASS: duplicate attachment, caption and unsupported link produced one book and one warning")
+                clickAccessibilityNode(activity.getString(R.string.ok))
+                waitForIdleSync()
+                // The first provider is gone. Its URI and query must not appear in the error.
+                val gone = android.net.Uri.parse("content://example.invalid/missing/Expired.txt?tag=hidden")
+                runOnMainSync {
+                    activity.startActivity(Intent(activity, MainActivity::class.java).apply {
+                        action = Intent.ACTION_SEND_MULTIPLE
+                        type = "text/plain"
+                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(gone, uri))
+                    })
+                }
+                val ready = activity.resources.getQuantityString(R.plurals.import_books_ready, 1, 1)
+                val unavailable = activity.getString(R.string.import_file_unavailable)
+                waitForAccessibilityNode("Expired.txt") {
+                    it.text?.toString() == "$ready\n\nExpired.txt: $unavailable"
+                }
+                check(library.file(library.books().single { it.id == id }).readBytes().contentEquals(bytes))
             } finally {
                 runOnMainSync { activity.finish() }
                 waitForIdleSync()

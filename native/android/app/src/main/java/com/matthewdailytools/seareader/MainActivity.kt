@@ -4000,7 +4000,13 @@ class MainActivity : Activity() {
                     val (name, size) = importMetadata(uri)
                     try {
                         if (size != null && size > MAX_IMPORT_BYTES) throw DocumentReadFailure(R.string.document_import_limit)
-                        val input = contentResolver.openInputStream(uri) ?: error(getString(R.string.cannot_read_file))
+                        // Provider exceptions can include the complete URI and grant details.
+                        // Keep parsing outside this catch so format errors retain their own guidance.
+                        val input = try {
+                            contentResolver.openInputStream(uri)
+                        } catch (_: Exception) {
+                            null
+                        } ?: throw DocumentReadFailure(R.string.import_file_unavailable)
                         val book = input.use { library.importBook(name, it) }
                         importedIds.add(book.id)
                         imported = book
