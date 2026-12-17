@@ -4,6 +4,27 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 LIB-01a / LIB-01b 系统「文件」交付对照与失败取证
+
+使用 `fe02f7a7` 的应用代码。在四台全新 iOS 18.1 模拟器上使用同一份临时诊断构建（可执行文件 SHA-256 `d2f032bd8773f8c7b879970a501e743a1c1ec77addc2e9b26d2d637772a59716`）。只在临时副本中切换 `UIDocumentPickerViewController` 的 `asCopy`，在系统回调中记录总数、格式数量和临时目录内的文件数量。直接读取组关闭副本清理，保留应用原有的安全作用域读取和入库流程。
+
+| 运行顺序 | 方式 | 逐项选中 | 回调 TXT + EPUB | 回调中位于临时目录 | 书库和提供方逐本校验 | 替换错误原件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| iPad Pro 11 英寸 M4 | 复制 | 12 | 6 + 6 | 12 | 12/12 | 2/2 |
+| iPad Pro 11 英寸 M4 | 直接读取 | 12 | 6 + 6 | 0 | 12/12 | 2/2 |
+| iPhone 16 Pro | 直接读取 | 12 | 6 + 6 | 0 | 12/12 | 2/2 |
+| iPhone 16 Pro | 复制 | 12 | 6 + 6 | 12 | 12/12 | 2/2 |
+
+四组回执均为 12 份，未发现样书临时副本，所查时间段均无 `fileproviderd` 的 `-1005` 记录。两种方式本次均成功，无法证明切换方式会减少漏交。保持发布版复制模式。下节所述旧问题仍需跟踪，诊断构建未发布。
+
+**常规 Release 模拟器构建。** 复用同一份应用及 UI 测试，三台设备安装后读回可执行文件 SHA-256 均为 `a29bef71007a8e944257dc6ab9d4f4e2aaef3903dc3117b49ed0548a3d45c760`。复跑用 `python3 -B native/tests/verify_apple_multilingual.py` 加对应选项。
+
+- `--device iphone-se --files-import-only`。12 份全部收到，逐本核对书库和提供方原件，两份同长度错误原件均被替换。
+- `--device iphone --import-visibility-only`。取消、损坏 EPUB、混合导入和改名去重通过。保持失败前的收藏与 TXT 筛选，混合成功后可见新书。原有 11 本加 1 本有效新书，12 份原件哈希一致。
+- `--device ipad --home-actions-only`。首页取消后重试，英文、韩文 EPUB 均入库，外观切换与重启、搜索打开英文书和返回通过。三组均未发现残留的样书副本。
+
+**验收脚本。** 在回执等界面断言失败时，先从最新应用容器读取书库摘要，并统计本次测试期间文件提供方相关日志行数。只输出已知样书名及异常数量，保留原始失败。不把未建索引的残留文件计为入库。新增 7 项回归，包含总数正确但一书重复一书缺失、等长字节损坏、重定向路径、日志超时和诊断输出关闭。运行 `scripts/with-scratch.sh python3 -B -m unittest discover -s native/tests -p 'test_apple*.py'` 共 16 项通过。
+
 ## 2026-12-18 LIB-01a / LIB-01b 系统「文件」批量导入与残留原书复验
 
 两台全新 iOS 18.1 模拟器串行运行同一份 Release 构建和 `testSystemFilesBatchImport`，可执行文件 SHA-256 为 `a6e1e6c2d4f7b3277e5704265b7a647cc3a7e77dbb0fd964b13114a60f1bce96`。测试在系统选择器勾选第一项时，向空书库写入中间一位不同的 Big5 繁体 TXT 和阿拉伯文 EPUB。两份残留文件长度与正确原件相同，另外十个位置保持为空。复跑入口为 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --files-import-only`。

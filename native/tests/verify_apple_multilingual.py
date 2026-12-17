@@ -626,6 +626,66 @@ def launch_book_provider(device, samples):
         time.sleep(0.25)
 
 
+def picker_library_snapshot(shelf, samples):
+    # Report all discrepancies together. A leftover file alone isn't an indexed book.
+    expected = {hashlib.sha256(source.read_bytes()).hexdigest(): source for source in samples}
+    if len(expected) != len(samples):
+        raise ValueError("Files fixtures must have distinct contents")
+    index = shelf / "library.json"
+    if index.is_symlink() or not index.is_file():
+        raise ValueError("No regular Files library index")
+    books = json.loads(index.read_text())["books"]
+    installed = {row["id"] for row in books}
+    missing = sorted(expected[digest].name for digest in expected.keys() - installed)
+    unexpected = len(installed - expected.keys())
+    duplicates = len(books) - len(installed)
+    damaged = set()
+    for row in books:
+        digest = row["id"]
+        if digest not in expected:
+            continue
+        source = expected[digest]
+        # Only read a known fixture's canonical slot, never a path supplied by the index.
+        slot = shelf / (digest + source.suffix)
+        try:
+            if (row.get("filename") != slot.name or slot.is_symlink() or not slot.is_file()
+                    or slot.stat().st_size != source.stat().st_size
+                    or hashlib.sha256(slot.read_bytes()).hexdigest() != digest):
+                damaged.add(source.name)
+        except OSError:
+            damaged.add(source.name)
+    if missing or unexpected or duplicates or damaged:
+        return books, (f"rows={len(books)}/{len(expected)} missing={missing} unexpected={unexpected} "
+                       f"duplicates={duplicates} invalid_originals={sorted(damaged)}")
+    return books, None
+
+
+@contextmanager
+def report_files_failure(device, label, library_directory, samples):
+    started = time.monotonic()
+    try:
+        yield
+    except Exception:
+        # XCTest can fail on the receipt before the normal checks run. Capture
+        # evidence before the disposable simulator goes away, preserving the error.
+        try:
+            _, problem = picker_library_snapshot(library_directory(), samples)
+            summary = problem or f"all {len(samples)} indexed originals match"
+        except Exception as error:
+            summary = f"shelf unavailable ({type(error).__name__})"
+        provider = "unavailable"
+        with suppress(Exception):
+            duration = int(time.monotonic() - started) + 1
+            lines = subprocess.check_output([
+                "xcrun", "simctl", "spawn", device, "log", "show", "--last", f"{duration}s",
+                "--style", "compact", "--predicate", 'process == "fileproviderd" AND eventMessage CONTAINS "-1005"',
+            ], timeout=15, stderr=subprocess.DEVNULL)
+            provider = sum(b"fileproviderd[" in line and b"-1005" in line for line in lines.splitlines())
+        with suppress(Exception):
+            print(f"{label} Files failure: {summary}, fileproviderd -1005 lines={provider}", flush=True)
+        raise
+
+
 def import_samples_from_files(device, label, app, test_plan, samples, work, *, from_home=False):
     sim("install", device, str(app))
     sim("install", device, str(work / "ExchangeFixtures.app"))
@@ -662,16 +722,17 @@ def import_samples_from_files(device, label, app, test_plan, samples, work, *, f
         "SEAREADER_TEST_SHELF_EXCHANGE": str(exchange), "SEAREADER_TEST_HOME_IMPORT": "1" if from_home else "0",
     })
     log = work / f"{device}-files.log"
-    recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
-                  "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
-                  "-collect-test-diagnostics", "never",
-                  "-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testSystemFilesBatchImport",
-                  "-resultBundlePath", str(work / f"{device}-files.xcresult")], log, label=label,
-                 shelf_exchange=(device, exchange), on_first_file_choice=None if from_home else seed_unindexed_originals)
-    if f"APPLE_MULTILINGUAL_FILES_BATCH_SELECTED {len(samples)}" not in log.read_text().splitlines():
-        raise RuntimeError(f"{label} did not complete the native Files selection")
-    if from_home and "APPLE_HOME_ACTIONS_PASS" not in log.read_text().splitlines():
-        raise RuntimeError(f"{label} did not finish Home search, appearance and return checks")
+    with report_files_failure(device, label, library_directory, samples):
+        recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
+                      "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                      "-collect-test-diagnostics", "never",
+                      "-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testSystemFilesBatchImport",
+                      "-resultBundlePath", str(work / f"{device}-files.xcresult")], log, label=label,
+                     shelf_exchange=(device, exchange), on_first_file_choice=None if from_home else seed_unindexed_originals)
+        if f"APPLE_MULTILINGUAL_FILES_BATCH_SELECTED {len(samples)}" not in log.read_text().splitlines():
+            raise RuntimeError(f"{label} did not complete the native Files selection")
+        if from_home and "APPLE_HOME_ACTIONS_PASS" not in log.read_text().splitlines():
+            raise RuntimeError(f"{label} did not finish Home search, appearance and return checks")
     verify_picker_result(device, label, samples, samples, from_home=from_home)
     if not from_home:
         if len(leftovers) != 2:
@@ -684,21 +745,14 @@ def import_samples_from_files(device, label, app, test_plan, samples, work, *, f
 
 
 def verify_picker_result(device, label, samples, picked, *, from_home=False):
-    expected = {hashlib.sha256(source.read_bytes()).hexdigest(): source.name for source in samples}
     container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
     shelf = container / "Library/Application Support/SeaReader"
-    books = json.loads((shelf / "library.json").read_text())["books"]
-    installed = [row["id"] for row in books]
+    books, problem = picker_library_snapshot(shelf, samples)
+    if problem:
+        raise RuntimeError(f"{label} Files library mismatch: {problem}")
     if from_home and not any(row["format"] == "EPUB" and row["title"] == "Harbor Reading Log"
                              and row.get("opened") for row in books):
         raise RuntimeError(f"{label} did not open the English EPUB from Home search")
-    if sorted(installed) != sorted(expected):
-        missing = sorted(expected[digest] for digest in expected.keys() - set(installed))
-        raise RuntimeError(f"{label} imported {len(installed)}/{len(expected)} Files samples: missing {missing}")
-    for row in books:
-        imported = (shelf / row["filename"]).read_bytes()
-        if hashlib.sha256(imported).hexdigest() != row["id"]:
-            raise RuntimeError(f"Imported bytes differ for {expected[row['id']]}")
     folder = book_provider_folder(device)
     for source in picked:
         if (folder / file_picker_filename(source)).read_bytes() != source.read_bytes():
