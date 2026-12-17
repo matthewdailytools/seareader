@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 SYS-02 真实 WorkOS 测试环境注册与两端原生同步
+
+在 `304b3981` 上用 `scripts/with-scratch.sh node website/workflow.mjs preview` 启动隔离的本地 HTTPS Worker、D1 和 R2。使用真实 WorkOS Staging、Chrome 的独立上下文和 [保留测试域名](https://workos.com/docs/email#testing-with-example-domains)。第一台设备通过 AuthKit 注册，从仅匹配该临时用户的测试事件取码，完成邮箱验证。其他三台通过 AuthKit 登录。macOS 标识的首次回调约 5 秒后返回失败，未兑换设备，重新发起成功。原因未确定。四个成功流程均先返回 202，回调 303，错误验证器 410，正确验证器 200，再次兑换 410。各会话的账号相同、设备 ID 不同，设备列表中各自仅一台标为当前设备。
+
+- 将前两个会话分别交给 iPhone 16 Pro（18.1）XCTest 与 Pixel 6（Android 15）临时签名 Release APK `e76fc8dd0a87-bacb171eccef`。复用 `verify_mobile_bookmark_relay.py` 的 `clients`，本轮临时回环代理仅接收这两台设备，转换本地源地址并转发给上述预览服务。iOS 1 项 0 失败，Android 仪器码 −1，双向删除重建、离线冲突、Big5 原书恢复、日文竖排 EPUB 账号校验和修复、PDF 重号定位均通过。
+- 逐个会话读取快照，游标 35，4 本书、3 条进度、4 枚书签、无冲突。Big5 进度 72，EPUB 进度 629、书签 629 和 870，PDF 进度第 1 页、书签第 2 页。测试中移除的云原书均返回 404。Windows 协议会话新增六语 TXT、原书与书签，macOS 协议会话写入进度。四方读取相同的 4 条增量，游标 39 的完整快照一致，原书下载 SHA-256 与书目、响应头均一致。
+- 匿名下载返回 401，设备头不匹配返回 409。iPhone 会话撤销 Windows 会话后，被撤销方查身份、读快照、推送、下载与删除原书均返回 401。其余三方快照及原书不变，退出后逐一确认 401。首次清理请求出现网络错误，重试删除专用 WorkOS 用户后按 ID 查询 404，按邮箱查询为空。已关闭预览并确认临时目录已移除。
+- 实测范围为真实测试认证、四个设备协议会话和两端原生同步。未测真实邮件投递、四端各自在客户端界面完成登录、正式域名或签名真机。测试脚本与账号凭据均未入库。
+
 ## 2026-12-18 SYS-02 登录修复后复验 Android Chrome 与双向接力
 
 - `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --apk release/android/e76fc8dd0a87-bacb171eccef/SeaReader-Android-unsigned.apk` 在 Android 15 Pixel 6 隔离模拟器退出 0。临时签名的 APK 校验通过。停用 Chrome 时提示浏览器不可用并保留登录请求，恢复后首次和重开两次均找到真实 AuthKit 域名、邮箱按钮和注册链接。回到应用后错误消失，取消后登录按钮恢复可用。出现一次短暂空界面树，后续读取成功。未提交任何账号。
