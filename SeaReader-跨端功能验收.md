@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 LIB-01 更新 Apple 设备候选包
+
+基于 `32e0216d` 运行 `bash native/ios/build-ios.sh`。主应用与分享扩展均为 arm64，最低系统 iOS 18.0，支持 iPhone 和 iPad。两个目标的 App Group 配置、10 类文档与三种语言检查通过。
+
+- 未签名 IPA 与应用 ZIP 各有 20 个文件，逐一比对内容一致。分别从两个压缩包读出本地化资源，每份核对 15 个值，涵盖主应用和扩展的读取与保存失败提示，以及扩展的空分享提示。
+- 已更新[设备包清单](#mobile-packages-dec16)中的两个 Apple 摘要，四个当前包均与清单相符。两份真机样书包分别核对 12 和 17 项 SHA-256。失效文件由测试发送应用运行时提供，真机样书包内容未改。
+- 本机未列出有效 Apple 签名身份，Xcode 与 adb 均未发现已连接的移动实体设备。设备包未进行真机安装或分发。
+
 ## 2026-12-18 LIB-01 iPhone 和 iPad 混合分享逐项反馈
 
 在旧实现上用不可写入的目标复现了整批抛错。图书目录被占用时，阅读数据也无法送达。另一个回归用例复现了提示中出现提供方路径和系统类型标识。现在分别交付图书和阅读数据，保留成功结果，失败项只显示文件名与本地化提示。拖入书库沿用同一提示。文件大小超限仍分别显示 512 MiB 和 64 MiB。
@@ -1974,7 +1982,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-11 发现 CoreSimulator 删除设备后会留下主机端的独立设备日志。Apple 共用验收入口现按本次创建的设备 UUID 回收这些日志。实测三台独立 iOS 18.1 模拟器，分别正常退出（0）、主动失败（37）和向通用包装器发送 SIGTERM（143）。三轮均核对 CoreSimulator 注册、设备数据和对应主机日志已清除。
 
-**实体设备与分发缺口。** 2026-12-14 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
+**实体设备与分发缺口。** 2026-12-18 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
 | 待验条件 | 实体设备验收操作 |
 | --- | --- |
@@ -2013,10 +2021,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-18 Android 后续修订为无法打开的分享附件显示本地化操作提示。当前回退候选为 `87531ffd5a73-cd05d02c5b64`，上轮回退包 `de0d03d8b84a-468446c65295` 已按保留规则清理，旧版的分包升级结果仅对应当时的候选。
 
+2026-12-18 Apple 归档已包含 `32e0216d` 的混合分享修复。主应用与扩展的中英日错误提示均已从设备包中读出并逐条核对。Android 当前候选和回退包未变。
+
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `d6133ecda8684368bb6ab694e7d17a55801c3872b518982f1d5488a0fd073648` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `efcde32e3e7937e497d5e69347eeadb19f3676473b74c9e11ebef1765ec60782` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `93a69e9d2e7151544cf5030c738129c17bba15d1aec29dfad0028649d87cee8c` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `6929902e83eb2c6cc975e4d10e1f34d4b68106f4e2f272b974988b708f120567` |
 | Android 直接安装候选 | `release/android/922f85176c5b-a10b08efd582/SeaReader-Android-unsigned.apk` | `922f85176c5b0875b37b1720eab58a19fed07ee141779ce668526458f5e10994` |
 | Android 分发候选 | `release/android/922f85176c5b-a10b08efd582/SeaReader-Android-unsigned.aab` | `a10b08efd58280489d87609cc387e60e5f276aea17446a9625a8aa3a22504bae` |
 
