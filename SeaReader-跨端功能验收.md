@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iPad 离线重加书签复验与 Apple 设备归档
+
+iPad Pro 11 英寸 M4、iPadOS 26.4 模拟器在 `native/ios/check.sh` 运行 MobileCloudSyncTests 34 项、MobileBookmarkPreviewTests 5 项、MobileLibraryTests 页笔记独立与过期写入 1 项。共 40／40 通过，包含一次同步接回新书签与原笔记的用例。与 iPhone 合计 80／80。两台模拟器的独立测试使用隔离服务，另一次 iPhone 和 Android 共享 Worker 的接力测试见下文。
+
+`bash native/ios/build-ios.sh` 重新生成包含 `20c15f3e` 的未签名 IPA 与应用 ZIP。主应用和分享扩展均通过 App Group、arm64 与最低系统版本 iOS 18.0 检查。核对 10 种文档类型、三套本地化，归档中 20 个文件逐个匹配。更新设备包表。Android 本轮仅增加仪器测试，继续使用已测试的 `4ed3c76256a0-46d2354c72da`。复核当前包和回退包清单、APK 16 KB 对齐与两份样书包共 29 个文件的哈希。
+
 ## 2026-12-17 iPhone 和 Pixel 6 共用本地 HTTPS Worker 的书签接力
 
 运行 `python3 -B native/tests/verify_mobile_bookmark_relay.py --apk release/android/4ed3c76256a0-46d2354c72da/SeaReader-Android-unsigned.apk` 退出 0，输出 `MOBILE_BOOKMARK_RELAY_PASS`。iPhone 16 Pro iOS 18.1 XCTest 使用 `20c15f3e`，Pixel 6 API 35 模拟器使用临时签名的 Release APK。测试启动器通过模拟的 WorkOS 提供方和真实本地 Worker 的原生授权、回调及兑换接口，准备同一临时账号的两个不同设备会话。两个原生同步引擎使用各自的会话和书库，实际读写同一份临时 D1。测试不读取官网密钥，不操作线上账号，不覆盖托管登录页面或实体设备。
@@ -1147,7 +1153,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
-当前 Apple 归档包含删除后重新添加书签（`a9d225d8`）、同位置书签名称合并（`a069faf6`）、书签名称编辑与清空（`ffc2bcce`）、同页书签原文位置提示（`4e66fae5`）、重复开头的 EPUB 书签独立同步（`88257ad9`）、固定版 EPUB 云端页码校验（`e9a793da`）、管理书架的删除失败恢复（`b7ac9ae6`）、书架名称草稿与重试修订（`50480812`）、书库搜索与返回修订（`99c21aa8`、`1e445fd7`）及原书传输失败提示（`a9a76124`），支持在首次同步前刷新云端书架并按需下载（`deedfe0d`），同时保留逐本传输、查看进度和书签、直接打开本机副本及阅读后回到账户页（`4f86e9f1`），以及[EPUB 段内语种修订](#apple-epub-inline-language)、[连续竖排章节语种修订](#apple-joined-vertical-chapter-languages)、[EPUB 正文语种修订](#apple-epub-reading-language)、[WorkOS 浏览器重试状态修订](#apple-workos-browser-reopen)、[最大辅助字号下的 iPad 精确跳页修订](#ipad-accessibility-precise-page-fix)，以及[窄屏辅助字号下的流式 EPUB 翻页修订](#apple-stable-accessibility-epub-footer)，以及 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档包含离线后一次同步接回重建书签（`20c15f3e`）、删除后重新添加书签（`a9d225d8`）、同位置书签名称合并（`a069faf6`）、书签名称编辑与清空（`ffc2bcce`）、同页书签原文位置提示（`4e66fae5`）、重复开头的 EPUB 书签独立同步（`88257ad9`）、固定版 EPUB 云端页码校验（`e9a793da`）、管理书架的删除失败恢复（`b7ac9ae6`）、书架名称草稿与重试修订（`50480812`）、书库搜索与返回修订（`99c21aa8`、`1e445fd7`）及原书传输失败提示（`a9a76124`），支持在首次同步前刷新云端书架并按需下载（`deedfe0d`），同时保留逐本传输、查看进度和书签、直接打开本机副本及阅读后回到账户页（`4f86e9f1`），以及[EPUB 段内语种修订](#apple-epub-inline-language)、[连续竖排章节语种修订](#apple-joined-vertical-chapter-languages)、[EPUB 正文语种修订](#apple-epub-reading-language)、[WorkOS 浏览器重试状态修订](#apple-workos-browser-reopen)、[最大辅助字号下的 iPad 精确跳页修订](#ipad-accessibility-precise-page-fix)，以及[窄屏辅助字号下的流式 EPUB 翻页修订](#apple-stable-accessibility-epub-footer)，以及 EPUB 选字精确匹配后直达术语释义、固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 包含删除后重新添加书签（`7b35fc6e`）、同位置书签名称合并（`f2949568`）、书签名称编辑与清空（`a52cab5a`）、同页书签原文位置提示（`881f10ba`）、相似引文的双书签上传与旧 ID 保留（`0498e926`）、长引文定位、书签重命名和重复同步修复（`a569bf30`）、管理书架的滚动恢复与删除重试（`bb2059d3`）、书架名称错误提示修订（`50a85908`）、原书传输失败提示（`9df32414`）、云端书架的进度及书签列表、打开本机副本、直接传输原书和 TXT 章节分页修订（`aff73203`），以及 [EPUB 无障碍链接修订](#android-accessible-epub-links-dec14)、[竖排 EPUB 无障碍焦点修订](#android-vertical-epub-accessibility-focus)、[竖排 EPUB 段内语种修订](#android-vertical-epub-inline-language)、[横排 EPUB 段内语种修订](#android-epub-inline-language)、[EPUB 正文语种修订](#android-epub-reading-language)、[主题切换中的 TalkBack 正文焦点修订](#android-talkback-same-reader-window)、[WorkOS 浏览器启动失败后的授权重试](#android-workos-browser-failure-release)、旧版 MOBI 原书粗斜体和[自动目录标题样式修订](#android-kindle-generated-headings-release)。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。此前 WorkOS 浏览器修订候选 `0ff4c74ff4e3-6675a66393e4` 已在 Android 15 的 16 KB 环境通过覆盖安装。[上一 AAB 的 16 KB 分包实装及十二份样书冷启动](#android-focus-aab-16kb-dec13)已通过。
 
@@ -1159,8 +1165,8 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `97897e3df421d7fa73b7a3c41b28ca9806c1148811f24a1d0efbd5c8fa4083d7` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `a5ddd87b8f5e8a0abef1e3684fcf4d31d28c9dfb0bdd6dc775fca09dcd8d984b` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `cb7f0c779ebb2ac4eb9e20650ab4c7aadcc82bd9bf67ddd360d7581caa7f623a` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `1391b7e59af893d8852fce3f49062a5883377b12f0885e5092c4b052007163f8` |
 | Android 直接安装候选 | `release/android/4ed3c76256a0-46d2354c72da/SeaReader-Android-unsigned.apk` | `4ed3c76256a0ef90131c37d8587c26cf24bef4e3c918266812a634044912657a` |
 | Android 分发候选 | `release/android/4ed3c76256a0-46d2354c72da/SeaReader-Android-unsigned.aab` | `46d2354c72da007f55f4604059786bcd790ca5501e6bc64c601091e88c4786c9` |
 
