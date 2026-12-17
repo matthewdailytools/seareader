@@ -279,6 +279,10 @@
 "加入收藏" = "Add to Favorites";
 "移出收藏" = "Remove from Favorites";
 "目标" = "Goals";
+"每日阅读分钟数" = "Minutes per Day";
+"年度阅读本数" = "Books per Year";
+"请输入 1 至 %lld 之间的整数。" = "Enter a whole number from 1 to %lld.";
+"输入目标数值" = "Enter a new goal";
 "每日 %lld 分钟" = "Daily: %lld min";
 "年度 %lld 本" = "Annual goal: %lld books";
 "统计阅读时长" = "Track Reading Time";

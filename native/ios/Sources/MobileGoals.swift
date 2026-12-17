@@ -48,8 +48,8 @@ final class MobileGoals: ObservableObject {
         gregorian.timeZone = calendar.timeZone
         self.calendar = gregorian
         days = defaults.data(forKey: "mobileReadingDays").flatMap { try? JSONDecoder().decode([String: Day].self, from: $0) } ?? [:]
-        daily = (defaults.object(forKey: "mobileDailyGoal") as? Int).flatMap { (1...1440).contains($0) ? $0 : nil } ?? 20
-        annual = (defaults.object(forKey: "mobileAnnualGoal") as? Int).flatMap { (1...9999).contains($0) ? $0 : nil } ?? 12
+        daily = (defaults.object(forKey: "mobileDailyGoal") as? Int).flatMap { ReadingTarget.daily.range.contains($0) ? $0 : nil } ?? 20
+        annual = (defaults.object(forKey: "mobileAnnualGoal") as? Int).flatMap { ReadingTarget.annual.range.contains($0) ? $0 : nil } ?? 12
         enabled = defaults.object(forKey: "mobileReadingEnabled") as? Bool ?? true
         countPDF = defaults.object(forKey: "mobileReadingCountPDF") as? Bool ?? true
     }
@@ -135,7 +135,7 @@ final class MobileGoals: ObservableObject {
     }
 
     func setDaily(_ value: Int, at date: Date = .now) {
-        guard (1...1440).contains(value) else { return }
+        guard value != daily, ReadingTarget.daily.range.contains(value) else { return }
         daily = value
         defaults.set(value, forKey: "mobileDailyGoal")
         let key = dayKey(date)
@@ -146,7 +146,7 @@ final class MobileGoals: ObservableObject {
     }
 
     func setAnnual(_ value: Int) {
-        guard (1...9999).contains(value) else { return }
+        guard ReadingTarget.annual.range.contains(value) else { return }
         annual = value
         defaults.set(value, forKey: "mobileAnnualGoal")
     }
@@ -200,10 +200,90 @@ final class MobileGoals: ObservableObject {
     }
 }
 
+enum ReadingTarget: String, Identifiable {
+    case daily, annual
+
+    var id: String { rawValue }
+    var range: ClosedRange<Int> { self == .daily ? 1...1440 : 1...9999 }
+    var title: LocalizedStringKey { self == .daily ? "每日阅读分钟数" : "年度阅读本数" }
+
+    func parse(_ text: String) -> Int? {
+        guard let digits = decimalInputDigits(text), let value = Int(digits), range.contains(value) else { return nil }
+        return value
+    }
+}
+
+private struct TargetEditor: View {
+    let target: ReadingTarget
+    @Binding var value: Int
+    @State private var draft: String
+    @FocusState private var focused: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    init(target: ReadingTarget, value: Binding<Int>) {
+        self.target = target
+        _value = value
+        _draft = State(initialValue: String(value.wrappedValue))
+    }
+
+    private func save() {
+        guard let number = target.parse(draft) else { return }
+        value = number
+        close()
+    }
+
+    private func close() {
+        focused = false
+        dismiss()
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack {
+                        TextField(target.title, text: $draft)
+                            .accessibilityIdentifier("goal-input")
+                            .keyboardType(.numberPad)
+                            .focused($focused)
+                            .onSubmit(save)
+                        if !draft.isEmpty {
+                            Button {
+                                draft = ""
+                                focused = true
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                                    .frame(minWidth: 44, minHeight: 44)
+                            }
+                            .accessibilityLabel("清除")
+                            .accessibilityIdentifier("goal-clear")
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                } footer: {
+                    Text("请输入 1 至 \(target.range.upperBound) 之间的整数。")
+                        .foregroundStyle(target.parse(draft) == nil && !draft.isEmpty ? Color.red : Color.secondary)
+                }
+            }
+            .navigationTitle(target.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消", action: close) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存", action: save).disabled(target.parse(draft) == nil)
+                }
+            }
+        }
+    }
+}
+
 struct MobileGoalsView: View {
     @EnvironmentObject private var goals: MobileGoals
     @EnvironmentObject private var library: MobileLibrary
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var editing: ReadingTarget?
     @State private var showingEarlier = false
     @State private var showingAllFinished = false
     let editFinishedDate: (MobileBook) -> Void
@@ -218,8 +298,8 @@ struct MobileGoalsView: View {
         }
         Form {
             Section("目标") {
-                Stepper("每日 \(goals.daily) 分钟", value: Binding(get: { goals.daily }, set: { goals.setDaily($0) }), in: 1...1440)
-                Stepper("年度 \(goals.annual) 本", value: Binding(get: { goals.annual }, set: { goals.setAnnual($0) }), in: 1...9999)
+                targetRow(.daily, label: "每日 \(goals.daily) 分钟")
+                targetRow(.annual, label: "年度 \(goals.annual) 本")
                 Toggle("统计阅读时长", isOn: Binding(get: { goals.enabled }, set: goals.setEnabled))
                 Toggle("计入 PDF 阅读", isOn: Binding(get: { goals.countPDF }, set: goals.setCountPDF))
             }
@@ -269,7 +349,40 @@ struct MobileGoalsView: View {
                     }
                 }
             }
-        }.navigationTitle("阅读目标")
+        }
+        .navigationTitle("阅读目标")
+        .sheet(item: $editing) { target in
+            TargetEditor(target: target, value: binding(for: target))
+                .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        }
+    }
+
+    private func binding(for target: ReadingTarget) -> Binding<Int> {
+        switch target {
+        case .daily: Binding(get: { goals.daily }, set: { goals.setDaily($0) })
+        case .annual: Binding(get: { goals.annual }, set: goals.setAnnual)
+        }
+    }
+
+    private func targetRow(_ target: ReadingTarget, label: LocalizedStringKey) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+        return layout {
+            Button { editing = target } label: {
+                HStack {
+                    Text(label).multilineTextAlignment(.leading)
+                    Image(systemName: "pencil").imageScale(.small).accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("goal-edit-" + target.id)
+            .accessibilityHint("输入目标数值")
+            Stepper(label, value: binding(for: target), in: target.range)
+                .labelsHidden()
+                .fixedSize()
+        }
     }
 
     private func historyRow(_ id: String, day: MobileGoals.Day, label: Text) -> some View {

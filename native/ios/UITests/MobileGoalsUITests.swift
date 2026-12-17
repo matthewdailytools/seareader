@@ -5,6 +5,8 @@ final class MobileGoalsUITests: XCTestCase {
     func testSevenDaysAndDailyGoalSurviveRelaunch() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        // iOS 18.1 can fault in XCTAutomationSupport's logging callback during repeated snapshots.
+        if #unavailable(iOS 18.2) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-resumeOnLaunch", "NO"]
         defer { app.terminate() }
         let all = app.descendants(matching: .any)
@@ -36,6 +38,29 @@ final class MobileGoalsUITests: XCTestCase {
                     .withOffset(CGVector(dx: change > 0 ? -22 : -70, dy: 0)).tap()
             }
             XCTAssertTrue(daily(minutes + change).waitForExistence(timeout: 10))
+        }
+
+        func editGoal(_ name: String, invalid: String?, replacement: String, save: Bool) {
+            let edit = app.buttons["goal-edit-" + name].firstMatch
+            XCTAssertTrue(edit.waitForExistence(timeout: 10))
+            edit.tap()
+            let input = app.textFields["goal-input"].firstMatch
+            XCTAssertTrue(input.waitForExistence(timeout: 10))
+            let confirm = app.buttons["Save"].firstMatch
+            func enter(_ text: String) {
+                app.buttons["goal-clear"].firstMatch.tap()
+                XCTAssertFalse(confirm.isEnabled)
+                input.typeText(text)
+                XCTAssertEqual(input.value as? String, text)
+            }
+            if let invalid {
+                enter(invalid)
+                XCTAssertFalse(confirm.isEnabled)
+            }
+            enter(replacement)
+            XCTAssertTrue(confirm.isEnabled)
+            (save ? confirm : app.buttons["Cancel"].firstMatch).tap()
+            XCTAssertTrue(input.waitForNonExistence(timeout: 10))
         }
 
         func verifyRow(_ id: String, containing value: String) {
@@ -75,6 +100,22 @@ final class MobileGoalsUITests: XCTestCase {
         app.terminate()
         openGoals()
         step(from: 21, by: -1)
+        editGoal("daily", invalid: "1441", replacement: "1440", save: false)
+        XCTAssertTrue(daily(20).waitForExistence(timeout: 10))
+        editGoal("daily", invalid: "0", replacement: "135", save: true)
+        XCTAssertTrue(daily(135).waitForExistence(timeout: 10))
+        editGoal("annual", invalid: "10000", replacement: "365", save: true)
+        app.terminate()
+        openGoals()
+        XCTAssertTrue(daily(135).waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["goal-edit-annual"].firstMatch.label, "Annual goal: 365 books")
+        editGoal("daily", invalid: nil, replacement: "20", save: true)
+        XCTAssertTrue(daily(20).waitForExistence(timeout: 10))
+        app.terminate()
+        openGoals()
+        XCTAssertTrue(daily(20).waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["goal-edit-annual"].firstMatch.label, "Annual goal: 365 books")
+        print("APPLE_GOAL_ENTRY_PASS 0/1441/10000 rejected, 1440 cancelled, 135/365 persisted")
         print("APPLE_MULTILINGUAL_GOALS_PASS 7 local days, two streaks, leap day 3/35, 20 to 21 minutes, cold restart, restored 20")
     }
 }

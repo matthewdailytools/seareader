@@ -50,7 +50,7 @@ Apple 可用 `--book-details-only` 复验简体中文、英语和日语界面的
 
 系列搜索和返回位置可用 `python3 -B native/tests/verify_apple_multilingual.py --device both --series-overview-only` 与 `python3 -B native/tests/verify_android_multilingual.py --device both --series-overview-viewport-only` 复验。测试输入只有空白和首尾带空白的关键词，从长列表中进入系列，再通过书籍详情切换卷册，核对恢复后的筛选和可见行。
 
-Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goals-only`，可在手机和平板上核对七个本地自然日、连续达标天数及更早的历史目标。Apple 另核对调整每日目标后的冷启动和闰日记录。Android 在进程内切换时区，核对日期边界和未保存的输入，验证全角与阿拉伯文数字、非法粘贴和单独调整年度目标时导入记录不变。
+Apple 和 Android 的多语言验收脚本均支持 `--device both --reading-goals-only`，可在手机和平板上核对七个本地自然日、连续达标天数及更早的历史目标。Apple 另核对加减按钮、直接输入、取消与重新编辑、每日和年度目标的冷启动恢复及闰日记录。Android 在进程内切换时区，核对日期边界和未保存的输入，验证全角与阿拉伯文数字、非法粘贴和单独调整年度目标时导入记录不变。
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --shelf-arrival-expiry-only` 或 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-arrival-expiry-only` 复验「今日上架」。测试只调整临时书库的首次入库时间。手机和平板分别检查冷启动、首页保持在前台跨过入库后第 24 小时的到期点时标签与置前同时取消，以及再次启动后的顺序。
 

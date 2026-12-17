@@ -4,6 +4,17 @@ import WebKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+func decimalInputDigits(_ value: String) -> String? {
+    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    var digits = ""
+    for scalar in trimmed.unicodeScalars {
+        guard scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue else { return nil }
+        digits.append(String(Int(value)))
+    }
+    return digits
+}
+
 @main
 struct SeaReaderApp: App {
     @StateObject private var library: MobileLibrary
@@ -2354,17 +2365,6 @@ struct MobileReader: View {
         let page: Int
     }
 
-    private func numericPageInput(_ value: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        var digits = ""
-        for scalar in trimmed.unicodeScalars {
-            guard scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue else { return nil }
-            digits.append(String(Int(value)))
-        }
-        return digits
-    }
-
     private func readerKeyActions(viewport: MobileReaderViewport) -> MobileReaderKeyActions? {
         guard panel == nil, illustrationDetail == nil, pages != nil, document != nil, !importingPreview else { return nil }
         let close: (() -> Void)?
@@ -4341,7 +4341,7 @@ struct MobileReader: View {
                                 let settled = hasSettledPageNumbers(document)
                                 let chapterScrolling = usesChapterScrolling(document)
                                 let draft = pageDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                                let number = numericPageInput(draft).flatMap(Int.init)
+                                let number = decimalInputDigits(draft).flatMap(Int.init)
                                 let target = number.flatMap { page in
                                     settled && page >= 1 && page <= pages.entries.count ? page : nil
                                 }
@@ -4435,7 +4435,7 @@ struct MobileReader: View {
                             let printed = MobilePrintedPageChoice.search(in: document, query: findQuery.term,
                                                                          fromSelection: findUsesSelectedText)
                             printedFindRows(printed, document: document, pages: pages)
-                            if !findUsesSelectedText, !usesChapterScrolling(document), let digits = numericPageInput(findQuery.term) {
+                            if !findUsesSelectedText, !usesChapterScrolling(document), let digits = decimalInputDigits(findQuery.term) {
                                 let number = Int(digits)
                                 if let number, number >= 1, number <= pages.entries.count,
                                    hasSettledPageNumbers(document) {

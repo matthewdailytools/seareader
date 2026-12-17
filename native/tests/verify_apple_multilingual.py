@@ -1494,14 +1494,24 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         print(f"{label} verified bookmark actions, preserved note and cold restarts at maximum text size", flush=True)
         return
     if mode == "reading-goals":
-        if "APPLE_MULTILINGUAL_GOALS_PASS" not in output:
+        if "APPLE_MULTILINGUAL_GOALS_PASS" not in output or "APPLE_GOAL_ENTRY_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the native reading-goal round trip")
         container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
         preferences = container / "Library/Preferences" / f"{BUNDLE_ID}.plist"
-        saved = plistlib.loads(preferences.read_bytes())
-        if saved.get("mobileDailyGoal") != 20 or json.loads(saved["mobileReadingDays"]) != earlier_days:
-            raise RuntimeError(f"{label} changed historical targets or persisted blank days")
-        print(f"{label} retained only the leap-day history and restored the 20-minute goal", flush=True)
+        # The simulator's preferences daemon can flush after the app has relaunched.
+        deadline = time.monotonic() + 15
+        while True:
+            saved = plistlib.loads(preferences.read_bytes())
+            history = json.loads(saved["mobileReadingDays"])
+            if history != earlier_days:
+                raise RuntimeError(f"{label} changed historical targets or persisted blank days: {history}")
+            values = saved.get("mobileDailyGoal"), saved.get("mobileAnnualGoal")
+            if values == (20, 365):
+                break
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"{label} expected stored goals (20, 365), found {values}")
+            time.sleep(0.25)
+        print(f"{label} preserved leap-day history and verified direct entry, cancellation and 20 min / 365 books", flush=True)
         return
     if mode == "cloud-account":
         if "APPLE_MULTILINGUAL_NATIVE_WORKOS_ENTRY_PASS" not in output:
@@ -2220,7 +2230,7 @@ def main():
                        const="fixed-epub-geometry-roundtrip",
                        help="Export and restore fixed EPUB reading data through Files on a fresh shelf")
     modes.add_argument("--reading-goals-only", dest="mode", action="store_const", const="reading-goals",
-                       help="Check the last seven days, streaks and daily goal persistence in the native goals page")
+                       help="Check seven days, streaks, steppers and manual daily and annual goal entry across relaunch")
     modes.add_argument("--cloud-account-only", dest="mode", action="store_const", const="cloud-account",
                        help="Open the native WorkOS account entry without a real account")
     modes.add_argument("--cloud-browser-only", dest="mode", action="store_const", const="cloud-browser",

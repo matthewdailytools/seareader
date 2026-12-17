@@ -15,6 +15,20 @@ final class MobileGoalsTests: XCTestCase {
         return calendar
     }
 
+    func testDirectEntryAcceptsDecimalDigitsAndChecksEachLimit() async throws {
+        for target in [ReadingTarget.daily, .annual] {
+            XCTAssertEqual(target.parse(" \n００１ "), 1)
+            XCTAssertEqual(target.parse("٠٣٥"), 35)
+            for invalid in ["", "0", "-2", "+12", "3.5", "1,000", "2 4", "2²", "九", "12a",
+                            "10000", String(repeating: "9", count: 80)] {
+                XCTAssertNil(target.parse(invalid), invalid)
+            }
+        }
+        XCTAssertNil(ReadingTarget.daily.parse("1441"))
+        XCTAssertEqual(ReadingTarget.daily.parse("１４４０"), 1440)
+        XCTAssertEqual(ReadingTarget.annual.parse("٩٩٩٩"), 9999)
+    }
+
     func testSevenLocalDaysApplyTodaysGoalWithoutChangingImportedHistory() async throws {
         let defaults = try isolatedDefaults()
         let calendar = try calendar()
@@ -45,6 +59,11 @@ final class MobileGoalsTests: XCTestCase {
         XCTAssertEqual(goals.days["2027-01-03"]?.targetMinutes, 1)
         XCTAssertEqual(goals.exchangeDays().map(\.dayNumber), [-120, -5, -3, -2, -1, 0, 1].map { number + $0 })
 
+        let imported = goals.days
+        goals.setAnnual(365)
+        goals.setDaily(20, at: today)
+        XCTAssertEqual(goals.days, imported)
+        XCTAssertEqual(MobileGoals(defaults: defaults, calendar: calendar).annual, 365)
         goals.setDaily(2, at: today)
         XCTAssertEqual(goals.streak(ending: today), ReadingGoalStreak(current: 4, best: 4))
         goals.setDaily(3, at: today)
