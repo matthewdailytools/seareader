@@ -32,7 +32,7 @@ Android Release 仪器测试使用下文的验收脚本，或在 `scripts/with-s
 
 在 Mac 上从仓库根目录运行 `python3 -B native/tests/verify_apple_multilingual.py`，可复跑 iPhone 和 iPad 的 Release 多语言界面验收。默认使用 iOS 18.1 模拟器，可用 `--device iphone` 或 `--device ipad` 单独运行，或用 `--runtime` 指定已安装的系统运行时。可重复传入 `--runtime`，用同一构建依次测试多个系统版本。脚本用系统文件入口导入十二份 TXT／EPUB，逐本核对字节、翻页和返回原位，再从末页结束进程，核对冷重开恢复同一末页及末段原文。另在 iPhone 英语和 iPad 日语界面核对 TXT／EPUB 的触屏选字、高亮及删除，可用 `--highlights-only` 单独复跑。用 `--search-only` 可复跑日文竖排 EPUB 与阿拉伯文 TXT／EPUB 的原文查找、旋转及返回原位。结束后清理临时模拟器和构建目录。
 
-用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --files-import-only` 复跑 iOS 18.1 系统「文件」批量导入，26.4 改用 `--device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。测试从书库一次选中十二份多语言样书，核对处理份数、书目数量、每本的 SHA-256、提供方原件及临时副本清理。18.1 曾发生本地文件提供方报错 -1005 且部分已选文件未交给应用。2026-12-15 三次对照复验均完整入库，保留全部十二份的断言。
+用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --files-import-only` 复跑 iOS 18.1 系统「文件」批量导入，26.4 改用 `--device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。测试在隔离模拟器选中第一份样书时放入两份没有书目记录的文件，分别将 Big5 繁体 TXT 和阿拉伯文 EPUB 的中间字节改动一位，其余十个位置保持为空。测试从书库一次选中十二份多语言样书，核对处理份数、书目数量、每本的 SHA-256、提供方原件及临时副本清理。两份旧文件都必须被正确的原件替换。18.1 曾发生本地文件提供方报错 -1005 且部分已选文件未交给应用。2026-12-18 曾在 iPad 重现。遇到这种情况，核对系统选择结果、应用回执、书库中缺少的书和文件提供方日志。仍要求十二份全部通过。
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --import-visibility-only` 复验 iOS 书库导入，平板用 `--device ipad`。从手工排序的书库切到收藏并筛选 TXT，先取消选择，再只打开坏书，最后混选正常 EPUB、改名副本和坏书。检查筛选、成功和失败提示、新书位置、原件和临时副本。Android 可用 `python3 -B native/tests/verify_android_multilingual.py --device phone --mixed-files-import-only` 复验搜索无结果、TXT 筛选、混合导入和去重。
 
@@ -166,9 +166,13 @@ Android 可用 `--measured-txt-only` 复验原生 TXT 阅读界面的缩略图�
 
 Android 可用 `--device api26 --large-txt-import-only` 通过系统文件选择器导入两份约 14 MiB 的中英混排 TXT。分行样书通过目录跳到末章，单行样书按页码跳到末页，两份均核对返回第 1 页及删除下载原件后的末页续读。用例同时记录点按书目后观测到正文绘制和完整页数的耗时，包含界面自动化开销。用 `--device phone` 可在 Android 15 模拟器复跑。
 
+iOS 首次入库时先保存本次校验过的原书，再写入书目。目标位置已有普通文件时，写入书目失败会尝试还原原文件。若还原也失败，保留书库内该次暂存目录中的旧文件，供书库恢复时核对，不能当作构建缓存清理。封面在书目写入成功后单独保存。
+
+Android 首次入库时在数据库事务内先插入书目，再安装核验过的原书。插入失败时保留原有文件，文件安装失败时回滚新增书目。两端都拒绝把符号链接和目录当作原书覆盖。
+
 移动端重新导入相同内容时，按 SHA-256 核对书库私有副本。缺失、截断或内容损坏时，用本次导入的已校验文件修复，保留原书的阅读记录。健康副本不重写。阅读数据恢复预览分别列出缺少原书和原书校验失败的数量，最多显示三本校验失败的书名。先重新导入对应原书，再重新预览。预览后已匹配的文件发生变化时，合并会中止。
 
-Android 可用 `python3 -B native/tests/verify_android_multilingual.py --device both --import-integrity-only --include-api26` 复验并发导入、修复、异常路径保护和恢复冲突。三台模拟器共用一次构建，单测最低版本可用 `--device api26 --import-integrity-only`。Apple 通过 `native/ios/check.sh` 运行 MobileLibraryTests 中的并发重导和损坏修复用例，以及 MobileExchangeTests 中的 `testExchangeRejectsChangedOriginalAndRestoresOnlyVerifiedBooks`。
+Android 可用 `python3 -B native/tests/verify_android_multilingual.py --device both --import-integrity-only --include-api26` 复验首次入库遇到数据库拒绝写入、并发导入、修复、异常路径保护和恢复冲突。三台模拟器共用一次构建，单测最低版本可用 `--device api26 --import-integrity-only`。Apple 通过 `native/ios/check.sh` 运行 MobileLibraryTests 中的并发重导和损坏修复用例，以及 MobileExchangeTests 中的 `testExchangeRejectsChangedOriginalAndRestoresOnlyVerifiedBooks`。
 
 Android 可用 `--device tablet --system-split-only` 与系统「设置」并排。iPad 可用 `python3 -B native/tests/verify_apple_multilingual.py --system-split-only` 与 Safari 并排。两端都核对日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 和繁体 Big5 TXT 在分屏前后的可见正文与实际窗口宽度。
 

@@ -54,7 +54,8 @@ def simulator_clipboard(device, previous):
     raise RuntimeError("Simulator clipboard did not publish new text within 15 seconds")
 
 
-def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, shelf_exchange=None):
+def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, shelf_exchange=None,
+                 on_first_file_choice=None):
     last_selection = None
     with log.open("w", buffering=1) as output:
         process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE,
@@ -63,6 +64,9 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, 
             with process.stdout as lines:
                 for line in lines:
                     output.write(line)
+                    if on_first_file_choice and line.startswith("APPLE_MULTILINGUAL_FILES_CHOICE "):
+                        on_first_file_choice()
+                        on_first_file_choice = None
                     if appearance_device and (request := re.fullmatch(r"APPLE_MULTILINGUAL_REQUEST_APPEARANCE (light|dark)\s*", line)):
                         style = request[1]
                         sim("ui", appearance_device, "appearance", style)
@@ -627,6 +631,31 @@ def import_samples_from_files(device, label, app, test_plan, samples, work, *, f
     sim("install", device, str(work / "ExchangeFixtures.app"))
     launch_book_provider(device, samples)
 
+    leftovers = {}
+
+    def library_directory():
+        # XCTest can relocate the app container when launching the test.
+        return Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+
+    def seed_unindexed_originals():
+        # The picker is open and has not delivered anything to the app yet.
+        shelf = library_directory()
+        shelf.mkdir(parents=True, exist_ok=True)
+        if (shelf / "library.json").exists():
+            raise RuntimeError(f"{label} needs an empty shelf before the first Files import")
+        for name in ("zh-hant-big5.txt", "ar-rtl.epub"):
+            source, = (item for item in samples if item.name == name)
+            data = bytearray(source.read_bytes())
+            digest = hashlib.sha256(data).hexdigest()
+            data[len(data) // 2] ^= 1
+            slot = shelf / (digest + source.suffix)
+            with slot.open("xb") as stream:
+                stream.write(data)
+            if slot.read_bytes() != data:
+                raise RuntimeError(f"{label} could not stage incorrect bytes for {name}")
+            leftovers[source] = slot.name
+        print(f"{label} staged two unindexed originals during Files selection", flush=True)
+
     exchange = work / f"{device}-files-exchange"
     exchange.mkdir()
     test_plan = test_plan_with_environment(test_plan, device, {
@@ -638,12 +667,20 @@ def import_samples_from_files(device, label, app, test_plan, samples, work, *, f
                   "-collect-test-diagnostics", "never",
                   "-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testSystemFilesBatchImport",
                   "-resultBundlePath", str(work / f"{device}-files.xcresult")], log, label=label,
-                 shelf_exchange=(device, exchange))
+                 shelf_exchange=(device, exchange), on_first_file_choice=None if from_home else seed_unindexed_originals)
     if f"APPLE_MULTILINGUAL_FILES_BATCH_SELECTED {len(samples)}" not in log.read_text().splitlines():
         raise RuntimeError(f"{label} did not complete the native Files selection")
     if from_home and "APPLE_HOME_ACTIONS_PASS" not in log.read_text().splitlines():
         raise RuntimeError(f"{label} did not finish Home search, appearance and return checks")
     verify_picker_result(device, label, samples, samples, from_home=from_home)
+    if not from_home:
+        if len(leftovers) != 2:
+            raise RuntimeError(f"{label} did not stage both unindexed originals")
+        shelf = library_directory()
+        for source, filename in leftovers.items():
+            if (shelf / filename).read_bytes() != source.read_bytes():
+                raise RuntimeError(f"{label} retained stale bytes for {source.name}")
+        print(f"{label} replaced two same-size unindexed originals during Files import", flush=True)
 
 
 def verify_picker_result(device, label, samples, picked, *, from_home=False):
