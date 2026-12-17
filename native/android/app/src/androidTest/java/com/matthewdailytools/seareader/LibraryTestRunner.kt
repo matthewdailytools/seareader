@@ -429,7 +429,10 @@ class LibraryTestRunner : Instrumentation() {
             return
         }
         if (homeResumeCardsOnly) {
-            val result = runCatching { verifyHomeResumeCards() }
+            val result = runCatching {
+                verifyImportedShelfProgress()
+                verifyHomeResumeCards()
+            }
             finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
                 putString("stream", "\n" + (result.exceptionOrNull()?.stackTraceToString()
                     ?: "PASS: three horizontal resume cards, fourth book in overflow, visible card and keyboard focus after reading, " +
@@ -2372,6 +2375,92 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
+    private fun checkResumeProgress(activity: MainActivity, book: Book, page: Pair<Int, Int>?) {
+        val caption = page?.let { activity.getString(R.string.page_of_count, it.first.toString(), it.second) }
+        val expected = listOfNotNull(book.title, book.format, caption, activity.getString(R.string.continue_reading))
+        val card = expectResumeCard(activity, book.title, opened = true)
+        val labels = mutableListOf<String>()
+        val bars = mutableListOf<Pair<Int, Int>>()
+        var description = ""
+        runOnMainSync {
+            description = card.contentDescription.toString()
+            fun collect(view: View) {
+                when (view) {
+                    is TextView -> labels.add(view.text.toString())
+                    is android.widget.ProgressBar -> bars.add(view.progress to view.max)
+                    is ViewGroup -> for (i in 0 until view.childCount) collect(view.getChildAt(i))
+                }
+            }
+            collect(card)
+        }
+        check(description == expected.joinToString("，") && labels == expected && bars == listOfNotNull(page)) {
+            "${book.id} expected $expected, found $description, $labels, $bars"
+        }
+    }
+
+    private fun verifyImportedShelfProgress() {
+        val failures = mutableListOf<String>()
+        val samples = mapOf("mobile-duplicate-page-labels.pdf" to 2, "mobile-fixed-epub.epub" to 2,
+            "harbor-notes.cbz" to 3, "harbor-notes.azw4" to 2, "harbor-notes.epub" to null, "Harbor.txt" to null)
+        for ((filename, total) in samples) {
+            val name = "resume-" + UUID.randomUUID()
+            val root = File(targetContext.cacheDir, name)
+            try {
+                check(root.mkdir())
+                val source = File(root, filename)
+                if (filename.endsWith(".txt")) {
+                    source.writeText("A page of the harbor log.\n".repeat(70) + "Tide marker\n" + "Harbor.\n".repeat(200))
+                } else context.assets.open(filename).use { input -> source.outputStream().use(input::copyTo) }
+                val offset = if (filename.endsWith(".txt")) source.readText().indexOf("Tide marker") else null
+                val imported = Library(targetContext, name, File(root, "preview")).use { library ->
+                    NativeDocument.open(source).use { doc ->
+                        val page = offset?.let { checkNotNull(doc.pageAtOffset(it)) } ?: 1
+                        check(page in 1 until doc.pageCount)
+                        source.inputStream().use {
+                            library.importPreview(filename, it, doc, page, offset, TextEncoding.AUTOMATIC)
+                        }
+                    }
+                }
+                if (imported.readingPageCount != total) failures.add("$filename returned " + imported.readingPageCount)
+                fun verify(library: Library, route: String) {
+                    val row = library.books().single()
+                    check(row.id == imported.id && row.page == imported.page && row.sourceOffset == offset) {
+                        "$route $filename moved from " + imported.page + ":$offset to " + row.page + ":" + row.sourceOffset
+                    }
+                    if (row.readingPageCount != total) failures.add("$route $filename saved " + row.readingPageCount)
+                    withTransferShelf(library) { activity ->
+                        try {
+                            checkResumeProgress(activity, row, total?.let { 2 to it })
+                        } catch (failure: IllegalStateException) {
+                            failures.add("$route $filename " + failure.message)
+                        }
+                    }
+                }
+                val exported = Library(targetContext, name, File(root, "preview")).use { library ->
+                    verify(library, "preview")
+                    ReadingExchange.export(library).bytes
+                }
+                Library(targetContext, "$name-import", File(root, "desktop")).use { library ->
+                    source.inputStream().use { library.importBook(filename, it) }
+                    val plan = ReadingExchange.prepare(exported.inputStream(), library)
+                    check(plan.matched == 1 && plan.unmapped == 0)
+                    repeat(2) { library.applyExchange(plan.changes) }
+                    verify(library, "exchange")
+                    library.setPosition(imported.id, 0, reopened = true, readingPageCount = total)
+                    library.applyExchange(plan.changes)
+                    check(library.books().single().let { it.page == 0 && it.readingPageCount == total })
+                }
+            } finally {
+                targetContext.deleteDatabase(name)
+                targetContext.deleteDatabase("$name-import")
+                root.deleteRecursively()
+            }
+        }
+        check(failures.isEmpty()) { failures.joinToString("\n") }
+        sendStatus(1, Bundle().apply { putString("stream",
+            "\nHOME IMPORT PASS preview and desktop PDF, fixed EPUB, CBZ, AZW4, reflow EPUB, TXT\n") })
+    }
+
     private fun verifyCloudShelfProgress(): String {
         val folios = targetContext.getSharedPreferences("measured_folios", Context.MODE_PRIVATE)
         val account = sha256OfCloudString("cloud-shelf-reader")
@@ -2397,33 +2486,11 @@ class LibraryTestRunner : Instrumentation() {
                     try {
                         if (book.format == "TXT") check(folios.edit().putString(book.id, "0,1,8").commit())
                         withTransferShelf(library) { activity ->
-                            fun checkCard(page: Pair<Int, Int>?) {
-                                val caption = page?.let { activity.getString(R.string.page_of_count, it.first.toString(), it.second) }
-                                val expected = listOfNotNull(book.title, book.format, caption, activity.getString(R.string.continue_reading))
-                                val card = expectResumeCard(activity, book.title, opened = true)
-                                val labels = mutableListOf<String>()
-                                val bars = mutableListOf<Pair<Int, Int>>()
-                                var description = ""
-                                runOnMainSync {
-                                    description = card.contentDescription.toString()
-                                    fun collect(view: View) {
-                                        when (view) {
-                                            is TextView -> labels.add(view.text.toString())
-                                            is android.widget.ProgressBar -> bars.add(view.progress to view.max)
-                                            is ViewGroup -> for (i in 0 until view.childCount) collect(view.getChildAt(i))
-                                        }
-                                    }
-                                    collect(card)
-                                }
-                                check(description == expected.joinToString("，") && labels == expected && bars == listOfNotNull(page)) {
-                                    "$filename expected $expected, found $description, $labels, $bars"
-                                }
-                            }
-                            checkCard(if (fixed) 2 to 2 else null)
+                            checkResumeProgress(activity, book, if (fixed) 2 to 2 else null)
                             if (book.format == "TXT") {
                                 check(folios.edit().putString(book.id, "400,5,8").commit())
                                 runOnMainSync { activity.refreshTransferredBooks() }
-                                checkCard(5 to 8)
+                                checkResumeProgress(activity, book, 5 to 8)
                             }
                         }
                     } finally {

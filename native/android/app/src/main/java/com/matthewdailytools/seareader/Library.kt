@@ -599,7 +599,7 @@ class Library(
         val format: String, val title: String?, val author: String,
         val page: Int = 0, val sourceOffset: Int? = null, val encoding: String? = null,
         val viewport: ReaderOrigin? = null, val keepVerticalRunsTogether: Boolean = false,
-        val readingLayout: ReaderLayout? = null
+        val readingLayout: ReaderLayout? = null, val physicalPageCount: Int? = null
     )
 
     fun importBook(name: String, input: InputStream): Book = importBook(name, input, null)
@@ -614,7 +614,7 @@ class Library(
     ): Book = importBook(name, input, ImportDetails(document.format, document.title, document.author,
         page, sourceOffset, encoding.name.takeUnless { encoding == TextEncoding.AUTOMATIC },
         viewport?.takeIf { it.page == page && it.sourceOffset == sourceOffset },
-        (document as? Epub)?.keepVerticalRunsTogether == true, readingLayout))
+        (document as? Epub)?.keepVerticalRunsTogether == true, readingLayout, document.physicalPageCount))
 
     @Synchronized
     private fun importBook(name: String, input: InputStream, preview: ImportDetails?, cloudAccount: String? = null,
@@ -686,6 +686,7 @@ class Library(
                             put("opened", now)
                             put("page", details.page)
                             put("source_offset", details.sourceOffset)
+                            put("reading_page_count", details.physicalPageCount)
                             put("text_encoding_override", details.encoding)
                             put("reading_layout_override", details.readingLayout?.name)
                             details.viewport?.let { put("publication_viewport", it.saveCheckpoint().toString()) }
@@ -699,7 +700,7 @@ class Library(
                     false, author, sourceOffset = details.sourceOffset, textEncodingOverride = details.encoding,
                     originalTitle = originalTitle, authorEdited = author != details.author,
                     keepVerticalRunsTogether = keepVerticalRuns, readingLayoutOverride = details.readingLayout?.name,
-                    cloudOriginalOwner = cloudAccount)
+                    readingPageCount = details.physicalPageCount, cloudOriginalOwner = cloudAccount)
             }
             return restoreMissingFile(imported)
         } finally {
@@ -1160,8 +1161,7 @@ class Library(
         update("books", ContentValues().apply {
             put("page", position.page)
             put("source_offset", position.sourceOffset)
-            // Reflowable document counts describe source blocks, even at a chapter start with no offset.
-            put("reading_page_count", document?.takeIf { it.hasFixedPages || it is Epub && it.fixedSheets.isNotEmpty() }?.pageCount)
+            put("reading_page_count", document?.physicalPageCount)
             put("opened", System.currentTimeMillis())
             put("cloud_progress_owner", account)
             putNull("publication_viewport")
@@ -1612,6 +1612,7 @@ class Library(
                         put("opened", change.opened ?: incomingActive?.started ?: System.currentTimeMillis())
                         put("page", change.page ?: 0)
                         put("source_offset", change.offset)
+                        put("reading_page_count", change.physicalPageCount)
                     }, """id = ? AND $withoutProgress AND NOT EXISTS (
                         SELECT 1 FROM reread_rounds WHERE book_id = books.id AND finished IS NULL
                     )""", arrayOf(change.id))
@@ -1837,6 +1838,9 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
         (plainTextSource ?: (this as? Epub)?.paragraphText)?.let(::ReaderParagraphDirections)
     }
     val hasFixedPages get() = format == "PDF" || format == "CBZ" || format == "AZW4"
+    // Reflowable counts describe source blocks, even at a chapter start with no offset.
+    internal val physicalPageCount: Int?
+        get() = if (hasFixedPages || this is Epub && fixedSheets.isNotEmpty()) pageCount else null
     open val title: String? = null
     open val author: String = ""
     open val rightToLeft: Boolean = false

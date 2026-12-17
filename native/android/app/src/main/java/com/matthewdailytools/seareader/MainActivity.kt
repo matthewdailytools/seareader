@@ -2213,8 +2213,8 @@ class MainActivity : Activity() {
 
     private fun shelfProgress(book: Book): ShelfProgress {
         val folio = book.measuredFolio(measuredFolios.getString(book.id, null))
-        // Until local pagination catches up, a synced text block index is not a screen page.
-        if (folio == null && book.cloudProgressOwner != null && book.readingPageCount == null &&
+        // Preview, desktop and cloud imports can have a source anchor before local pagination.
+        if (folio == null && book.readingPageCount == null &&
             (book.format == "TXT" || book.format == "EPUB")) {
             return ShelfProgress(null, null, null)
         }

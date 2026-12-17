@@ -44,6 +44,8 @@ Apple 可用 `--book-details-only` 复验简体中文、英语和日语界面的
 
 运行 `python3 -B native/tests/verify_android_multilingual.py` 可复跑 Android Release 多语言验收。需要 Android 模拟器、Command-line Tools、Build Tools 35.0.0 及宿主架构对应的 Android 35 Google APIs 和 Android 34 AOSP 系统镜像。默认依次测试 Pixel 6 和 Pixel Tablet，也可用 `--device phone` 或 `--device tablet` 单独运行。指定 `--apk` 可复用同一源码构建的未签名 APK。使用 `--bundle <AAB>` 时，脚本通过 `bundletool` 安装设备拆分包。可用 `--bundletool <可执行文件>` 指定本地工具。脚本在构建前检查所选设备的系统镜像，模拟器数据及配置、测试证书和构建产物均写入单次临时目录并随退出清理。
 
+运行 `python3 -B native/tests/verify_android_multilingual.py --device both --home-resume-cards-only` 在 Pixel 6 和 Pixel Tablet 上复验 Android 首页续读卡。用 PDF、固定版 EPUB、CBZ、AZW4、可重排 EPUB 和 TXT 检查预览入库与桌面格式交换。重开书库后核对页码、进度条、读屏标签和原文位置，再验证重复导入不覆盖本地进度。测试同时检查同名书、重读、云端位置、横滑卡片及键盘焦点。可加 `--apk` 指向本机未签名候选。
+
 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --home-shortcuts-only` 复验 Android 首页。使用 API 35 手机与平板模拟器，检查从系统文件选择器取消和导入、旧筛选下搜索全库、书库外观和设置。手机另在 320 dp 宽、200% 字号下切换中日英三种界面。首页按 Ctrl+F 后直接输入，回车提交。书库再次按 Ctrl+F 保留当前查询，在书内则打开正文查找。
 
 系列搜索和返回位置可用 `python3 -B native/tests/verify_apple_multilingual.py --device both --series-overview-only` 与 `python3 -B native/tests/verify_android_multilingual.py --device both --series-overview-viewport-only` 复验。测试输入只有空白和首尾带空白的关键词，从长列表中进入系列，再通过书籍详情切换卷册，核对恢复后的筛选和可见行。

@@ -228,7 +228,7 @@ internal object ReadingExchange {
                       val pdfHighlights: List<PdfHighlight> = emptyList(), val hideFromContinue: Boolean = false,
                       val highlightNotes: Map<TextHighlight, String> = emptyMap(),
                       val markPageStarts: Map<Int, Int> = emptyMap(), val title: String? = null, val author: String? = null,
-                      val epubReadingLayout: ReaderLayout? = null)
+                      val epubReadingLayout: ReaderLayout? = null, val physicalPageCount: Int? = null)
     data class Plan(val matched: Int, val missing: Int, val unmapped: Int, val changes: List<Change>,
                     val shelves: List<CollectionShelf>, val manualOrder: Map<String, List<String>>,
                     val goalDays: List<ReadingGoals.Day>, val goalSettings: ReadingGoals.Settings?,
@@ -473,7 +473,8 @@ internal object ReadingExchange {
                 changes.add(Change(id, target?.page, target?.sourceOffset, opened, mapped.values.toList(), highlights,
                     ocr, finished, bookRounds, favorite, wantToRead, highlightGroups, pdfHighlights, hideFromContinue,
                     highlightNotes, markPageStarts, title, author,
-                    requestedLayout?.takeIf { doc is Epub && doc.fixedSheets.isEmpty() }))
+                    requestedLayout?.takeIf { doc is Epub && doc.fixedSheets.isEmpty() },
+                    physicalPageCount = target?.let { doc.physicalPageCount }))
             }
         }
         val shelves = names.filterKeys { it != favoritesID }.map { (id, name) ->

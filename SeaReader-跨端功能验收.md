@@ -4,6 +4,16 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 预览入库与桌面交换后的首页续读卡
+
+在 Pixel 6（Android 15）模拟器上用旧候选 `7db58b76…` 复现 6 种格式各 2 条路径的问题。PDF、固定版 EPUB、CBZ、AZW4 入库后只显示第 2 页，缺总页数和进度条。TXT 与可重排 EPUB 把原文分段误报为第 2 页。
+
+Android 现在在原书仍打开时读取固定页数，随预览或交换位置一起存入书库。未分页的 TXT 和可重排 EPUB 只保留原文位置。首页、全部在读和书库共用同一显示规则。
+
+运行 `python3 -B native/tests/verify_android_multilingual.py --device both --home-resume-cards-only --apk release/android/f488c7d22bd9-27e8cc1513a9/SeaReader-Android-unsigned.apk`，退出 0。用临时签名的同一 Release APK 在 Pixel 6（API 35）和 Pixel Tablet（API 34）模拟器分别核对 12 组预览和桌面交换结果。检查重开书库、可见文字、读屏标签、进度条、重复交换和已有本地进度保护。印刷页码重复的 PDF、固定版 EPUB 和 AZW4 均为 2／2，CBZ 为 2／3，TXT 与可重排 EPUB 首次打开前未显示误导页码。交换使用 Android 生成和读回的 Windows v1 数据，未操作 Windows 桌面。
+
+两端还通过同名书、重读、横滑、列表与键盘返回。云端 TXT 原文偏移 1820 首次打开前无页码，打开后手机为 4／7，平板为 5／9，返回首页和列表保持一致。
+
 ## 2026-12-17 iOS 续读修复后的未签名归档核验
 
 基于 `fbaf3df7` 和 `a812bea7` 运行 `bash native/ios/build-ios.sh`。主应用和分享扩展均为 arm64、最低 iOS 18.0，核对共享 App Group 配置、10 种文档和三种界面语言。IPA（`aa0a8bb6…`）与应用 ZIP（`98d54eef…`）通过完整性校验，去除路径前缀后 20 个文件逐一匹配。下方候选表已更新。上述界面与单元测试使用模拟器构建。未发现可用的 Apple 签名身份或已接入的 Apple、Android 实机，设备签名、安装和实体操作待验。

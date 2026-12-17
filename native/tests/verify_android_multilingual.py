@@ -2849,7 +2849,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     raise RuntimeError("The missing series did not return to the filtered overview")
                 return
             if home_resume_cards_only:
-                instrument(adb, "-e", "home_resume_cards_only", "true")
+                output = instrument(adb, "-e", "home_resume_cards_only", "true")
+                if "HOME IMPORT PASS" not in output or "HOME RESUME PASS" not in output:
+                    raise RuntimeError(f"{key} did not verify both imported and local resume cards")
                 return
             if home_shortcuts_assets is not None:
                 verify_home_shortcuts(adb, home_shortcuts_assets, tablet=tablet)
