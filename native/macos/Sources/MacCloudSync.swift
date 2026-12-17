@@ -703,7 +703,16 @@ final class MacCloudSync: ObservableObject {
                     ledger.declinedBookmarks.insert(key)
                     continue
                 }
-                guard server == nil || (old != nil && server?.label != mark.label) else { continue }
+                if let server {
+                    switch server.nameDecision(localLabel: mark.label, observedLocally: old?.bookmarks[key] != nil,
+                                               observedRemotely: previous?.bookmarks[key] != nil) {
+                    case .useCloud: continue
+                    case .review:
+                        ledger.declinedBookmarks.insert(key)
+                        continue
+                    case .upload: break
+                    }
+                }
                 operations.append(.init(type: .bookmarkUpsert, id: key,
                                         baseRev: previous?.bookmarks[key]?.rev ?? server?.rev ?? 0,
                                         value: .init(bookId: id, anchor: mark.anchor, label: mark.label),

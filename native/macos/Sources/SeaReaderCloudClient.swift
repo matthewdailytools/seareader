@@ -146,6 +146,17 @@ struct SeaReaderCloudBookmark: Codable, Equatable, Identifiable, Sendable {
     let rev: Int64
     let anchor: SeaReaderCloudAnchor
     let label: String
+
+    enum NameDecision { case useCloud, review, upload }
+
+    // Called for a changed local bookmark. A known book alone is not a shared
+    // baseline for a new bookmark at the same location on two devices.
+    func nameDecision(localLabel: String, observedLocally: Bool, observedRemotely: Bool) -> NameDecision {
+        if localLabel == label { return .useCloud }
+        if observedLocally && observedRemotely { return .upload }
+        if !observedLocally && localLabel.isEmpty { return .useCloud }
+        return .review
+    }
 }
 
 struct SeaReaderCloudConflict: Codable, Equatable, Identifiable, Sendable {

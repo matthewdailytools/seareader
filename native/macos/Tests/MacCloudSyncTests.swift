@@ -6,6 +6,7 @@ enum MacCloudSyncTests {
     static func run(in directory: URL) async throws {
         try verifyCloudExcerptIdentity()
         try await preserveFixedEPUBReading(in: directory.appendingPathComponent("fixed-epub-cloud"))
+        try await mergeNewBookmarks(in: directory.appendingPathComponent("bookmark-first-encounter"))
         try await retryBookmarkAfterBookRestore(in: directory)
         try await revalidateBookmarkReview(in: directory)
         try await protectLongBookmarkNotes(in: directory.appendingPathComponent("bookmark-long-notes"))
@@ -314,6 +315,45 @@ enum MacCloudSyncTests {
             guard ContinuousClock.now < deadline else { throw MacBookmarkFixtureError.timeout }
             try await Task.sleep(for: .milliseconds(20))
         }
+    }
+
+    private static func mergeNewBookmarks(in directory: URL) async throws {
+        let fixture = try await MacBookmarkFixture(directory: directory)
+        let model = fixture.model()
+        await model.prepare()
+        await model.synchronize()
+
+        let first = fixture.mark(14, "Mac 甲")
+        let blank = fixture.mark(21, "")
+        let third = fixture.mark(32, "Mac 乙")
+        let a = fixture.bookmarkID(first), b = fixture.bookmarkID(blank), c = fixture.bookmarkID(third)
+        for (mark, name) in [(first, "Phone 甲"), (blank, "日記"), (third, "مساء")] {
+            fixture.store.saveMark(mark, for: fixture.book.id)
+            try await fixture.server.insertBookmark(fixture.bookmarkID(mark), at: fixture.anchor(mark), label: name)
+        }
+        await model.synchronize()
+        let sent = await fixture.server.bookmarkPushes
+        let remote = await fixture.server.bookmarks
+        try check("Mac does not overwrite new mobile names on a previously synced book",
+                  sent.isEmpty && remote[a]?.label == "Phone 甲" && remote[b]?.label == "日記" && remote[c]?.label == "مساء"
+                    && fixture.localLabel(first) == first.note && fixture.localLabel(third) == third.note
+                    && fixture.localLabel(blank) == "日記" && model.message == .attention
+                    && Set(model.bookmarkReviews.map(\.id)) == [a, c])
+
+        let restored = fixture.model()
+        await restored.prepare()
+        let local = try fixture.review(a, in: restored)
+        await restored.resolveBookmark(local, keepCloud: false)
+        let cloud = try fixture.review(c, in: restored)
+        await restored.resolveBookmark(cloud, keepCloud: true)
+        await restored.synchronize()
+        let pushes = await fixture.server.bookmarkPushes
+        let final = await fixture.server.bookmarks
+        try check("Mac resumes both choices after reopening and sends only the selected local name once",
+                  restored.message == .complete && restored.bookmarkReviews.isEmpty && pushes.map(\.id) == [a]
+                    && final[a]?.label == first.note && final[b]?.label == "日記" && final[c]?.label == "مساء"
+                    && fixture.localLabel(first) == first.note && fixture.localLabel(blank) == "日記"
+                    && fixture.localLabel(third) == "مساء" && fixture.store.marks(for: fixture.book.id).count == 3)
     }
 
     private static func retryBookmarkAfterBookRestore(in directory: URL) async throws {
