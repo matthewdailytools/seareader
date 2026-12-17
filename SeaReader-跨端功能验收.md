@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 同步服务验证同章长引文书签独立性
+
+在 iOS 18.1 iPhone 16 Pro 模拟器给 `cloud-vertical.epub` 两段正文分别加书签。两段的前 239 个 UTF-16 单元相同，第 240 个分别是甲、乙。修复前 `testLocalVerticalBookmarksWithIdenticalPrefixesSyncIndependently` 观察到客户端只上传了一条，预期两条。
+
+独立检验网站导入和服务端存储。新增 `website/test/sync.test.mjs` 用例以同一本 EPUB 的 SHA-256 和两条原始引文模拟 Windows v1 位置，两者都携带旧偏移 1。官网导入预览得到两条、跳过零条。临时 Worker 和本地 D1 接受两条写入，第二台设备取回的每条引文与原文逐字匹配。第二条 ID 为 `a5c1210ebf29fc3062ca7e3cf64d2c71`。删除第一条后，第一台设备只收到对应 ID 的删除增量，第二条实体不变。
+
+`scripts/with-scratch.sh node website/workflow.mjs check` 通过 33／33，无跳过。HTTP 检查和部署预检通过。仅使用本地测试会话，未执行部署。
+
 ## 2026-12-17 Android 发布包双设备云端回归与归档校验
 
 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk release/android/703e43d88932-bfe8ce8d78ec/SeaReader-Android-unsigned.apk` 退出 0，Pixel 6（API 35）与 Pixel Tablet（API 34）各 15 条 PASS、仪器码均为 −1。两端使用相同的未签名 APK 制作临时签名副本。平板同样在第 1 章偏移 870 恢复进度与书签，书签 ID 与手机和 Apple 两种尺寸一致，改名、删除、移回旧偏移及再次同步零收发均通过。

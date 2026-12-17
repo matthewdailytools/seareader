@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { handleOriginal } from "../worker/originals.mjs";
+import { previewReadingData } from "../src/account-client.mjs";
 
 const { Miniflare, convertV4MiniflareOptions } = createRequire(resolve("package.json"))("miniflare");
 const origin = "https://seareader.test";
@@ -144,6 +145,39 @@ test("devices share a snapshot and ordered deltas without sharing data across ac
   assert.equal(separateBook.status, "applied");
   assert.equal((await other.snapshot()).books[0].title, "Same file, other library");
   assert.equal((await laptop.snapshot()).books[0].title, "Harbor Notes");
+});
+
+test("vertical EPUB bookmarks with 239 shared UTF-16 units stay distinct through import, sync and deletion", async (t) => {
+  const { laptop, tablet } = await fixture(t);
+  // Match cloud-vertical.epub from native/tests/FormatFeed/mobile_fixtures.py.
+  const hash = "7b3919da88b720cb4cc8f86ee7eaf61379b7bec10251cdbba27c1c2a19f586c7";
+  const prefix = "海港潮汐月".repeat(19) + "🐋" + "港灣한글日本語العربيةHarbor".repeat(8).slice(0, 142);
+  assert.equal(prefix.length, 239);
+  const quotes = [prefix + "甲", prefix + "乙"];
+  const preview = previewReadingData({
+    schema: "seareader.windows.reading-data", version: 1,
+    books: [{ id: hash, format: "epub", title: "Cloud Vertical" }],
+    nativeEpubPositions: [], readingPositions: [], annotations: [],
+    bookmarks: quotes.map((context) => ({
+      bookId: hash, position: "native-epub:" + JSON.stringify({ chapter: 0, offset: 1, context }),
+    })),
+  });
+  assert.equal(preview.skipped, 0);
+  assert.equal(preview.records, 2);
+  const [entry] = preview.books;
+  const marks = [...entry.bookmarks].map(([key, value], index) =>
+    operation("bookmark.upsert", sha256(JSON.stringify([entry.id, key])).slice(0, 32), "vertical-" + index, 0, value));
+  assert.equal(marks[1].id, "a5c1210ebf29fc3062ca7e3cf64d2c71");
+  const receipts = await laptop.push(operation("book.upsert", entry.id, "add-vertical", 0, entry.book), ...marks);
+  assert.deepEqual(receipts.map(({ status }) => status), ["applied", "applied", "applied"]);
+  const received = await tablet.snapshot();
+  assert.equal(received.bookmarks.length, 2);
+  for (const [index, mark] of marks.entries()) {
+    assert.equal(received.bookmarks.find(({ id }) => id === mark.id).anchor.context, quotes[index]);
+  }
+  await tablet.push(operation("bookmark.delete", marks[0].id, "remove-first", 1));
+  assert.deepEqual((await laptop.pull(received.cursor)).changes, [{ kind: "bookmark", id: marks[0].id, entity: null }]);
+  assert.deepEqual((await laptop.snapshot()).bookmarks, [receipts[2].entity]);
 });
 
 test("a larger library syncs through bounded uploads and more than one delta page", async (t) => {
