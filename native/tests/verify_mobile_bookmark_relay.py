@@ -88,7 +88,7 @@ def clients(work, cert, apk):
             for line in lines[-16:]:
                 print(line, flush=True)
             result.check_returncode()
-            for marker in ("APPLE_RELAY_PASS", "APPLE_REVERSE_RELAY_PASS"):
+            for marker in ("APPLE_RELAY_PASS", "APPLE_REVERSE_RELAY_PASS", "APPLE_RELAY_BIG5_PASS"):
                 if not any(marker in line for line in lines):
                     raise RuntimeError(f"Missing iOS result {marker}")
             if peer.wait() != 0:

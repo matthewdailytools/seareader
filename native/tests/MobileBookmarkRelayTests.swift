@@ -99,6 +99,68 @@ final class MobileBookmarkRelayTests: XCTestCase {
         XCTAssertEqual(MobileLibrary(directory: library.directory).books.first?.marks, [note])
         print("APPLE_REVERSE_RELAY_PASS")
         print("APPLE_RELAY_PASS")
+
+        // No bookmark on the second book until Android has consumed the deletion above.
+        try await exchangeOriginal(library, sync: sync, client: client, account: identity)
+    }
+
+    private func exchangeOriginal(_ library: MobileLibrary, sync: MobileCloudSync,
+                                  client: SeaReaderCloudClient, account: SeaReaderCloudIdentity) async throws {
+        let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "cloud-big5", withExtension: "txt",
+                                                          subdirectory: "Fixtures"))
+        let legacy = try await library.importFile(file)
+        let id = try XCTUnwrap(legacy.cloudID)
+        let bytes = try Data(contentsOf: file)
+        let document = try DocumentLoader.load(url: library.url(for: legacy))
+        let source = try XCTUnwrap(document.chapters.first?.text) as NSString
+        XCTAssertEqual(source.substring(with: NSRange(location: 6, length: 2)), "海港")
+        XCTAssertEqual(source.substring(with: NSRange(location: 72, length: 2)), "燈塔")
+        XCTAssertEqual(MobileCloudReading.anchor(ReadingPosition(offset: 6), document: document),
+                       .txt(offset: 6, encoding: "big5"))
+        library.update(legacy.id) {
+            $0.opened = Date()
+            $0.sourcePosition = ReadingPosition(offset: 6)
+            $0.location = 0
+        }
+        await sync.synchronize()
+        XCTAssertEqual(sync.message, .complete)
+        let published = try XCTUnwrap(sync.shelf.first { $0.id == id })
+        XCTAssertFalse(published.hasOriginal)
+        await sync.upload(published, accountID: account.accountId)
+        XCTAssertEqual(sync.message, .originalUploaded)
+        print("APPLE_RELAY_BIG5_UPLOADED")
+        let expected = SeaReaderCloudAnchor.txt(offset: 72, encoding: "big5")
+        let deadline = ContinuousClock.now + .seconds(120)
+        while true {
+            let state = try await client.snapshot()
+            if let mark = state.bookmarks.first(where: { $0.bookId == id }) {
+                XCTAssertEqual(state.bookmarks.count, 1)
+                XCTAssertEqual(mark.anchor, expected)
+                XCTAssertEqual(mark.label, "燈塔 · 항구 · الميناء")
+                XCTAssertEqual(state.progress.first { $0.bookId == id }?.anchor, expected)
+                break
+            }
+            guard ContinuousClock.now < deadline else { throw RelayTimeout.waitingForPeer }
+            try await Task.sleep(for: .seconds(1))
+        }
+        await sync.synchronize()
+        XCTAssertEqual(sync.message, .complete)
+        let current = try XCTUnwrap(sync.shelf.first { $0.id == id })
+        XCTAssertTrue(current.hasOriginal)
+        await sync.removeOriginal(current, confirmedBy: account)
+        XCTAssertEqual(sync.message, .originalRemoved)
+        let reopened = MobileLibrary(directory: library.directory)
+        let restored = try XCTUnwrap(reopened.books.first { $0.id == legacy.id })
+        XCTAssertEqual(try Data(contentsOf: reopened.url(for: restored)), bytes)
+        XCTAssertEqual(restored.sourcePosition, ReadingPosition(offset: 72))
+        XCTAssertEqual(restored.marks?.count, 1)
+        let mark = try XCTUnwrap(restored.marks?.first)
+        XCTAssertEqual(mark.chapter, 0)
+        XCTAssertEqual(mark.offset, 72)
+        XCTAssertTrue(mark.isBookmarked)
+        XCTAssertEqual(mark.cloudLabel, "燈塔 · 항구 · الميناء")
+        XCTAssertFalse(mark.hasSeparateNote)
+        print("APPLE_RELAY_BIG5_PASS")
     }
 
     private enum RelayTimeout: Error { case waitingForPeer }

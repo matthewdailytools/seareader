@@ -104,12 +104,59 @@ internal fun verifyBookmarkRelay(context: Context, config: JSONObject): String {
             exchange(0)
             check(!mark().bookmarked && mark().bookmarkLabel.isEmpty())
             exchange(0)
+            exchangeBig5Original(library, sync, session)
         }
-        return "PASS: Android received the iOS deletion and kept the independent note\n" +
+        return "PASS: Android downloaded the Big5 original, sent progress and retained its local copy\n" +
+            "PASS: Android received the iOS deletion and kept the independent note\n" +
             "PASS: Android reviewed its offline edit before updating the replacement iOS bookmark"
     } finally {
         sessions.clear(session)
         scratch.deleteDatabase(name)
         directory.deleteRecursively()
     }
+}
+
+private fun exchangeBig5Original(library: Library, sync: CloudLibrarySync, session: CloudSession) {
+    val text = "臺灣舊書館，海港與燈塔。繁體中文閱讀記錄。".repeat(5)
+    val bytes = text.toByteArray(charset("Big5"))
+    val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    val id = "txt:$hash"
+    fun waitForOriginal(available: Boolean): CloudShelfBook {
+        val deadline = SystemClock.elapsedRealtime() + 120_000
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val row = sync.shelf(session).singleOrNull { it.book.id == id }
+            if (row != null && row.book.original == available) return row
+            SystemClock.sleep(1000)
+        }
+        error("Timed out waiting for Big5 original availability=$available")
+    }
+    val published = waitForOriginal(true)
+    check(published.position == CloudReadingAnchor.Txt(6, "big5") && published.bookmarks.isEmpty()) { published }
+    val downloaded = sync.download(session, published.book)
+    check(downloaded.id == hash && library.file(downloaded).readBytes().contentEquals(bytes))
+    NativeDocument.open(library.file(downloaded), downloaded).use { doc ->
+        check(doc.text(0) == text)
+        check(CloudReadingAnchor.from(doc, 0, 6) == published.position)
+    }
+    fun exchange(count: Int) {
+        val report = sync.synchronize(session)
+        check(report.sent == count && report.rejected == 0 && report.pending == 0 &&
+            report.conflicts.isEmpty() && report.bookmarkReviews.isEmpty()) { report }
+    }
+    exchange(0)
+    check(sync.localShelfBook(session, id).sourceOffset == 6)
+    val label = "燈塔 · 항구 · الميناء"
+    library.setPosition(hash, 0, 72, reopened = true)
+    library.saveMark(hash, 0, "Private Big5 note", 72)
+    check(library.renameBookmark(hash, library.marks(hash).single(), label))
+    exchange(2)
+    val removed = waitForOriginal(false)
+    check(removed.position == CloudReadingAnchor.Txt(72, "big5"))
+    check(removed.bookmarks.single().let { it.anchor == removed.position && it.label == label })
+    exchange(0)
+    val local = sync.localShelfBook(session, id)
+    check(local.sourceOffset == 72 && library.file(local).readBytes().contentEquals(bytes))
+    check(library.marks(hash).single().let {
+        it.bookmarked && it.sourceOffset == 72 && it.bookmarkLabel == label && it.note == "Private Big5 note"
+    })
 }

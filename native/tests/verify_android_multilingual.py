@@ -2762,6 +2762,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                         raise RuntimeError("Missing Android relay result")
                     if "PASS: Android reviewed its offline edit before updating the replacement iOS bookmark" not in output:
                         raise RuntimeError("Missing Android reverse relay result")
+                    if "PASS: Android downloaded the Big5 original, sent progress and retained its local copy" not in output:
+                        raise RuntimeError("Missing Android Big5 original relay result")
                 finally:
                     subprocess.run([*adb, "reverse", "--remove", port], timeout=10, check=False)
                 return

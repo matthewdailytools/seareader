@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iPhone 与 Android 接力同步 Big5 原书、位置和多语言书签
+
+运行 `python3 -B native/tests/verify_mobile_bookmark_relay.py --apk release/android/964e3e687f53-39c40a9ad1f7/SeaReader-Android-unsigned.apk`，退出 0。iPhone 16 Pro（iOS 18.1 XCTest）与 Pixel 6（API 35，临时签名 Release APK）通过本地 HTTPS Worker、临时 D1 和 R2 交换实际数据。模拟 WorkOS 身份，经原生授权和兑换流程签发同一账号的两个不同设备会话。未连接生产服务。
+
+1. 原有 UTF-8 两轮删除重建、同位置离线改名冲突确认、私人笔记隔离全部通过。
+2. iPhone 自动识别 `cloud-big5.txt`，同步「海港」偏移 6，核对未上传状态，再上传私有原书。Android 从云端书架下载，逐字节和逐字符核对 105 字正文，自动识别 Big5。首次接收位置为 6，无回写。
+3. Android 移到第四处「燈塔」偏移 72，发送进度及书签「燈塔 · 항구 · الميناء」，共 2 条写入。iPhone 直接核对云端快照，再从原生同步引擎接收，移除云端原书并重开本机书库，确认进度、书签位置及名称一致，没有 Android 私人笔记。
+4. Android 再读云端书架，原书已移除，位置和书签仍在。再次同步 0 写入，原件字节未变，私人笔记、名称、进度均保留。两端专用通过标记和 `MOBILE_BOOKMARK_RELAY_PASS` 均已输出。
+
 ## 2026-12-17 Android 云书架返回修复后两种屏幕多语言实测
 
 <a id="android-964e-multilingual"></a>
