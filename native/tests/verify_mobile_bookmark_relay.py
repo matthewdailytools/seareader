@@ -14,7 +14,7 @@ import ssl
 import subprocess
 import sys
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import verify_apple_multilingual as apple
 
@@ -52,12 +52,35 @@ def issue_session(origin, cert, device):
     flow = json.loads(body)
     redeem = {"flowId": flow["flowId"], "codeVerifier": verifier}
     call("/api/v1/auth/native/redeem", 202, redeem)
-    browser, _ = call(flow["browserUrl"].removeprefix(origin), 302)
-    authorize = urlsplit(browser["Location"])
-    if authorize.hostname != "api.workos.com":
-        raise RuntimeError("Unexpected test authorization host")
-    callback, _ = call("/__fixture/authorize?" + authorize.query, 302)
-    result, _ = call(callback["Location"].removeprefix(origin), 303, cookie=browser["Set-Cookie"].split(";")[0])
+
+    def open_page():
+        browser, _ = call(flow["browserUrl"].removeprefix(origin), 302)
+        authorize = urlsplit(browser["Location"])
+        if authorize.hostname != "api.workos.com":
+            raise RuntimeError("Unexpected test authorization host")
+        return authorize.query, browser["Set-Cookie"].split(";")[0]
+
+    def interrupt(attempt, expected):
+        query, cookie = attempt
+        state, = parse_qs(query)["state"]
+        params = urlencode({"state": state, "code": "synthetic-unavailable"})
+        result, _ = call("/auth/callback?" + params, 303, cookie=cookie)
+        if result["Location"] != "/auth/native/result?locale=en&status=" + expected:
+            raise RuntimeError("Unexpected interrupted handoff status")
+        _, page = call(result["Location"], 200)
+        if (b"Reopen sign-in page" in page) != (expected == "retry"):
+            raise RuntimeError("Incorrect sign-in recovery instructions")
+        call("/api/v1/auth/native/redeem", 202, redeem)
+
+    # Keep the same app verifier. A late callback from an old tab cannot end the new attempt.
+    first = open_page()
+    interrupt(first, "retry")
+    second = open_page()
+    interrupt(first, "failed")
+    interrupt(second, "retry")
+    query, cookie = open_page()
+    callback, _ = call("/__fixture/authorize?" + query, 302)
+    result, _ = call(callback["Location"].removeprefix(origin), 303, cookie=cookie)
     if result["Location"] != "/auth/native/result?locale=en&status=success":
         raise RuntimeError("Test provider did not finish authorization")
     call(result["Location"], 200)
@@ -66,6 +89,8 @@ def issue_session(origin, cert, device):
     token = re.fullmatch(r"__Host-seareader=([0-9a-f]{64})", headers["Set-Cookie"].split(";")[0])
     if not token:
         raise RuntimeError("Missing device session")
+    call("/api/v1/auth/native/redeem", 410, redeem)
+    print(f"MOBILE_RELAY_REOPEN_PASS {device}", flush=True)
     return dict(port=urlsplit(origin).port, token=token[1], email=session["account"]["email"],
                 accountId=session["account"]["id"], deviceId=session["device"]["id"])
 

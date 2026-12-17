@@ -104,6 +104,8 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 接力脚本还会在 Android 下载的 Big5 TXT 和 iPhone 下载的竖排 EPUB 上各改动一个字节。先用完整副本确认同步正常，再检查损坏状态、未上传的进度和书签。普通同步应保留损坏副本并报告异常，只有确认下载后才恢复原书。iPhone 另检查错误账号的确认无效。恢复前后检查原书字节、本机编辑、云端状态和后续跨设备同步。测试只写入临时书库。
 
+同步前，脚本在两个设备的模拟授权流程中分别中断交换、重开网页，再送达旧网页的回调。只允许当前尝试提示重开，原请求应仍能等待授权。最后一次授权成功后只可兑换一次。看到两条 `MOBILE_RELAY_REOPEN_PASS` 表示这一步通过，随后将会话交给原生客户端。此步骤不操作 Safari 或 Chrome 界面。
+
 看到 `MOBILE_BOOKMARK_RELAY_PASS` 且退出码为 0 表示通过。证书、测试会话、书库、两台模拟器与编译输出随本轮回收。不会读取官网密钥或操作线上账号。
 
 复验阅读位置冲突时，Apple 运行 `python3 -B native/tests/verify_apple_workos.py --progress-review`。另用 `python3 -B native/tests/verify_apple_workos.py --bookmark-review` 在 iPhone SE 和 iPad 上核对同名书签、取消、重启以及本机和云端两种删除。Android 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only` 覆盖位置与书签。上述用例使用隔离会话和模拟同步服务。真实 WorkOS 注册登录及回调配置见[官网联调说明](website/README.md#本地-workos-登录)。
