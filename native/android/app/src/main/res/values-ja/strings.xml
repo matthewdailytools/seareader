@@ -194,6 +194,9 @@
     <string name="book_search_failed">書籍内を検索できません</string>
     <string name="pdf_search_failed">PDF のテキストを検索できません</string>
     <string name="import_incomplete">読み込めなかったファイルがあります</string>
+    <string name="no_file_received">ファイルを受け取れませんでした</string>
+    <string name="share_book_file_hint">他のアプリから本をファイルとして共有するか、この端末でファイルを選んでください。</string>
+    <string name="unsupported_shared_files">一部の添付ファイルを読み込めませんでした。この端末で該当する本のファイルを選んでください。</string>
     <string name="import_book_ready">「%1$s」をライブラリで読めます。</string>
     <plurals name="import_books_ready">
         <item quantity="other">%d 冊をライブラリで読めます。</item>

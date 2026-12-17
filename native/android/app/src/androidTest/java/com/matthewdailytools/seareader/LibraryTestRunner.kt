@@ -348,7 +348,7 @@ class LibraryTestRunner : Instrumentation() {
                     ).joinToString("\n")
                     "pdf-find-step" -> verifyPdfAdjacentFind()
                     "epub-printed-find" -> verifyEpubPrintedFind()
-                    "mixed-files-import", "import-visibility" -> {
+                    "mixed-files-import", "mixed-files-share", "import-visibility" -> {
                         val expected = checkNotNull(mixedImportSha256).split(",").sorted()
                         val count = if (multilingual == "import-visibility") 12 else 3
                         check(expected.size == count && expected.distinct().size == count)
@@ -358,6 +358,10 @@ class LibraryTestRunner : Instrumentation() {
                                     .joinToString("") { "%02x".format(it) }
                             }.sorted()
                             check(actual == expected) { "Unexpected library originals: $actual" }
+                            if (multilingual == "mixed-files-share" && Build.VERSION.SDK_INT >= 29) {
+                                verifyPartialAttachmentShare(library)
+                                check(library.books().map { it.id }.sorted() == expected)
+                            }
                         }
                         "PASS: Files imports retained $count unique originals with matching hashes"
                     }
@@ -4142,6 +4146,52 @@ class LibraryTestRunner : Instrumentation() {
             if (savedNight in listOf("auto", "no", "yes", "custom")) night(savedNight)
         }
         return "PASS: continuous accessibility and paper through live theme changes"
+    }
+
+    @androidx.annotation.RequiresApi(29)
+    private fun verifyPartialAttachmentShare(library: Library) {
+        val name = "Shared-" + UUID.randomUUID()
+        val bytes = "Shared text $name".toByteArray()
+        val id = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        check(library.books().none { it.id == id })
+        val resolver = targetContext.contentResolver
+        val uri = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.txt")
+            put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }))
+        try {
+            checkNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            val link = android.net.Uri.parse("https://example.invalid/ignored.txt")
+            val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).apply {
+                action = Intent.ACTION_SEND_MULTIPLE
+                type = "text/plain"
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(uri, link))
+                clipData = ClipData.newUri(resolver, "Files", uri).apply {
+                    addItem(ClipData.Item(link))
+                    addItem(ClipData.Item("Caption only"))
+                }
+            })
+            try {
+                val warning = activity.getString(R.string.unsupported_shared_files)
+                val summary = activity.getString(R.string.import_book_ready, name)
+                waitForAccessibilityNode(warning) { it.text?.toString() == "$summary\n\n$warning" }
+                val book = library.books().single { it.id == id }
+                check(library.file(book).readBytes().contentEquals(bytes))
+                println("PASS: duplicate attachment, caption and unsupported link produced one book and one warning")
+            } finally {
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+            }
+        } finally {
+            resolver.delete(uri, null, null)
+            library.books().singleOrNull { it.id == id }?.let {
+                library.writableDatabase.delete("books", "id = ?", arrayOf(id))
+                library.file(it).delete()
+            }
+        }
     }
 
     @androidx.annotation.RequiresApi(29)

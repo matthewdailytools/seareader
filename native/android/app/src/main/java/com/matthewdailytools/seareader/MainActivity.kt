@@ -3957,20 +3957,34 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         val urls = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
-            Intent.ACTION_SEND -> listOfNotNull(intent.extras?.get(Intent.EXTRA_STREAM) as? Uri)
-            Intent.ACTION_SEND_MULTIPLE -> (intent.extras?.get(Intent.EXTRA_STREAM) as? ArrayList<*>)
-                .orEmpty().filterIsInstance<Uri>()
+            Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> when (val stream = intent.extras?.get(Intent.EXTRA_STREAM)) {
+                is Uri -> listOf(stream)
+                is ArrayList<*> -> stream.filterIsInstance<Uri>()
+                else -> emptyList()
+            }
             else -> return
         }
         val clip = intent.clipData
         val shared = if (intent.action != Intent.ACTION_VIEW && clip != null) {
             (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
         } else emptyList()
-        importUris((urls + shared).distinct().filter { it.scheme == "content" }, openAfterImport = intent.action == Intent.ACTION_VIEW)
+        // A text/plain share may contain only a caption or a link. Never resolve it as a file.
+        val (files, unsupported) = (urls + shared).distinct().partition { it.scheme == "content" }
+        if (files.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.no_file_received)
+                .setMessage(R.string.share_book_file_hint)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.import_files) { _, _ -> pickFiles() }
+                .show()
+            return
+        }
+        importUris(files, openAfterImport = intent.action == Intent.ACTION_VIEW,
+                   skippedAttachments = unsupported.isNotEmpty())
     }
 
     private fun importUris(urls: List<Uri>, openAfterImport: Boolean = false,
-                           dropPermissions: DragAndDropPermissions? = null) {
+                           dropPermissions: DragAndDropPermissions? = null, skippedAttachments: Boolean = false) {
         if (urls.isEmpty() || isDestroyed || isFinishing) {
             dropPermissions?.release()
             return
@@ -3978,6 +3992,7 @@ class MainActivity : Activity() {
         val origin = tab
         worker.execute {
             val errors = mutableListOf<String>()
+            if (skippedAttachments) errors.add(getString(R.string.unsupported_shared_files))
             val importedIds = mutableSetOf<String>()
             var imported: Book? = null
             try {

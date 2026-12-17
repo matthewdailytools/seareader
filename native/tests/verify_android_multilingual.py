@@ -887,7 +887,20 @@ def verify_mixed_files_import(adb, work, *, share=False):
         ui.exact("No matching books", "没有匹配的书籍")
         ui.exact("Format · TXT", "格式 · TXT")
 
-    if not share:
+    def expect_missing_attachment(action, *extras):
+        ui.shell("am", "start", "-W", "-a", f"android.intent.action.{action}", "-t", "text/plain",
+                 "-n", f"{APP}/.MainActivity", *extras)
+        ui.exact("No file received", "没有收到文件")
+        ui.exact("Share a book as a file or choose one on this device.",
+                 "请从其他应用分享书籍文件，或在本机选择文件。")
+
+    if share:
+        expect_missing_attachment("SEND", "--es", "android.intent.extra.TEXT", "OnlyTextNotABook")
+        ui.button("Cancel", "取消")
+        ui.exact("Library", "书库")
+        ui.shell("am", "force-stop", APP)
+        print("Text-only share offered a file picker and could be cancelled", flush=True)
+    else:
         ui.launch()
     saved_folio = None
     summaries = []
@@ -972,6 +985,14 @@ def verify_mixed_files_import(adb, work, *, share=False):
         if reopened != saved_folio:
             raise RuntimeError(f"Repeated system sharing changed the saved folio: {saved_folio} → {reopened}")
         print(f"Repeated system sharing retained Big5 folio {reopened} after a cold launch", flush=True)
+        expect_missing_attachment("SEND_MULTIPLE")
+        ui.button("Import Files", "导入文件")
+        ui.wait_for(lambda node: "documentsui" in node.get("package", ""))
+        ui.shell("input", "keyevent", "KEYCODE_BACK")
+        _, returned = big5_folio("繁體中文舊編碼終點。")
+        if returned != saved_folio:
+            raise RuntimeError(f"Cancelling the share fallback moved the reader: {saved_folio} → {returned}")
+        print(f"Empty batch opened DocumentsUI and returned to Big5 folio {returned}", flush=True)
 
     if not all(message.startswith(("3 books are in your library.", "3 本书已在书库中。")) for message in summaries):
         raise RuntimeError(f"Expected three unique books in both partial success reports: {summaries}")
@@ -979,7 +1000,7 @@ def verify_mixed_files_import(adb, work, *, share=False):
                         for name, path in files.items() if name != "truncated.epub"})
     if len(checksums) != 3:
         raise RuntimeError("Mixed import expected three distinct valid book originals")
-    instrument(adb, "-e", "multilingual_reader_mode", "mixed-files-import",
+    instrument(adb, "-e", "multilingual_reader_mode", "mixed-files-share" if share else "mixed-files-import",
                "-e", "mixed_import_sha256", ",".join(checksums))
 
 

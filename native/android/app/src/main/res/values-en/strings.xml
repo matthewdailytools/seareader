@@ -194,6 +194,9 @@
     <string name="book_search_failed">Could not search the book</string>
     <string name="pdf_search_failed">Could Not Search PDF Text</string>
     <string name="import_incomplete">Some Files Could Not Be Imported</string>
+    <string name="no_file_received">No file received</string>
+    <string name="share_book_file_hint">Share a book as a file or choose one on this device.</string>
+    <string name="unsupported_shared_files">Some attachments could not be imported. Choose the book files on this device.</string>
     <string name="import_book_ready">“%1$s” is in your library.</string>
     <plurals name="import_books_ready">
         <item quantity="one">%d book is in your library.</item>
