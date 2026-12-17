@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 SYS-02 Android 原书修复版 16 KB 分包覆盖安装
+
+在 Android 15 ARM64 Pixel 6 模拟器上实测页大小 16,384 字节，运行 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/2c74b935f90c-8813438ad355/SeaReader-Android-unsigned.aab --upgrade-from release/android/1b538809aefc-283fbfdc2599/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations`，另以 `--bundletool` 指向临时工作目录内的 1.17.2 工具。旧 APK 与当前 AAB 的 SHA-256 均与发布记录一致。模拟器限制增量安装，ADB 改用流式安装成功。核对基础包、arm64-v8a 和 xxhdpi 三个已安装分包与生成文件的哈希。
+
+同一临时证书覆盖安装，隔离 Keystore 会话已恢复，原有彩色高亮及无底色选区笔记通过旧版写入和新版复核。三本均逐本核对末句，Big5 繁中 TXT 15／15、日文竖排 EPUB 14／14、阿拉伯文 TXT 18／18，前后页数一致。分别从首屏书签与笔记跳回第 1 页。期间系统偶发空界面树，后续读取和断言通过，退出 0。未使用商店签名或真实登录。
+
 ## 2026-12-17 云端原书修复后移动端候选包复验
 
 本地无签名包对应 iOS `7d2dd084` 和 Android `f4b8c1a7`。iOS 首次构建在下载后定位调整时中止，重新执行 `bash native/ios/build-ios.sh` 成功。IPA 和 APP ZIP 内 20 个文件逐项一致。Android 当前包与回滚包均通过 SHA-256 复核，当前 APK 和 AAB 解压检查通过，APK 通过 16 KB 对齐检查，最低 API 26、目标 API 35。两套设备样书包的 12 和 17 条校验值均匹配。
