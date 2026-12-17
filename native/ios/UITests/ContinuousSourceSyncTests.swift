@@ -75,8 +75,16 @@ extension MultilingualReadingTests {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.70))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.39))
             from.press(forDuration: 0.10, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.45)
-            waitFor("The \(format) gesture did not scroll within the current block") { line.frame.minY < start.minY - 90 }
+            waitFor("The \(format) gesture did not scroll within the current block") {
+                let y = line.frame.minY
+                print("APPLE_MULTILINGUAL_DRAG \(format) y=\(start.minY)->\(y)")
+                return y < start.minY - 90
+            }
             let after = line.frame
+            // A slow drag released at rest must not snap to the top or center of a tall block.
+            let travel = start.minY - after.minY
+            let drag = from.screenPoint.y - to.screenPoint.y
+            XCTAssertEqual(travel, drag, accuracy: max(55, drag * 0.25), "\(format) dragged \(drag), line moved \(travel)")
             close()
             let updated = try book(format)
             let saved = try source(updated)

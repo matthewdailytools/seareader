@@ -4859,7 +4859,11 @@ struct MobileReader: View {
                         }
                     }.scrollTargetLayout()
                 }
-                .scrollPosition($continuousPosition, anchor: .top)
+                // A visible row ID is not a request to align a tall text block again.
+                // The reader already tracks user movement through row geometry and phase.
+                .scrollPosition(widthDependent ? $continuousPosition : Binding(
+                    get: { continuousPosition }, set: { _ in }
+                ), anchor: .top)
                 .onScrollGeometryChange(for: ContinuousOffsetMeasurement.self) {
                     ContinuousOffsetMeasurement(offset: $0.contentOffset.y + $0.contentInsets.top,
                                                 isSuspended: !canObserveReaderViewport)

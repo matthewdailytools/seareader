@@ -4,6 +4,21 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iPadOS 26.4 手动滚动时保留段内位置
+
+在 iPad Pro 11 英寸 M4 从同步位置打开 TXT 后，向上慢拖约 375 点，T000245 却从 y=81 移到 2098。单独重跑再次失败。临时副本记录显示，手势开始后滚动位置又指向了整个正文块。仅移除顶部对齐会让 TXT 移动 2100 点、EPUB 移动约 1770 点，原先只要求向上移动超过 90 点的测试没有发现这一点，未采用该方案。
+
+可重排正文保留应用发出的定位指令，手动滚动按可见正文与滚动阶段记录，避免将系统回报的可见块 ID 当作新的整块对齐请求。固定版与漫画保持原有双向绑定。保留原先的方向、行内偏移、可见行和冷启动检查，另要求慢拖并停稳后实际移动距离与手势相符，允许误差取 55 点与拖动距离 25% 中较大者。
+
+运行 `python3 -B native/tests/verify_apple_multilingual.py --device both --continuous-source-sync-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。表中单位为 UTF-16 偏移。每次先验证未滚动时保留原始行内位置，再滚动、退出、删除本机页码及视口数据、冷启动，核对显示行及最终存盘值。使用 Release 模拟器与隔离书库，直接提供同步原文位置。
+
+| 模拟器 | TXT 接收 → 续读 | EPUB 接收 → 续读 | 结果 |
+| --- | --- | --- | --- |
+| iPhone 16 Pro，18.1、26.4 | 1963 → 2024 | 563 → 624 | 两个版本均通过 |
+| iPad Pro 11 英寸 M4，18.1、26.4 | 1963 → 2048 | 563 → 648 | 两个版本均通过，26.4 另单独复验通过 |
+
+同一修复用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --chapter-reading-order-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 在 iPadOS 26.4 复验三章 EPUB。双页 9 页共 5 屏，核对 208 个标记。连续滚动向前再向后跨过只有一行的中间章，前后章界共 4 次同时可见相邻正文，返回第一页。
+
 ## 2026-12-17 Android 发布候选的连续阅读位置与书签复验
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --continuous-source-sync-only --apk release/android/964e3e687f53-39c40a9ad1f7/SeaReader-Android-unsigned.apk` 在隔离模拟器上复验。第一次手机在 EPUB 书库页等待宿主窗口焦点超时，下一轮手机通过，平板的 TXT 可见行对应 2016，库中仍是 1720。首轮未捕获哪个窗口持有焦点，后两次手机没有复现。现于失败并关闭活动前记录窗口焦点、附着和销毁状态。
