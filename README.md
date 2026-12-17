@@ -102,6 +102,8 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 在 macOS 上运行 `python3 -B native/tests/verify_mobile_bookmark_relay.py --apk <本地未签名 Release APK 路径>`，用 iPhone 16 Pro iOS 18.1 和 Pixel 6 API 35 模拟器接力同步 UTF-8、Big5 两份 TXT、日文竖排 EPUB 和带重复页码的 PDF。需要两套模拟器运行时、Node.js、npm 和支持 `req -addext` 的 OpenSSL。脚本沿用 Windows 同步验收的本地 HTTPS Worker 和模拟 WorkOS 授权，在临时 D1 上兑换同一账号的两个设备会话。两端分别运行原生同步代码。第一轮由 Android 删除并重加书签，iPhone 一次同步接回新名称。第二轮由 iPhone 删除并重加，Android 在原书签上离线改名。核对确认前云端名称不变，确认后 iPhone 收到本机选择。两轮都检查各自的私人笔记。随后 iPhone 向临时 R2 上传 Big5 原书，Android 下载并接收原文位置，再回传新位置和多语言书签。iPhone 移除云端原书后，两端核对本地原件与书签，Android 另查私人笔记。接着由 Android 上传竖排 EPUB 和两条仅末字不同的书签，iPhone 下载后从「乙」移到「甲」并改名，Android 接收后移除云端原书。检查两条书签、进度和两端本地原件。最后 iPhone 上传原书页码都为「1」的两页 PDF，Android 改名后再跨页、删除其中一条书签。检查实际页序、进度百分比、同页缩放、私人笔记和移除云端文件后的本机副本。
 
+接力脚本还会在 Android 下载的 Big5 TXT 和 iPhone 下载的竖排 EPUB 上各改动一个字节。先用完整副本确认同步正常，再检查损坏状态、未上传的进度和书签。普通同步应保留损坏副本并报告异常，只有确认下载后才恢复原书。iPhone 另检查错误账号的确认无效。恢复前后检查原书字节、本机编辑、云端状态和后续跨设备同步。测试只写入临时书库。
+
 看到 `MOBILE_BOOKMARK_RELAY_PASS` 且退出码为 0 表示通过。证书、测试会话、书库、两台模拟器与编译输出随本轮回收。不会读取官网密钥或操作线上账号。
 
 复验阅读位置冲突时，Apple 运行 `python3 -B native/tests/verify_apple_workos.py --progress-review`。另用 `python3 -B native/tests/verify_apple_workos.py --bookmark-review` 在 iPhone SE 和 iPad 上核对同名书签、取消、重启以及本机和云端两种删除。Android 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only` 覆盖位置与书签。上述用例使用隔离会话和模拟同步服务。真实 WorkOS 注册登录及回调配置见[官网联调说明](website/README.md#本地-workos-登录)。

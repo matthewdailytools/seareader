@@ -209,6 +209,10 @@ final class MobileBookmarkRelayTests: XCTestCase {
         let file = library.url(for: book)
         let bytes = try Data(contentsOf: fixtures.appendingPathComponent("cloud-vertical.epub"))
         XCTAssertEqual(try Data(contentsOf: file), bytes)
+        await sync.synchronize()
+        XCTAssertEqual(sync.message, .complete)
+        XCTAssertFalse(sync.damagedOriginal(book, for: remote))
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
         let document = try DocumentLoader.load(url: file)
         let chapter = try XCTUnwrap(document.chapters.first)
         XCTAssertEqual(chapter.writingMode, .verticalRightToLeft)
@@ -226,6 +230,31 @@ final class MobileBookmarkRelayTests: XCTestCase {
             $0.opened = Date()
             $0.sourcePosition = destination
         }
+        // Corrupt only the isolated library copy after editing. Neither a normal sync nor
+        // a transfer confirmed by a different account may silently replace these bytes.
+        let pending = try XCTUnwrap(library.books.first { $0.id == book.id })
+        let beforeRepair = try await client.snapshot()
+        var damaged = bytes
+        damaged[0] ^= 1
+        try damaged.write(to: file, options: .atomic)
+        await sync.synchronize()
+        XCTAssertEqual(sync.message, .attention)
+        XCTAssertTrue(sync.damagedOriginal(pending, for: remote))
+        XCTAssertNil(sync.localBook(for: remote))
+        XCTAssertEqual(try Data(contentsOf: file), damaged)
+        await sync.download(remote, accountID: UUID().uuidString)
+        XCTAssertEqual(try Data(contentsOf: file), damaged)
+        await sync.download(remote, accountID: account.accountId)
+        XCTAssertEqual(sync.message, .originalDownloaded)
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        let repairCheck = MobileLibrary(directory: library.directory)
+        let repaired = try XCTUnwrap(repairCheck.books.first { $0.id == book.id })
+        XCTAssertEqual(repairCheck.books.filter { $0.id == book.id }.count, 1)
+        XCTAssertEqual(repaired.sourcePosition, destination)
+        XCTAssertEqual(repaired.marks, pending.marks)
+        let afterRepair = try await client.snapshot()
+        XCTAssertEqual(afterRepair, beforeRepair)
+        if testRun?.failureCount == 0 { print("APPLE_RELAY_VERTICAL_REPAIR_PASS") }
         await sync.synchronize()
         XCTAssertEqual(sync.message, .complete)
         let end = ContinuousClock.now + .seconds(120)

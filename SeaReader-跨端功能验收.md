@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 SYS-02 iPhone 与 Android 原书损坏后的双向接力
+
+`python3 -B native/tests/verify_mobile_bookmark_relay.py --apk release/android/2c74b935f90c-8813438ad355/SeaReader-Android-unsigned.apk` 退出 0，出现 `MOBILE_BOOKMARK_RELAY_PASS`。使用本地 HTTPS Worker、临时 D1 和 R2、模拟 WorkOS 授权，两个独立设备会话属于同一测试账号。Pixel 6 API 35 使用临时签名的 Release APK（SHA-256 `2c74b935f90c8d244c8624af5630fcefd9d20e1117179568f5670dbb15bdd32c`），iPhone 16 Pro 18.1 运行当前源码 XCTest。两端首先用完整原书同步，随后保留本地修改并逐端制造同长度损坏。
+
+- Android 将 iPhone 上传的 Big5 TXT 从偏移 6 移到 72，新增含韩文和阿拉伯文的书签及私人笔记。损坏后普通同步报告异常且发送 0 条，云端仍为旧位置。修复后字节、唯一书目、进度及标注正确，显式同步发送 2 条。iPhone 收到位置和书签，未收到私人笔记。
+- iPhone 下载 Android 上传的日文竖排 EPUB，在两个仅末字不同的引文间从 870 移到 629 并改名。损坏后普通同步提示异常，错误账号的确认不能修复。正确账号恢复文件后重新读取本地书库，位置和标注保留，服务快照与修复前一致。再同步后 Android 收到新位置和两条独立引文。
+- UTF-8 书签删除、重建及冲突选择、重复页码 PDF 双向同步一并通过。iOS XCTest 0 失败，Android Instrumentation 成功。测试目录已清理。
+- `scripts/with-scratch.sh node website/workflow.mjs check` 通过 34／34，无跳过。含同账号四端书库、撤销和原书访问控制，HTTP 冒烟及 staging 部署预演通过。本轮没有部署或真实账号授权。
+
 ## 2026-12-18 FMT-01 / FMT-02 iPad 双页六语全文往返
 
 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --page-roundtrip-only` 在 iPad Pro 11 英寸 M4 模拟器独立重跑，退出 0。Release 模拟器可执行文件 SHA-256 为 `51cf50fcf98a112064dd1392b04335d289d682428382266ae7e9189d4b26bcdb`。上次重启前的两份记录未计入。通过系统文件入口导入 12 本并校验哈希，逐本获得唯一的 verified 记录，合计 108 页、84 次翻页。

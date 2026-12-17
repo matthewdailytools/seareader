@@ -109,7 +109,8 @@ internal fun verifyBookmarkRelay(context: Context, assets: AssetManager, config:
             exchangeVerticalOriginal(assets, library, sync, session)
             exchangePDF(assets, library, sync, session, directory)
         }
-        return "PASS: Android read duplicate PDF labels and returned physical page one\n" +
+        return "PASS: Android restored the damaged Big5 original before sending offline edits\n" +
+            "PASS: Android read duplicate PDF labels and returned physical page one\n" +
             "PASS: Android sent the vertical EPUB and received the first of two near-identical passages\n" +
             "PASS: Android downloaded the Big5 original, sent progress and retained its local copy\n" +
             "PASS: Android received the iOS deletion and kept the independent note\n" +
@@ -152,10 +153,27 @@ private fun exchangeBig5Original(library: Library, sync: CloudLibrarySync, sessi
     }
     sync.exchange(session, 0)
     check(sync.localShelfBook(session, id).sourceOffset == 6)
+    check(sync.localOriginals(session, setOf(id)).available == setOf(id))
+    check(library.file(downloaded).readBytes().contentEquals(bytes))
     val label = "燈塔 · 항구 · الميناء"
     library.setPosition(hash, 0, 72, reopened = true)
     library.saveMark(hash, 0, "Private Big5 note", 72)
     check(library.renameBookmark(hash, library.marks(hash).single(), label))
+    // A length check alone would accept this copy. Keep the source fixture intact.
+    val localFile = library.file(downloaded)
+    val damaged = bytes.copyOf().apply { this[lastIndex] = (last().toInt() xor 1).toByte() }
+    localFile.writeBytes(damaged)
+    val editedMarks = library.marks(hash)
+    check(sync.localOriginals(session, setOf(id)).damaged == setOf(id))
+    val blocked = sync.synchronize(session)
+    check(blocked.unavailable > 0 && blocked.sent == 0 && blocked.rejected == 0) { blocked }
+    check(localFile.readBytes().contentEquals(damaged))
+    check(sync.shelf(session).single { it.book.id == id } == published)
+    check(sync.transferOriginal(session, published.book) == 0)
+    val repaired = sync.localShelfBook(session, id)
+    check(repaired.sourceOffset == 72 && library.marks(hash) == editedMarks)
+    check(library.books().count { it.id == hash } == 1 && localFile.readBytes().contentEquals(bytes))
+    check(sync.shelf(session).single { it.book.id == id } == published)
     sync.exchange(session, 2)
     val removed = sync.awaitOriginal(session, id, false)
     check(removed.position == CloudReadingAnchor.Txt(72, "big5"))

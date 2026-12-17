@@ -2913,6 +2913,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                         raise RuntimeError("Missing Android reverse relay result")
                     if "PASS: Android downloaded the Big5 original, sent progress and retained its local copy" not in output:
                         raise RuntimeError("Missing Android Big5 original relay result")
+                    if "PASS: Android restored the damaged Big5 original before sending offline edits" not in output:
+                        raise RuntimeError("Missing Android Big5 original repair result")
                     if "PASS: Android sent the vertical EPUB and received the first of two near-identical passages" not in output:
                         raise RuntimeError("Missing Android vertical EPUB relay result")
                     if "PASS: Android read duplicate PDF labels and returned physical page one" not in output:
