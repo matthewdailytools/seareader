@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 WorkOS 四端重开登录页与旧回调隔离
+
+用 `scripts/with-scratch.sh node website/workflow.mjs preview` 读取本地配置。HTTPS 账户页返回 200，注册开放，WorkOS 可用，旧邮件验证码关闭。以 iOS、Android、macOS、Windows 为设备名各发起一个原生授权请求，均为 200、有效期 600 秒。每个入口连续打开两次，八次均返回 302，目标为 WorkOS AuthKit，采用 S256，回调指向 `https://localhost:8787/auth/callback`。逐对核对两次打开的浏览器 Cookie 与 state 均有变化。
+
+携带旧页面的 Cookie 和 state 模拟拒绝，四次回调均返回 303，各自的授权兑换仍为 202。改用新页面依次取消 macOS、iOS、Windows、Android，每次重新检查全部四个请求，只有已取消的设备返回 410，其余仍为 202。预览停止后 8787 已释放。范围为临时数据库上的本地协议验证，没有提交真实身份或修改线上配置。[四端原生客户端真实授权与同步记录](#workos-public-all-four-native)使用此前的内测构建。
+
 ## 2026-12-17 查找与旋转修复后的移动端交互验收及归档
 
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 分别通过 `--reader-interactions-only` 的全部阅读交互组。可用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-interactions-only --apk release/android/4a36b4352409-314555db8626/SeaReader-Android-unsigned.apk` 复跑。手机在双设备运行中全部通过，平板遇到下文所述转屏点按问题，最终用 `--device tablet` 从头复跑通过。两次安装同一 APK。详见下文查找与 PDF 记录。
