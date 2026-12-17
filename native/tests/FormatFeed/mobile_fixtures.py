@@ -57,7 +57,8 @@ with tempfile.TemporaryDirectory(prefix="seareader-mobile-share-") as scratch:
             if name.startswith("mixed-share/"):
                 write_fixture(ios / name, batch.read(name))
 
-write_fixture(ios / "mobile-duplicate-page-labels.pdf", pdf_book(page_labels=("1", "1")))
+for target in (ios, android):
+    write_fixture(target / "mobile-duplicate-page-labels.pdf", pdf_book(page_labels=("1", "1")))
 note_pages = [("Upper passage", ("The cropped PDF retains its selectable text.",)),
               ("Second physical page", ("This passage has no note.",))]
 for rotation in (0, 90, 180, 270):

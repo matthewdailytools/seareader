@@ -2766,6 +2766,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                         raise RuntimeError("Missing Android Big5 original relay result")
                     if "PASS: Android sent the vertical EPUB and received the first of two near-identical passages" not in output:
                         raise RuntimeError("Missing Android vertical EPUB relay result")
+                    if "PASS: Android read duplicate PDF labels and returned physical page one" not in output:
+                        raise RuntimeError("Missing Android PDF relay result")
                 finally:
                     subprocess.run([*adb, "reverse", "--remove", port], timeout=10, check=False)
                 return

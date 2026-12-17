@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 重复原书标签的 PDF 在 Android 和 iPhone 间接力
+
+`python3 -B native/tests/verify_mobile_bookmark_relay.py --apk release/android/7db58b76bcc4-758a38971de2/SeaReader-Android-unsigned.apk` 退出 0，出现双方 PDF 通过标记及 `MOBILE_BOOKMARK_RELAY_PASS`，iOS XCTest 0 失败。iPhone 16 Pro（iOS 18.1）和 Pixel 6（API 35，临时签名 Release APK）模拟器采用同一测试账号、独立设备会话和原生同步引擎，通过本地 HTTPS Worker、D1 和 R2 交换数据。WorkOS 使用测试身份。首轮 Android 测试遗漏解析原书标签需要的临时目录，现沿用阅读器的打开参数。旧 APK 复现回传百分比为空，换用 `16f953a7` 的修订版重跑。
+
+1. iPhone 上传两页均印「1」的 PDF。Android 下载并核对原件字节、两页标签以及两条书签的实际页序和名称。进度为第 2 页、100%，本地总页数 2。首次同步无回写。
+2. Android 将第二条改成「항구 · الميناء」，仅发送 1 条操作。iPhone 核对第二页、100%，重开书库后仍保留 230% 缩放和页内视口。Android 没有收到 iPhone 私人笔记。
+3. iPhone 移除云端原件，Android 保留本机副本。Android 删除第一条书签并移到第 1 页，共 2 条写入。重复同步 0 写入。云端书架和 iPhone 快照均读到第 1 页、50%。iPhone 重开书库后旧视口已清除，两页笔记、第二条书签和本机原件仍在。
+4. 同轮通过 UTF-8 书签重建及冲突确认、Big5 TXT 原书往返、竖排 EPUB 两条相近引文定位。PDF 部分使用原生数据接口验证页序、视口持久化与传输，未模拟双指操作。
+
 ## 2026-12-17 Android 新位置同步附带可核实的阅读百分比
 
 对照 Windows `CloudLibrarySync.cs` 与 macOS、iOS 的位置写入，Android 过去只发送原文锚点。用 `964e3e687f53-39c40a9ad1f7` 对两页同标签 PDF 运行接力，在第 2 页返回第 1 页时，Android 云端书架读到 `Pdf(page=1), percent=null`，iPhone 独立读取服务端也得到 nil，预期为 50，双方均失败。

@@ -103,6 +103,73 @@ final class MobileBookmarkRelayTests: XCTestCase {
         // No bookmark on the second book until Android has consumed the deletion above.
         try await exchangeOriginal(library, sync: sync, client: client, account: identity)
         try await receiveVerticalBook(library, sync: sync, client: client, account: identity)
+        try await exchangePDF(library, sync: sync, client: client, account: identity)
+    }
+
+    private func exchangePDF(_ library: MobileLibrary, sync: MobileCloudSync,
+                             client: SeaReaderCloudClient, account: SeaReaderCloudIdentity) async throws {
+        let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mobile-duplicate-page-labels",
+                                                             withExtension: "pdf", subdirectory: "Fixtures"))
+        let book = try await library.importFile(source)
+        let id = try XCTUnwrap(book.cloudID)
+        let document = try DocumentLoader.load(url: library.url(for: book))
+        XCTAssertEqual(document.printedPageMatches("1").map { document.printedPages[$0].chapter }, [0, 1])
+        let viewport = MobilePDFViewport(MobilePDFDestination(page: 1,
+            bounds: CGRect(x: 75, y: 240, width: 260, height: 320), alignViewport: true, relativeZoom: 2.3))
+        library.update(book.id) {
+            $0.opened = Date()
+            $0.location = 1
+            $0.readingPageCount = 2
+            $0.sourcePosition = ReadingPosition(chapter: 1)
+            $0.pdfReadingViewport = viewport
+        }
+        for page in 0...1 {
+            let point = ReadingPosition(chapter: page)
+            let note = try library.editPageMark(bookID: book.id, at: point, expected: nil, edit: .note("Private \(page)"))
+            let mark = try library.editPageMark(bookID: book.id, at: point, expected: note, edit: .bookmark(true))
+            try library.editPageMark(bookID: book.id, at: point, expected: mark, edit: .name("図 \(page + 1)"))
+        }
+        await sync.synchronize()
+        XCTAssertEqual(sync.message, .complete)
+        let published = try XCTUnwrap(sync.shelf.first { $0.id == id })
+        await sync.upload(published, accountID: account.accountId)
+        XCTAssertEqual(sync.message, .originalUploaded)
+
+        // Removing the original signals Android that it may now move to the other physical page.
+        for moved in [false, true] {
+            let deadline = ContinuousClock.now + .seconds(120)
+            while true {
+                let state = try await client.snapshot()
+                let marks = state.bookmarks.filter { $0.bookId == id }
+                if marks.count == (moved ? 1 : 2),
+                   marks.contains(where: { $0.anchor == .pdf(page: 2) && $0.label == "항구 · الميناء" }) {
+                    let progress = try XCTUnwrap(state.progress.first { $0.bookId == id })
+                    XCTAssertEqual(progress.anchor, .pdf(page: moved ? 1 : 2))
+                    XCTAssertEqual(progress.percent, moved ? 50 : 100)
+                    break
+                }
+                guard ContinuousClock.now < deadline else { throw RelayTimeout.waitingForPeer }
+                try await Task.sleep(for: .seconds(1))
+            }
+            await sync.synchronize()
+            XCTAssertEqual(sync.message, .complete)
+            let reopened = MobileLibrary(directory: library.directory)
+            let stored = try XCTUnwrap(reopened.books.first { $0.id == book.id })
+            XCTAssertEqual(stored.location, moved ? 0 : 1)
+            XCTAssertEqual(stored.sourcePosition, ReadingPosition(chapter: moved ? 0 : 1))
+            XCTAssertEqual(stored.pdfReadingViewport, moved ? nil : viewport)
+            let marks = try XCTUnwrap(stored.marks).sorted { $0.chapter < $1.chapter }
+            XCTAssertEqual(marks.map(\.note), ["Private 0", "Private 1"])
+            XCTAssertEqual(marks.map(\.isBookmarked), [!moved, true])
+            XCTAssertEqual(marks.last?.cloudLabel, "항구 · الميناء")
+            XCTAssertEqual(try Data(contentsOf: reopened.url(for: stored)), try Data(contentsOf: source))
+            if !moved {
+                let current = try XCTUnwrap(sync.shelf.first { $0.id == id })
+                await sync.removeOriginal(current, confirmedBy: account)
+                XCTAssertEqual(sync.message, .originalRemoved)
+            }
+        }
+        if testRun?.failureCount == 0 { print("APPLE_RELAY_PDF_PASS") }
     }
 
     private struct VerticalFixture: Decodable {
