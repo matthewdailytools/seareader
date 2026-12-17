@@ -88,9 +88,11 @@ internal class CloudApiClient(
         return CloudWorkOsFlow(url, now() + lifetime * 1000, id, verifier)
     }
 
+    fun remainingWorkOsMillis(flow: CloudWorkOsFlow): Long = flow.expiresAt - now()
+
     /** A null session denotes a browser sign-in still pending. */
     fun redeemWorkOs(flow: CloudWorkOsFlow): CloudSession? {
-        if (flow.expiresAt <= now()) throw CloudApiFailure("flow_expired", 410)
+        if (remainingWorkOsMillis(flow) <= 0) throw CloudApiFailure("flow_expired", 410)
         val body = JSONObject().put("flowId", flow.id).put("codeVerifier", flow.verifier)
             .toString().toByteArray(Charsets.UTF_8)
         return request("POST", "auth/native/redeem", length = body.size.toLong(), contentType = "application/json",

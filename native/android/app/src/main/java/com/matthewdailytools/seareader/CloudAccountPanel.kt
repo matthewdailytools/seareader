@@ -79,12 +79,14 @@ internal class CloudAccountPanel(
     private val worker = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private val poll = Runnable { pollWorkOs() }
+    private val expiry = Runnable { checkWorkOsExpiry() }
     private var dialog: AlertDialog? = null
     private var body: LinearLayout? = null
     private var pendingFocus: Int? = null
     private var session: CloudSession? = null
     private var recoverySession: Recovery? = null
     private var flow: CloudWorkOsFlow? = null
+    private var launchOnResume = false
     private var pendingReopen: CloudWorkOsFlow? = null
     private var task: Future<*>? = null
     private var lastSync: CloudSyncResult? = null
@@ -141,6 +143,12 @@ internal class CloudAccountPanel(
 
     fun resume() {
         foreground = true
+        if (checkWorkOsExpiry()) return
+        if (launchOnResume) {
+            launchOnResume = false
+            flow?.let(::openWorkOsBrowser)
+            return
+        }
         if (flow != null && waitingForBrowser) {
             waitingForBrowser = false
             schedulePoll(0)
@@ -150,6 +158,7 @@ internal class CloudAccountPanel(
     fun pause() {
         foreground = false
         handler.removeCallbacks(poll)
+        handler.removeCallbacks(expiry)
         if (pendingReopen != null) {
             pendingReopen = null
             setStatus(R.string.cloud_complete_in_browser)
@@ -204,8 +213,28 @@ internal class CloudAccountPanel(
         val name = cloudTextLimit(Build.MODEL.replace(Regex("[\\p{Cc}\\p{Cf}]"), "").trim(), 60).ifEmpty { "Android" }
         runTask({ api.startWorkOs(locale, name) }) { started ->
             flow = started
-            openWorkOsBrowser(started)
+            if (foreground) {
+                openWorkOsBrowser(started)
+            } else {
+                launchOnResume = true
+                render()
+            }
         }
+    }
+
+    // Browser launch can fail without any pause/resume or redemption poll. Keep a
+    // separate deadline, but let a redemption already accepted by the server win.
+    private fun checkWorkOsExpiry(): Boolean {
+        handler.removeCallbacks(expiry)
+        val current = flow ?: return false
+        if (busy) return false
+        val remaining = api.remainingWorkOsMillis(current)
+        if (remaining <= 0) {
+            stopWorkOs(R.string.cloud_flow_expired)
+            return true
+        }
+        if (foreground) handler.postDelayed(expiry, remaining)
+        return false
     }
 
     private fun openWorkOsBrowser(current: CloudWorkOsFlow) {
@@ -219,6 +248,7 @@ internal class CloudAccountPanel(
             }
             return
         }
+        if (checkWorkOsExpiry()) return
         handler.removeCallbacks(poll)
         waitingForBrowser = true
         status = R.string.cloud_complete_in_browser
@@ -252,6 +282,7 @@ internal class CloudAccountPanel(
         val current = flow ?: return
         if (busy || !foreground || waitingForBrowser) return
         fun stillPending(message: Int, delay: Long) {
+            if (checkWorkOsExpiry()) return
             val reopen = pendingReopen === current
             pendingReopen = null
             if (reopen && foreground) {
@@ -276,6 +307,7 @@ internal class CloudAccountPanel(
             if (returned == null) {
                 stillPending(R.string.cloud_complete_in_browser, 2300)
             } else {
+                handler.removeCallbacks(expiry)
                 pendingReopen = null
                 flow = null
                 waitingForBrowser = false
@@ -800,9 +832,11 @@ internal class CloudAccountPanel(
     private fun cancelTask() {
         generation++
         handler.removeCallbacks(poll)
+        handler.removeCallbacks(expiry)
         task?.cancel(true)
         task = null
         flow = null
+        launchOnResume = false
         pendingReopen = null
         waitingForBrowser = false
         busy = false
@@ -914,7 +948,9 @@ internal class CloudAccountPanel(
         val authorization = flow
         val recovering = recoverySession
         if (authorization != null) {
-            content.addView(button(R.string.cloud_reopen_browser, pendingReopen == null) { openWorkOsBrowser(authorization) })
+            content.addView(button(R.string.cloud_reopen_browser, !launchOnResume && pendingReopen == null) {
+                openWorkOsBrowser(authorization)
+            })
             content.addView(button(R.string.cloud_cancel_sign_in, true) { stopWorkOs(0) })
         } else if (recovering != null) {
             if (!recovering.rejected) {

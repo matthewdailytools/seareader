@@ -3287,13 +3287,16 @@ class LibraryTestRunner : Instrumentation() {
         val revoked = java.util.concurrent.atomic.AtomicBoolean()
         val sessionEnded = java.util.concurrent.atomic.AtomicBoolean()
         val authorizationStarts = java.util.concurrent.atomic.AtomicInteger()
+        val lifetimeSeconds = java.util.concurrent.atomic.AtomicInteger(600)
+        val timeShift = java.util.concurrent.atomic.AtomicLong()
         class Poll(val success: Boolean) {
             val started = CountDownLatch(1)
             val release = CountDownLatch(1)
         }
         val poll = java.util.concurrent.atomic.AtomicReference<Poll>()
         val opened = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val api = CloudApiClient(connect = { url -> object : javax.net.ssl.HttpsURLConnection(url) {
+        val api = CloudApiClient(now = { System.currentTimeMillis() + timeShift.get() },
+            connect = { url -> object : javax.net.ssl.HttpsURLConnection(url) {
             private val redeem = if (url.path == "/api/v1/auth/native/redeem") checkNotNull(poll.get()) else null
             private val reply by lazy {
                 when (requestMethod to url.path) {
@@ -3313,7 +3316,8 @@ class LibraryTestRunner : Instrumentation() {
                     "POST" to "/api/v1/auth/native/start" -> {
                         val flow = authorizationStarts.incrementAndGet().toString().padStart(43, 'a')
                         JSONObject().put("flowId", flow)
-                            .put("browserUrl", "$SEA_READER_CLOUD_ORIGIN/auth/native?flow=$flow").put("expiresIn", 600)
+                            .put("browserUrl", "$SEA_READER_CLOUD_ORIGIN/auth/native?flow=$flow")
+                            .put("expiresIn", lifetimeSeconds.get())
                     }
                     "POST" to "/api/v1/auth/native/redeem" -> {
                         val gate = checkNotNull(redeem)
@@ -3465,7 +3469,8 @@ class LibraryTestRunner : Instrumentation() {
                         waitForAccessibilityNode(reopen) { it.isVisibleToUser }
                         waitForIdleSync()
                         check(browser.hits == 3 && authorizationStarts.get() == 2)
-                        fun reopenDuringPoll(success: Boolean = false, cancelBeforeReply: Boolean = false) {
+                        fun reopenDuringPoll(success: Boolean = false, cancelBeforeReply: Boolean = false,
+                                             expireBeforeReply: Boolean = false) {
                             val gate = Poll(success)
                             poll.set(gate)
                             runOnMainSync { panel.pause(); panel.resume() }
@@ -3479,6 +3484,14 @@ class LibraryTestRunner : Instrumentation() {
                                 waitForAccessibilityNode(cancel) { it.isVisibleToUser && it.isEnabled && it.isAccessibilityFocused }
                                 waitForIdleSync()
                                 check(opened.size == before) { "Reopened before knowing whether authorization succeeded" }
+                                if (expireBeforeReply) {
+                                    timeShift.addAndGet(600_000)
+                                    if (success) {
+                                        // A lifecycle check must not discard a still-running redemption.
+                                        runOnMainSync { panel.pause(); panel.resume() }
+                                        waitForAccessibilityNode(cancel) { it.isEnabled && it.isVisibleToUser }
+                                    }
+                                }
                                 if (cancelBeforeReply) {
                                     clickAccessibilityNode(cancel)
                                     waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled }
@@ -3496,17 +3509,63 @@ class LibraryTestRunner : Instrumentation() {
                         }
                         reopenDuringPoll(cancelBeforeReply = true)
                         waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled }
+                        fun checkExpired(expectedOpens: Int) {
+                            waitForAccessibilityNode(activity.getString(R.string.cloud_flow_expired)) { it.isVisibleToUser }
+                            waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled }
+                            val root = checkNotNull(uiAutomation.rootInActiveWindow)
+                            check(root.findAccessibilityNodeInfosByText(reopen).isEmpty())
+                            check(root.findAccessibilityNodeInfosByText(cancel).isEmpty())
+                            check(opened.size == expectedOpens && browser.hits == expectedOpens && store.load() == null)
+                        }
+                        // With no browser there will be no poll or lifecycle callback to retire this flow.
+                        lifetimeSeconds.set(2)
+                        rejectBrowser.set(true)
+                        clickAccessibilityNode(signIn)
+                        waitForAccessibilityNode(unavailable) { it.isVisibleToUser }
+                        checkExpired(4)
+                        lifetimeSeconds.set(600)
+                        rejectBrowser.set(true)
+                        clickAccessibilityNode(signIn)
+                        waitForAccessibilityNode(unavailable) { it.isVisibleToUser }
+                        runOnMainSync {
+                            panel.pause()
+                            timeShift.addAndGet(600_000)
+                            panel.resume()
+                        }
+                        checkExpired(4)
+                        rejectBrowser.set(true)
+                        clickAccessibilityNode(signIn)
+                        waitForAccessibilityNode(unavailable) { it.isVisibleToUser }
+                        timeShift.addAndGet(600_000)
+                        clickAccessibilityNode(reopen)
+                        checkExpired(4)
+                        fun startWhilePaused() {
+                            runOnMainSync(panel::pause)
+                            clickAccessibilityNode(signIn)
+                            waitForAccessibilityNode(reopen) { it.isVisibleToUser && !it.isEnabled }
+                            check(opened.size == 4 && browser.hits == 4)
+                        }
+                        startWhilePaused()
+                        timeShift.addAndGet(600_000)
+                        runOnMainSync(panel::resume)
+                        checkExpired(4)
+                        startWhilePaused()
+                        runOnMainSync(panel::resume)
+                        waitForAccessibilityNode(reopen) { it.isVisibleToUser && it.isEnabled }
+                        check(opened.size == 5 && browser.hits == 5)
+                        reopenDuringPoll(expireBeforeReply = true)
+                        checkExpired(5)
                         clickAccessibilityNode(signIn)
                         waitForAccessibilityNode(reopen) { it.isVisibleToUser }
                         waitForIdleSync()
-                        check(opened.size == 5 && opened[4] != opened[3] && authorizationStarts.get() == 3)
-                        reopenDuringPoll(success = true)
+                        check(opened.size == 6 && opened[5] != opened[4] && opened[4] != opened[3] && authorizationStarts.get() == 8)
+                        reopenDuringPoll(success = true, expireBeforeReply = true)
                         waitForAccessibilityNode(activity.getString(R.string.cloud_sync_now)) {
                             it.isVisibleToUser && it.isEnabled && it.isAccessibilityFocused
                         }
                         waitForAccessibilityNode(devices) { it.isVisibleToUser && it.isEnabled }
                         waitForIdleSync()
-                        check(store.load()?.token == session.token && opened.size == 5 && browser.hits == 5)
+                        check(store.load()?.token == session.token && opened.size == 6 && browser.hits == 6)
                     } finally {
                         info.flags = oldFlags
                         uiAutomation.serviceInfo = info
@@ -3525,6 +3584,7 @@ class LibraryTestRunner : Instrumentation() {
             "401 cleared local session; browser reopened the same flow and cancel allowed a new flow\n" +
             "PASS: Android locked credentials after 401 and 409, local retry and replacement session protection\n" +
             "PASS: Android WorkOS single reopen during pending redemption, no reopen after cancellation or success\n" +
+            "PASS: WorkOS expiry while idle, on resume, at reopen and after pending reply, successful redemption retained\n" +
             "PASS: Same-name device revocation by sign-in time\n" +
             "PASS: Device activity time, current row protection and confirmation dismissal\n" +
             "PASS: WorkOS accessibility focus on cancel, sign-in and sync"

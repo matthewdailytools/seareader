@@ -2970,6 +2970,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     raise RuntimeError(f"{key} did not verify device activity and revocation dialog cleanup")
                 if "PASS: WorkOS accessibility focus on cancel, sign-in and sync" not in output:
                     raise RuntimeError(f"{key} did not verify WorkOS accessibility focus")
+                if "PASS: WorkOS expiry while idle, on resume, at reopen and after pending reply, successful redemption retained" not in output:
+                    raise RuntimeError(f"{key} did not verify pending WorkOS flow expiry and in-flight success")
                 check_reader_anr(adb)
                 return
             if cloud_browser_only:

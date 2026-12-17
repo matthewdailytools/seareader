@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 SYS-02 Android WorkOS 登录过期与后台返回
+
+`python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-offline-sign-out-only --apk release/android/2c74b935f90c-8813438ad355/SeaReader-Android-unsigned.apk` 使用新增测试与旧 APK 复现失败。浏览器拒绝打开，模拟响应有效期 2 秒，等待 6 秒后仍找不到过期提示。此前只在查询授权结果时核对期限，浏览器打不开时没有后续查询。
+
+- 面板和授权查询现在使用同一个时钟。前台单独安排到期检查，暂停、取消、成功和关闭时清除计时。回到前台、点重开和收到未完成结果时重新核对。首次授权地址在后台准备好时，回到前台再决定能否打开。已发出的查询优先等待服务端结果。
+- `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only` 用当前源码构建 Release，APK SHA-256 为 `e76fc8dd0a87babf7af32c9a09507ccb986a8865691cb5160b8fc6509e5e16a6`。Android 15 Pixel 6、Android 14 Pixel Tablet 模拟器分别返回仪器码 −1，脚本退出 0。两端都验证无浏览器时自行到期、恢复前台及点重开时拦截过期地址、后台收到地址后仅打开仍有效的链接。每台共发起 8 次授权，浏览器监视器记录 6 次打开。等待中的结果过期后没有重开或写入会话，查询中切换前后台且跨过期限后，已确认成功的结果仍能保存。
+- 登录取消与重试、同名设备撤销、离线退出、凭据恢复和无障碍按钮焦点一同通过。模拟网络响应，后台场景直接调用面板的暂停和恢复回调。本项不计为真实账号登录或实体设备通过。验收脚本回归 19／19。
+
 ## 2026-12-18 VIS-01 / LIB-02 Android 书库首排恢复与六组布局
 
 在 `b4e5263c` 修正布尔轮询后，使用 `python3 -B native/tests/verify_android_multilingual.py --device phone --shelf-layout-only --apk release/android/2c74b935f90c-8813438ad355/SeaReader-Android-unsigned.apk` 验证 Pixel 6 API 35 隔离模拟器。临时签名安装成功，从系统文件选择器导入简中、英文、韩文各一份 TXT 和 EPUB。一次界面根节点暂不可用，重读成功，最终退出 0。
