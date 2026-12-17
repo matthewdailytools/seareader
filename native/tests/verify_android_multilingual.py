@@ -2847,6 +2847,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if reader_bookmark_controls_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "reader-bookmark-controls")
+                distinct = set(re.findall(r"^DISTINCT BOOKMARK PASS (\S+) ", output, re.MULTILINE))
+                if distinct != {"TXT", "EPUB"}:
+                    raise RuntimeError(f"{key} did not distinguish and remove the correct same-page bookmark: {distinct}")
                 completed = set(re.findall(r"^READER BOOKMARK PASS (\S+) ", output, re.MULTILINE))
                 if completed != {"TXT", "EPUB", "PDF", "v29"}:
                     raise RuntimeError(f"{key} did not verify bookmarks in all three reader formats and v29 migration")

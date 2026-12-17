@@ -8056,19 +8056,39 @@ class MainActivity : Activity() {
         val measured = usesMeasuredText(doc, readerLayout)
         fun annotationPage(canonical: Int, localOffset: Int? = null): Int? =
             if (measured) measuredPageNumber(doc, canonical, localOffset) else canonical + 1
-        fun bookmarkTitle(mark: PageMark, excerpt: String?): String {
-            val offset = mark.sourceOffset?.let { if (doc is Epub) it else doc.sourceOffset(mark.page)?.let { start -> it - start } }
-            val location = annotationPage(mark.page, offset)?.let { getString(R.string.annotation_export_page, "$it") }
-                ?: getString(R.string.annotation_bookmarks)
-            val detail = mark.bookmarkLabel.takeIf { it.isNotBlank() } ?: excerpt?.takeIf { mark.note.isBlank() }
-            return if (detail == null) location else "$location · $detail"
+        fun sourceHint(mark: PageMark): String? {
+            val offset = when {
+                doc is Epub && doc.isReflowable(mark.page) -> {
+                    val first = doc.chapterAtPage(mark.page)?.value ?: return null
+                    val start = doc.paginationOffset(first, 0) ?: return null
+                    (doc.paginationOffset(mark.page, mark.sourceOffset ?: 0) ?: return null) - start
+                }
+                doc.format == "TXT" -> mark.sourceOffset ?: doc.sourceOffset(mark.page) ?: return null
+                else -> return null
+            }
+            return getString(R.string.citation_source_position, offset.toLong() + 1)
         }
-        fun markRows() = marks.map { mark ->
-            val excerpt = doc.bookmarkExcerpt(mark)
-            val title = bookmarkTitle(mark, excerpt)
-            val label = if (mark.note.isBlank()) title else "$title · ${mark.note}"
-            AnnotationRow(label, if (mark.note.isBlank()) R.string.annotation_bookmarks else R.string.annotation_note,
-                listOfNotNull(mark.bookmarkLabel, mark.note, excerpt), bookmarked = mark.bookmarked)
+        fun markRows(): List<AnnotationRow> {
+            data class Caption(val location: String, val detail: String?, val note: String?)
+            val excerpts = marks.map { doc.bookmarkExcerpt(it) }
+            val captions = marks.mapIndexed { index, mark ->
+                val offset = mark.sourceOffset?.let { if (doc is Epub) it else doc.sourceOffset(mark.page)?.let { start -> it - start } }
+                val location = annotationPage(mark.page, offset)?.let { getString(R.string.annotation_export_page, "$it") }
+                    ?: getString(R.string.annotation_bookmarks)
+                val detail = mark.bookmarkLabel.takeIf { it.isNotBlank() } ?: excerpts[index]?.takeIf { mark.note.isBlank() }
+                Caption(location, detail, mark.note.takeIf { it.isNotBlank() })
+            }
+            // Count before filtering so that searching never changes a row's identity.
+            val counts = captions.groupingBy { it }.eachCount()
+            return marks.mapIndexed { index, mark ->
+                val caption = captions[index]
+                val hint = if (counts.getValue(caption) > 1) sourceHint(mark) else null
+                val title = listOfNotNull(caption.location, hint, caption.detail).joinToString(" · ")
+                val label = if (caption.note == null) title else "$title · ${caption.note}"
+                AnnotationRow(label, if (caption.note == null) R.string.annotation_bookmarks else R.string.annotation_note,
+                    listOfNotNull(mark.bookmarkLabel, mark.note, excerpts[index]), bookmarked = mark.bookmarked,
+                    actionTitle = title)
+            }
         }
         val highlightRows = highlights.map { entry ->
             val first = annotationPage(entry.start.page, entry.start.start)
@@ -8204,7 +8224,7 @@ class MainActivity : Activity() {
                     if (mark.bookmarked && selectedType != R.string.annotation_note) add(R.string.annotation_remove_bookmark)
                     if (mark.note.isNotBlank() && selectedType != R.string.annotation_bookmarks) add(R.string.annotation_delete_note)
                 }
-                AlertDialog.Builder(this).setTitle(bookmarkTitle(mark, doc.bookmarkExcerpt(mark)))
+                AlertDialog.Builder(this).setTitle(rows[index].actionTitle)
                     .setItems(actions.map { getString(it) }.toTypedArray()) { _, option ->
                         when (actions[option]) {
                             R.string.annotation_jump -> jumpToMark(mark)
@@ -8265,7 +8285,8 @@ class MainActivity : Activity() {
     }
 
     private class AnnotationRow(val label: String, val kind: Int, fields: List<String>,
-                                val bookmarked: Boolean = false, val highlighted: Boolean = false) {
+                                val bookmarked: Boolean = false, val highlighted: Boolean = false,
+                                val actionTitle: String = label) {
         // Keep original labels and source offsets intact. Normalize once per row, not per keystroke.
         val fields = fields.map { Normalizer.normalize(it, Normalizer.Form.NFC) }
     }

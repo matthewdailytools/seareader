@@ -4,6 +4,20 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 RD-04 Android 同页相同摘录的书签跳转及删除
+
+原生「标注」面板现在只给页码、标题和笔记相同的 TXT 或流式 EPUB 行附加「原文位置」。位置以 1 起算，TXT 使用全文偏移，EPUB 使用本章内偏移。先按完整列表判断，再应用搜索和类型筛选。操作弹窗沿用该行的位置提示。删除其中一条后，剩余的唯一行恢复简短标题。书签和笔记的数据格式不变。
+
+Pixel 6 旧 APK `447a88b8df22-da1852b16746` 在新增的读屏节点检查处失败，找不到可单独识别的 `Page 1 · Source position 9 · T000001`。修复后运行 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only --apk release/android/9baa1512c45b-dcd818567417/SeaReader-Android-unsigned.apk` 退出 0。Pixel 6（API 35）及 Pixel Tablet（API 34）模拟器分别安装同一发布 APK 的临时签名副本，核对安装来源 SHA-256。
+
+| 检查 | Pixel 6 | Pixel Tablet |
+| --- | --- | --- |
+| TXT 与 EPUB 同页同摘录 | 2／2，先跳到偏移 7，删除后再跳到 8 | 2／2，偏移 7、8 |
+| 书签筛选、移除保留笔记、单独删笔记 | TXT、EPUB、PDF 均通过 | TXT、EPUB、PDF 均通过 |
+| 冷启动笔记搜索与跳转 | TXT 518，EPUB 首块 582，PDF 第 2 页 | TXT 1044，EPUB 第 2 块 460，PDF 第 2 页 |
+
+换行符和紧随的行首产生同样的摘录。先核对列表及操作弹窗，跳转后读回 SQLite 的原文位置。再从列表移除较早一条，检查两条原始书签完整保留，搜索唯一摘录并跳转，再核对落点和书签记录。另通过 v29 迁移、写入重试、界面重建及过期编辑保护。
+
 ## 2026-12-17 竖排 EPUB 双书签平板复验及移动端设备归档
 
 | 环境 | 本轮实测 |

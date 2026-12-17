@@ -6601,6 +6601,9 @@ class LibraryTestRunner : Instrumentation() {
             withResumedTestBook("Scroll Ledger.$format", fixture, "OFF", ReaderLayout.SINGLE, prepare = { library, imported ->
                 book = imported
                 marks = seedBookmarkExcerpts(library, book, first, second)
+                val sibling = marks[1].copy(sourceOffset = checkNotNull(marks[1].sourceOffset) - 1, slot = 2)
+                NativeDocument.open(library.file(book), book).use { check(it.bookmarkExcerpt(sibling) == second) }
+                library.saveMark(book.id, sibling.page, "", sibling.sourceOffset, sibling.slot)
             }) { activity ->
                 multilingualFolio(activity, 1)
                 // Release the opening key only after the dialog has taken focus.
@@ -6609,6 +6612,35 @@ class LibraryTestRunner : Instrumentation() {
                     waitForAccessibilityNode(activity.getString(R.string.annotation_record_position)) { it.isVisibleToUser }
                 }
                 val page = activity.getString(R.string.annotation_export_page, "1")
+                fun located(offset: Int) =
+                    "$page · " + activity.getString(R.string.citation_source_position, offset + 1) + " · $second"
+                val offset = checkNotNull(marks[1].sourceOffset)
+                val before = located(offset - 1)
+                val after = located(offset)
+                fun selectRow(label: String) {
+                    val row = waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.toString() == label }
+                    check(generateSequence(row) { it.parent }.first { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.toString() == label }
+                }
+                waitForAccessibilityNode(after) { it.isVisibleToUser && it.text?.toString() == after }
+                selectRow(before)
+                clickAccessibilityNode(activity.getString(R.string.annotation_jump))
+                waitForReaderView(activity, "jump to earlier matching excerpt") { activity.takeIf { it.hasWindowFocus() } }
+                Library(targetContext).use { library ->
+                    val saved = library.books().single { it.id == book.id }
+                    check(saved.page == marks[1].page && saved.sourceOffset == offset - 1) {
+                        "Wrong identical excerpt: " + saved.sourceOffset
+                    }
+                }
+                sendReaderBookmarkShortcut(activity, shift = true)
+                selectRow(before)
+                clickAccessibilityNode(activity.getString(R.string.annotation_remove_bookmark))
+                waitForReaderView(activity, "remove earlier matching excerpt") { activity.takeIf { it.hasWindowFocus() } }
+                Library(targetContext).use { library -> check(library.marks(book.id) == marks) }
+                sendStatus(1, Bundle().apply {
+                    putString("stream", "\nDISTINCT BOOKMARK PASS " + format.uppercase() + " earlier=" + (offset - 1) + " later=" + offset + "\n")
+                })
+                sendReaderBookmarkShortcut(activity, shift = true)
                 val firstRow = "$page · $first"
                 val secondRow = "$page · $second"
                 for (label in listOf(firstRow, secondRow)) {
