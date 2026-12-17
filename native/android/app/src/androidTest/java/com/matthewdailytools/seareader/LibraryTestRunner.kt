@@ -5868,6 +5868,14 @@ class LibraryTestRunner : Instrumentation() {
                 clickMultilingualControl(activity, R.string.reading_tools)
                 clickMultilingualControl(activity, R.string.layout)
                 chooseVisibleReaderOption(activity.getString(R.string.encoding_current, originalEncoding))
+                // Do not send the first scroll to the outgoing Layout list. The encoding
+                // picker has its own window and selects Automatic on a fresh import.
+                val dialogTitle = activity.getString(R.string.encoding_title)
+                waitForAccessibilityNode(dialogTitle) { it.isVisibleToUser && it.text?.toString() == dialogTitle }
+                val automatic = activity.getString(R.string.encoding_automatic)
+                waitForAccessibilityNode(automatic) {
+                    it.isVisibleToUser && it.text?.toString() == automatic && it.isChecked
+                }
                 chooseVisibleReaderOption(activity.getString(mode.titleResource))
                 multilingualText(activity, expected, verifyArabic = arabic)
 
