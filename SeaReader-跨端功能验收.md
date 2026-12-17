@@ -4,6 +4,13 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 SYS-02 Android 修订版 AAB 在 16 KB 系统覆盖安装六语十二本
+
+用 bundletool 1.17.2 与临时 SDK 中的 Android 15 ARM64 Pixel 6 镜像，运行 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/e76fc8dd0a87-bacb171eccef/SeaReader-Android-unsigned.aab --upgrade-from release/android/2c74b935f90c-8813438ad355/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --upgrade-all-languages --bundletool <临时可执行文件>`。宿主 SDK 未保留 16 KB 系统镜像，首次在设备预检停止。隔离安装镜像后复跑退出 0，页大小实测 16,384 字节。旧 APK 和新版 AAB 的哈希与两版候选一致。两次增量安装不可用，流式安装成功。覆盖后核对 base、arm64-v8a 和 xxhdpi 三个分包哈希。
+
+- 同一临时签名，旧版导入各书、添加首屏书签、跳至末页、强制停止并移除导入源。覆盖安装后从书库重开，12 本在新进程均恢复至原末页并核对结尾正文。逐项比对前后页码和总数，按 TXT／EPUB 顺序，简中 15／12、英语 18／14、韩文 15／12、繁中 15／12、日文 15／14、阿拉伯文 18／14。
+- 旧版写入和新版取回隔离的 Keystore 登录会话及高亮、笔记均成功。12 本书签跳转、12 本笔记检索后跳转均回到第 1 页。出现 4 次暂时无界面根节点，后续读取成功。已确认临时 SDK、镜像、签名及样书目录移除。模拟器升级结果，不含真实账号或商店分发。
+
 ## 2026-12-18 SYS-02 Android 登录过期修复版候选包
 
 基于 `c446e002` 执行 `python3 -B native/android/check.py --package-release`，Release lint、APK ZIP 16 KB 对齐、两个归档各 4 个原生库的 ELF 16 KB 对齐检查均通过。当前 APK 与两台设备的登录过期测试用未签名包哈希相同，版本 0.1.0（1），最低 API 26，目标 API 35。用 bundletool 1.17.2 和一次性测试密钥从 AAB 生成分包成功。当前及上一版 `2c74b935f90c-8813438ad355` 各自的校验清单通过，[候选表](#mobile-packages-dec16) 中四份包的 SHA-256 已复核。此处只记录本地构建，不计为覆盖安装或真机分发通过。
