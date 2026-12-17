@@ -208,6 +208,8 @@
 "正在加载" = "Loading";
 "下载中断，请重试。" = "The download was interrupted. Try again.";
 "文件超过 512 MiB。" = "The file is larger than 512 MiB.";
+"无法读取此文件，请重新选择或分享。" = "This file is unavailable. Select or share it again.";
+"无法保存文件。请检查可用空间后重试。" = "Could not save the file. Check available storage and try again.";
 "文件超过 64 MiB。" = "The file is larger than 64 MiB.";
 "%@：%@" = "%@: %@";
 "文件 %lld" = "File %lld";

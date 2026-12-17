@@ -227,6 +227,122 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertEqual(try WindowsReadingData.read(json).exportedAt, exchange.exportedAt)
     }
 
+    func testShareReportsEachDestinationIndependently() async throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try manager.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: root) }
+        let book = root.appendingPathComponent("Harbor.txt")
+        let exchange = root.appendingPathComponent("Session.json")
+        try Data("Harbor light".utf8).write(to: book)
+        try WindowsReadingData(exportedAt: WindowsReadingData.exportDate(.now)).encoded().write(to: exchange)
+
+        for (blockBooks, blockData) in [(true, false), (false, true), (true, true)] {
+            let books = root.appendingPathComponent("books-\(UUID())")
+            let data = root.appendingPathComponent("data-\(UUID())")
+            let sentinel = Data("not a directory".utf8)
+            if blockBooks { try sentinel.write(to: books) }
+            if blockData { try sentinel.write(to: data) }
+            let providers = [book, exchange].map { url in
+                let item = NSItemProvider(item: url as NSURL, typeIdentifier: UTType.fileURL.identifier)
+                item.suggestedName = url.lastPathComponent
+                return item
+            }
+            let result = try await ShareInbox.publishAttachments(providers, books: books, readingData: data)
+            XCTAssertEqual(result.books, blockBooks ? 0 : 1)
+            XCTAssertEqual(result.readingData, blockData ? 0 : 1)
+            XCTAssertEqual(result.failures.count, (blockBooks ? 1 : 0) + (blockData ? 1 : 0))
+            for (directory, source, blocked) in [(books, book, blockBooks), (data, exchange, blockData)] {
+                if blocked {
+                    XCTAssertEqual(try Data(contentsOf: directory), sentinel)
+                    XCTAssertTrue(result.failures.contains { $0.hasPrefix(source.lastPathComponent + ":") })
+                    XCTAssertFalse(result.failures.contains { $0.contains(directory.lastPathComponent) })
+                } else {
+                    let batches = try ShareInbox.batches(in: directory)
+                    XCTAssertEqual(try manager.contentsOfDirectory(atPath: directory.path).count, 1)
+                    let files = try batches.flatMap { try ShareInbox.files(in: $0) }
+                    XCTAssertEqual(files.map(\.lastPathComponent), [source.lastPathComponent])
+                    XCTAssertEqual(try Data(contentsOf: XCTUnwrap(files.first)), try Data(contentsOf: source))
+                }
+            }
+        }
+    }
+
+    func testShareDoesNotDisplayProviderDetailsOrPaths() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let provider = NSItemProvider()
+        provider.suggestedName = "/private/provider/Expired.epub"
+        provider.registerFileRepresentation(forTypeIdentifier: UTType.epub.identifier, fileOptions: [],
+                                            visibility: .all) { complete in
+            complete(nil, false, NSError(domain: "Test", code: 42,
+                                         userInfo: [NSLocalizedDescriptionKey: "Private provider detail"]))
+            return nil
+        }
+        let result = try await ShareInbox.publishAttachments([provider], books: root, readingData: root)
+        XCTAssertEqual(result.books + result.readingData, 0)
+        let warning = try XCTUnwrap(result.failures.first)
+        XCTAssertTrue(warning.hasPrefix("Expired.epub:"), warning)
+        XCTAssertFalse(warning.contains("Private provider detail"))
+        XCTAssertFalse(warning.contains("/private"))
+        XCTAssertEqual(warning, "Expired.epub: " + String(localized: "无法读取此文件，请重新选择或分享。"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
+
+        let library = MobileLibrary(directory: root)
+        await withCheckedContinuation { (completion: CheckedContinuation<Void, Never>) in
+            if !library.startDropImport([provider], onCompletion: { imported in
+                XCTAssertTrue(imported.isEmpty)
+                completion.resume()
+            }) {
+                XCTFail("Drop import did not start")
+                completion.resume()
+            }
+        }
+        let dropWarning = try XCTUnwrap(library.error)
+        XCTAssertTrue(dropWarning.hasPrefix("Expired.epub"))
+        XCTAssertTrue(dropWarning.contains(String(localized: "无法读取此文件，请重新选择或分享。")))
+        XCTAssertFalse(dropWarning.contains("/private"))
+        XCTAssertFalse(dropWarning.contains("Private provider detail"))
+    }
+
+    func testAttachmentLabelsKeepOnlyTheFilenameAndKnownFailureReasons() {
+        XCTAssertEqual(BookImportCopy.displayName("file:///private/Book%201.txt?tag=secret", fallback: "File 1"), "Book 1.txt")
+        XCTAssertEqual(BookImportCopy.displayName("C:\\Folder\\Book.txt", fallback: "File 1"), "Book.txt")
+        XCTAssertEqual(BookImportCopy.displayName("folder\\nested/book.txt", fallback: "File 1"), "book.txt")
+        XCTAssertEqual(BookImportCopy.displayName("/", fallback: "File 1"), "File 1")
+        XCTAssertEqual(BookImportCopy.displayName(" \n ", fallback: "File 1"), "File 1")
+        XCTAssertEqual(BookImportCopy.displayName("What? #1.txt", fallback: "File 1"), "What? #1.txt")
+        XCTAssertEqual(BookImportCopy.attachmentError(CocoaError(.fileWriteOutOfSpace)), BookImportCopy.saveError)
+        XCTAssertEqual(BookImportCopy.attachmentError(CocoaError(.fileReadNoPermission)),
+                       String(localized: "无法读取此文件，请重新选择或分享。"))
+        XCTAssertTrue(BookImportCopy.attachmentError(BookImportCopy.Failure.tooLarge).contains("512 MiB"))
+        XCTAssertTrue(BookImportCopy.attachmentError(BookImportCopy.Failure.readingDataTooLarge).contains("64 MiB"))
+    }
+
+    func testFailedShareRenameCleansStagingAndPreservesExistingBatch() async throws {
+        let manager = FileManager.default
+        let inbox = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? manager.removeItem(at: inbox) }
+        let original = Data("already published".utf8)
+        do {
+            _ = try await ShareInbox.publish(in: inbox, named: ["New.txt"]) { _, slot in
+                try Data("pending".utf8).write(to: slot.appendingPathComponent("New.txt"))
+                let batchName = String(slot.deletingLastPathComponent().lastPathComponent.dropFirst())
+                let existing = inbox.appendingPathComponent(batchName).appendingPathComponent("000000")
+                try manager.createDirectory(at: existing, withIntermediateDirectories: true)
+                try original.write(to: existing.appendingPathComponent("Existing.txt"))
+            }
+            XCTFail("The occupied batch destination must reject the final move")
+        } catch let failure as CocoaError {
+            XCTAssertEqual(failure.code, .fileWriteFileExists)
+        }
+        let entries = try manager.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil)
+        XCTAssertEqual(entries.count, 1)
+        let files = try ShareInbox.files(in: XCTUnwrap(entries.first))
+        XCTAssertEqual(files.map(\.lastPathComponent), ["Existing.txt"])
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(files.first)), original)
+    }
+
     func testSharedReadingDataCanBeParsedAndRemovedIndividually() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

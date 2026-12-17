@@ -16,6 +16,33 @@ enum BookImportCopy {
 
     static let readingDataMaximumBytes = 64 * 1024 * 1024
 
+    // A provider may suggest a path or return an error containing a private URL.
+    // Keep the file label separate from the provider's diagnostic text.
+    static func displayName(_ suggestion: String?, fallback: @autoclosure () -> String) -> String {
+        let raw = suggestion?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let path = raw.replacingOccurrences(of: "\\", with: "/")
+        let filename = path.contains("/") ? (URLComponents(string: path)?.path ?? path) : path
+        let leaf = (filename as NSString).lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ["", ".", "..", "/"].contains(leaf) ? fallback() : leaf
+    }
+
+    static var saveError: String {
+        String(localized: "无法保存文件。请检查可用空间后重试。")
+    }
+
+    static func attachmentError(_ error: Error) -> String {
+        if let limit = error as? Failure { return limit.localizedDescription }
+        if let cocoa = error as? CocoaError {
+            if isWriteError(cocoa) { return saveError }
+        }
+        return String(localized: "无法读取此文件，请重新选择或分享。")
+    }
+
+    private static func isWriteError(_ error: CocoaError) -> Bool {
+        let writes = CocoaError.Code.fileWriteUnknown.rawValue...CocoaError.Code.fileWriteVolumeReadOnly.rawValue
+        return writes.contains(error.code.rawValue)
+    }
+
     static func isReadingData(_ provider: NSItemProvider, filename: String) -> Bool {
         provider.hasItemConformingToTypeIdentifier(UTType.json.identifier) ||
             provider.suggestedName?.lowercased().hasSuffix(".json") == true ||
@@ -97,8 +124,7 @@ enum BookImportCopy {
         if error is CancellationError || error is Failure { return false }
         guard let cocoa = error as? CocoaError else { return true }
         if cocoa.code == .userCancelled || cocoa.code == .fileReadTooLarge { return false }
-        let writeErrors = CocoaError.Code.fileWriteUnknown.rawValue...CocoaError.Code.fileWriteVolumeReadOnly.rawValue
-        return !writeErrors.contains(cocoa.code.rawValue)
+        return !isWriteError(cocoa)
     }
 
     static func copy(from source: URL, to destination: URL, readingData: Bool = false,

@@ -2,6 +2,9 @@
 "Done" = "Done";
 "File %d" = "File %d";
 "文件超过 512 MiB。" = "The file is larger than 512 MiB.";
+"无法读取此文件，请重新选择或分享。" = "This file is unavailable. Select or share it again.";
+"无法保存文件。请检查可用空间后重试。" = "Could not save the file. Check available storage and try again.";
+"没有收到文件，请重新选择文件后分享。" = "No file received. Select a file and share it again.";
 "文件超过 64 MiB。" = "The file is larger than 64 MiB.";
 
 "Open Reading Data in SeaReader settings to review the shared file." = "Open Reading Data Transfer in SeaReader settings to review the shared file.";

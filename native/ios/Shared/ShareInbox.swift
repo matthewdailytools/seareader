@@ -25,7 +25,8 @@ enum ShareInbox {
         var failures: [String] = []
         for (index, provider) in providers.enumerated() {
             try Task.checkCancellation()
-            let name = provider.suggestedName ?? String(format: NSLocalizedString("File %d", comment: ""), index + 1)
+            let name = BookImportCopy.displayName(provider.suggestedName,
+                fallback: String(format: NSLocalizedString("File %d", comment: ""), index + 1))
             let slot = staging.appendingPathComponent(String(index), isDirectory: true)
             do {
                 try manager.createDirectory(at: slot, withIntermediateDirectories: false)
@@ -40,18 +41,27 @@ enum ShareInbox {
             } catch let cancellation as CancellationError {
                 throw cancellation
             } catch {
-                failures.append("\(name): \(error.localizedDescription)")
+                failures.append("\(name): \(BookImportCopy.attachmentError(error))")
             }
         }
 
         func deliver(_ files: [(name: String, url: URL)], to directory: URL) async throws -> Int {
             guard !files.isEmpty else { return 0 }
-            let result = try await publish(in: directory, named: files.map(\.name)) { index, slot in
-                let file = files[index].url
-                try manager.moveItem(at: file, to: slot.appendingPathComponent(file.lastPathComponent))
+            do {
+                let result = try await publish(in: directory, named: files.map(\.name)) { index, slot in
+                    let file = files[index].url
+                    try manager.moveItem(at: file, to: slot.appendingPathComponent(file.lastPathComponent))
+                }
+                failures += result.failures
+                return result.saved
+            } catch let cancellation as CancellationError {
+                throw cancellation
+            } catch {
+                // A directory or final rename failed. No slot in this group was published.
+                // Still deliver the other group and keep any previously published receipt.
+                failures += files.map { "\($0.name): \(BookImportCopy.saveError)" }
+                return 0
             }
-            failures += result.failures
-            return result.saved
         }
 
         let bookCount = try await deliver(bookFiles, to: books)
@@ -81,7 +91,7 @@ enum ShareInbox {
                 throw cancellation
             } catch {
                 if manager.fileExists(atPath: slot.path) { try manager.removeItem(at: slot) }
-                failures.append("\(filename): \(error.localizedDescription)")
+                failures.append("\(filename): \(BookImportCopy.attachmentError(error))")
             }
         }
         try Task.checkCancellation()

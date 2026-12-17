@@ -526,7 +526,7 @@ final class MobileLibrary: ObservableObject {
         }
         let group = DispatchGroup()
         let names = providers.enumerated().map { index, provider in
-            provider.suggestedName ?? String(localized: "文件 \(index + 1)")
+            BookImportCopy.displayName(provider.suggestedName, fallback: String(localized: "文件 \(index + 1)"))
         }
         var results = [Result<URL, Error>?](repeating: nil, count: providers.count)
         // Start the provider requests before SwiftUI's drop action returns.
@@ -559,7 +559,8 @@ final class MobileLibrary: ObservableObject {
                         do { imported.append(try await self.importFile(url)) }
                         catch { errors.append(Self.importError(error, source: url)) }
                     case .failure(let error):
-                        errors.append(String(localized: "\(names[index])：\(error.localizedDescription)"))
+                        let message = BookImportCopy.attachmentError(error)
+                        errors.append(String(localized: "\(names[index])：\(message)"))
                     case nil:
                         break
                     }

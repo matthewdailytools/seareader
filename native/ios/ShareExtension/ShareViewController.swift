@@ -20,7 +20,10 @@ final class ShareViewController: UIViewController {
             do {
                 let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
                 let providers = items.flatMap { $0.attachments ?? [] }
-                guard !providers.isEmpty else { throw CocoaError(.fileReadUnknown) }
+                guard !providers.isEmpty else {
+                    finish(message: String(localized: "没有收到文件，请重新选择文件后分享。"), success: false)
+                    return
+                }
                 guard let books = ShareInbox.directory, let readingData = ShareInbox.readingDataDirectory else {
                     throw CocoaError(.fileWriteNoPermission)
                 }
@@ -34,8 +37,10 @@ final class ShareViewController: UIViewController {
                 }
                 paragraphs += result.failures
                 finish(message: paragraphs.joined(separator: "\n\n"), success: result.books + result.readingData > 0)
+            } catch is CancellationError {
+                extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
             } catch {
-                finish(message: error.localizedDescription, success: false)
+                finish(message: BookImportCopy.saveError, success: false)
             }
         }
     }
