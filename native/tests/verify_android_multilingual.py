@@ -21,6 +21,7 @@ import sys
 import tempfile
 from threading import Thread
 import time
+from typing import NamedTuple
 from urllib.parse import quote
 import xml.etree.ElementTree as ET
 import zipfile
@@ -861,7 +862,45 @@ def select_downloads_batch(ui, names):
     ui.exact(f"{len(names)} selected")
 
 
-def verify_mixed_files_import(adb, work, *, share=False):
+class Big5Leaf(NamedTuple):
+    folio: str
+    bounds: tuple[int, int, int, int]
+    start: int
+    end: int
+
+    @property
+    def total(self):
+        return int(self.folio.split(" / ")[1])
+
+
+def big5_snapshot(nodes, source, *, ending):
+    """Match the visible text and progress from one DocumentsUI return or reader frame."""
+    marker = "繁體中文舊編碼終點。" if ending else "繁體中文舊編碼起點。"
+    app_nodes = [node for node in nodes if node.get("package") == APP]
+    progress = [(node, match) for node in app_nodes
+                if (match := re.fullmatch(r"(?:(\d+)[–-])?(\d+) / (\d+)", node.get("text", "").partition("\n")[0]))]
+    if len(progress) != 1:
+        return None
+    control, match = progress[0]
+    first, last, total = int(match[1] or match[2]), int(match[2]), int(match[3])
+    if not (1 <= first <= last <= total and last - first <= 1):
+        return None
+    if (ending and last != total) or (not ending and first != 1):
+        return None
+    for node in app_nodes:
+        bounds = AndroidUI.bounds(node)
+        if len(bounds) != 4 or bounds[0] >= bounds[2] or bounds[1] >= bounds[3]:
+            continue
+        for text in AndroidUI.labels(node):
+            if marker not in text or len(text) <= len(marker):
+                continue
+            start = len(source) - len(text) if ending else 0
+            if source.startswith(text, start):
+                return control, Big5Leaf(match[0], bounds, start, start + len(text))
+    return None
+
+
+def verify_mixed_files_import(adb, work, *, share=False, resize_phone=False):
     from FormatFeed.multilingual_fixtures import write_device_archive
 
     archive = work / "mixed-device-samples.zip"
@@ -879,11 +918,16 @@ def verify_mixed_files_import(adb, work, *, share=False):
                 ui.shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
                          "-d", f"file:///storage/emulated/0/Download/{path.name}")
 
-    def big5_folio(marker):
-        ui.wait_for(lambda node: node.get("package") == APP and
-                    any(marker in label for label in ui.labels(node)))
-        progress = ui.wait_for(lambda node: re.match(r"^(?:\d+[–-])?\d+ / \d+(?:\n|$)", node.get("text", "")))
-        return progress, progress.get("text").splitlines()[0]
+    source = files["zh-hant-big5.txt"].read_text(encoding="big5").rstrip("\r\n")
+
+    def big5_folio(phase, *, ending=True, ready=lambda leaf: True):
+        def frame(nodes):
+            result = big5_snapshot(nodes, source, ending=ending)
+            return result if result and ready(result[1]) else None
+
+        result = ui.wait_for_match(frame)
+        print(f"Big5 {phase}: {result[1]}", flush=True)
+        return result
 
     def open_big5(marker):
         def control(nodes):
@@ -1005,17 +1049,17 @@ def verify_mixed_files_import(adb, work, *, share=False):
             print("Mixed import revealed Big5, Japanese and Arabic books despite previous filters", flush=True)
         if share and attempt == 0:
             open_big5("繁體中文舊編碼起點。")
-            progress, opening = big5_folio("繁體中文舊編碼起點。")
-            ui.go_to_page(progress, opening.split(" / ")[-1])
-            _, saved_folio = big5_folio("繁體中文舊編碼終點。")
-            if saved_folio == opening:
+            progress, opening = big5_folio("opening", ending=False)
+            ui.go_to_page(progress, str(opening.total))
+            _, saved_folio = big5_folio("saved")
+            if saved_folio.folio == opening.folio or saved_folio.total != opening.total:
                 raise RuntimeError("Shared Big5 original did not advance to its last page")
             ui.shell("input", "keyevent", "KEYCODE_BACK")
     if share:
         ui.shell("am", "force-stop", APP)
         ui.launch()
         open_big5("繁體中文舊編碼終點。")
-        _, reopened = big5_folio("繁體中文舊編碼終點。")
+        _, reopened = big5_folio("reopened")
         if reopened != saved_folio:
             raise RuntimeError(f"Repeated system sharing changed the saved folio: {saved_folio} → {reopened}")
         print(f"Repeated system sharing retained Big5 folio {reopened} after a cold launch", flush=True)
@@ -1023,10 +1067,23 @@ def verify_mixed_files_import(adb, work, *, share=False):
         ui.button("Import Files", "导入文件")
         ui.wait_for(lambda node: "documentsui" in node.get("package", ""))
         ui.shell("input", "keyevent", "KEYCODE_BACK")
-        _, returned = big5_folio("繁體中文舊編碼終點。")
+        _, returned = big5_folio("picker cancelled")
         if returned != saved_folio:
             raise RuntimeError(f"Cancelling the share fallback moved the reader: {saved_folio} → {returned}")
         print(f"Empty batch opened DocumentsUI and returned to Big5 folio {returned}", flush=True)
+        if resize_phone:
+            width, height = map(int, re.findall(r"(\d+)x(\d+)", ui.shell("wm", "size"))[-1])
+            print(f"Big5 viewport {width}x{height}, {ui.shell('wm', 'density')}, "
+                  f"font scale {ui.shell('settings', 'get', 'system', 'font_scale')}, "
+                  f"navigation {ui.shell('settings', 'get', 'secure', 'navigation_mode')}", flush=True)
+            try:
+                ui.shell("wm", "size", f"{width}x{height + height // 10}")
+                big5_folio("taller window", ready=lambda leaf: (
+                    leaf.bounds[3] > returned.bounds[3] and leaf.total < returned.total
+                    and leaf.start < returned.start and leaf.end == returned.end))
+            finally:
+                ui.shell("wm", "size", "reset")
+            big5_folio("restored window", ready=lambda leaf: leaf == returned)
 
     if not all(message.startswith(("3 books are in your library.", "3 本书已在书库中。")) for message in summaries):
         raise RuntimeError(f"Expected three unique books in both partial success reports: {summaries}")
@@ -3363,7 +3420,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 verify_import_visibility(adb, work)
                 return
             if mixed_files_import_only or mixed_files_share_only:
-                verify_mixed_files_import(adb, work, share=mixed_files_share_only)
+                verify_mixed_files_import(adb, work, share=mixed_files_share_only, resize_phone=key == "phone")
                 return
             if image_ocr_files_only:
                 verify_image_ocr_files(adb, work)

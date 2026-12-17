@@ -4,6 +4,25 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 FMT-01 / RD-02 Android Big5 末页与屏幕开孔对照
+
+前一节分享验收中，同一 APK 在两台独立 Pixel 6 模拟器出现 14 和 15 页。原记录没有窗口边界，无法追溯当时两台的系统栏。本轮在相同应用和同一台手机模拟器上复现了这两种结果。没有改动阅读器。Big5 TXT 为 6,209 字节，SHA-256 为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`。下面的原文区间从 0 起，右端不含，去掉文件结尾换行，样书中文字均在基本多文种平面内。
+
+在一次性 Android 15 Pixel 6 的 1080×2400 窗口、420 dpi、字号倍率 1.0、手势导航下，依次启用、关闭、再启用 `com.android.internal.emulation.pixel_6` 和 `com.android.systemui.emulation.pixel_6`。停止应用，通过 `dumpsys window displays` 读取实际开孔安全距离和状态栏，再冷启同一本书。首次只关闭开关时，状态栏仍是 128 像素，预期 14 页的检查失败。复测在关闭开孔后临时切换密度再复位，确认读数稳定且密度恢复，重新打开书后逐段匹配原件。
+
+| 开孔上边距 / 状态栏高度（像素） | 正文纵向边界 | 末页 | 可见原文 |
+| --- | --- | --- | --- |
+| 128 / 128 | 254–2200 | 15 / 15 | [3408, 3433) |
+| 0 / 63 | 189–2200 | 14 / 14 | [3314, 3433) |
+| 128 / 63 | 254–2200 | 15 / 15 | [3408, 3433) |
+
+顶部实际预留减少 65 像素后，末页多显示 94 个原文字符。三次都包含完整末句，恢复后原文区间相同。另测三键与手势导航，底边分别为 2137 和 2200 时均为 15 页。初次探针误查末页前面的词，已按完整结束语复测。该对照说明屏幕像素尺寸相同时，系统预留区域仍可能改变总页数。
+
+- 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --mixed-files-share-only --apk release/android/922f85176c5b-a10b08efd582/SeaReader-Android-unsigned.apk` 退出 0。现在从同一帧匹配应用正文与进度，校验首尾页可见文字与原件的对应区间，记录边界。重复分享、冷启动、空附件操作后取消选择，手机末页为 14 / 14，平板末跨页为 13–14 / 14，右页原文 [3376, 3433)。两端各自的页码、边界和原文范围保持一致。两次仪器码 −1，三本原件均匹配。
+- 手机窗口高度 2400→2640→2400，末页 14→12→14，原文起点 3314→3157→3314。对有开孔的手机另用相同判据实测 15→13→15，起点 3408→3329→3408。所有末页的原文结束位置为 3433。
+- `scripts/with-scratch.sh python3 -B -m unittest discover -s native/tests -p 'test_android_*.py'` 通过 15 项，覆盖错页、重复进度、其他应用的文字、空区域、缺字和页码相同但原文位置变化。仅模拟器，未验证实体开孔设备。
+
+
 ## 2026-12-18 SYS-02 Android 分享修订版 AAB 在 16 KB 系统覆盖安装
 
 在 `271f4b4c` 的应用与升级验收代码上，使用隔离的 Android 15 Pixel 6 模拟器、Google APIs 16 KB ARM64 镜像、bundletool 1.17.2 及本轮临时签名。运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/922f85176c5b-a10b08efd582/SeaReader-Android-unsigned.aab --upgrade-from release/android/87531ffd5a73-cd05d02c5b64/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --upgrade-all-languages --bundletool <本机可执行文件>`，退出 0。

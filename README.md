@@ -36,7 +36,7 @@ Android Release 仪器测试使用下文的验收脚本，或在 `scripts/with-s
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone-se --import-visibility-only` 复验 iOS 书库导入，平板用 `--device ipad`。从手工排序的书库切到收藏并筛选 TXT，先取消选择，再只打开坏书，最后混选正常 EPUB、改名副本和坏书。检查筛选、成功和失败提示、新书位置、原件和临时副本。Android 可用 `python3 -B native/tests/verify_android_multilingual.py --device phone --mixed-files-import-only` 复验搜索无结果、TXT 筛选、混合导入和去重。
 
-Android 系统分享用 `python3 -B native/tests/verify_android_multilingual.py --device both --mixed-files-share-only`。纯文字分享应提示选择文件，取消后留在原页面。两次混合分享后核对三份原件，并在 Big5 末页收到空分享，打开系统选择器再取消，确认页码不变。Android 10 及以上另测同一附件从两处传入并夹带说明文字和链接。
+Android 系统分享用 `python3 -B native/tests/verify_android_multilingual.py --device both --mixed-files-share-only`。纯文字分享应提示选择文件，取消后留在原页面。两次混合分享后核对三份原件，并在 Big5 末页收到空分享，打开系统选择器再取消。手机和平板从同一帧比对页码、正文区域和原文起止位置。默认 Pixel 6 模拟器另将窗口增高 10%，验证末页能容纳更多原文，恢复原高度后再次比对。不同窗口先核对正文边界，屏幕开孔和系统栏都可能影响总页数。Android 10 及以上另测同一附件从两处传入并夹带说明文字和链接。
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --import-visibility-only` 复验长书架。在手工排序列表中从 11 本增至 12 本，检查 TXT 筛选下导入的英文 EPUB 是否立即可见，阅读返回后比较所在行的位置和全部原件的 SHA-256。
 
