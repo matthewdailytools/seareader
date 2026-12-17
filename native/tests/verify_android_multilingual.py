@@ -2853,7 +2853,10 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     return
                 run(*adb, "shell", "pm", "clear", APP)
             if reader_find_continuity_only:
-                instrument(adb, "-e", "multilingual_reader_mode", "reader-find-continuity")
+                output = instrument(adb, "-e", "multilingual_reader_mode", "reader-find-continuity")
+                for case in ("TXT SINGLE", "TXT CONTINUOUS", "EPUB"):
+                    if f"PASS: {case} reselected" not in output:
+                        raise RuntimeError(f"{key} did not preserve forward history when reselecting a {case} hit")
                 if not reader_interactions:
                     return
                 run(*adb, "shell", "pm", "clear", APP)

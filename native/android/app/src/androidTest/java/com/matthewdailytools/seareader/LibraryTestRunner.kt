@@ -330,7 +330,11 @@ class LibraryTestRunner : Instrumentation() {
                     "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
                     "catalog-offline-seed", "catalog-offline-reopen" ->
                         verifyCatalogOffline(checkNotNull(catalogRefreshFixture), multilingual == "catalog-offline-seed")
-                    "reader-find-continuity" -> listOf(verifyReaderFindContinuity(), verifyReflowAdjacentFind()).joinToString("\n")
+                    "reader-find-continuity" -> listOf(
+                        verifyReaderFindContinuity(ReaderLayout.SINGLE),
+                        verifyReaderFindContinuity(ReaderLayout.CONTINUOUS),
+                        verifyReflowAdjacentFind()
+                    ).joinToString("\n")
                     "pdf-find-step" -> verifyPdfAdjacentFind()
                     "epub-printed-find" -> verifyEpubPrintedFind()
                     "mixed-files-import", "import-visibility" -> {
@@ -7348,7 +7352,7 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun verifyReaderFindContinuity(): String {
+    private fun verifyReaderFindContinuity(layout: ReaderLayout): String {
         var history = ReaderJumpHistory()
         repeat(35) { history = history.recording(ReaderOrigin(it, it * 10)) }
         check(history.points.size == 32 && history.points.first().page == 3)
@@ -7368,11 +7372,13 @@ class LibraryTestRunner : Instrumentation() {
         val text = buildString {
             append(opening).append("\n\n").append(UUID.randomUUID()).append("\n\n")
             for (index in 1..255) append("$term result $index. This is a separate search occurrence.\n\n")
+            // Leave enough room to align the last hits at the top, even on a tablet.
+            if (layout == ReaderLayout.CONTINUOUS) repeat(120) { append("Trailing paragraph $it.\n\n") }
         }
         val library = Library(targetContext)
         val other = library.importBook("$otherName.txt", "Another book opens here. ${UUID.randomUUID()}".byteInputStream())
         try {
-            withResumedTestBook("$name.txt", text.toByteArray(), "OFF", ReaderLayout.SINGLE) { activity ->
+            withResumedTestBook("$name.txt", text.toByteArray(), "OFF", layout) { activity ->
                 multilingualText(activity, opening)
                 val id = library.books().single { it.title == name }.id
                 fun find(resource: Int) = clickAccessibilityNode(activity.getString(resource))
@@ -7429,8 +7435,39 @@ class LibraryTestRunner : Instrumentation() {
                 expectNoJumpControl(activity, forward = true)
                 tapJumpControl(activity, forward = false)
                 multilingualText(activity, firstHit)
+
+                // Selecting the current result again is not a new branch.
+                openMultilingualSearch(activity)
+                find(R.string.search_results)
+                openResult(firstHit)
+                tapJumpControl(activity, forward = true)
+                multilingualText(activity, secondHit)
+                check(library.books().single { it.id == id }.sourceOffset == text.indexOf(secondHit))
+                tapJumpControl(activity, forward = false)
+                multilingualText(activity, firstHit)
                 tapJumpControl(activity, forward = false)
                 multilingualText(activity, opening)
+                expectNoJumpControl(activity, forward = false)
+                if (layout == ReaderLayout.CONTINUOUS) {
+                    // Once the reader has scrolled away, the same result is a real jump.
+                    tapJumpControl(activity, forward = true)
+                    multilingualText(activity, firstHit)
+                    val list = waitForReaderView(activity, "continuous TXT at result 252") { view ->
+                        (view as? ListView)?.takeIf { activity.hasWindowFocus() && it.getChildAt(0) is ReaderTextBlock }
+                    }
+                    runOnMainSync { list.scrollListBy(list.height / 2) }
+                    val scrolled = waitForReaderView(activity, "new source offset after scrolling") { view ->
+                        if (view !== list) null else library.books().single { it.id == id }.sourceOffset
+                            ?.takeIf { it > text.indexOf(firstHit) }
+                    }
+                    openMultilingualSearch(activity)
+                    find(R.string.search_results)
+                    openResult(firstHit)
+                    expectNoJumpControl(activity, forward = true)
+                    tapJumpControl(activity, forward = false)
+                    check(library.books().single { it.id == id }.sourceOffset == scrolled)
+                    return@withResumedTestBook
+                }
 
                 openMultilingualSearch(activity)
                 waitForAccessibilityNode(activity.getString(R.string.clear_search)) {
@@ -7495,7 +7532,10 @@ class LibraryTestRunner : Instrumentation() {
                 check(!hasSavedResults())
                 find(R.string.cancel)
             }
-            return "PASS: Android Find restored the second batch and selected hit, preserved two source returns, " +
+            val reselected = "PASS: TXT $layout reselected 252, advanced to 253 and returned to 252 and opening"
+            if (layout == ReaderLayout.CONTINUOUS) return reselected
+            return "$reselected\n" +
+                "PASS: Android Find restored the second batch and selected hit, preserved two source returns, " +
                 "retained an unsubmitted draft and cleared search on user request, encoding change and book change\n" +
                 "PASS: 32 shared jump slots, TXT two-way history, UTF-8 remap and book isolation"
         } finally {
@@ -8080,6 +8120,14 @@ class LibraryTestRunner : Instrumentation() {
             expectNoJumpControl(activity, forward = true)
             sendReaderShortcut(activity, KeyEvent.KEYCODE_PAGE_UP, repeat = true, alt = true)
             checkMatch(251)
+            openMultilingualSearch(activity)
+            click(R.string.search_results)
+            check(result(252).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            checkMatch(251)
+            tapJumpControl(activity, forward = true)
+            checkMatch(250)
+            tapJumpControl(activity, forward = false)
+            checkMatch(251)
             tapJumpControl(activity, forward = false)
             checkMatch(250)
             tapJumpControl(activity, forward = false)
@@ -8121,6 +8169,7 @@ class LibraryTestRunner : Instrumentation() {
             }
         }
         return "PASS: Native reflow EPUB match touch steps 250↔251 across batches skip available OCR; exact paint, selected row, history and query reset\n" +
+            "PASS: EPUB reselected 251 and kept forward to 250\n" +
             "PASS: three jumps each way, touch and Alt+PageUp/Down, exact source ranges, new OCR branch discards forward history"
     }
 

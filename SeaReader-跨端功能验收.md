@@ -4,6 +4,16 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 Android 重选当前查找结果保留前进记录
+
+旧包 `735765ff0417-3dde6f7ce8f4` 在 Android 15 手机模拟器复现。TXT 查找第 252 条、打开第 253 条、返回第 252 条，从第二批列表再点已选行，原来的「回到跳转位置」消失。问题在于分页和连续滚动都传了定位偏移，旧逻辑直接认定为新跳转。
+
+分页现核对原文锚点及页内偏移，连续滚动额外核对实时可见位置，仍需同一次查找、同一命中和相同高亮。不同位置、不同命中继续按新跳转处理。真实滚动位置可单独返回。
+
+- Android 15 Pixel 6 和 Android 14 Pixel Tablet 两台隔离模拟器安装同一候选 APK `38c6b607c4a9-6c0ebe3df9bd`，运行 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-find-continuity-only --apk release/android/38c6b607c4a9-6c0ebe3df9bd/SeaReader-Android-unsigned.apk` 通过。入口分别要求单页 TXT、连续 TXT、流式 EPUB 的重选结果。
+- 两种 TXT 布局重选 252 后均能前进 253、返回 252、再返回开头，开头无多余返回记录。连续布局另滚动半屏，待原文偏移改变后再选 252，确认旧前进记录消失，返回准确恢复滚动后的偏移。单页另验 32 条容量、改编码、未提交草稿和换书隔离。
+- 流式 EPUB 跨批次跳过 OCR，返回正文第 251 条后重选对应的列表第 252 行，仍能前进到正文第 250 条。核对原文偏移、下划线范围、触摸与 Alt+PageUp／Down，主动跳到 OCR 后旧前进记录清除。
+
 ## 2026-12-17 离线改名冲突的 iPad 复验与移动端归档
 
 - iPad Pro 11 英寸 M4 iPadOS 26.4 临时模拟器通过 `native/ios/check.sh` 运行 35 项 MobileCloudSyncTests、5 项 MobileBookmarkPreviewTests 和 1 项页笔记独立及过期写入测试。41／41 通过，含重新选择当前书签、保留私人笔记。iPhone 和 iPad 共 82／82，Android 两种模拟器共 36 组通过。另见下方双向接力。

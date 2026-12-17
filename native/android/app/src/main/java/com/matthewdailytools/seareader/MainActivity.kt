@@ -7310,9 +7310,17 @@ class MainActivity : Activity() {
         val doc = document ?: return
         if (target !in 0 until doc.pageCount) return
         val fixedSearchFocus = textMatch.singleOrNull()?.takeIf { canRenderFixedEpub(doc) }
-        if (target == page && (anchor == null || anchor == readerSourceOffset) && hit == null && fixedPosition == null && fixedFragment == null &&
-            pdfSearchHit == null && continuousTextOffset == null && pagedTextOffset == null && textMatch == textSearchMatch &&
-            findOccurrence == readerFindOccurrence) {
+        // Measured pages already use the exact source anchor. In scrolling mode the
+        // saved anchor can lag a gesture, so compare the live viewport as well.
+        val sameTextPosition = when {
+            target != page -> false
+            anchor != null && anchor != readerSourceOffset -> false
+            continuousTextOffset != null -> captureContinuousViewport()?.continuousTextOffset == continuousTextOffset
+            pagedTextOffset != null -> usesMeasuredText(doc, readerLayout) && localReaderTextAnchor(doc) == pagedTextOffset
+            else -> true
+        }
+        if (sameTextPosition && hit == null && fixedPosition == null && fixedFragment == null &&
+            pdfSearchHit == null && textMatch == textSearchMatch && findOccurrence == readerFindOccurrence) {
             if (fixedSearchFocus != null || anchor != null && effectiveEpubFlow(doc, target)?.scrolls == true) {
                 // A deliberate jump must settle the viewport even if a fling just sampled this source position.
                 pendingFixedSearchFocus = fixedSearchFocus
