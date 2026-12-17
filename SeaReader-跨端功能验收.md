@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 WorkOS 本地预览的多语言返回页和四端授权隔离
+
+运行 `scripts/with-scratch.sh node website/workflow.mjs preview`，本地 HTTPS 账户页可访问，注册和 WorkOS 可用，邮件验证码关闭。为 Windows（zh-Hans-CN）、iOS（ja-JP）、macOS（en_GB）、Android（en-US）分别生成独立的授权请求。有效期均为 600 秒，浏览器入口均返回 302 至 WorkOS，S256 和本地 HTTPS 回调匹配。依次在本地回调模拟拒绝，四次 303 后分别打开中文、日文、英文、英文返回页，核对实际 HTML 语言。每次核对四端兑换状态，共 16 项符合预期，已取消返回 410，其余返回 202。预览停止后确认 8787 端口释放。
+
+`scripts/with-scratch.sh node website/workflow.mjs check` 共 34 项通过，0 失败、0 跳过。包含四端共享书库、退出和撤销设备、EPUB 原书权限和移动端位置保留。本地 HTTP 冒烟与 staging 部署预演通过。使用临时数据库和测试身份，未提交真实账号、修改 WorkOS 控制台或部署。
+
 ## 2026-12-17 云端书架返回修复的 Android 设备归档及退出回归
 
 用 `python3 -B native/android/check.py --package-release` 构建 `964e3e687f53-39c40a9ad1f7`。用同一 APK 执行 `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only --apk release/android/964e3e687f53-39c40a9ad1f7/SeaReader-Android-unsigned.apk`，Android 15 手机与 Android 14 平板原生测试均退出成功。覆盖离线退出先清本机加密凭据、同步记录损坏后恢复、401 和 409 后的本地清理及新会话保护、同名设备按登录时间撤销、当前设备保护、待兑换期间重开浏览器及取消、登录和同步操作的无障碍焦点。使用隔离接口和模拟会话。
