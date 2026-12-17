@@ -2289,7 +2289,10 @@ struct MobileReader: View {
     @State private var bookmarkFeedback: Bool?
     @State private var pageMarkError: LocalizedStringKey?
 
-    private struct BookmarkTarget {
+    @State private var bookmarkToRename: BookmarkTarget?
+
+    private struct BookmarkTarget: Identifiable {
+        var id: UUID? { markID }
         let bookID: String
         let anchor: ReadingPosition
         var original: MobileMark?
@@ -4185,6 +4188,11 @@ struct MobileReader: View {
                             }
                             .accessibilityIdentifier("page-note-save-toolbar")
                         }
+                    } else if let target = bookmarkTarget, target.original?.isBookmarked == true {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("编辑书签名称", systemImage: "pencil") { bookmarkToRename = target }
+                                .accessibilityIdentifier("edit-bookmark-name")
+                        }
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("完成", action: finishAnnotations)
@@ -4196,6 +4204,11 @@ struct MobileReader: View {
                             closeList: .init(input: "d", modifiers: [.command, .shift], title: String(localized: "完成"), dismiss: finishAnnotations))
                             .frame(width: 0, height: 0)
                             .accessibilityHidden(true)
+                    }
+                }
+                .sheet(item: $bookmarkToRename) { target in
+                    BookmarkNameEditor(original: MobileCloudReading.label(target.original?.cloudLabel ?? "")) { name in
+                        savePageMark(target, edit: .name(name))
                     }
                 }
                 .task(id: marks) {
@@ -5753,6 +5766,9 @@ struct MobileReader: View {
         }
         .accessibilityIdentifier("bookmark-row-\(mark.id)")
         .contextMenu {
+            if mark.isBookmarked && annotationFilter != .notes {
+                Button("编辑书签名称", systemImage: "pencil") { bookmarkToRename = row }
+            }
             if !mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 annotationActions(annotationExcerpt(chapter: mark.chapter, offset: mark.offset, note: mark.note))
             }
@@ -5807,8 +5823,13 @@ struct MobileReader: View {
 
     @discardableResult
     private func commitPageMark(_ target: BookmarkTarget, edit: MobileLibrary.PageMarkEdit) -> Bool {
-        guard target.bookID == item.book?.id else { return false }
+        pageMarkError = savePageMark(target, edit: edit)
+        return pageMarkError == nil
+    }
+
+    private func savePageMark(_ target: BookmarkTarget, edit: MobileLibrary.PageMarkEdit) -> LocalizedStringKey? {
         do {
+            guard target.bookID == item.book?.id else { throw MobileLibrary.PageMarkError.changed }
             // A row can refresh from sync while the editor still holds an older draft.
             if let editor = bookmarkTarget, editor.markID == target.markID,
                editor.original != target.original { throw MobileLibrary.PageMarkError.changed }
@@ -5822,13 +5843,14 @@ struct MobileReader: View {
                 }
             }
             pageMarkError = nil
-            return true
+            return nil
         } catch MobileLibrary.PageMarkError.changed {
-            pageMarkError = "标注已更改，请复制草稿后重新打开。"
+            return "标注已更改，请复制草稿后重新打开。"
+        } catch MobileLibrary.PageMarkError.nameTooLong {
+            return "名称过长，请缩短后再保存。"
         } catch {
-            pageMarkError = "无法保存标注。"
+            return "无法保存标注。"
         }
-        return false
     }
 
     private func atReadingEnd(_ document: ReaderDocument, layout: MobileReaderLayout) -> Bool {
@@ -8315,6 +8337,63 @@ struct NativePDFPage: UIViewRepresentable {
             applyZoom(view, updateFit: updateFit)
             if updateFit, let page = document.page(at: index) { view.go(to: page) }
         }
+    }
+}
+
+private struct BookmarkNameEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    @State private var name: String
+    @State private var failure: LocalizedStringKey?
+    let original: String
+    let commit: (String) -> LocalizedStringKey?
+
+    init(original: String, commit: @escaping (String) -> LocalizedStringKey?) {
+        self.original = original
+        self.commit = commit
+        _name = State(initialValue: original)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("书签名称", text: $name)
+                        .accessibilityIdentifier("bookmark-name-field")
+                        .autocorrectionDisabled()
+                        .focused($focused)
+                        .submitLabel(.done)
+                        .onSubmit(save)
+                        .onChange(of: name) { failure = nil }
+                    if !name.isEmpty {
+                        Button("清除名称") { name = "" }
+                    }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let failure { Text(failure).foregroundStyle(.red) }
+                        Text("名称随书签同步，页笔记仅保存在本机。留空可清除名称。")
+                    }
+                }
+            }
+            .navigationTitle("编辑书签名称")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("保存", action: save) }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .interactiveDismissDisabled(name != original)
+        .onAppear { focused = true }
+    }
+
+    private func save() {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed != original, let error = commit(trimmed) {
+            failure = error
+            return
+        }
+        dismiss()
     }
 }
 

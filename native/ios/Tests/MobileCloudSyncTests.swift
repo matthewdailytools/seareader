@@ -1558,6 +1558,20 @@ final class MobileCloudSyncTests: XCTestCase {
         let after = await relay.bookmarkPushes.count
         XCTAssertEqual(after, before, "Editing only the page note must not change the bookmark")
 
+        for name in ["波止場 · 항구 · المرفأ", ""] {
+            let original = unnamed
+            unnamed = try XCTUnwrap(library.editPageMark(bookID: book.id, at: .init(chapter: 0, offset: 8),
+                                                         expected: original, edit: .name(name)))
+            await retry.synchronize()
+            XCTAssertEqual(retry.message, .complete)
+            let snapshot = await relay.snapshot
+            XCTAssertEqual(snapshot.bookmarks.first { $0.id == key }?.label, name)
+            XCTAssertEqual(unnamed.id, original.id)
+            XCTAssertEqual(unnamed.note, original.note)
+            XCTAssertEqual(MobileLibrary(directory: library.directory).books.first?.marks, [note, unnamed, named])
+            try await checkPrivacy()
+        }
+
         try await relay.changeBookmark(key, label: nil)
         try await relay.changeBookmark(north, label: "South")
         await retry.synchronize()

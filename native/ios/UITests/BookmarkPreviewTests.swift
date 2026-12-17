@@ -41,6 +41,26 @@ extension MultilingualReadingTests {
             if !panel.isHittable { tap(app.buttons["阅读工具"].firstMatch) }
             tap(panel)
         }
+        func nameFor(_ prefix: String) -> String { prefix == "T" ? "47201" : "47202" }
+        func editName(_ name: String, cancel: Bool = false, row: XCUIElement? = nil) {
+            if let row {
+                if !row.isHittable { showRows() }
+                row.press(forDuration: 1)
+                tap(app.buttons["编辑书签名称"].firstMatch)
+            } else {
+                tap(app.buttons["edit-bookmark-name"].firstMatch)
+            }
+            let field = app.textFields["bookmark-name-field"].firstMatch
+            tap(field)
+            if name.isEmpty {
+                tap(app.buttons["清除名称"].firstMatch)
+            } else {
+                field.typeText(name)
+                XCTAssertEqual(field.value as? String, name)
+            }
+            tap(app.navigationBars.buttons[cancel ? "取消" : "保存"].firstMatch)
+            XCTAssertTrue(field.waitForNonExistence(timeout: 8))
+        }
         func emptyNoteField() -> XCUIElement {
             let multiline = app.textViews["页笔记"].firstMatch
             return multiline.exists ? multiline : app.textFields["页笔记"].firstMatch
@@ -171,6 +191,11 @@ extension MultilingualReadingTests {
                     waitFor("Re-adding the bookmark must retain the note") {
                         app.buttons["移除书签"].firstMatch.exists && edited.exists && edited.label.contains(note)
                     }
+                    editName(nameFor(prefix))
+                    waitFor("Show both the new bookmark name and the separate note") {
+                        edited.exists && edited.label.contains(note) && edited.label.contains(nameFor(prefix))
+                    }
+                    verifyEditorNote(note)
                     dismissMarks()
                     print("APPLE_BOOKMARK_RETRY_PASS \(prefix)")
                 }
@@ -193,6 +218,15 @@ extension MultilingualReadingTests {
                     rows.matching(NSPredicate(format: "label CONTAINS %@", prefix + "000000")).count == 1
             }
             verifyEditorNote(note)
+            XCTAssertTrue(second.label.contains(nameFor(prefix)))
+            editName("", cancel: true, row: second)
+            XCTAssertTrue(second.label.contains(nameFor(prefix)))
+            editName("")
+            waitFor("Clearing a bookmark name must preserve its local note and identity") {
+                second.exists && !second.label.contains(nameFor(prefix)) && second.label.contains(note)
+            }
+            verifyEditorNote(note)
+            print("APPLE_BOOKMARK_NAME_PASS \(prefix)")
             dismissMarks()
             let next = app.buttons["下一页"].firstMatch
             if !next.isHittable { tap(app.buttons["阅读工具"].firstMatch) }

@@ -769,8 +769,8 @@ final class MobileLibrary: ObservableObject {
         catch { self.error = error.localizedDescription }
     }
 
-    enum PageMarkEdit { case note(String), bookmark(Bool) }
-    enum PageMarkError: Error { case changed }
+    enum PageMarkEdit { case note(String), bookmark(Bool), name(String) }
+    enum PageMarkError: Error { case changed, nameTooLong }
 
     @discardableResult
     func editPageMark(bookID: String, at anchor: ReadingPosition, expected: MobileMark?,
@@ -788,6 +788,12 @@ final class MobileLibrary: ObservableObject {
         switch edit {
         case .note(let text): mark.setPageNote(text)
         case .bookmark(let enabled): mark.setBookmarked(enabled)
+        case .name(let text):
+            guard mark.isBookmarked else { throw PageMarkError.changed }
+            let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard name.utf16.count <= 240 else { throw PageMarkError.nameTooLong }
+            // An explicit empty label prevents a private note from becoming the cloud name.
+            mark.bookmarkLabel = name
         }
         let result = mark.isBookmarked || !mark.note.isEmpty ? mark : nil
         guard result != expected else { return expected }

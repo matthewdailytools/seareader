@@ -26,6 +26,24 @@ final class MobileBookmarkPreviewTests: XCTestCase {
         }
     }
 
+    func testBookmarkNameEditorUsesTheReaderVocabularyInEveryLanguage() throws {
+        let resources = try XCTUnwrap(Bundle(for: MobileLibrary.self).resourceURL)
+        let tables = try ["zh-Hans", "en", "ja"].map { language in
+            let url = resources.appendingPathComponent("\(language).lproj/Localizable.strings")
+            return try XCTUnwrap(PropertyListSerialization.propertyList(
+                from: Data(contentsOf: url), format: nil) as? [String: String])
+        }
+        for key in ["编辑书签名称", "书签名称", "清除名称", "名称过长，请缩短后再保存。",
+                    "名称随书签同步，页笔记仅保存在本机。留空可清除名称。"] {
+            let translations = tables.compactMap { $0[key] }.filter { !$0.isEmpty }
+            XCTAssertEqual(Set(translations).count, 3, key)
+        }
+        for table in tables {
+            let bookmark = try XCTUnwrap(table["书签名称"])
+            XCTAssertTrue(try XCTUnwrap(table["编辑书签名称"]).localizedCaseInsensitiveContains(bookmark))
+        }
+    }
+
     func testRepeatedPreviewsOnlyNeedPositionsOnTheSamePage() {
         let prefix = String(repeating: "海港潮汐月", count: 19) + "🐋"
         let book = ReaderDocument(url: URL(fileURLWithPath: "/vertical.epub"), format: .epub,

@@ -346,6 +346,11 @@
 "笔记" = "Note";
 "作者：%@" = "Author: %@";
 "出处 %@" = "Source %@";
+"编辑书签名称" = "Edit Bookmark Name";
+"书签名称" = "Bookmark name";
+"清除名称" = "Clear Name";
+"名称随书签同步，页笔记仅保存在本机。留空可清除名称。" = "The name syncs with the bookmark. Page notes stay on this device. Leave blank to clear the name.";
+"名称过长，请缩短后再保存。" = "This name is too long. Shorten it and try again.";
 "原文位置 %lld" = "Source position %lld";
 "第 %lld 章" = "Chapter %lld";
 "第 %lld 处" = "Occurrence %lld";

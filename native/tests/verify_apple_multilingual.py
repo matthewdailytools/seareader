@@ -1725,6 +1725,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "bookmark-previews":
         if re.findall(r"^APPLE_DISTINCT_BOOKMARK_PASS ([TE])$", output, re.MULTILINE) != ["T", "E"]:
             raise RuntimeError(f"{label} did not distinguish and remove the correct same-page bookmark")
+        if re.findall(r"^APPLE_BOOKMARK_NAME_PASS ([TE])$", output, re.MULTILINE) != ["T", "E"]:
+            raise RuntimeError(f"{label} did not rename, reopen, cancel and clear both bookmarks independently of notes")
         stages = re.findall(r"^APPLE_BOOKMARK_PREVIEW_PASS ([TE]) (\d+) \d+$", output, re.MULTILINE)
         if stages != [("T", "18"), ("E", "18"), ("T", "30"), ("E", "30")]:
             raise RuntimeError(f"{label} did not check both same-page bookmarks after reflow: {stages}")

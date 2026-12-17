@@ -4,6 +4,23 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 RD-04 Apple 书签名称独立编辑及同步
+
+iPhone 和 iPad 的标注面板可点左上角铅笔修改当前书签名称，也可长按保存行选择「编辑书签名称」。可清空、取消或保存。名称和页笔记沿用两个独立字段，清空名称使用显式空值，保留本机笔记和原始书签 ID。名称去除首尾空白后超过 240 个 UTF-16 单元时会提示，保存失败保留草稿。编辑前的书签若已变化，拒绝覆盖。
+
+运行 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --bookmark-previews-only` 及相同参数的 `iOS-26-4`。分别用两本书验证工具栏改名、关闭后换字号重开、长按清空并取消、再次清空并保存。检查名称和页笔记能同时显示、列表 ID 不变、原有同页书签跳转及删除、模拟写入失败回滚、重试和筛选。冷启动后读回书架文件，核对两条书签的 ID、偏移 8 的笔记和续读位置、另一页的独立笔记及原书全部字节。
+
+| Release 模拟器 | TXT | EPUB | 安装的可执行文件 SHA-256 前 12 位 |
+| --- | --- | --- | --- |
+| iPhone 16 Pro，18.1 | 通过 | 通过 | `8fdb8eda4b95` |
+| iPad Pro 11 英寸 M4，18.1 | 复跑通过 | 复跑通过 | `1a790ae9465f` |
+| iPhone 16 Pro，26.4 | 通过 | 通过 | `1930f4c2a3b5` |
+| iPad Pro 11 英寸 M4，26.4 | 通过 | 通过 | `1930f4c2a3b5` |
+
+18.1 首轮手机通过，平板在测试用书架路径尚未返回时读取 `page-note-T.txt` 失败。平板使用 `--device ipad` 单独复跑，保留原来的 15 秒等待和数据断言，通过。26.4 手机模拟器首次启动超时，脚本重启后手机和平板均通过。界面流程使用简体中文。18.1 平板复跑及设备归档包含日文「しおり」用词统一，其余界面流程在这次日文资源修订前启动。
+
+iOS 18.1 临时模拟器用 `native/ios/check.sh` 运行 `MobileBookmarkPreviewTests` 5 项、`MobileCloudSyncTests` 全部 31 项和 `MobileLibraryTests/testPageNoteIsIndependentOfBookmarkAndSurvivesFailedOrStaleWrites`，共 37／37 通过。核对三语资源、名称长度 240／241 的边界、拒绝覆盖过期记录和保存失败后恢复。隔离服务确认含日文、韩文、阿拉伯文的新名称及空名称依次写入同一个云端书签，私人笔记未进入请求或同步记录。本次不含线上 WorkOS 注册、真机或实际 VoiceOver 朗读。
+
 ## 2026-12-17 Android 书签改名发布包及日文用词核对
 
 `python3 -B native/android/check.py --package-release` 生成[最终 APK／AAB](#mobile-sync-packages-dec14)。Release lint、分享入口、每包四个原生库的 16 KB ELF 对齐、APK 的 ZIP 对齐和双包完整性通过。两台模拟器都使用最终 APK 的临时签名副本。AAB 本轮只验归档。
