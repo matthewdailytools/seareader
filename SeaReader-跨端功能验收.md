@@ -4,6 +4,23 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 iPhone / iPad 六种语言的开篇、翻页与冷启动实测
+
+使用 `verify_apple_multilingual.py --device both --reading-only` 和 [README](README.md) 中的临时截图选项。两台 18.1 模拟器各自通过系统文件 URL 导入 12 本，逐本复核 SHA-256、正文开篇、前后翻页、第二章、返回原位、末页跳转与冷启动恢复，最后跳回第一页复核开篇。以下每格依次记录 TXT 与 EPUB 在重启后显示的末页。
+
+| 样书 | iPhone 16 Pro | iPad Pro 11 英寸 M4 |
+| --- | --- | --- |
+| 简中 | 16、12 | 9–10、7–8 |
+| 英文 | 16、12 | 9–10、7–8 |
+| 韩文 | 16、12 | 9–10、7–8 |
+| 繁中 | 16、12 | 9–10、7–8 |
+| 日文 | 16、14 | 9–10、7–8 |
+| 阿拉伯文 | 20、16 | 9–10、7–8 |
+
+- iPhone 12 本使用修复控件外观前的 Release 模拟器可执行文件 `869d3c8ba8236231ce828236105fe5db2ad94ec1245c09288388b563ed2a8797`。iPad 首轮在英文 TXT 点阅读工具时崩溃，系统报告 `SeaReader-2026-12-17-204012.ips` 显示日志流被隔离后，XCTAutomationSupport 的 `runtime_issue_os_log_fault_callback` 在 strcmp 触发空指针。只在 18.2 之前的 UI 测试启动环境设置 `OS_ACTIVITY_MODE=disable`，保留全部操作和断言。用 `--device ipad --reading-only` 从第一本重跑，修复控件后的可执行文件 `f66d89de605abb3ab6556e35882772015d8c123a6d7cdcbf27e9369ea4914261` 通过全部 12 本。修复后的手机和平板控件另见三种外观专项。
+- 每本查看开篇和冷启动恢复的末页。Big5 TXT 和 UTF-8 繁中 EPUB 均显示繁体原文。日文 TXT 横排，EPUB 竖排，注音、横置年份可见，iPad 右页的 09 接到左页 10，末页原书页码为 23。阿拉伯文正文右对齐，拉丁字母和数字保持顺序。TXT 沿用默认双页顺序，EPUB 按书脊声明先右后左。
+- 本轮两端各 24 个成功场景，共核看 96 张开篇和恢复画面，不含 iPad 首轮中断时的部分图。两端的截图参数均拒绝已有目录、经链接指向临时区外的目录和不支持的模式。截图仅用于本轮观察，随运行结束清理。未覆盖真机、所有中间页或桌面端重测。
+
 ## 2026-12-17 翻页控件外观修复后的本地设备包
 
 [设备包校验表](#mobile-packages-dec16)已更新为 Apple `1c447a50` 和 Android `a213291d`。本机运行 `bash native/ios/build-ios.sh` 和 `python3 -B native/android/check.py --package-release`。IPA 与应用 ZIP 解压后的相对路径、内容校验值共 20 项一致。Android 最低 API 26、目标 API 35，APK 和 AAB 的压缩数据完整，APK 经 16 KiB 对齐检查。当前及回退版 `6628e6d55236-accdd7359953` 的 SHA-256 清单通过。多语言和混合分享样书包内 12 项和 17 项哈希相符。

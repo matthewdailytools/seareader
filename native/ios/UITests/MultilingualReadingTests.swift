@@ -3614,6 +3614,13 @@ final class MultilingualReadingTests: XCTestCase {
     private func checkReleaseReading(searchOnly: Bool = false, splitOnly: Bool = false, scrubOnly: Bool = false,
                                      updatePhase: String? = nil) throws {
         continueAfterFailure = false
+        func capturePage(_ filename: String, _ phase: String) throws {
+            guard let path = ProcessInfo.processInfo.environment["SEAREADER_READER_SCREENSHOTS"] else { return }
+            let directory = URL(fileURLWithPath: path, isDirectory: true)
+            let name = URL(fileURLWithPath: filename).lastPathComponent
+            let file = directory.appendingPathComponent("\(name)-\(phase).png")
+            try XCUIScreen.main.screenshot().pngRepresentation.write(to: file, options: .atomic)
+        }
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "manifest", withExtension: "json"),
                                     "Run native/tests/verify_apple_multilingual.py to generate the samples.")
         let samples = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: fixture))
@@ -3621,6 +3628,9 @@ final class MultilingualReadingTests: XCTestCase {
 
         let app = XCUIApplication()
         let facing = UIDevice.current.userInterfaceIdiom == .pad
+        // Repeated AX queries on iOS 18.1 can crash XCTAutomationSupport's
+        // runtime_issue_os_log_fault_callback when the log stream is quarantined.
+        if #unavailable(iOS 18.2) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         if splitOnly, #available(iOS 26, *) {
             let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
             settings.launch()
@@ -4038,6 +4048,7 @@ final class MultilingualReadingTests: XCTestCase {
                     continue
                 }
                 let openingFolio = origin.prefix { $0 != "，" }
+                try capturePage(filename, "opening")
                 tap(app.buttons["下一页"].firstMatch)
                 _ = waitForStatus { !$0.hasPrefix(openingFolio + "，") && totalPages($0) != nil }
                 tap(app.buttons["上一页"].firstMatch)
@@ -4082,6 +4093,7 @@ final class MultilingualReadingTests: XCTestCase {
                 open(title, format: format)
                 let restored = waitForStatus { $0 == ending }
                 waitForMarker(sample.last)
+                try capturePage(filename, "restored")
 
                 try jump(to: "1")
                 _ = waitForStatus { $0 == origin }

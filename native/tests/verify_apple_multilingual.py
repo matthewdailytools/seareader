@@ -1411,6 +1411,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                    "SeaReaderMultilingualUITests/TouchHighlightTests/testMaximumSizeBookmarkActions")
     if mode == "highlights":
         command.append("-only-testing:SeaReaderMultilingualUITests/TouchHighlightTests")
+    if mode == "reading":
+        command.append("-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testReleaseReading")
     command.append(f"-{'only' if mode == 'selection-find' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/ReaderSelectionFindTests")
     command.append(f"-{'only' if mode == 'selection-copy' else 'skip'}-testing:"
@@ -2142,6 +2144,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         chapters = re.findall(r"^APPLE_MULTILINGUAL_CHAPTER_PASS (\S+)", output, re.MULTILINE)
         if sorted(passes) != expected or sorted(chapters) != expected:
             raise RuntimeError(f"{label} did not report one reading and chapter navigation pass per sample")
+    if mode == "reading":
+        print(f"{label} passed {len(passes)} reading sessions", flush=True)
+        return
     if mode == "large-text":
         print(f"{label} passed {len(passes)} reading sessions at maximum accessibility text size", flush=True)
         return
@@ -2187,15 +2192,24 @@ def booted_simulator(name, device_type, runtime):
 
 
 def verify_runtime(runtime, selection, app, test_plan, samples, work, mode, previous=None, *, shelf_evidence=None,
-                   maximum_text_size=False, epub_exchange_input=None):
+                   maximum_text_size=False, epub_exchange_input=None, reader_evidence=None):
     print(f"Testing {runtime}", flush=True)
     for key in selection:
         label, device_type = DEVICES[key]
         prefix = f"{key}-{runtime.split('.')[-1].lower()}"
+        plan = test_plan
+        if reader_evidence is not None:
+            directory = reader_evidence / prefix
+            directory.mkdir(parents=True)
+            plan = test_plan_with_environment(test_plan, prefix, {"SEAREADER_READER_SCREENSHOTS": str(directory.resolve())})
         with booted_simulator(f"SeaReader Multilingual QA {label}", device_type, runtime) as device:
-            verify_device(device, label, app, test_plan, samples, work, mode, previous,
+            verify_device(device, label, app, plan, samples, work, mode, previous,
                           shelf_evidence=shelf_evidence, evidence_prefix=prefix, maximum_text_size=maximum_text_size,
                           epub_exchange_input=epub_exchange_input)
+        if reader_evidence is not None:
+            expected = {f"{sample.name}-{phase}.png" for sample in samples for phase in ("opening", "restored")}
+            if {path.name for path in directory.glob("*.png")} != expected:
+                raise RuntimeError(f"Incomplete reader screenshots for {prefix}")
 
 
 def build_for_testing(ios, work, name, *, simulator_signing=False):
@@ -2218,6 +2232,8 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--reading-only", dest="mode", action="store_const", const="reading",
+                       help="Check all twelve books, page turns, chapter navigation and cold reopen")
     for mode in ("highlights", "large-bookmark", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "txt-default", "reading-display", "hardware-keyboard", "system-split", "shelf-layout", "book-details"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--home-actions-only", dest="mode", action="store_const", const="home-actions",
@@ -2304,6 +2320,8 @@ def main():
     modes.add_argument("--shared-exchange-fallback-only", dest="mode", action="store_const", const="shared-exchange-fallback",
                        help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
+    parser.add_argument("--reader-evidence-dir", type=Path,
+                        help="Capture opening and cold-restored pages under SEAREADER_SCRATCH")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--epub-exchange-input", type=Path,
                         help="Import and re-export the Android system EPUB data from the same scratch run")
@@ -2314,6 +2332,12 @@ def main():
         parser.error("--epub-exchange-input requires --epub-exchange-only")
     if args.maximum_text_size and args.mode not in ("system-split", "progress-scrubber", "direction", "rich-footnote", "cloud-account", "cloud-browser"):
         parser.error("--maximum-text-size requires --system-split-only, --progress-scrubber-only, --direction-only, --rich-footnote-only, --cloud-account-only, or --cloud-browser-only")
+    if args.reader_evidence_dir is not None:
+        if args.mode not in ("reading", "large-text"):
+            parser.error("--reader-evidence-dir requires --reading-only or --large-text-only")
+        root = args.reader_evidence_dir.resolve()
+        if root.exists() or not root.is_relative_to(Path(os.environ["SEAREADER_SCRATCH"]).resolve()):
+            parser.error("--reader-evidence-dir must be a new directory in SEAREADER_SCRATCH")
     if args.shelf_evidence_dir is not None and args.mode != "shelf-layout":
         parser.error("--shelf-evidence-dir requires --shelf-layout-only")
     if args.shelf_evidence_dir is not None and args.shelf_evidence_dir.exists():
@@ -2539,7 +2563,7 @@ def main():
         for runtime in runtimes:
             verify_runtime(runtime, selection, app, test_plan, samples, work, args.mode, previous,
                            shelf_evidence=shelf_evidence, maximum_text_size=args.maximum_text_size,
-                           epub_exchange_input=args.epub_exchange_input)
+                           epub_exchange_input=args.epub_exchange_input, reader_evidence=args.reader_evidence_dir)
         if shelf_evidence is not None:
             shutil.copytree(shelf_evidence, args.shelf_evidence_dir)
 
