@@ -685,6 +685,8 @@ def verify_update(device, label, app, test_plan, previous, samples, work):
     def saved_books():
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         books = json.loads((shelf / "library.json").read_text())["books"]
+        if len(books) != len(samples) or {book["id"] for book in books} != set(selections):
+            raise RuntimeError(f"{label} did not preserve the upgraded book set")
         for book in books:
             with (shelf / book["filename"]).open("rb") as original:
                 if hashlib.file_digest(original, "sha256").hexdigest() != book["id"]:
@@ -2320,6 +2322,8 @@ def main():
     modes.add_argument("--shared-exchange-fallback-only", dest="mode", action="store_const", const="shared-exchange-fallback",
                        help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
+    parser.add_argument("--upgrade-all-languages", action="store_true",
+                        help="Verify that all six fixed multilingual samples are upgraded when replacing from a reference build")
     parser.add_argument("--reader-evidence-dir", type=Path,
                         help="Capture opening and cold-restored pages under SEAREADER_SCRATCH")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
@@ -2328,6 +2332,8 @@ def main():
     parser.add_argument("--maximum-text-size", action="store_true",
                         help="Use maximum system text size for split-screen, page slider, reading direction, rich footnote, or native and hosted sign-in checks")
     args = parser.parse_args()
+    if args.upgrade_all_languages and not args.replace_from_ref:
+        parser.error("--upgrade-all-languages requires --replace-from-ref")
     if args.epub_exchange_input is not None and args.mode != "epub-exchange":
         parser.error("--epub-exchange-input requires --epub-exchange-only")
     if args.maximum_text_size and args.mode not in ("system-split", "progress-scrubber", "direction", "rich-footnote", "cloud-account", "cloud-browser"):
@@ -2356,8 +2362,12 @@ def main():
         samples = sorted(path for path in fixtures.iterdir() if path.suffix in (".txt", ".epub"))
         if len(samples) != (16 if variants else 12):
             raise RuntimeError("Unexpected number of multilingual sample files")
-        if args.replace_from_ref:
+        if args.replace_from_ref and not args.upgrade_all_languages:
             samples = [fixtures / name for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.txt")]
+        if args.upgrade_all_languages:
+            expected = {f"{language}.{extension}" for language in ("zh-hans", "en", "ko", "zh-hant-big5", "ja-vertical", "ar-rtl") for extension in ("txt", "epub")}
+            if {path.name for path in samples} != expected:
+                raise RuntimeError("Unexpected multilingual sample file names for --upgrade-all-languages")
         if args.mode in ("appearance", "system-theme"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
         if args.mode in ("system-split", "progress-scrubber"):

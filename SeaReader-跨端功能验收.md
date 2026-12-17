@@ -4,6 +4,17 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 SYS-02 iPhone 覆盖安装扩展到六种语言十二本
+
+`python3 -B native/tests/verify_apple_multilingual.py --device both --replace-from-ref 18482050 --upgrade-all-languages` 的 iPhone 16 Pro（iOS 18.1）阶段完成。两版均为 Release 模拟器应用，使用同一套验收代码。旧版经系统文件入口导入并逐本打开，先写入不着色选区笔记，再通过原生界面新建首页书签、页笔记并进入末页。覆盖安装后核对实际可执行文件为新版（SHA-256 `206864f7da51e6c11115f350237276fb9b81f55837c564672bbdfe2598107eca`），书目数量、ID 集合、原书字节、原文位置、书签和笔记均保留。逐本实际点按书签、搜索页笔记和选区笔记，跳回首章与第二章，最后再回末页。旧版和新版各 12 个末页标记，另有 12 个页笔记和 12 个选区笔记通过标记。
+
+| iPhone 升级前后 | 简体中文 | 英语 | 韩文 | 繁体中文 | 日文 | 阿拉伯文 |
+| --- | --- | --- | --- | --- | --- | --- |
+| TXT 末页 | 16 | 16 | 16 | 16（Big5） | 16 | 20 |
+| EPUB 末页 | 12 | 12 | 12 | 12 | 14（竖排，原书 23） | 16 |
+
+首轮旧版阿拉伯文横排 EPUB 找不到包含末句的 WebView。原用例只检查过竖排 EPUB。改为沿用阅读验收的正文节点检查，匹配完整末句并核对可见区域，再校验第二章标题和最后页码等于总页数。重跑 12 本前后状态逐项相同。此处仅记录 iPhone，iPad 单独计。
+
 ## 2026-12-17 SYS-02 Android 原书修复版 16 KB 分包覆盖安装
 
 在 Android 15 ARM64 Pixel 6 模拟器上实测页大小 16,384 字节，运行 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/2c74b935f90c-8813438ad355/SeaReader-Android-unsigned.aab --upgrade-from release/android/1b538809aefc-283fbfdc2599/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations`，另以 `--bundletool` 指向临时工作目录内的 1.17.2 工具。旧 APK 与当前 AAB 的 SHA-256 均与发布记录一致。模拟器限制增量安装，ADB 改用流式安装成功。核对基础包、arm64-v8a 和 xxhdpi 三个已安装分包与生成文件的哈希。

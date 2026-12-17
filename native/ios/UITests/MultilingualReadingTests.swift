@@ -3875,13 +3875,11 @@ final class MultilingualReadingTests: XCTestCase {
                         tap(app.buttons["完成"].firstMatch)
                         try jump(to: XCTUnwrap(totalPages(opening)))
                     }
-                    let marker = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", sample.last, sample.last)
-                    let body = format == "epub"
-                        ? app.webViews.containing(marker).firstMatch
-                        : app.textViews.matching(marker).firstMatch
-                    XCTAssertTrue(body.waitForExistence(timeout: 20), "Missing final text in \(filename)")
-                    XCTAssertTrue(app.frame.intersects(body.frame))
-                    let ending = waitForStatus { totalPages($0) != nil }
+                    waitForMarker(sample.last)
+                    let ending = waitForStatus {
+                        $0.contains(sample.headings[1]) &&
+                        $0.range(of: #"第 (?:[0-9]+[–-])?([0-9]+) 页，共 \1 页"#, options: .regularExpression) != nil
+                    }
                     if updatePhase == "AFTER" {
                         openSavedMarks()
                         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
