@@ -126,6 +126,11 @@ final class MobileExchangeTests: XCTestCase {
             XCTAssertEqual(data.readingPositions.first { $0.bookId == book.id }?.position, String(lastPage + 1))
             let plan = try MobileExchange.prepare(data, books: library.books, directory: directory)
             XCTAssertEqual(plan.changes[book.id]?.position?.pageIndex, lastPage)
+            library.update(book.id) { $0.location = nil }
+            try library.applyExchange(plan.changes)
+            let restored = try XCTUnwrap(MobileLibrary(directory: directory).books.first { $0.id == book.id })
+            XCTAssertEqual(restored.location, lastPage)
+            XCTAssertEqual(restored.readingPageCount, lastPage + 1)
         }
     }
 
@@ -364,6 +369,8 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(plan.changes[book.id]?.fixedEPUBHighlights.count, 3)
         try library.applyExchange(plan.changes)
         try library.applyExchange(plan.changes)
+        XCTAssertEqual(library.books.first?.location, 1)
+        XCTAssertEqual(library.books.first?.readingPageCount, 2)
         let original = try XCTUnwrap(library.books.first?.fixedEPUBHighlights)
         XCTAssertEqual(original.count, 3)
         let saved = try XCTUnwrap(original.first(where: { $0.windowsPosition == mint }))
@@ -767,6 +774,8 @@ final class MobileExchangeTests: XCTestCase {
         let applied = try XCTUnwrap(library.books.first { $0.id == linear.id })
         let skipped = try XCTUnwrap(library.books.first { $0.id == nonlinear.id })
         XCTAssertEqual(applied.sourcePosition, anchor)
+        XCTAssertNil(applied.location)
+        XCTAssertNil(applied.readingPageCount)
         XCTAssertEqual(applied.marks?.count, 1)
         XCTAssertNil(skipped.sourcePosition)
         XCTAssertTrue(skipped.marks?.isEmpty ?? true)
@@ -782,13 +791,22 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(decoded.nativeEpubPositions.map(\.bookId), [linear.id])
         XCTAssertEqual(decoded.bookmarks.map(\.bookId), [linear.id])
 
+        // A reflowable anchor can arrive before this device has measured any pages.
+        library.update(nonlinear.id) { $0.location = nil }
+        let unpaginated = try MobileExchange.makeExport(books: library.books, directory: directory)
+        XCTAssertEqual(unpaginated.omitted, 2)
+        XCTAssertEqual(try WindowsReadingData.decode(unpaginated.data).nativeEpubPositions.map(\.bookId), [linear.id])
+
         let document = try DocumentLoader.load(url: library.url(for: linear))
         let secondChapter = try XCTUnwrap(MobilePages(document).index(chapter: 1, offset: 0))
         library.update(linear.id) {
             $0.location = secondChapter
             $0.sourcePosition = nil
         }
-        library.update(nonlinear.id) { $0.sourcePosition = nil }
+        library.update(nonlinear.id) {
+            $0.location = 0
+            $0.sourcePosition = nil
+        }
         let legacy = try MobileExchange.makeExport(books: library.books, directory: directory)
         let legacyData = try WindowsReadingData.decode(legacy.data)
         XCTAssertEqual(legacy.omitted, 2)
@@ -1374,11 +1392,14 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(restored.books.first { $0.id == txtBook.id }?.favorite, false)
         XCTAssertEqual(restored.books.first { $0.id == txtBook.id }?.isWantToRead, true)
         XCTAssertEqual(restored.books.first { $0.id == txtBook.id }?.sourcePosition?.offset, anchor)
+        XCTAssertNil(restored.books.first { $0.id == txtBook.id }?.location)
+        XCTAssertNil(restored.books.first { $0.id == txtBook.id }?.readingPageCount)
         let mark = try XCTUnwrap(restored.books.first { $0.id == txtBook.id }?.highlights?.first)
         XCTAssertEqual(mark.quote, quote)
         XCTAssertEqual(mark.offset, quoteStart)
         XCTAssertEqual(mark.note, "Desk excerpt note")
         XCTAssertEqual(restored.books.first { $0.id == pdfBook.id }?.location, 1)
+        XCTAssertEqual(restored.books.first { $0.id == pdfBook.id }?.readingPageCount, 2)
         XCTAssertEqual(restored.books.first { $0.id == pdfBook.id }?.marks?.first?.note, "Desk note")
         XCTAssertEqual(restored.books.first { $0.id == pdfBook.id }?.marks?.map(\.id), [existingBookmark.id])
         restored.update(pdfBook.id) {

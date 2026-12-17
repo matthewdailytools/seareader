@@ -670,6 +670,7 @@ final class MobileLibrary: ObservableObject {
         if let previewPosition {
             book.opened = .now
             book.location = previewPosition.page
+            book.readingPageCount = document.physicalPageCount
             book.sourcePosition = previewPosition.anchor
             if document.format == .txt { book.textEncodingOverride = previewPosition.textEncoding }
             if document.hasAuthoredReadingFlow { book.epubReadingLayout = previewPosition.epubReadingLayout }
@@ -1129,7 +1130,8 @@ final class MobileLibrary: ObservableObject {
             } ?? false
             if (incomingActive == nil || acceptsActive), !updated[index].isRereading,
                !hasLocalProgress, let position = change.position {
-                updated[index].location = position.pageIndex
+                updated[index].location = position.physicalPageCount == nil ? nil : position.pageIndex
+                updated[index].readingPageCount = position.physicalPageCount
                 updated[index].sourcePosition = position.anchor
                 updated[index].opened = change.opened ?? incomingActive?.started ?? updated[index].opened ?? .now
             } else if acceptsActive {

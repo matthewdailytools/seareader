@@ -144,6 +144,7 @@ final class MobileLibraryTests: XCTestCase {
         let library = MobileLibrary(directory: root)
         let book = try await library.importFile(source, previewPosition: preview)
         let reopened = MobileLibrary(directory: root)
+        XCTAssertEqual(reopened.books.first?.readingPageCount, 3)
         XCTAssertEqual(reopened.books.first?.comicReadingProgress,
                        MobileComicProgress(viewport: viewport, continuousFraction: 0.17))
         reopened.markFinished(book.id)
@@ -164,6 +165,7 @@ final class MobileLibraryTests: XCTestCase {
         let reopened = try XCTUnwrap(MobileLibrary(directory: root).books.first)
         XCTAssertEqual(reopened.id, imported.id)
         XCTAssertEqual(reopened.sourcePosition, anchor)
+        XCTAssertEqual(reopened.readingPageCount, 2)
         XCTAssertEqual(reopened.publicationProgress,
                        MobilePublicationProgress(anchor: anchor, viewport: viewport, continuousFraction: 0.17))
     }
@@ -180,6 +182,7 @@ final class MobileLibraryTests: XCTestCase {
             let imported = try await library.importFile(fixtures.appendingPathComponent("harbor-notes." + suffix),
                                                         previewPosition: preview)
             let reopened = try XCTUnwrap(MobileLibrary(directory: root).books.first { $0.id == imported.id })
+            XCTAssertEqual(reopened.readingPageCount, 2, suffix)
             XCTAssertEqual(reopened.pdfReadingViewport?.bounds, bounds)
             XCTAssertEqual(reopened.pdfReadingViewport?.relativeZoom, 2.3)
         }

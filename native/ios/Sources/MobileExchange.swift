@@ -275,7 +275,7 @@ enum MobileExchange {
 
     struct Change {
         var epubReadingLayout: MobileReaderLayout?
-        var position: (pageIndex: Int, anchor: ReadingPosition)?
+        var position: (pageIndex: Int, anchor: ReadingPosition, physicalPageCount: Int?)?
         var opened: Date?
         var finished: Date?
         var title: String?
@@ -415,7 +415,9 @@ enum MobileExchange {
                     unmapped += 1
                     continue
                 }
-                if change.position == nil { change.position = (index, anchor) }
+                if change.position == nil {
+                    change.position = (index, anchor, document.physicalPageCount)
+                }
             }
             // Windows v1 stores bookmark membership and unquoted page notes independently.
             // Join on the resolved source anchor, since two equivalent wire positions can differ.
@@ -587,7 +589,7 @@ enum MobileExchange {
                 let row = WindowsReadingData.Position(bookId: book.id, position: raw)
                 if raw.hasPrefix("native-epub:") { data.nativeEpubPositions.append(row) }
                 else { data.readingPositions.append(row) }
-            } else if book.location != nil { omitted += 1 }
+            } else if position != nil || book.location != nil { omitted += 1 }
             let marks = book.marks ?? []
             // Windows v1 has one note per page key. Keep any note already anchored at the page start.
             let pageStartNotes = fixedEPUB ? Dictionary(marks.filter { $0.offset == 0 && !$0.note.isEmpty }

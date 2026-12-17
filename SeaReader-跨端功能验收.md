@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 预览入库和桌面交换的续读页数与跨页批注往返
+
+iOS 在预览入库、导入 Windows 交换位置时，按本地文件记录 PDF、固定版 EPUB、CBZ、AZW4 的页码与总数。桌面传来的 TXT 和可重排 EPUB 只记原文位置，避免把内部文本分段显示为屏幕页码。若导出时章节顺序不兼容，未分页的位置也计入遗漏数。
+
+- iPad Pro 11 英寸 M4 模拟器 18.1 上，修复前 6 个预览和交换用例共 9 处断言失败，包括页数缺失和 TXT 误报页码。修复后通过 `native/ios/check.sh` 运行 `MobileCloudSyncTests` 36 项、`MobileExchangeTests` 27 项、`MobileLibraryTests` 中的 3 项固定页预览与 2 项 TXT 连续阅读预览，共 68 项全部通过，无跳过。核对重开后的页数、缩放、原文位置、重复导入和导出遗漏数。
+- 按 README 的跨页 TXT 往返流程，用 Pixel 6 模拟器上的 `7db58b76…` 候选 APK 导出 TXT 与 JSON，随 `SEAREADER_ANDROID_EXCHANGE_DIR` 交给 iPad。输出 `APPLE_CROSS_PAGE_TXT_PASS highlight=1296 pageNotes=[1288, 1312] bookmarks=1`。再用 `--cross-page-txt-return` 回传。Android 从清空后的隔离书库重复导入，确认高亮覆盖两段、只保留一条批注，另有两条页注和一个书签。
+- `python3 -B native/tests/verify_apple_workos.py --fixed-resume --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 退出 0。英文 iPhone SE 和日文 iPad Pro M4 上重复验证 PDF 与固定版 EPUB 的首页进度和打开页，共四组通过。与 18.1 相同，使用本地隔离服务。往返数据、临时工程与模拟器均已清理。
+
 ## 2026-12-17 iPhone 与 iPad 从云端下载后首次续读的实际页数
 
 云端只提供位置时，iOS 原来能跳到 PDF 或固定版 EPUB 的正确页面，但首页未显示总页数。现在根据已下载原书的物理页数恢复进度。再次收到相同位置时也会补齐旧记录的页数，保留页内锚点和缩放。可重排内容仍等本机分页。
