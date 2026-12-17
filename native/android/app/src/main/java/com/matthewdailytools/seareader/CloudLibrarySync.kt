@@ -489,7 +489,9 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             }
             for (entry in item.marks.entries) {
                 val mark = entry.value
-                if (mark.position.cloudBookmarkOwner != account) continue
+                // Local bookmarks have no owner until they receive a cloud value.
+                // Unresolved name conflicts were excluded from incoming above.
+                if (!mark.position.bookmarkAvailableTo(account)) continue
                 val label = incoming.firstOrNull { samePosition(mark.anchor, it.anchor) }?.label ?: continue
                 if (label == mark.position.bookmarkLabel) continue
                 val updated = library.updateCloudBookmarkLabel(item.book.id, mark.position, label, account) ?: continue

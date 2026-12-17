@@ -191,6 +191,81 @@ internal fun verifyMultilingualCloudAnchors(context: Context, assets: android.co
     }
 }
 
+internal fun verifyBookmarkLabelMerge(context: Context): String {
+    val name = "bookmark-merge-" + UUID.randomUUID()
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val expires = System.currentTimeMillis() + 300_000
+    val first = CloudSession(CloudIdentity("merge-a", "device-a", "a@example.test", null), "a".repeat(64), expires)
+    val second = CloudSession(CloudIdentity("merge-b", "device-b", "b@example.test", null), "b".repeat(64), expires)
+    val server = SwitchServer(first, second)
+    val api = CloudApiClient(server::connect)
+    val sessions = CloudSessionStore(scratch)
+    val files = File(directory, "books")
+    val book = SwitchBook("Same positions", "T000000\nT000001\nT000002\nT000003\nT000004")
+    val cloud = server.accountA
+    val owner = sha256OfCloudString(first.identity.accountId)
+    cloud.seed(book, bookmarks = listOf(0, 8, 16), labels = mapOf(0 to "Peer A", 8 to "潮汐", 16 to "灯台"))
+    server.accountB.seed(book)
+    try {
+        sessions.save(first)
+        Library(scratch, name, files).use { library ->
+            val local = library.importBook("Same positions.txt", book.bytes.inputStream())
+            for (i in 0..3) library.saveMark(local.id, 0, "Private $i", i * 8, slot = i)
+            val marks = library.marks(local.id)
+            check(library.renameBookmark(local.id, marks[0], "Local A"))
+            check(library.renameBookmark(local.id, marks[3], "Local D"))
+            val result = CloudLibrarySync(scratch, library, api).synchronize(first)
+            val review = result.bookmarkReviews.single()
+            check(review.local?.bookmarkLabel == "Local A" && review.cloud?.label == "Peer A")
+            val merged = library.marks(local.id)
+            check(merged[1] == marks[1].copy(bookmarkLabel = "潮汐", cloudBookmarkOwner = owner)) {
+                "The local unnamed bookmark did not adopt its peer name and account: " + merged[1]
+            }
+            check(merged[2] == marks[2].copy(bookmarkLabel = "灯台", cloudBookmarkOwner = owner))
+            check(merged[0].bookmarkLabel == "Local A" && cloud.bookmarkLabel(book, 0) == "Peer A")
+            check(cloud.bookmarkLabel(book, 24) == "Local D")
+            check(!library.renameBookmark(local.id, marks[1], "Stale editor"))
+        }
+        Library(scratch, name, files).use { library ->
+            val sync = CloudLibrarySync(scratch, library, api)
+            val review = sync.savedReviews(first).bookmarks.single()
+            cloud.renameBookmark(book, 24, "항구")
+            val merged = sync.synchronize(first, bookmark = CloudBookmarkResolution(review, keepCloud = true))
+            check(merged.bookmarkReviews.isEmpty())
+            fun checkRows(labels: List<String>) {
+                val rows = library.marks(book.sha256)
+                check(rows.map { it.bookmarkLabel } == labels) { rows }
+                check(rows.all { it.cloudBookmarkOwner == owner })
+                for ((index, row) in rows.withIndex()) {
+                    check(row.sourceOffset == index * 8 && row.slot == index && row.note == "Private $index")
+                }
+            }
+            checkRows(listOf("Peer A", "潮汐", "灯台", "항구"))
+            cloud.renameBookmark(book, 24, "")
+            check(sync.synchronize(first).received == 1)
+            checkRows(listOf("Peer A", "潮汐", "灯台", ""))
+            val repeated = sync.synchronize(first)
+            check(repeated.sent == 0 && repeated.received == 0 && repeated.bookmarkReviews.isEmpty())
+            check(cloud.writes.none { it.toString().contains("Private") })
+            check(sessions.clear(first))
+            sessions.save(second)
+            check(sync.synchronize(second).sent == 0)
+            check(server.accountB.writes.isEmpty())
+            checkRows(listOf("Peer A", "潮汐", "灯台", ""))
+        }
+        return "PASS: Android first-sync bookmark names, later rename, private notes and account isolation"
+    } finally {
+        sessions.clear(first)
+        sessions.clear(second)
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
 internal fun verifyCloudAccountSwitch(context: Context, removeCloudColumns: (SQLiteDatabase) -> Unit,
                                      verifyOriginalsPanel: (Context, Library, CloudApiClient, String, String) -> Unit): String {
     val metadataProof = verifyCloudOriginalMetadata(context)

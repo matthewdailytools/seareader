@@ -1094,12 +1094,7 @@ class Library(
         if (current != observedMarks) return@bookTransaction null
         val latest = expected?.let { currentCloudBookmark(this, book.id, it, account) ?: return@bookTransaction null }
         if (latest != null && latest.page == position.page && sameMarkOffset(latest, position.sourceOffset, pageStart)) {
-            val changed = update("page_marks", ContentValues().apply {
-                put("bookmark_label", position.bookmarkLabel)
-                put("cloud_bookmark_owner", account)
-            }, "book_id = ? AND page = ? AND slot = ?", markKey(book.id, latest))
-            if (changed != 1) return@bookTransaction null
-            return@bookTransaction latest.copy(bookmarkLabel = position.bookmarkLabel, cloudBookmarkOwner = account)
+            return@bookTransaction writeCloudBookmarkLabel(book.id, latest, position.bookmarkLabel, account)
         }
         val stored = storeCloudBookmark(book.id, position, pageStart, account) ?: return@bookTransaction null
         if (latest != null) removeBookmark(this, book.id, latest)
@@ -1108,10 +1103,18 @@ class Library(
 
     internal fun updateCloudBookmarkLabel(id: String, expected: PageMark, label: String, account: String): PageMark? = bookTransaction {
         if (!canUseCloudOriginal(id, account)) return@bookTransaction null
-        val changed = update("page_marks", ContentValues().apply { put("bookmark_label", label) },
-            "book_id = ? AND page = ? AND slot = ? AND bookmarked = 1 AND cloud_bookmark_owner = ? AND source_offset IS ? AND bookmark_label = ?",
-            arrayOf(id, expected.page.toString(), expected.slot.toString(), account, expected.sourceOffset?.toString(), expected.bookmarkLabel))
-        if (changed == 1) expected.copy(bookmarkLabel = label) else null
+        val latest = currentCloudBookmark(this, id, expected, account) ?: return@bookTransaction null
+        writeCloudBookmarkLabel(id, latest, label, account)
+    }
+
+    // Both callers revalidate the slot inside the same transaction. Bind the incoming
+    // name to its source account without replacing a note edited during the pull.
+    private fun SQLiteDatabase.writeCloudBookmarkLabel(id: String, latest: PageMark, label: String, account: String): PageMark? {
+        val changed = update("page_marks", ContentValues().apply {
+            put("bookmark_label", label)
+            put("cloud_bookmark_owner", account)
+        }, "book_id = ? AND page = ? AND slot = ?", markKey(id, latest))
+        return if (changed == 1) latest.copy(bookmarkLabel = label, cloudBookmarkOwner = account) else null
     }
 
     internal fun removeCloudBookmark(id: String, expected: PageMark, account: String, book: Book? = null): Boolean = bookTransaction {
