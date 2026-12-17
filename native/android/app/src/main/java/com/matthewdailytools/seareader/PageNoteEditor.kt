@@ -19,7 +19,8 @@ internal data class PageNoteDraft(
     override val bookId: String,
     val target: PageMark,
     val creating: Boolean,
-    val text: String = target.note,
+    val editingName: Boolean = false,
+    val text: String = if (editingName) target.bookmarkLabel else target.note,
     val start: Int = -1,
     val end: Int = -1
 ) : ReaderNoteDraft
@@ -29,12 +30,18 @@ internal class PageNoteEditor(
     private val draft: PageNoteDraft
 ) : ReaderNoteEditor {
     private val field = EditText(activity).apply {
-        setHint(R.string.annotation_page_note)
+        setHint(if (draft.editingName) R.string.annotation_bookmark_name else R.string.annotation_page_note)
+        if (draft.editingName) isSingleLine = true
         setText(draft.text)
         if (draft.start in 0..length() && draft.end in 0..length()) setSelection(draft.start, draft.end)
     }
     private val dialog = AlertDialog.Builder(activity)
-        .setTitle(if (draft.creating) R.string.annotation_add_bookmark else R.string.annotation_edit_note)
+        .setTitle(when {
+            draft.editingName -> R.string.annotation_rename_bookmark
+            draft.creating -> R.string.annotation_add_bookmark
+            else -> R.string.annotation_edit_note
+        })
+        .apply { if (draft.editingName) setMessage(R.string.annotation_name_hint) }
         .setView(field)
         .setNegativeButton(R.string.cancel, null)
         .setPositiveButton(R.string.save, null)
@@ -52,7 +59,7 @@ internal class PageNoteEditor(
         // Keep a scrollable multiline field and reserve room for both actions.
         if (activity.resources.configuration.fontScale >= 1.5f &&
             activity.resources.configuration.smallestScreenWidthDp < 600) {
-            field.maxLines = 2
+            if (!draft.editingName) field.maxLines = 2
             field.isVerticalScrollBarEnabled = true
             dialog.window?.setGravity(android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL)
         }
@@ -60,9 +67,14 @@ internal class PageNoteEditor(
         // A default positive listener always dismisses the dialog, even when SQLite rejects the edit.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val error = try {
-                if (library.savePageNote(draft.bookId, draft.target, draft.creating, field.text.toString().trim())) {
-                    null
-                } else R.string.annotation_page_note_changed
+                val text = field.text.toString().trim()
+                when {
+                    draft.editingName && text.length > 240 -> R.string.annotation_name_long
+                    draft.editingName -> if (library.renameBookmark(draft.bookId, draft.target, text)) null
+                        else R.string.annotation_changed
+                    library.savePageNote(draft.bookId, draft.target, draft.creating, text) -> null
+                    else -> R.string.annotation_page_note_changed
+                }
             } catch (_: Exception) {
                 R.string.annotation_save_failed
             }

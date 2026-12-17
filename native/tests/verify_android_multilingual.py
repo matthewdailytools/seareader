@@ -2856,6 +2856,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 panels = set(re.findall(r"^READER BOOKMARK PASS (\S+) .* panel=all,filtered note=preserved$", output, re.MULTILINE))
                 if panels != {"TXT", "EPUB", "PDF"}:
                     raise RuntimeError(f"{key} did not verify both bookmark panel filters and note retention: {panels}")
+                names = re.findall(r"^BOOKMARK NAME PASS (\S+) kept note, owner and position$", output, re.MULTILINE)
+                if sorted(names) != ["EPUB", "PDF", "TXT"]:
+                    raise RuntimeError(f"{key} did not rename and clear all three bookmarks: {names}")
                 deletions = set(re.findall(r"^DELETE NOTE PASS (\S+) kept bookmark and rejected stale edits$", output, re.MULTILINE))
                 if deletions != {"TXT", "EPUB", "PDF"}:
                     raise RuntimeError(f"{key} did not verify separate note deletion: {deletions}")

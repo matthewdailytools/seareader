@@ -1158,7 +1158,7 @@ internal fun verifyCloudBookmarkConflicts(
             var sync = CloudLibrarySync(scratch, library, api)
             fun mark(offset: Int) = library.marks(original.id).firstOrNull { it.sourceOffset == offset }
             fun rename(offset: Int, label: String) {
-                checkNotNull(library.updateCloudBookmarkLabel(original.id, checkNotNull(mark(offset)), label, owner))
+                check(library.renameBookmark(original.id, checkNotNull(mark(offset)), label))
             }
             fun remove(offset: Int) = library.removeBookmark(original.id, checkNotNull(mark(offset)))
             fun review(offset: Int): CloudBookmarkReview {
@@ -1203,6 +1203,13 @@ internal fun verifyCloudBookmarkConflicts(
             clean(sync.synchronize(first))
             check(mark(17) == renamed.copy(note = combined.note))
             check(cloud.writes.size == writesBeforeNote && cloud.bookmarkLabel(book, 17) == renamed.bookmarkLabel)
+
+            for (name in listOf("海港 · 항구 · المرفأ", "")) {
+                rename(17, name)
+                clean(sync.synchronize(first))
+                check(cloud.bookmarkLabel(book, 17) == name)
+                check(mark(17) == combined.copy(bookmarkLabel = name))
+            }
 
             remove(17)
             cloud.renameBookmark(book, 17, "Cloud version to remove")

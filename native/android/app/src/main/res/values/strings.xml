@@ -455,6 +455,10 @@
     <string name="annotation_type">标注类型</string>
     <string name="annotation_no_matches">没有匹配的标注</string>
     <string name="annotation_jump">跳转</string>
+    <string name="annotation_rename_bookmark">编辑书签名称</string>
+    <string name="annotation_bookmark_name">书签名称</string>
+    <string name="annotation_name_hint">名称随书签同步，页笔记仅保存在本机。留空可清除名称。</string>
+    <string name="annotation_name_long">名称过长，请缩短后再保存。</string>
     <string name="annotation_edit_note">编辑笔记</string>
     <string name="annotation_open_selection_note">打开笔记：%1$s</string>
     <string name="annotation_open_highlight">打开高亮：%1$s</string>

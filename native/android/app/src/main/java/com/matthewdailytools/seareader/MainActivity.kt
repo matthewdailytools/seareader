@@ -8216,6 +8216,7 @@ class MainActivity : Activity() {
                 val excerpt = AnnotationExcerpt(mark.page, mark.sourceOffset ?: 0, note = mark.note)
                 val actions = buildList {
                     add(R.string.annotation_jump)
+                    if (mark.bookmarked && selectedType != R.string.annotation_note) add(R.string.annotation_rename_bookmark)
                     add(R.string.annotation_edit_note)
                     if (mark.note.isNotBlank()) {
                         add(R.string.annotation_copy)
@@ -8228,6 +8229,8 @@ class MainActivity : Activity() {
                     .setItems(actions.map { getString(it) }.toTypedArray()) { _, option ->
                         when (actions[option]) {
                             R.string.annotation_jump -> jumpToMark(mark)
+                            R.string.annotation_rename_bookmark -> editPageNote(
+                                PageNoteDraft(book.id, mark, creating = false, editingName = true))
                             R.string.annotation_edit_note -> editMark(book, mark.page, mark)
                             R.string.annotation_copy -> copyAnnotation(book, excerpt)
                             R.string.annotation_share -> shareAnnotation(book, excerpt)

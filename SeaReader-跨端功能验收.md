@@ -4,6 +4,26 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 RD-04 Android 书签名称与本机笔记分开编辑
+
+阅读器的「标注」列表中，点选已保存的书签后可用「编辑书签名称」。独立的单行输入框只显示名称，留空可清除。笔记筛选下保留笔记操作。名称去除首尾空白后限 240 个 UTF-16 单元，与同步服务一致。超长或写入失败时保留草稿。SQLite 事务核对所选书签的完整旧记录，只更新名称列。
+
+在 Pixel 6（API 35）及 Pixel Tablet（API 34）模拟器安装同一 APK 的临时签名副本。两条命令分别运行，安装前核对未签名来源 SHA-256。
+
+- `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only --apk release/android/7c0843622ba9-2998582ba548/SeaReader-Android-unsigned.apk`
+- `python3 -B native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk release/android/7c0843622ba9-2998582ba548/SeaReader-Android-unsigned.apk`
+
+| 项目 | Pixel 6 | Pixel Tablet |
+| --- | --- | --- |
+| 书签名称取消、改名及清空 | TXT、EPUB、PDF 3／3 | TXT、EPUB、PDF 3／3 |
+| 阅读位置、笔记、账号归属与过期编辑保护 | 3／3 | 3／3 |
+| 冷启动搜索笔记并跳转 | 3／3 | 3／3 |
+| 隔离同步及账号切换 | 15 组通过 | 15 组通过 |
+
+核对中英日三套资源。通过英文界面录入日文、韩文和阿拉伯文混排名称，确认 239 个汉字加一个双单元表情被拒绝且草稿完整。TXT 注入 SQLite 名称列写入失败后恢复重试。隔离服务确认同一个书签收到新名称及空名称，独立页笔记仍在原处。另核对冲突选择、远端删除、两账号隔离与旧版本迁移。未连接线上 WorkOS。
+
+初跑在错误弹窗关闭时过早读取输入框，随后名为 Cancel 的草稿被误当成取消按钮。修正测试，等待原草稿可编辑并选择系统按钮。平板一次在 Escape 后无法操作「更多」，列表节点出现和窗口取得焦点有时间差。改为等焦点从阅读器移走后发送 Escape，再检查焦点返回和后续操作。最终两组命令均退出 0。
+
 ## 2026-12-17 移动原型的书签命名和页笔记
 
 [四端原型](SeaReader-四端原型.html)的 iOS 和 Android「书签与标注」新增编辑名称、按名称搜索与留空清除。移除书签后保留本页笔记，重新添加时不会把旧名称或笔记自动填作书签名。名称编辑过程中阅读快捷键不操作底层正文。

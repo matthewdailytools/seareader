@@ -449,6 +449,10 @@
     <string name="annotation_type">注釈の種類</string>
     <string name="annotation_no_matches">一致する注釈はありません</string>
     <string name="annotation_jump">原文へ移動</string>
+    <string name="annotation_rename_bookmark">しおりの名前を編集</string>
+    <string name="annotation_bookmark_name">しおりの名前</string>
+    <string name="annotation_name_hint">名前はしおりと一緒に同期されます。ページメモはこの端末にのみ保存されます。空欄にすると名前を消去できます。</string>
+    <string name="annotation_name_long">名前が長すぎます。短くしてから保存してください。</string>
     <string name="annotation_edit_note">メモを編集</string>
     <string name="annotation_open_selection_note">メモを開く：%1$s</string>
     <string name="annotation_open_highlight">ハイライトを開く：%1$s</string>

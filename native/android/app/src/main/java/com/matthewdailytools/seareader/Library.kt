@@ -1012,6 +1012,16 @@ class Library(
         }
     }
 
+    internal fun renameBookmark(id: String, target: PageMark, name: String): Boolean = bookTransaction {
+        val label = name.trim()
+        require(label.length <= 240)
+        if (!target.bookmarked || pageMarks(this, id, target.page).none { it == target }) return@bookTransaction false
+        if (target.bookmarkLabel == label) return@bookTransaction true
+        // A local name edit must neither claim another account's bookmark nor rewrite its page note.
+        update("page_marks", ContentValues().apply { put("bookmark_label", label) },
+            "book_id = ? AND page = ? AND slot = ?", markKey(id, target)) == 1
+    }
+
     fun bookmarkAt(id: String, page: Int, offset: Int?, pageStart: Int?): Boolean =
         pageMarks(readableDatabase, id, page).any { it.bookmarked && sameMarkOffset(it, offset, pageStart) }
 

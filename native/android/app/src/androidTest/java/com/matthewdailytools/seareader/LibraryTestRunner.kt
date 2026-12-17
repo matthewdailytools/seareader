@@ -6886,6 +6886,17 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun verifyReaderBookmarkControls(): String {
+        val locales = listOf("zh-Hans", "en", "ja").map { language ->
+            val config = android.content.res.Configuration(targetContext.resources.configuration)
+            config.setLocale(java.util.Locale.forLanguageTag(language))
+            targetContext.createConfigurationContext(config)
+        }
+        for (resource in listOf(R.string.annotation_rename_bookmark, R.string.annotation_bookmark_name,
+            R.string.annotation_name_hint, R.string.annotation_name_long)) {
+            check(locales.map { it.getString(resource) }.filter { it.isNotBlank() }.toSet().size == 3)
+        }
+        check(locales.last().getString(R.string.annotation_rename_bookmark).contains(
+            locales.last().getString(R.string.annotation_bookmarks)))
         verifyBookmarkMigration()
         verifyBookmarkExcerpts()
         val formats = bookmarkFixtures()
@@ -7008,6 +7019,67 @@ class LibraryTestRunner : Instrumentation() {
                         }
                     }
                     val combined = mark(bookmarked = true, note = pageNote)
+                    fun rename(expected: PageMark, name: String, cancel: Boolean = false): PageMark {
+                        openCombinedActions(R.string.annotation_bookmarks)
+                        fun click(id: Int) = clickAccessibilityNode(activity.getString(id))
+                        click(R.string.annotation_rename_bookmark)
+                        waitForAccessibilityNode(activity.getString(R.string.annotation_name_hint)) { it.isVisibleToUser }
+                        fun input(text: String) {
+                            val field = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                            check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+                            }))
+                        }
+                        val initial = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                        val hint = activity.getString(R.string.annotation_bookmark_name)
+                        check(initial.text?.toString().orEmpty().removePrefix(hint) == expected.bookmarkLabel)
+                        if (cancel) {
+                            input("潮".repeat(239) + "🌊")
+                            click(R.string.save)
+                            waitForAccessibilityNode(activity.getString(R.string.annotation_name_long)) { it.isVisibleToUser }
+                            click(R.string.ok)
+                            waitForAccessibilityNode("潮潮潮") { it.isEditable && it.text?.toString() == "潮".repeat(239) + "🌊" }
+                        }
+                        input(name)
+                        if (cancel) {
+                            // The draft itself can be called "Cancel". Click the dialog button, never the editable text.
+                            val action = waitForAccessibilityNode(activity.getString(R.string.cancel)) {
+                                it.isVisibleToUser && it.isClickable && it.className == "android.widget.Button"
+                            }
+                            check(action.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                        } else {
+                            if (format == "txt" && name.isNotEmpty()) {
+                                val db = library.writableDatabase
+                                db.execSQL("""CREATE TRIGGER reject_name BEFORE UPDATE OF bookmark_label ON page_marks
+                                    BEGIN SELECT RAISE(ABORT, 'test name retry'); END""")
+                                try {
+                                    click(R.string.save)
+                                    waitForAccessibilityNode(activity.getString(R.string.annotation_save_failed)) { it.isVisibleToUser }
+                                    check(library.marks(book.id).single() == expected)
+                                    click(R.string.ok)
+                                    waitForAccessibilityNode(name) { it.isEditable && it.text?.toString() == name }
+                                } finally {
+                                    db.execSQL("DROP TRIGGER reject_name")
+                                }
+                            }
+                            click(R.string.save)
+                            val label = name.ifEmpty { pageNote }
+                            waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.contains(pageNote) == true }
+                            click(R.string.close)
+                        }
+                        waitForReaderView(activity, "reader after name edit") { activity.takeIf { it.hasWindowFocus() } }
+                        val result = mark(bookmarked = true, note = pageNote)
+                        check(result == if (cancel) expected else expected.copy(bookmarkLabel = name))
+                        return result
+                    }
+                    rename(combined, "Cancel", cancel = true)
+                    val named = rename(combined, "波止場 · 항구 · المرفأ")
+                    check(!library.renameBookmark(book.id, combined, "Stale"))
+                    val cleared = rename(named, "")
+                    if (cloudLabel != null) check(rename(cleared, cloudLabel) == combined) else check(cleared == combined)
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nBOOKMARK NAME PASS " + format.uppercase() + " kept note, owner and position\n")
+                    })
                     for (type in listOf(R.string.annotation_all, R.string.annotation_note)) {
                         openCombinedActions(type)
                         clickAccessibilityNode(activity.getString(R.string.annotation_delete_note))
@@ -7024,6 +7096,7 @@ class LibraryTestRunner : Instrumentation() {
                     waitForReaderView(activity, "reader after removing only the bookmark") { activity.takeIf { it.hasWindowFocus() } }
                     val privateNote = mark(bookmarked = false, note = pageNote)
                     check(privateNote == combined.copy(bookmarked = false, bookmarkLabel = ""))
+                    check(!library.renameBookmark(book.id, privateNote, "Not a bookmark"))
                     if (cloudLabel == null) {
                         sendReaderBookmarkShortcut(activity)
                     } else {
@@ -7043,7 +7116,8 @@ class LibraryTestRunner : Instrumentation() {
                     waitForReaderView(activity, "$format reading window after Ctrl+Shift+D") { activity.takeIf { it.hasWindowFocus() } }
                     sendReaderBookmarkShortcut(activity, shift = true)
                     waitForAccessibilityNode(pageNote) { it.isVisibleToUser && it.text?.toString() == expected }
-                    sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
+                    // The list can be exposed before its window has focus. Otherwise Escape hides the reader tools instead.
+                    sendReaderShortcut(activity, KeyEvent.KEYCODE_ESCAPE, inDialog = true)
                     waitForReaderView(activity, "$format reading window after Escape") { activity.takeIf { it.hasWindowFocus() } }
 
                     touchBookmark(R.string.annotation_remove_bookmark)
