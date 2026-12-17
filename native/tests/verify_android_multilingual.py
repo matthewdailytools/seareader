@@ -2643,7 +2643,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    localized_preview_only=False, shelf_favorite_viewport=False, home_resume_cards_only=False, reread_restart_only=False,
                    home_shortcuts_assets=None,
                    cold_failure_evidence=None, pending_reader_back_only=False, cloud_account_switch_only=False, bookmark_relay_port=None,
-                   reading_goals_only=False,
+                   reading_goals_only=False, annual_goals_only=False,
                    cloud_offline_sign_out_only=False, cloud_browser_only=False,
                    catalog_refresh_position_only=False, catalog_offline_only=False,
                    catalog_return_focus_only=False, catalog_download_actions_only=False,
@@ -2687,7 +2687,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             print(f"Testing {key} {version}", flush=True)
             short_ui_test = version == "android-35" and (
                 cloud_browser_only or cloud_offline_sign_out_only or
-                shelf_sidebar_only or reading_goals_only or home_shortcuts_assets is not None or cloud_account_switch_only or
+                shelf_sidebar_only or reading_goals_only or annual_goals_only or home_shortcuts_assets is not None or cloud_account_switch_only or
                 catalog_offline_only or shelf_arrival_expiry_only or
                 continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or
                 catalog_refresh_position_only or catalog_return_focus_only or catalog_download_actions_only or download_faults_only or
@@ -2730,6 +2730,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
             if pending_reader_back_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "pending-reader-back")
+                return
+            if annual_goals_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "annual-goals")
+                if "PASS: annual-goals 7/4 to 6/4" not in output:
+                    raise RuntimeError(f"{key} did not verify the seven-book annual goal")
                 return
             if reading_goals_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "reading-goals")
@@ -3494,6 +3499,8 @@ def main():
     modes.add_argument("--download-faults-only", action="store_true", help="Verify fault responses and retries with FormatFeed")
     modes.add_argument("--pending-reader-back-only", action="store_true",
                        help="Verify Back cancels async Home and Library opens on Android 8 and 15")
+    modes.add_argument("--annual-goals-only", action="store_true",
+                       help="Check the annual list, progress cap and a prior-year finish date on seven books")
     modes.add_argument("--reading-goals-only", action="store_true",
                        help="Verify the native reading goals, calendar and streak display")
     modes.add_argument("--chapter-reading-order-only", action="store_true",
@@ -3867,7 +3874,7 @@ def main():
                            cold_failure_evidence=args.cold_failure_evidence_dir,
                            pending_reader_back_only=args.pending_reader_back_only,
                            cloud_account_switch_only=args.cloud_account_switch_only, bookmark_relay_port=relay_port,
-                           reading_goals_only=args.reading_goals_only,
+                           reading_goals_only=args.reading_goals_only, annual_goals_only=args.annual_goals_only,
                            cloud_offline_sign_out_only=args.cloud_offline_sign_out_only,
                            cloud_browser_only=args.cloud_browser_only,
                            fixed_svg_viewport_only=args.fixed_svg_viewport_only,

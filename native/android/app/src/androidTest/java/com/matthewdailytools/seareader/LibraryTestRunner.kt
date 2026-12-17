@@ -278,6 +278,7 @@ class LibraryTestRunner : Instrumentation() {
                     "probe-big5" -> probeMultilingualBig5()
                     "home-shortcuts" -> verifyHomeShortcuts()
                     "reading-goals" -> verifyReadingGoalsScreen()
+                    "annual-goals" -> verifyAnnualGoalScreen()
                     "pdf-outline-position" -> verifyPdfOutlinePositions()
                     "vertical-dock-early", "vertical-dock-late", "vertical-dock-continuous" ->
                         probeVerticalDockAccessibility(multilingual.substringAfterLast('-'))
@@ -17826,6 +17827,133 @@ class LibraryTestRunner : Instrumentation() {
         // A synchronous edit waits for queued apply() writes before deletion.
         check(settings.edit().clear().commit()) { "Could not clear test preferences: $name" }
         check(targetContext.deleteSharedPreferences(name)) { "Could not delete test preferences: $name" }
+    }
+
+    @android.annotation.TargetApi(29)
+    private fun verifyAnnualGoalScreen(): String {
+        val prefs = targetContext.getSharedPreferences("reading_goals", Context.MODE_PRIVATE)
+        val library = Library(targetContext)
+        check(library.books().isEmpty() && prefs.all.isEmpty()) { "Use a new emulator for annual goals" }
+        val created = mutableListOf<Book>()
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now(zone)
+        val january = today.withDayOfYear(1)
+        val start = january.atStartOfDay(zone).toInstant().toEpochMilli()
+        val changed = january.minusYears(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val originalTime = ReadingGoals.Day(today, 37_000, 20)
+        var owner: Activity? = null
+        try {
+            val goals = ReadingGoals(prefs)
+            goals.annual = 4
+            goals.applyExchange(listOf(originalTime), null)
+            val samples = listOf("en.txt", "en.epub", "ja-vertical.epub", "zh-hant-big5.txt",
+                "ar-rtl.txt", "zh-hans.txt", "ko.txt")
+            for ((index, filename) in samples.withIndex()) {
+                val number = index + 1
+                val title = "Year Book $number"
+                val book = context.assets.open("multilingual/$filename").use { library.importBook(filename, it) }
+                created.add(book)
+                if (book.title != title) check(library.editBookDetails(book.id, title, ""))
+                if (number == 1) {
+                    library.markFinished(book.id, start - 60_000)
+                    check(library.startReread(book.id, start - 30_000))
+                }
+                library.markFinished(book.id, start + number)
+            }
+            val round = library.rereads(created.first().id).single()
+            fun dialogViews(): List<View> {
+                val result = mutableListOf<View>()
+                fun collect(view: View) {
+                    if (!view.isShown) return
+                    result.add(view)
+                    if (view is ViewGroup) for (i in 0 until view.childCount) collect(view.getChildAt(i))
+                }
+                val root = WindowInspector.getGlobalWindowViews().lastOrNull { it.hasWindowFocus() }
+                if (root != null) collect(root)
+                return result
+            }
+            fun launch(expected: Int): Activity {
+                val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                owner = activity
+                waitForReaderView(activity, "37 seconds") {
+                    (it as? TextView)?.takeIf { v -> v.text == activity.getString(R.string.goal_today_seconds, 37, 20) }
+                }
+                waitForReaderView(activity, "home annual count $expected") {
+                    (it as? TextView)?.takeIf { v -> v.text == activity.getString(R.string.goal_annual_progress, expected, 4) }
+                }
+                clickAccessibilityNode(activity.getString(R.string.reading_goals))
+                waitForAccessibilityNode(activity.getString(R.string.goal_track_time)) { it.isCheckable }
+                return activity
+            }
+            val activity = launch(7)
+            fun rows(count: Int, last: Int) {
+                waitForIdleSync()
+                runOnMainSync {
+                    val views = dialogViews()
+                    val labels = views.filterIsInstance<TextView>().map { it.text.toString() }
+                    val summary = activity.getString(R.string.goal_annual_progress, count, 4)
+                    check(summary in labels) { "Expected $summary in $labels" }
+                    val meter = views.filterIsInstance<android.widget.ProgressBar>().last()
+                    check(meter.max == 4 && meter.progress == 4)
+                    check(labels.filter { it.startsWith("Year Book ") }.map { it.substringBefore(" · ") } ==
+                        (7 downTo last).map { "Year Book $it" }) { "Unexpected annual rows $labels" }
+                }
+            }
+            fun click(id: Int) = chooseVisibleReaderOption(activity.getString(id))
+            click(R.string.goal_include_pdf)
+            click(R.string.goal_track_time)
+            rows(7, 3)
+            click(R.string.goal_show_all_books)
+            rows(7, 1)
+            click(R.string.goal_show_fewer_books)
+            rows(7, 3)
+            click(R.string.goal_show_all_books)
+            rows(7, 1)
+            val dateLabel = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                .withLocale(activity.resources.configuration.locales[0]).format(january)
+            chooseVisibleReaderOption("Year Book 1 · $dateLabel")
+            waitForIdleSync()
+            runOnMainSync {
+                val views = dialogViews()
+                val date = views.filterIsInstance<android.widget.DatePicker>().single()
+                check(date.year == today.year && date.month == 0 && date.dayOfMonth == 1)
+                date.updateDate(today.year - 1, 0, 1)
+                check(views.single { it.id == android.R.id.button1 }.performClick())
+            }
+            rows(6, 2)
+            clickAccessibilityNode(activity.getString(R.string.save))
+            waitForReaderView(activity, "corrected home goal") {
+                (it as? TextView)?.takeIf { v -> v.text == activity.getString(R.string.goal_annual_progress, 6, 4) }
+            }
+            runOnMainSync { activity.finish() }
+            waitForIdleSync()
+            launch(6)
+            rows(6, 3)
+            click(R.string.goal_show_all_books)
+            rows(6, 2)
+            clickAccessibilityNode(activity.getString(R.string.close))
+            val restored = ReadingGoals(prefs)
+            check(!restored.enabled && !restored.countPdf && restored.annual == 4)
+            check(restored.exchangeSnapshot().first == listOf(originalTime))
+            Library(targetContext).use { reopened ->
+                val books = reopened.books().associateBy { it.id }
+                check(books.size == 7 && reopened.rereads(created.first().id).single() == round)
+                created.forEachIndexed { index, book ->
+                    check(books.getValue(book.id).finished == if (index == 0) changed else start + index + 1)
+                }
+            }
+            return "PASS: annual-goals 7/4 to 6/4, capped meter, one reread, both switches off, 37 seconds retained"
+        } finally {
+            runOnMainSync { owner?.finish() }
+            waitForIdleSync()
+            for (book in created) {
+                library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
+                library.file(book).delete()
+            }
+            library.close()
+            deleteTestPreferences("reading_goals")
+        }
     }
 
     private fun verifyReadingGoalsScreen(): String {

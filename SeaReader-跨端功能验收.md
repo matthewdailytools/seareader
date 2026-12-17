@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-17 LIB-03d Android 七本书跨年改期
+
+运行 `python3 -B native/tests/verify_android_multilingual.py --device both --annual-goals-only --apk release/android/f36322f94278-093988838f78/SeaReader-Android-unsigned.apk`。Android 15 手机和 Android 14 平板模拟器均安装当前候选 APK 的临时签名副本，输出 `PASS: annual-goals 7/4 to 6/4` 和 `INSTRUMENTATION_CODE: -1`。首次尝试引用了本模式未生成的 EPUB，改为直接使用多语言样书后重跑两台设备。两端样书清单统一为英文 TXT 和 EPUB、日文竖排 EPUB、繁体 Big5 TXT、阿拉伯文 TXT、简体中文 TXT 和韩文 TXT。此项检查年度统计，正文布局另验。
+
+七本中一本完成过一轮重读。首页和明细核对 7／4，进度控件最大值与当前值均为 4，列表依次显示 5、7、5、7 本。关闭计时和 PDF 统计，点最早完成的一本，在系统日期对话框内通过 DatePicker 控件设置上年 1 月 1 日并确认，明细及首页变为 6／4。重建 Activity 后再次展开，重新打开数据库，逐本核对完成日期及同一轮重读记录。两个开关均关闭，37 秒及当日目标保留。此项未模拟进程被系统终止。
+
 ## 2026-12-17 LIB-03d 原型年度统计与完成日期
 
 iOS、Android 与 macOS 原型按本地日历筛选今年读完的书，首页和目标页使用同一口径。年度进度条最多显示 100%，文字保留实际本数。目标页默认列出最近五本，支持展开、收起和修改完成日期。也可从已读完书的阅读工具中改回日期。取消不会改动原值，完成重读后更新日期。
