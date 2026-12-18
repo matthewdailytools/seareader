@@ -205,7 +205,7 @@ scripts/with-scratch.sh bash -c '
 '
 ```
 
-使用 `--cold-only` 可通过原生界面验证逐本导入和冷启动续读。配合已有 `--apk` 或 `--bundle <AAB>` 时，无需构建测试 APK。加上 `--upgrade-from <旧版未签名APK>` 可验证覆盖安装后续读。旧包和替换产物采用同一测试证书，覆盖安装后核对所有已安装 APK 的哈希、末页和原文。
+使用 `--cold-only` 可通过原生界面验证逐本导入和冷启动续读。配合已有 `--apk` 或 `--bundle <AAB>` 时，无需构建测试 APK。加上 `--upgrade-from <旧版未签名APK>` 可验证覆盖安装后续读。旧包和替换产物采用同一测试证书，覆盖安装后核对所有已安装 APK 的哈希、末页和原文。逐本读到末页和重新打开验收结束时，均在强制停止前后检查系统事件。若记录了阅读器主进程无响应，即使界面已恢复也判失败。
 
 Android 的 `--cold-only --upgrade-from` 默认测三本，即 Big5 TXT、日文竖排 EPUB 和阿拉伯文 TXT。加 `--upgrade-all-languages` 测六语 TXT 与 EPUB 共 12 本。按需再加 `--verify-upgrade-session` 检查隔离设备会话，`--verify-upgrade-bookmarks` 检查书签跳转，`--verify-upgrade-annotations` 检查标注与笔记定位，全语言下另核对原书 SHA-256。
 

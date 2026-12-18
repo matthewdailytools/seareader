@@ -289,6 +289,13 @@ class AndroidUI:
     def shell(self, *args, timeout=30):
         return subprocess.check_output([*self.adb, "shell", *args], text=True, timeout=timeout).strip()
 
+    def stop_after_reading(self):
+        # Polling can outlive an ANR dialog. Check each book before events roll
+        # out of the buffer, including an input timeout during focus loss.
+        check_reader_anr(self.adb)
+        self.shell("am", "force-stop", APP)
+        check_reader_anr(self.adb)
+
     @staticmethod
     def labels(node):
         return node.get("text", ""), node.get("content-desc", "")
@@ -2606,7 +2613,7 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
         pid = ui.shell("pidof", APP)
         if not pid:
             raise RuntimeError(f"No process while reading {filename}")
-        ui.shell("am", "force-stop", APP)
+        ui.stop_after_reading()
         if subprocess.run([*adb, "shell", "pidof", APP], timeout=10, capture_output=True).stdout.strip():
             raise RuntimeError(f"Force-stop left the process running for {filename}")
         ui.shell("rm", path)
@@ -2712,7 +2719,7 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
             if not re.match(r"^1(?:[–-]\d+)? / ", located):
                 raise RuntimeError(f"{filename}: upgraded note returned to {located}, expected the opening page")
             print(f"UPDATE NOTE PASS {filename} {located}", flush=True)
-        ui.shell("am", "force-stop", APP)
+        ui.stop_after_reading()
 
     samples = json.loads((assets / "manifest.json").read_text())
     if install_replacement is None:

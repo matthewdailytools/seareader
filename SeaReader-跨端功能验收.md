@@ -4,6 +4,24 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-18 SYS-02 Android 首次入库修复版 AAB 在 16 KB 系统升级
+
+在隔离的 Android 15 ARM64 Pixel 6 模拟器上，实测页大小 16,384 字节。旧 APK SHA-256 为 `922f85176c5b0875b37b1720eab58a19fed07ee141779ce668526458f5e10994`，新 AAB 为 `9851fff71959d3e305c6594ab00964bae14a1906630f36aff796cf88465b554f`。使用 bundletool 1.17.2 和本轮临时签名。复跑时在 `scripts/with-scratch.sh` 的子 shell 中运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/198231f1f3dc-9851fff71959/SeaReader-Android-unsigned.aab --upgrade-from release/android/922f85176c5b-a10b08efd582/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --upgrade-all-languages --bundletool <本机可执行文件> --cold-failure-evidence-dir "$SEAREADER_SCRATCH/failure"`。
+
+- **首轮失败。** 在 Apple 模拟器同时运行期间，旧版 12 本准备完毕，新包通过会话、原书与标注检查。阿拉伯文 EPUB 恢复第 14 页和原文末句，选中首页书签后等待「跳转」时出现应用无响应。系统记录 `FocusEvent(hasFocus=false)` 等待 5,031 毫秒。主线程采样位于 `HardwareRenderer.nSyncAndDrawFrame`。尚不能据此判定根因或认定问题已消除。
+- **加强验收。** 每本读完和重开检查结束时，在强制停止前后分别检查系统事件缓冲区。阅读器主进程出现过无响应即失败。回放首轮真实事件确认拦截，另测进程停止时才出现的超时、已自行恢复和其他进程事件。运行 `scripts/with-scratch.sh python3 -B -m unittest discover -s native/tests -p 'test_*.py'` 通过 32 项。
+- **独立重跑通过。** 关闭本轮 Apple 模拟器后，从新建 Android 模拟器和空书库重新执行全程，退出 0。ADB 增量安装被系统拒绝后自动改为流式安装。基础、arm64-v8a 和 xxhdpi 三个分包均通过签名、16 KB ZIP 对齐和安装后哈希核对。准备与恢复的四次仪器码均为 −1，12 份原件 SHA-256、每本一处有色高亮、一条无色选区笔记及隔离设备会话均通过。UI 树六次短暂为空，原有轮询内均恢复，逐本停止前后未查到阅读器主进程无响应。
+- 旧版逐本添加首页书签、读至末页、结束进程并删除下载源文件，覆盖安装后倒序重开。末页与末句一致 12/12，书签跳回首页 12/12，重新到末页再搜索笔记并定位首页 12/12。表中页数在覆盖前后相同。本轮只验证升级和续读，不重评排版视觉，未使用正式分发签名、真机或线上 WorkOS 登录。
+
+| 样书 | TXT 末页 | EPUB 末页 |
+| --- | --- | --- |
+| 简中 | 15 | 12 |
+| 英语 | 18 | 14 |
+| 韩文 | 15 | 12 |
+| 繁体中文（TXT 为 Big5） | 15 | 12 |
+| 日文（EPUB 竖排） | 15 | 14 |
+| 阿拉伯文（RTL） | 18 | 14 |
+
 ## 2026-12-18 LIB-01a / LIB-01b 系统「文件」交付对照与失败取证
 
 使用 `fe02f7a7` 的应用代码。在四台全新 iOS 18.1 模拟器上使用同一份临时诊断构建（可执行文件 SHA-256 `d2f032bd8773f8c7b879970a501e743a1c1ec77addc2e9b26d2d637772a59716`）。只在临时副本中切换 `UIDocumentPickerViewController` 的 `asCopy`，在系统回调中记录总数、格式数量和临时目录内的文件数量。直接读取组关闭副本清理，保留应用原有的安全作用域读取和入库流程。

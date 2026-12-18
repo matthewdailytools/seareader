@@ -34,6 +34,25 @@ Cmd line: {qa.APP}
         with self.assertRaisesRegex(RuntimeError, "SeaReader stopped responding"):
             qa.check_reader_anr(["adb"])
 
+    @patch.object(qa.subprocess, "run")
+    def test_cold_stop_catches_late_focus_timeout_before_next_book(self, run):
+        ui = qa.AndroidUI(["adb"])
+        event = "I am_anr  : [0,123,{},680017476,Input dispatching timed out (FocusEvent)]"
+        run.return_value.stdout = event.format(qa.APP + ":worker")
+
+        def stop(*args):
+            self.assertEqual(args, ("am", "force-stop", qa.APP))
+            run.return_value.stdout += "\n" + event.format(qa.APP)
+
+        with patch.object(ui, "shell", side_effect=stop) as shell:
+            with self.assertRaisesRegex(RuntimeError, "FocusEvent"):
+                ui.stop_after_reading()
+            shell.assert_called_once()
+            # An earlier ANR must fail before issuing a new force-stop.
+            with self.assertRaisesRegex(RuntimeError, "FocusEvent"):
+                ui.stop_after_reading()
+            shell.assert_called_once()
+
 
 class ScreenPollingTests(unittest.TestCase):
     def replay(self, frames, match):
