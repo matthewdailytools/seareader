@@ -2198,12 +2198,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-18 Apple 归档已包含 `e2143362` 的首次入库和封面存储修复。Android 归档包含 `b91b2579` 的首次写入失败保护，当时回退包为 `922f85176c5b-a10b08efd582`。早期安装、分包升级和截图证据仍对应各自记录的版本。
 
+2026-12-19 Apple 归档更新至 `b9a426fb`，包含云服务故障与超时提示。运行 `bash native/ios/build-ios.sh` 通过双目标 App Group、10 类文档、三种界面语言及 20 个归档文件一致性检查。另从 IPA 和应用 ZIP 分别读出英文、日文 MobileCloud 资源，完整内容与源码一致。两个包均为 0.1.0（1）未签名设备包，未进行真机安装。
+
 2026-12-19 Android 归档已包含 `19584528` 的云账户错误提示修订，回退包为 `b16ae4668d6b-348f08c3b37d`。APK 哈希与 Pixel 6 账户测试一致，AAB 已通过 16 KB 分包升级。上版原书页标修订的升级结果保留在对应日期的 SYS-02 记录中。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `85d29adc80db4e82d350be28a98b337a15e4bbf9c284a69854a7b0f5aa77ffaa` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `839d90b7d2b8a39ec8440a7e6cd4e662c7fd46c5bea605d07fa073ce95f33369` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `88d56ebd99673c92d66a5ae776cdd5598d69d6f5dad7d8ea37ef21db8b8f2217` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `ce4e0be23367b113c39751e98ddff1230f1ef9f893bccf51de7ed8141b28749a` |
 | Android 直接安装候选 | `release/android/8d873a8a4daf-04b78c83a4cd/SeaReader-Android-unsigned.apk` | `8d873a8a4daf7bde15f5dbde01e09a0203a2110eae13cc3d5c590101c81b30ba` |
 | Android 分发候选 | `release/android/8d873a8a4daf-04b78c83a4cd/SeaReader-Android-unsigned.aab` | `04b78c83a4cdaa6f661a0ca0db5f47650051196d473355a889217fab7f934bb1` |
 
