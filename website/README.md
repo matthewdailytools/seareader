@@ -32,6 +32,12 @@ Windows 可使用 `python -B scripts/with-scratch.py node website/workflow.mjs p
 
 另用全新保留域名邮箱，从原生协议打开 AuthKit 登录页，点击托管页的注册入口并提交密码。用该测试身份的验证事件取得一次性邮箱验证码，在同一浏览器验证后回调到本地 Worker。首次兑换建立设备会话，重新登录得到同一账号和新的设备 ID。测试后删除账号，并确认 WorkOS 查询返回 404。[WorkOS 邮箱验证事件](https://workos.com/docs/events#email-verification-events)
 
+排查移动端登录回调时，同时检查浏览器结果页和原生设备兑换。回调 303 只表示重定向。兑换仍为 202 时，应用可以重开登录页。仅在回环地址、测试密钥且未配置 `ALLOWED_EMAILS` 的本地预览中，授权码交换失败会输出 `WorkOS exchange failed` 和一个类别。
+
+- `http_状态码` 表示上游返回非成功状态，`network` 表示未取得响应，`timeout` 表示超时。
+- `response` 表示响应无法读取或缺少用户，`device_label` 表示设备名称无法解码。
+- 此诊断不包含用户、授权码、Cookie、请求地址、响应内容或异常文本。没有该提示不能证明兑换成功，仍要核对设备端 200 和登录状态。
+
 真实 WorkOS 联调曾在浏览器返回后失败。当前 Workers 兼容配置会在 `fetch` 发出前拒绝 `redirect: "error"`。授权码请求现在使用 `redirect: "manual"`，按非 2xx 响应处理重定向，新回归在 workerd 中验证正常交换和拒绝转发 307。
 
 通过本地 HTTPS 预览，用一个 WorkOS Staging 测试账号在四个独立 Chrome 会话完成 AuthKit 登录。分别以 Android、iOS、macOS 和 Windows 测试设备名发起原生协议，验证待授权 202、验证器错误 410、真实回调 303、并发兑换只有一次 200，同一账号获得四个设备 ID。四个设备会话接力同步六语种 TXT 的书目、进度和书签，核对快照、增量、私有原书字节及 SHA-256。未登录请求无法下载，撤销一个设备后其余设备可继续访问。测试账号已删除并确认不存在，临时数据库随预览清理。

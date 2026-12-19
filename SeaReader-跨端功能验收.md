@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 WorkOS 本地回调诊断与 iPhone 复验
+
+仅在回环地址、测试密钥且未配置邮箱白名单时记录兑换失败类别。保留原设备请求，不自动重放授权码。运行 `scripts/with-scratch.sh node website/workflow.mjs check`，39 项通过、零跳过，HTTP 冒烟检查与 Wrangler 部署预演通过。模拟 HTTP 400、503、网络异常、超时、无效 JSON 和缺少用户，逐项检查日志内容、设备等待 202 和重新授权成功。远程来源、白名单和非测试密钥均未输出该诊断。
+
+使用本地预览和 WorkOS Staging，独立 Chrome 完成三轮协议检查及一轮 iPhone 16 Pro 模拟器授权（iOS 18.1，`verify_apple_workos.py --stage publish`）。四次首次回调均返回 303，设备兑换和退出均返回 200。iPhone 重启后同步、上传原书、退出及钥匙串检查通过，进度偏移 2262、书签偏移 1946。已删除临时账号和测试目录。本轮未复现上次偶发失败，根因待查。未部署线上服务。
+
 ## 2026-12-20 iPhone 自助注册、邮箱验证和 iPad 新账号同步
 
 在 `fc5f1cad` 启动 `scripts/with-scratch.sh node website/workflow.mjs preview`，以 `python3 -Bu native/tests/verify_apple_workos.py --root-certificate <本轮预览证书>` 测试。使用 iOS 18.1 隔离模拟器，从原生账户页发起授权，在独立 Chrome 中打开对应的交接地址。两轮均先查询随机测试邮箱，确认用户不存在，再从 AuthKit 的 Sign up 链接填写姓名、邮箱和新密码。仅按本轮临时邮箱、用户 ID 和创建时间匹配 [WorkOS 测试事件](https://workos.com/docs/events)，通过[邮箱验证接口](https://workos.com/docs/reference/authkit/email-verification/get)取码并在表单中提交。未走管理员预建账号流程。

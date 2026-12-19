@@ -78,6 +78,13 @@ export async function completeWorkos(request, settings) {
   if (!settings || !flow || Number(expires) <= Date.now() || params.has("error") ||
       params.get("state") !== state || !code || code.length > 2048) return identity;
 
+  // Only the loopback test preview needs diagnostics. Never print the callback,
+  // exception text, headers, or response body: all can contain credentials.
+  function failed(reason) {
+    if (settings.localWithoutAllowlist) console.warn(`WorkOS exchange failed: ${reason}`);
+    return identity;
+  }
+  let phase = "network";
   try {
     const response = await fetch(`${apiOrigin}/user_management/authenticate`, {
       method: "POST",
@@ -93,13 +100,16 @@ export async function completeWorkos(request, settings) {
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) return identity;
+    if (!response.ok) return failed(`http_${response.status}`);
+    phase = "response";
     const { user } = await response.json();
+    if (!user) return failed(phase);
+    phase = "device_label";
     const deviceName = new TextDecoder("utf-8", { fatal: true }).decode(
       Uint8Array.from(atob(name.replaceAll("-", "+").replaceAll("_", "/")), (character) => character.charCodeAt(0)));
     return { ...identity, user, deviceName };
-  } catch {
-    return identity;
+  } catch (error) {
+    return failed(error?.name === "TimeoutError" ? "timeout" : phase);
   }
 }
 

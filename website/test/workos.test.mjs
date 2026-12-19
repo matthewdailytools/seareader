@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import worker from "../worker/index.mjs";
+import { completeWorkos, workosAuthorization, workosSettings } from "../worker/workos.mjs";
 
 const { Miniflare, convertV4MiniflareOptions } = createRequire(resolve("package.json"))("miniflare");
 const migrations = await Promise.all(["0001_auth.sql", "0002_sync.sql", "0003_workos.sql", "0004_native_workos.sql"].map((name) =>
@@ -172,6 +173,64 @@ async function fixture(t, siteOrigin = origin) {
   }
 
   return { DB, env, exchanges, authorize, call, identity, native, signIn };
+}
+
+test("local exchange diagnostics stay anonymous and keep the pending device recoverable", async (t) => {
+  const { native, env } = await fixture(t, "https://localhost:8787");
+  delete env.ALLOWED_EMAILS;
+  const warnings = [];
+  t.mock.method(console, "warn", (...args) => warnings.push(args));
+  const app = await native();
+  const secret = "private-provider-detail";
+  for (const [reason, reply] of [
+    ["http_400", () => Response.json({ error: secret }, { status: 400 })],
+    ["http_503", () => new Response(secret, { status: 503 })],
+    ["network", () => { throw new TypeError(secret); }],
+    ["timeout", () => { throw new DOMException(secret, "TimeoutError"); }],
+    ["response", () => new Response(secret)],
+    ["response", () => Response.json({ access_token: secret })],
+  ]) {
+    const attempt = await app.authorizeBrowser();
+    globalThis.fetch.mock.mockImplementationOnce(reply);
+    const result = await attempt.callback();
+    assert.equal(result.headers.get("Location"), "/auth/native/result?locale=en&status=retry");
+    assert.equal((await app.redeem()).status, 202);
+    assert.deepEqual(warnings.splice(0), [[`WorkOS exchange failed: ${reason}`]]);
+  }
+  const next = await app.authorizeBrowser();
+  assert.match((await next.callback()).headers.get("Location"), /status=success$/);
+  assert.equal((await app.redeem()).status, 200);
+  assert.deepEqual(warnings, []);
+});
+
+for (const [label, site, allowlist, testKey] of [
+  ["remote origin", origin, false, true],
+  ["configured allowlist", "https://localhost:8787", true, true],
+  ["non-test key", "https://localhost:8787", false, false],
+]) {
+  test(`exchange diagnostics stay silent with a ${label}`, async (t) => {
+    // Exercise the exchange directly. Without an allowlist, the outer router
+    // would stop remote and non-test configurations before any provider call.
+    const callback = new URL("/auth/callback", site);
+    const settings = workosSettings(new Request(callback), {
+      WORKOS_REDIRECT_URI: callback.href,
+      WORKOS_CLIENT_ID: "client_synthetic",
+      WORKOS_API_KEY: testKey ? "sk_test_synthetic" : "sk_synthetic",
+      ALLOWED_EMAILS: allowlist ? email : undefined,
+    });
+    assert.equal(settings.localWithoutAllowlist, false);
+    const flow = await workosAuthorization(settings, { locale: "en", deviceName: "QA" });
+    callback.search = new URLSearchParams({ state: flow.state, code: "test-code" });
+    const warnings = [];
+    t.mock.method(console, "warn", (...args) => warnings.push(args));
+    const provider = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+    const result = await completeWorkos(new Request(callback, {
+      headers: { Cookie: flow.cookie.split(";")[0] },
+    }), settings);
+    assert.equal(provider.mock.callCount(), 1);
+    assert.equal(result.user, undefined);
+    assert.deepEqual(warnings, []);
+  });
 }
 
 test("native WorkOS return pages match the app language for regional locale tags", async (t) => {
