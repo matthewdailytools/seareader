@@ -4,6 +4,18 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-19 iPhone 上传与 Android 真实 WorkOS 授权取回
+
+在 `5a4c0847` 使用 `scripts/with-scratch.sh node website/workflow.mjs preview`、本地 HTTPS Worker、隔离 D1 与 R2 和一个预置的 WorkOS Staging 测试账号。两端从原生界面发起授权，独立桌面 Chrome 会话使用各自的浏览器交接地址完成真实 AuthKit 密码登录。设备各自兑换会话，均在应用重启后继续同步。
+
+- iPhone 16 Pro（iOS 18.1 模拟器）运行 `python3 -Bu native/tests/verify_apple_workos.py --stage publish --root-certificate <本轮预览证书>`。原生创建书签和进度、上传 TXT、退出并重启检查均通过。
+- Pixel 6（Android 15 隔离模拟器）使用一次性测试脚本复用 `verify_android_multilingual.py` 的临时工程和 Release 流程。仅在临时副本里改用 `https://localhost:8787`、只对 localhost 信任预览证书，并将原生浏览器交接地址写入应用私有文件供测试读取。通过 ADB 反向端口访问本机。临时 APK SHA-256 为 `72bee3e0340bc74cb4a9d9cc3a792a288398011e1b7b216268be04f0861e3566`。没有修改线上白名单、仓库应用源码或发布候选。
+- 首轮通过原生登录、重启和同步，但按文字匹配同名下载标题和按钮时未产生下载请求。在全新模拟器复测，先取消下载，再明确点击可用的 `android:id/button1` 并核对按钮文案，原书 GET 返回 200，界面提示完成。退出账号后结束进程再打开，确认登录入口恢复。两次 Android 尝试及一次 iPhone 登录共三次回调 303、三次兑换 200，完整流程两端各退出一次，均为 200。
+- 从 Android 本地书库读取唯一的书及书签，文件 SHA-256 与 iPhone 一致，均为 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`。书名 `workos-native-harbor`，阅读偏移 2262，书签偏移 1946。测试退出 0。已删除测试账号，复查 ID 返回 404 且邮箱查询为空，临时目录和模拟器清理完毕，8787 端口已释放。
+
+本轮没有验证自助注册、设备浏览器内直接输入、正式签名真机、默认线上服务的完整授权或四端同时在线。临时脚本和凭据未入库。
+
+
 ## 2026-12-19 iPhone 与 iPad 真实 WorkOS Staging 登录和原书接力通过
 
 在 `554deeec` 使用 `scripts/with-scratch.sh node website/workflow.mjs preview` 和本地 HTTPS 回调，运行 `python3 -Bu native/tests/verify_apple_workos.py --root-certificate <本轮预览证书>`。iOS 18.1 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 依次安装相同的 Debug 模拟器构建，主程序 SHA-256 为 `179d5d4d1800e4de3838f3d2cb6eebc8c92596f51d0bf6328d2f1fcc6bb70ce2`。
