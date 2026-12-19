@@ -177,6 +177,56 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(restored.books.first?.sourcePosition, ReadingPosition(offset: 18))
     }
 
+    func testCompetingDeviceChoiceSurvivesStaleReceiptAndLibraryRestart() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let library = MobileLibrary(directory: directory)
+        let bytes = Data("A shared reading position with several options.".utf8)
+        let source = directory.appendingPathComponent("Harbor.txt")
+        try bytes.write(to: source)
+        let book = try await library.importFile(source)
+        let id = try XCTUnwrap(book.cloudID)
+        library.update(book.id) { $0.sourcePosition = ReadingPosition(offset: 3) }
+        await relay.seedOriginal(bytes)
+        await relay.setProgress(bookID: id, anchor: .txt(offset: 3, encoding: "utf-8"))
+        await relay.addCandidate(bookID: id, key: "first", offset: 6)
+        await relay.addCandidate(bookID: id, key: "second", offset: 20)
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        await mobile.synchronize()
+        let review = try XCTUnwrap(mobile.conflicts.first)
+        XCTAssertEqual(review.candidates.count, 2)
+        await relay.chooseDuringNextResolution("second")
+        await mobile.synchronize(resolving: .init(review: review, candidateID: "first"))
+        XCTAssertEqual(mobile.message, .progressChanged)
+        XCTAssertTrue(mobile.conflicts.isEmpty)
+        XCTAssertEqual(library.books.first?.sourcePosition, ReadingPosition(offset: 3))
+
+        let reopenedLibrary = MobileLibrary(directory: directory)
+        let reopened = MobileCloudSync(library: reopenedLibrary, client: client)
+        await reopened.prepare()
+        XCTAssertTrue(reopened.conflicts.isEmpty)
+        await reopened.synchronize()
+        XCTAssertEqual(reopened.message, .complete)
+        XCTAssertTrue(reopened.conflicts.isEmpty)
+        XCTAssertEqual(reopenedLibrary.books.first?.sourcePosition, ReadingPosition(offset: 20))
+        XCTAssertEqual(MobileLibrary(directory: directory).books.first?.sourcePosition, ReadingPosition(offset: 20))
+        let attempts = await relay.choices
+        XCTAssertEqual(attempts.map(\.baseRev), [1])
+        let final = await relay.snapshot
+        XCTAssertEqual(final.progress.map(\.rev), [2])
+        XCTAssertEqual(final.progress.first?.anchor, .txt(offset: 20, encoding: "utf-8"))
+        XCTAssertTrue(final.conflicts.isEmpty)
+    }
+
     func testChangedLocalProgressAndLateCandidatesRequireANewChoice() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -2582,6 +2632,7 @@ private actor MockMobileCloud {
     private var progress: [String: SeaReaderCloudProgress] = [:]
     private var candidates: [String: SeaReaderCloudConflict] = [:]
     private(set) var choices: [SeaReaderCloudOperation] = []
+    private var competingChoice: String?
     private var addsCandidateDuringChoice = false
     private var disconnectsNextChoice = false
     private var losesNextChoiceReceipt = false
@@ -2652,6 +2703,7 @@ private actor MockMobileCloud {
         events.append(.init(kind: .conflict, id: key, entity: .conflict(item)))
     }
 
+    func chooseDuringNextResolution(_ key: String) { competingChoice = key }
     func addCandidateDuringNextChoice() { addsCandidateDuringChoice = true }
     func disconnectNextChoice() { disconnectsNextChoice = true }
     func loseNextChoiceReceipt() { losesNextChoiceReceipt = true }
@@ -2816,6 +2868,19 @@ private actor MockMobileCloud {
             XCTAssertEqual(operation.baseRev, current.rev)
             XCTAssertEqual(operation.restoredAtRev, books[id]?.restoredAtRev)
             let count = try XCTUnwrap(operation.value?.candidateCount)
+            if let key = competingChoice {
+                competingChoice = nil
+                XCTAssertEqual(count, rows.count)
+                let winner = try XCTUnwrap(rows.first { $0.id == key })
+                setProgress(bookID: id, anchor: winner.anchor, percent: winner.percent)
+                for row in rows {
+                    candidates.removeValue(forKey: row.id)
+                    events.append(.init(kind: .conflict, id: row.id, entity: nil))
+                }
+                let updated = try XCTUnwrap(progress[id])
+                return .init(opId: operation.opId, status: .conflict, code: "stale_revision",
+                             rev: updated.rev, entity: .progress(updated))
+            }
             guard count == rows.count else {
                 return .init(opId: operation.opId, status: .conflict, code: "candidates_changed",
                              rev: current.rev, entity: .progress(current))

@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 iPhone 同时确认进度与书库重建
+
+用 `native/ios/check.sh` 在临时 iPhone 16 Pro 模拟器（iOS 18.1）执行 `-only-testing:SeaReaderTests/MobileCloudSyncTests`，42 项全部通过。新增 `testCompetingDeviceChoiceSurvivesStaleReceiptAndLibraryRestart` 使用原生书库和同步客户端，模拟另一台设备在本机确认偏移 6 时抢先确认偏移 20，返回版本过期。
+
+本机提示选择未生效，保留原偏移 3，旧候选清空。重建书库与同步对象后主动同步，位置更新到 20，再次读取磁盘仍为 20。确认请求仅发一次，服务端模拟状态保持第 2 版，没有重新产生候选。此项未重启模拟器操作系统，未连接线上服务。
+
 ## 2026-12-20 四会话并发进度与移动端同时确认
 
 在本地 Miniflare 环境预置同一账号的四个独立设备会话，分别以 Windows、macOS、iOS、Android 命名。通过同步 HTTP 接口同时提交同一本 TXT 的四个位置。核对一条生效、另三条保留为候选，逐项比对来源设备、操作标识和偏移。两个移动端会话同时选择不同候选，仅一项生效，另一项收到版本过期冲突。
