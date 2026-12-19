@@ -5,6 +5,20 @@ from unittest.mock import patch
 import verify_android_multilingual as qa
 
 
+class RestoredFolioTests(unittest.TestCase):
+    def test_strict_upgrade_and_cold_reopen_require_the_whole_folio(self):
+        for before, after in [("15 / 15", "16 / 16"), ("13–14 / 14", "14 / 14"),
+                              ("14 / 14", "13–14 / 14")]:
+            for upgrade, strict in [(False, False), (True, True)]:
+                with self.subTest(before=before, after=after, upgrade=upgrade):
+                    qa.require_restored_folio("book", before, before, upgrade=upgrade, strict=strict)
+                    with self.assertRaisesRegex(RuntimeError, "book: final folio changed"):
+                        qa.require_restored_folio("book", before, after, upgrade=upgrade, strict=strict)
+
+    def test_layout_engine_update_can_repaginate(self):
+        qa.require_restored_folio("book", "15 / 15", "13–14 / 14", upgrade=True, strict=False)
+
+
 class ReaderAnrTests(unittest.TestCase):
     def test_reader_main_excludes_other_processes_and_worker_threads(self):
         traces = f"""----- pid 101 at 2026-12-15 -----

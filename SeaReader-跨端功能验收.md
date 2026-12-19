@@ -4,6 +4,23 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-19 SYS-02 原书页标修订版 Android 16 KB 分包升级
+
+在 Android 15 ARM64 Pixel 6 隔离模拟器运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/b16ae4668d6b-348f08c3b37d/SeaReader-Android-unsigned.aab --upgrade-from release/android/198231f1f3dc-9851fff71959/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --upgrade-all-languages --bundletool <本机可执行文件>`，另将失败现场目录指向本轮临时目录。bundletool 1.17.2，实测页大小 16,384 字节。回退 APK `198231f1f3dc` 到 AAB `348f08c3b37d`，两版均核对完整 SHA-256。基础、ARM64 和 xxhdpi 分包签名、对齐与安装后哈希通过。
+
+旧版导入、添加首页书签、到末页后结束进程并移除下载源。升级后倒序重开。12/12 原件哈希、末句、末页均一致，12/12 书签与 12/12 搜索笔记分别跳回首页。高亮、无色选文笔记及隔离会话恢复通过，四次仪器码均为 −1。四次界面树短暂为空后恢复，测试退出 0。临时签名模拟器结果不覆盖真实 WorkOS 或正式分发。
+
+| 语言 | TXT 末页 | EPUB 末页 |
+| --- | --- | --- |
+| 简中 | 15 | 12 |
+| 英语 | 18 | 14 |
+| 韩文 | 15 | 12 |
+| 繁中（Big5 TXT） | 15 | 12 |
+| 日文（竖排 EPUB） | 15 | 14 |
+| 阿拉伯文（RTL） | 18 | 14 |
+
+本轮启动后新增 `--verify-upgrade-folios`。本次用实测日志单独回放严格比较，12 组通过，分别替换为错误页码后 12 组均拒绝。后续排版不变的版本可直接附加此选项。主机回归 34 项通过，含末页总数不变但双页变单页的反例。
+
 ## 2026-12-19 FMT-02c / RD-02 多语言原书页标和重复位置
 
 Android 旧 APK `198231f1f3dc` 在 Android 15 复现漏搜。查找 `각 が CAFÉ` 时，未能同时返回分解与组合写法的两处页标。修订版缓存 NFC 比较值，保留原标签与定位。书内查找优先原样完整匹配，无原样时按忽略大小写的等价写法找完整标签。原书页码列表允许部分匹配，完整匹配排在前面，同组保留原顺序。另在本机验证两万条记录的排序和重音、浊音边界。
@@ -2124,7 +2141,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-18 Apple 归档已包含 `e2143362` 的首次入库和封面存储修复。Android 归档包含 `b91b2579` 的首次写入失败保护，当时回退包为 `922f85176c5b-a10b08efd582`。早期安装、分包升级和截图证据仍对应各自记录的版本。
 
-2026-12-19 Android 归档已包含 `18b12ad8` 的原书页标修订，回退包为 `198231f1f3dc-9851fff71959`。通过 `python3 -B native/android/check.py --package-release` 的 Release lint、分享入口及对齐校验。两个归档各四个原生库通过 16 KB ELF 对齐。APK 哈希与三台模拟器实测一致。新 AAB 未复验分包升级。
+2026-12-19 Android 归档已包含 `18b12ad8` 的原书页标修订，回退包为 `198231f1f3dc-9851fff71959`。通过 `python3 -B native/android/check.py --package-release` 的 Release lint、分享入口及对齐校验。两个归档各四个原生库通过 16 KB ELF 对齐。APK 哈希与三台模拟器实测一致。新 AAB 已通过 Android 15 模拟器 16 KB 分包覆盖升级，详见本文 12 月 19 日的 SYS-02 记录。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |

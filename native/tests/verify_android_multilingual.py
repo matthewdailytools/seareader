@@ -2528,9 +2528,16 @@ def capture_cold_failure(adb, destination, profile):
             print(f"Could not capture {name} for {profile}: {error}", file=sys.stderr)
 
 
+def require_restored_folio(filename, before, after, *, upgrade, strict):
+    # Both values come from show_folio(last=True). A new edition of the
+    # layout engine may intentionally change pagination across an upgrade.
+    if (strict or not upgrade) and before != after:
+        raise RuntimeError(f"{filename}: final folio changed from {before} to {after}")
+
+
 def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=None, evidence=None,
                        verify_upgrade_session=False, verify_upgrade_bookmarks=False, verify_upgrade_annotations=False,
-                       upgrade_all_languages=False):
+                       upgrade_all_languages=False, verify_upgrade_folios=False):
     ui = AndroidUI(adb)
 
     def capture_page(filename, phase):
@@ -2674,8 +2681,10 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
         if process.returncode:
             raise RuntimeError(f"{filename}: pidof failed after reopening folio {restored} "
                                f"(exit {process.returncode}): {process.stderr.strip()}")
-        if not new_pid or new_pid == pid or (install_replacement is None and restored != last):
+        if not new_pid or new_pid == pid:
             raise RuntimeError(f"{filename}: process {pid} → {new_pid}, folio {last} → {restored}")
+        require_restored_folio(filename, last, restored, upgrade=install_replacement is not None,
+                               strict=verify_upgrade_folios)
         if install_replacement is None:
             capture_page(filename, "restored")
             split = f" final-page suffix={last_marker}" if last_marker != ending else ""
@@ -2899,7 +2908,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    split_large_text=False, replacement=None,
                    split_archive=None, upgrade_to_splits=False, verify_upgrade_session=False,
                    verify_upgrade_bookmarks=False, verify_upgrade_annotations=False,
-                   upgrade_all_languages=False,
+                   upgrade_all_languages=False, verify_upgrade_folios=False,
                    bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, epub_exchange_output=None,
@@ -3607,7 +3616,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                                        verify_upgrade_session=verify_upgrade_session,
                                        verify_upgrade_bookmarks=verify_upgrade_bookmarks,
                                        verify_upgrade_annotations=verify_upgrade_annotations,
-                                       upgrade_all_languages=upgrade_all_languages)
+                                       upgrade_all_languages=upgrade_all_languages,
+                                       verify_upgrade_folios=verify_upgrade_folios)
                 except Exception:
                     if cold_failure_evidence is not None:
                         capture_cold_failure(adb, cold_failure_evidence, key)
@@ -3746,6 +3756,8 @@ def main():
                         help="Previous unsigned APK for --cold-only in-place upgrade to the current APK or --bundle splits")
     parser.add_argument("--upgrade-all-languages", action="store_true",
                         help="Read all six languages' TXT/EPUB before and after installation")
+    parser.add_argument("--verify-upgrade-folios", action="store_true",
+                        help="Require unchanged final page or spread and total when pagination should stay identical")
     parser.add_argument("--verify-upgrade-session", action="store_true",
                         help="Check Keystore session retention when both upgrade candidates support WorkOS")
     parser.add_argument("--verify-upgrade-bookmarks", action="store_true",
@@ -3996,6 +4008,8 @@ def main():
         parser.error("--verify-upgrade-annotations requires --upgrade-from")
     if args.upgrade_all_languages and not args.upgrade_from:
         parser.error("--upgrade-all-languages requires --upgrade-from")
+    if args.verify_upgrade_folios and not args.upgrade_from:
+        parser.error("--verify-upgrade-folios requires --upgrade-from")
     if args.kindlegen_fixture_port is not None:
         if not args.native_only:
             parser.error("--kindlegen-fixture-port requires --native-only")
@@ -4154,6 +4168,7 @@ def main():
                            verify_upgrade_bookmarks=args.verify_upgrade_bookmarks,
                            verify_upgrade_annotations=args.verify_upgrade_annotations,
                            upgrade_all_languages=args.upgrade_all_languages,
+                           verify_upgrade_folios=args.verify_upgrade_folios,
                            bundletool=args.bundletool, native_only=args.native_only,
                            reading_display_only=args.reading_display_only,
                            flow_defaults_only=args.flow_defaults_only,
