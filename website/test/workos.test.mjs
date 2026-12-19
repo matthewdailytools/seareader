@@ -125,6 +125,7 @@ async function fixture(t, siteOrigin = origin) {
         callback: (query = { code, state }, options = {}) =>
           call(`/auth/callback?${new URLSearchParams(query)}`, { browserCookie, requestOrigin: null, ...options }),
         state,
+        browserCookie,
       };
     }
 
@@ -200,6 +201,31 @@ test("local exchange diagnostics stay anonymous and keep the pending device reco
   const next = await app.authorizeBrowser();
   assert.match((await next.callback()).headers.get("Location"), /status=success$/);
   assert.equal((await app.redeem()).status, 200);
+  assert.deepEqual(warnings, []);
+});
+
+test("reopening native sign-in restores a damaged device label without duplicate devices", async (t) => {
+  const { native, env, DB } = await fixture(t, "https://localhost:8787");
+  delete env.ALLOWED_EMAILS;
+  const warnings = [];
+  t.mock.method(console, "warn", (...args) => warnings.push(args));
+  const app = await native({ deviceName: "Hi 世界" });
+  // Invalid UTF-8 and invalid base64 length both match the cookie alphabet.
+  for (const damaged of ["gAAA", "A"]) {
+    const attempt = await app.authorizeBrowser();
+    const fields = attempt.browserCookie.split(".");
+    assert.equal(fields.at(-2), "SGkg5LiW55WM");
+    fields[fields.length - 2] = damaged;
+    const result = await attempt.callback(undefined, { browserCookie: fields.join(".") });
+    assert.equal(result.headers.get("Location"), "/auth/native/result?locale=en&status=retry");
+    assert.deepEqual(warnings.splice(0), [["WorkOS exchange failed: device_label"]]);
+    assert.equal((await app.redeem()).status, 202);
+    assert.equal(await DB.prepare("SELECT COUNT(*) AS n FROM devices").first("n"), 0);
+  }
+  const next = await app.authorizeBrowser();
+  assert.match((await next.callback()).headers.get("Location"), /status=success$/);
+  assert.equal((await app.redeem()).status, 200);
+  assert.deepEqual((await DB.prepare("SELECT name FROM devices").all()).results, [{ name: "Hi 世界" }]);
   assert.deepEqual(warnings, []);
 });
 
