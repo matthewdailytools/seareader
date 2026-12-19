@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Android 手机和平板同时确认进度回归
+
+执行 `python3 -Bu native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk release/android/8d873a8a4daf-04b78c83a4cd/SeaReader-Android-unsigned.apk`。Android 15 手机和 Android 14 平板模拟器各返回 20 组 PASS，均包含进度选择回归，脚本退出 0。候选 APK 未修改。
+
+新增用例在本机选择偏移 18 时由模拟服务先提交另一设备选择的偏移 21，并清除两条候选。原生客户端收到版本过期后提示选择已变化，拒绝数为 1，待发队列清空，当前偏移仍为 27。重新创建同步对象，确认无旧候选，主动同步后偏移为 21，服务端收到的写入次数不再增加。手机和平板分别运行，未做真机间联网并发。
+
 ## 2026-12-20 iPhone 同时确认进度与书库重建
 
 用 `native/ios/check.sh` 在临时 iPhone 16 Pro 模拟器（iOS 18.1）执行 `-only-testing:SeaReaderTests/MobileCloudSyncTests`，42 项全部通过。新增 `testCompetingDeviceChoiceSurvivesStaleReceiptAndLibraryRestart` 使用原生书库和同步客户端，模拟另一台设备在本机确认偏移 6 时抢先确认偏移 20，返回版本过期。

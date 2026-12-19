@@ -1074,6 +1074,21 @@ internal fun verifyCloudProgressChoices(context: Context,
             val confirmed = sync.synchronize(session, concurrent.conflicts.single { it.candidateId == "concurrent" }, true)
             check(!confirmed.progressReviewChanged && confirmed.conflicts.isEmpty() && library.books().single().sourceOffset == 27)
 
+            // The peer resolves both candidates after our pull but before our push commits.
+            cloud.addCandidate(book, "mine", 18)
+            cloud.addCandidate(book, "peer", 21)
+            val mine = sync.synchronize(session).conflicts.single { it.candidateId == "mine" }
+            cloud.competingChoice = "peer"
+            val lost = sync.synchronize(session, mine, true)
+            check(lost.progressReviewChanged && lost.rejected == 1 && lost.pending == 0)
+            check(lost.conflicts.isEmpty() && library.books().single().sourceOffset == 27)
+            val writesAfterRace = cloud.writes.size
+            val fresh = CloudLibrarySync(scratch, library, api)
+            check(fresh.savedReviews(session).positions.isEmpty())
+            val converged = fresh.synchronize(session)
+            check(!converged.progressReviewChanged && converged.pending == 0 && converged.conflicts.isEmpty())
+            check(library.books().single().sourceOffset == 21 && cloud.writes.size == writesAfterRace)
+
             // A failed connection leaves the operation in the outbox. Simulate reopening with a newer local page.
             cloud.addCandidate(book, "offline", 30)
             val offline = sync.synchronize(session).conflicts.single()
@@ -1736,6 +1751,7 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
         var requestCount = 0
             private set
         var retryBookmarks = false
+        var competingChoice: String? = null
         var beforeResolution: (() -> Unit)? = null
         var afterResolution: ((JSONObject) -> Unit)? = null
         private var resetPull = false
@@ -1873,14 +1889,22 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
                     val value = operation.getJSONObject("value")
                     val rows = candidates.values.filter { it.getString("bookId") == id }
                     check(operation.getLong("baseRev") == current.getLong("rev"))
-                    if (rows.size != value.getInt("candidateCount")) {
+                    val peer = competingChoice
+                    if (peer != null) {
+                        competingChoice = null
+                        check(rows.size == value.getInt("candidateCount") && peer != value.getString("candidateId"))
+                    } else if (rows.size != value.getInt("candidateCount")) {
                         result.put("status", "conflict").put("code", "candidates_changed")
                             .put("rev", current.getLong("rev")).put("entity", current)
                         receipts[opId] = result
                         results.put(result)
                         continue
                     }
-                    val selected = if (value.isNull("candidateId")) current else candidates.getValue(value.getString("candidateId"))
+                    val selected = when {
+                        peer != null -> rows.single { it.getString("id") == peer }
+                        value.isNull("candidateId") -> current
+                        else -> candidates.getValue(value.getString("candidateId"))
+                    }
                     val rev = current.getLong("rev") + 1
                     val updated = JSONObject(current.toString()).put("anchor", selected.getJSONObject("anchor"))
                         .put("percent", selected.opt("percent")).put("rev", rev)
@@ -1891,7 +1915,9 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
                         candidates.remove(key)
                         changes.add(JSONObject().put("kind", "conflict").put("id", key).put("entity", JSONObject.NULL))
                     }
-                    result.put("status", "applied").put("rev", rev).put("entity", updated)
+                    if (peer != null) result.put("status", "conflict").put("code", "stale_revision")
+                    else result.put("status", "applied")
+                    result.put("rev", rev).put("entity", updated)
                     receipts[opId] = result
                     afterResolution?.invoke(updated)
                     results.put(result)
