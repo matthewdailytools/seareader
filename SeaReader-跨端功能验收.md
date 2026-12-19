@@ -4,6 +4,16 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-19 iPhone 与 iPad 真实 WorkOS Staging 登录和原书接力通过
+
+在 `554deeec` 使用 `scripts/with-scratch.sh node website/workflow.mjs preview` 和本地 HTTPS 回调，运行 `python3 -Bu native/tests/verify_apple_workos.py --root-certificate <本轮预览证书>`。iOS 18.1 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 依次安装相同的 Debug 模拟器构建，主程序 SHA-256 为 `179d5d4d1800e4de3838f3d2cb6eebc8c92596f51d0bf6328d2f1fcc6bb70ce2`。
+
+- 预检使用预置的已验证测试用户。首次提交邮箱后，托管页经过多次重定向，Chrome 报连接关闭。清理该账号，改用 [WorkOS 保留测试域名](https://workos.com/docs/email#testing-with-example-domains)下的独立子域名后进入密码页并收到成功回调。未确定首次失败原因。
+- 两台模拟器各自从原生账号页打开 Safari，再用独立 Chrome 会话打开该设备的浏览器交接地址。每次只在本地回调返回 303、结果页确认成功后通知 XCTest。预检另有一次成功回调。两次原生兑换各返回 200，两个客户端都在重启后使用钥匙串会话完成同步。两次退出均返回 200，重启后再次确认已退出。
+- iPhone 取消上传后重新确认，iPad 从空书库同步，取消下载后重新确认。两端原书字节、书名、原文位置和书签相同。TXT 的 SHA-256 为 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`，第 0 章阅读偏移 2262，书签偏移 1946。收到 `APPLE_LIVE_WORKOS_CROSS_DEVICE_PASS`，退出 0。
+- 两个临时用户均已删除并复查，预览端口释放，临时目录已移除。本轮覆盖真实托管密码登录和本地 Worker，未验证用户自助注册、邮件投递、Safari 内直接填写凭据、正式域名、四端同时在线或真机。
+
+
 ## 2026-12-19 iPhone 实际授权交接未通过，修复预览进程清理
 
 在 `97002a0b` 启动本地 HTTPS 官网预览，确认 WorkOS Staging 可用。使用预置的一次性测试账号，iOS 18.1 iPhone 16 Pro 模拟器通过 `python3 -Bu native/tests/verify_apple_workos.py --root-certificate <临时预览证书>` 到达 Safari。独立 Chrome 打开原生授权地址，提交邮箱后未完成导航。iPhone 收到 167 次等待响应，预览服务未收到回调，XCTest 等待回调超时。独立诊断也观察到文档导航超时，无法据此确定故障来源。未执行后续钥匙串重启、iPhone 上传和 iPad 取回。已删除专用测试账号，复查 ID 返回 404、邮箱匹配数为零。
