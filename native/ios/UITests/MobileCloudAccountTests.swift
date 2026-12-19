@@ -48,6 +48,7 @@ final class MobileCloudAccountTests: XCTestCase {
 
         if !safari.wait(for: .runningForeground, timeout: 45) {
             let statuses = ["Connection failed. Try again later.", "The system browser could not be opened.",
+                            "The cloud service is temporarily unavailable.", "The cloud request timed out. Try again.",
                             "Could not access your sign-in credentials in Keychain. Try again later.",
                             "Could not save sync state. Check your library and available storage.",
                             "Waiting for WorkOS sign-in", "Too many attempts. Try again later."]
@@ -153,6 +154,7 @@ final class MobileCloudAccountTests: XCTestCase {
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         if !safari.wait(for: .runningForeground, timeout: 45) {
             let messages = ["Connection failed. Try again later.", "The system browser could not be opened.",
+                            "The cloud service is temporarily unavailable.", "The cloud request timed out. Try again.",
                             "Could not save sync state. Check your library and available storage.",
                             "Waiting for WorkOS sign-in"]
             let state = messages.first { app.staticTexts[$0].firstMatch.exists } ?? "No account status"

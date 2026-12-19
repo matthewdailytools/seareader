@@ -619,7 +619,7 @@ final class MobileCloudSyncTests: XCTestCase {
             (409, "quota_exceeded", .originalQuota), (409, "upload_in_progress", .originalBusy),
             (409, "book_replaced", .originalChanged), (409, "upload_cancelled", .originalChanged),
             (422, "file_mismatch", .originalMismatch), (413, "file_too_large", .originalTooLarge),
-            (503, "upload_unavailable", .retry), (429, "rate_limited", .rateLimited)
+            (503, "upload_unavailable", .serviceUnavailable), (429, "rate_limited", .rateLimited)
         ]
         for (status, code, message) in failures {
             await relay.rejectNextTransfer(status, code)
@@ -745,6 +745,42 @@ final class MobileCloudSyncTests: XCTestCase {
             if let locale { mobile.signIn(locale: locale) } else { mobile.signIn() }
             await waitForSignIn(mobile)
             XCTAssertEqual(mobile.message, .rateLimited)
+        }
+    }
+
+    func testWorkOSStartFailuresReturnToSignInWithoutOpeningSafari() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let library = MobileLibrary(directory: directory)
+        let cases: [(Int, MobileCloudSync.Message)] = [
+            (429, .rateLimited), (500, .serviceUnavailable), (503, .serviceUnavailable),
+            (599, .serviceUnavailable), (400, .retry),
+            (URLError.timedOut.rawValue, .timedOut), (URLError.notConnectedToInternet.rawValue, .retry)
+        ]
+        for (status, expected) in cases {
+            let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+                let url = try XCTUnwrap(request.url)
+                XCTAssertEqual(url.path, "/api/v1/auth/native/start")
+                if status < 0 { throw URLError(URLError.Code(rawValue: status)) }
+                let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status,
+                                                             httpVersion: nil, headerFields: nil))
+                return (Data(), response)
+            }
+            let model = MobileCloudSync(library: library, client: client, openBrowser: { _ in
+                XCTFail("Failed authorization must not open the browser")
+                return false
+            })
+            model.signIn(locale: "en")
+            await waitForSignIn(model)
+            XCTAssertEqual(model.message, expected, "Start result \(status)")
+            XCTAssertEqual(model.accountAction, .signIn)
+            XCTAssertFalse(model.busy)
+            XCTAssertNil(model.identity)
+            XCTAssertNil(model.browserURL)
+            XCTAssertNil(try credentials.load())
         }
     }
 

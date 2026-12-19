@@ -14,6 +14,8 @@
 "无法清除本机登录凭据，请重试退出登录。" = "Could not clear the sign-in credentials on this device. Try signing out again.";
 "同步完成。" = "Sync complete.";
 "部分阅读数据需要处理。" = "Some reading data needs attention.";
+"云服务暂时不可用。" = "The cloud service is temporarily unavailable.";
+"云服务请求超时，请重试。" = "The cloud request timed out. Try again.";
 "连接失败，请稍后重试。" = "Connection failed. Try again later.";
 "会话已失效，请重新登录。" = "Your session expired. Sign in again.";
 "尝试次数过多，请稍后重试。" = "Too many attempts. Try again later.";

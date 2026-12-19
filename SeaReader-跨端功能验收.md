@@ -4,6 +4,13 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-19 iOS 云服务故障与超时提示
+
+iOS 云账户区分限流、HTTP 5xx、URL 请求超时和其他连接错误。登录启动失败后恢复登录入口，授权兑换期间的临时错误仍按原流程轮询。打包脚本检查英文和日文的三类提示，分别删除键或只留空白的 12 个反例均被拒绝。
+
+iPhone 16 Pro 模拟器 iOS 18.1 使用 `native/ios/check.sh -jobs 4 -destination "platform=iOS Simulator,id=<隔离模拟器 UUID>" -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileCloudSyncTests` 通过 41/41。新用例模拟 429、500、503、599、400、超时及断网，核对提示、登录入口恢复、未打开 Safari、未持有浏览器地址和未保存凭据。原书上传收到 503 时提示服务暂不可用，保留账号、书架和本地待同步记录，随后重试上传成功。测试使用模拟服务，未提交真实登录。
+
+
 ## 2026-12-19 SYS-02 云账户提示修订版的 16 KB 覆盖升级
 
 `19584528` 经 `python3 -B native/android/check.py --package-release` 打包，Release lint、分享入口、APK 与 AAB 各四个原生库 16 KB ELF 对齐均通过。发布脚本保留上一版回退包，清除已被替代的 `198231f1f3dc-9851fff71959`。实测 APK 与发布目录中的 SHA-256 一致。

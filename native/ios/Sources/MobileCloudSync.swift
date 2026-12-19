@@ -215,7 +215,7 @@ private struct MobileCloudFiles {
 final class MobileCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
-        case shelfRefreshed, shelfEmpty
+        case shelfRefreshed, shelfEmpty, serviceUnavailable, timedOut
         case browserUnavailable, signInRetrying, originalTooLarge, originalMismatch, originalOtherAccount, storage, deviceRevoked
         case originalUploaded, originalRemoved, originalDownloaded, originalChanged, originalQuota, originalBusy
         case progressChanged, bookmarkChanged
@@ -232,6 +232,8 @@ final class MobileCloudSync: ObservableObject {
             case .shelfEmpty: String(localized: "云端书架还没有书籍。", table: "MobileCloud")
             case .attention: String(localized: "部分阅读数据需要处理。", table: "MobileCloud")
             case .retry: String(localized: "连接失败，请稍后重试。", table: "MobileCloud")
+            case .serviceUnavailable: String(localized: "云服务暂时不可用。", table: "MobileCloud")
+            case .timedOut: String(localized: "云服务请求超时，请重试。", table: "MobileCloud")
             case .expired: String(localized: "会话已失效，请重新登录。", table: "MobileCloud")
             case .rateLimited: String(localized: "尝试次数过多，请稍后重试。", table: "MobileCloud")
             case .signInExpired: String(localized: "WorkOS 登录已过期，请重新登录。", table: "MobileCloud")
@@ -836,8 +838,11 @@ final class MobileCloudSync: ObservableObject {
             case .server(422, "file_mismatch"): message = .originalMismatch
             case .server(413, "file_too_large"): message = .originalTooLarge
             case .server(status: 429, code: _): message = .rateLimited
+            case .server(500...599, _): message = .serviceUnavailable
             default: message = .retry
             }
+        } catch let error as URLError where error.code == .timedOut {
+            message = .timedOut
         } catch is CocoaError, is DecodingError {
             message = .storage
         } catch {
