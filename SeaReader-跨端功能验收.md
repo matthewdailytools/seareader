@@ -4,6 +4,13 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-19 RD-04 最低支持版本 Android 8.0 系统选图识别
+
+在 Pixel 2 API 26 隔离模拟器运行 `python3 -Bu native/tests/verify_android_multilingual.py --device api26 --image-ocr-files-only --apk release/android/b16ae4668d6b-348f08c3b37d/SeaReader-Android-unsigned.apk`，退出 0。APK SHA-256 为 `b16ae4668d6bd2f82f1bea5fbe9ec622346e7e08b5f21fafb505f2a2afc1a2bb`。
+
+从设置进入图片文字识别，选择英语及拉丁字母，经系统文件选择器依次打开三份 PNG。正常图识别结果包含 `HARBOR`，点击复制。空白图提示未识别到文字，截断图提示识别失败，两次均禁用复制。关闭最后一个面板后从前台读取系统剪贴板，内容与首次识别全文一致。该项只验证系统文件选图和拉丁文字识别，未测实体设备。
+
+
 ## 2026-12-19 当前移动候选版双向同步与官网回归
 
 在 `5b09b6b6` 运行 `python3 -Bu native/tests/verify_mobile_bookmark_relay.py --apk release/android/b16ae4668d6b-348f08c3b37d/SeaReader-Android-unsigned.apk`，退出 0，收到 `MOBILE_BOOKMARK_RELAY_PASS`。本地 HTTPS Worker 使用临时存储和模拟 WorkOS 授权。两端均通过授权中断重开检查，同一临时账号取得两个设备会话。
