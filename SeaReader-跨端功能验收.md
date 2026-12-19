@@ -4,6 +4,17 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 iPhone 自助注册、邮箱验证和 iPad 新账号同步
+
+在 `fc5f1cad` 启动 `scripts/with-scratch.sh node website/workflow.mjs preview`，以 `python3 -Bu native/tests/verify_apple_workos.py --root-certificate <本轮预览证书>` 测试。使用 iOS 18.1 隔离模拟器，从原生账户页发起授权，在独立 Chrome 中打开对应的交接地址。两轮均先查询随机测试邮箱，确认用户不存在，再从 AuthKit 的 Sign up 链接填写姓名、邮箱和新密码。仅按本轮临时邮箱、用户 ID 和创建时间匹配 [WorkOS 测试事件](https://workos.com/docs/events)，通过[邮箱验证接口](https://workos.com/docs/reference/authkit/email-verification/get)取码并在表单中提交。未走管理员预建账号流程。
+
+- 首轮仅运行 `--stage publish`。浏览器脚本在完成页导航阶段出错。独立核对唯一用户 ID、已验证邮箱、首次登录时间、回调 303、结果页 200 和设备兑换 200 后才写入操作完成标记。iPhone 重启、同步、上传、退出和再次重启检查通过，原生脚本退出 0。
+- 第二轮使用新的测试邮箱和 `--stage both`。iPhone 16 Pro 注册并完成邮箱验证后，首次回调未完成设备授权，iPad Pro 11 英寸 M4 随后登录时也遇到同一现象。每次确认客户端仍收到 202 后，从独立 Chrome 重开原交接地址，使用刚注册的账号登录。两次均确认成功页、设备兑换 200 和原生钥匙串会话恢复。没有重新发起设备请求。首次回调异常原因未确定。
+- 两端重启后分别上传和下载原书，SHA-256 均为 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`，阅读偏移 2262，书签偏移 1946。退出重启后均恢复登录入口。出现 `APPLE_LIVE_WORKOS_CROSS_DEVICE_PASS`，原生脚本退出 0。两轮合计启动 3 次、回调 5 次、兑换成功 3 次、退出成功 3 次。
+
+两个临时用户均已删除并按 ID 和邮箱复核。预览端口、模拟器与临时目录已清理。以上验证使用真实 WorkOS Staging 和本地 Worker，未覆盖真实邮件投递、Safari 内填写、默认线上服务、四端同时在线或签名真机。临时浏览器脚本及凭据未入库。
+
+
 ## 2026-12-19 iPhone 上传与 Android 真实 WorkOS 授权取回
 
 在 `5a4c0847` 使用 `scripts/with-scratch.sh node website/workflow.mjs preview`、本地 HTTPS Worker、隔离 D1 与 R2 和一个预置的 WorkOS Staging 测试账号。两端从原生界面发起授权，独立桌面 Chrome 会话使用各自的浏览器交接地址完成真实 AuthKit 密码登录。设备各自兑换会话，均在应用重启后继续同步。
