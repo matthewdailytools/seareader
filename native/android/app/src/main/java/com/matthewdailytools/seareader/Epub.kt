@@ -310,22 +310,11 @@ internal class Epub private constructor(
             .maxWithOrNull(compareBy<EpubPrintedPage> { it.page }.thenBy { it.targetOffset ?: 0 })
     }
 
-    fun printedPageMatches(query: String): List<EpubPrintedPage> {
-        val term = query.trim()
-        if (term.isEmpty()) return printedPages
-        val matches = printedPages.filter { it.label.contains(term, ignoreCase = true) }
-        return matches.sortedBy { !it.label.equals(term, ignoreCase = true) }
-    }
+    private val printedIndex by lazy { PrintedPageIndex(printedPages, EpubPrintedPage::label) }
 
-    // Find suggests a whole label. The dedicated page list still supports partial filtering.
-    fun printedPageFindMatches(query: String): List<EpubPrintedPage> {
-        if (printedPages.isEmpty()) return emptyList()
-        val label = normalizedPageLabel(query)
-        if (label.isEmpty()) return emptyList()
-        return printedPages.filter { it.label == label }.ifEmpty {
-            printedPages.filter { it.label.equals(label, ignoreCase = true) }
-        }
-    }
+    fun printedPageMatches(query: String) = printedIndex.filter(query)
+
+    fun printedPageFindMatches(query: String) = printedIndex.find(query)
 
     fun pageAtChapterStart(chapter: Int): Int? = chapterStarts[chapter]
 
@@ -421,15 +410,13 @@ internal class Epub private constructor(
     }
 
     companion object {
-        private val labelSpace = Regex("[\\s\\p{Z}]+")
-        private fun normalizedPageLabel(text: String) = text.trim().replace(labelSpace, " ")
-
         private fun distinguishRepeatedPages(pages: List<EpubPrintedPage>): List<EpubPrintedPage> {
-            val counts = pages.groupingBy { it.chapter to it.label }.eachCount()
+            val keys = pages.map { it.chapter to Normalizer.normalize(it.label, Normalizer.Form.NFC) }
+            val counts = keys.groupingBy { it }.eachCount()
             if (counts.size == pages.size) return pages
             val seen = mutableMapOf<Pair<Int, String>, Int>()
-            return pages.map { page ->
-                val key = page.chapter to page.label
+            return pages.mapIndexed { index, page ->
+                val key = keys[index]
                 if (counts.getValue(key) == 1) page else {
                     val ordinal = seen.getOrDefault(key, 0) + 1
                     seen[key] = ordinal
@@ -874,7 +861,7 @@ internal class Epub private constructor(
                     XmlPullParser.TEXT -> if (itemDepth != 0 && name.length < 256) name.append(parser.text.take(256 - name.length))
                     XmlPullParser.END_TAG -> {
                         if (itemDepth != 0 && parser.depth == itemDepth) {
-                            val label = normalizedPageLabel(name.toString()).ifEmpty { normalizedPageLabel(fallback.take(256)) }
+                            val label = cleanPrintedLabel(name.toString()).ifEmpty { cleanPrintedLabel(fallback.take(256)) }
                             val target = href
                             if (target != null && label.isNotEmpty()) entries.add(label to target)
                             itemDepth = 0

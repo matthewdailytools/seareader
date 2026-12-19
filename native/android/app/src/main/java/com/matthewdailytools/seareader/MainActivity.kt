@@ -7888,12 +7888,11 @@ class MainActivity : Activity() {
     }
 
     private fun showPrintedPages(doc: NativeDocument) {
+        val pdf = PrintedPageIndex(doc.pdfPageLabels.entries.toList()) { it.value }
         fun choices(query: String): List<PrintedPageChoice> {
             if (doc is Epub) return doc.printedPageMatches(query).map(::printedPageChoice)
-            val term = query.trim()
-            return doc.pdfPageLabels.mapNotNull { (index, label) ->
-                if (!label.contains(term, ignoreCase = true)) null
-                else PrintedPageChoice("$label · ${getString(R.string.physical_page, index + 1)}", index)
+            return pdf.filter(query).map { (index, label) ->
+                PrintedPageChoice("$label · ${getString(R.string.physical_page, index + 1)}", index)
             }
         }
         val matches = choices("").toMutableList()

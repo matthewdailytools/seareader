@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-19 FMT-02c / RD-02 多语言原书页标和重复位置
+
+Android 旧 APK `198231f1f3dc` 在 Android 15 复现漏搜。查找 `각 が CAFÉ` 时，未能同时返回分解与组合写法的两处页标。修订版缓存 NFC 比较值，保留原标签与定位。书内查找优先原样完整匹配，无原样时按忽略大小写的等价写法找完整标签。原书页码列表允许部分匹配，完整匹配排在前面，同组保留原顺序。另在本机验证两万条记录的排序和重音、浊音边界。
+
+- Android 8.0 Pixel 2、15 Pixel 6 和 14 Pixel Tablet 使用同一 Release APK `b16ae4668d6bd2f82f1bea5fbe9ec622346e7e08b5f21fafb505f2a2afc1a2bb`。运行 `python3 -Bu native/tests/verify_android_multilingual.py --device both --epub-printed-find-only --include-api26`，三台仪器码均为 −1。中途修正扩充样书后漏列的两个预期章节，完整重跑。三本 EPUB 分别检查同章两个独立位置、原文和排版页跳转、日文竖排 NCX、放大固定版不同片段及返回。PDF 页标筛选顺序为物理页 2、3、1，选择第二项到第 3 页后返回第 1 页。
+- iOS 18.1 iPhone 16 Pro 和 iPad Pro 11 英寸 M4，Release 可执行文件 `b1485676a63d568d11067731fe00b527ad8782885a55b0f56b0c0b9fbfb5ad5f`。同一套三本 EPUB，分别通过六项界面检查，复核原件哈希且没有新增标注。复跑用 `python3 -Bu native/tests/verify_apple_multilingual.py --device both --epub-printed-find-only`。iPhone 的 Release 布局 XCTest 在补上 ENABLE_TESTABILITY=YES 后 86/86 通过，主机脚本回归 32/32 通过。
+- 首轮固定版测试在系统日志流被隔离后崩溃，报告 `SeaReader-2026-12-18-082553.ips` 指向 XCTAutomationSupport 日志回调。仅对 18.2 以前的固定版用例关闭活动日志。另一次粘贴后输入为空且竖排可见文字检查失败，改为本机粘贴板与快捷键，并用同一窗口快照比对竖排文字和几何位置。全部重跑通过，Apple 应用源码未改。
+
 ## 2026-12-18 SYS-02 Android 首次入库修复版 AAB 在 16 KB 系统升级
 
 在隔离的 Android 15 ARM64 Pixel 6 模拟器上，实测页大小 16,384 字节。旧 APK SHA-256 为 `922f85176c5b0875b37b1720eab58a19fed07ee141779ce668526458f5e10994`，新 AAB 为 `9851fff71959d3e305c6594ab00964bae14a1906630f36aff796cf88465b554f`。使用 bundletool 1.17.2 和本轮临时签名。复跑时在 `scripts/with-scratch.sh` 的子 shell 中运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/198231f1f3dc-9851fff71959/SeaReader-Android-unsigned.aab --upgrade-from release/android/922f85176c5b-a10b08efd582/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --upgrade-all-languages --bundletool <本机可执行文件> --cold-failure-evidence-dir "$SEAREADER_SCRATCH/failure"`。

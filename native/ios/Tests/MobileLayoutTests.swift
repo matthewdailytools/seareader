@@ -1830,7 +1830,19 @@ final class MobileLayoutTests: XCTestCase {
             MobilePrintedPageChoice.search(in: document, query: term, fromSelection: false)
         }
         // This book carries a second NCX copy of the first NAV destination.
-        XCTAssertEqual(document.printedPages.map(\.label), ["2", "12", "2", "i", "I", "Plate A"])
+        let decomposed = "\u{1100}\u{1161}\u{11a8} か\u{3099} Cafe\u{301}"
+        let composed = "각 が Café"
+        XCTAssertEqual(document.printedPages.map(\.label), ["2", "12", "2", "i", "I", "Plate A", decomposed, composed])
+        XCTAssertEqual(choices(composed).map(\.id), [7])
+        XCTAssertEqual(choices(decomposed).map(\.id), [6])
+        let mixed = choices("각\u{a0} が CAFÉ")
+        XCTAssertEqual(mixed.map(\.id), [6, 7])
+        XCTAssertEqual(mixed.compactMap(\.occurrence), [1, 2])
+        XCTAssertEqual(mixed.compactMap { $0.page.fragment }, ["south", "plate"])
+        XCTAssertEqual(document.printedPageMatches("각 が"), [6, 7])
+        XCTAssertTrue(choices("각 が Cafe").isEmpty)
+        XCTAssertTrue(choices("각 か Café").isEmpty)
+        XCTAssertTrue(choices("각").isEmpty)
         let twos = choices("2")
         XCTAssertEqual(twos.map(\.id), [0, 2])
         XCTAssertEqual(twos.map(\.findID), ["find-printed-page-1", "find-printed-page-3"])

@@ -1,6 +1,44 @@
 package com.matthewdailytools.seareader
 
 import java.io.File
+import java.text.Normalizer
+
+private val printedLabelSpace = Regex("[\\s\\p{Z}]+")
+
+internal fun cleanPrintedLabel(text: String) = text.trim().replace(printedLabelSpace, " ")
+
+// Keep authored labels and destinations intact. Only the comparison keys are
+// composed, once per list rather than for every keystroke.
+internal class PrintedPageIndex<T>(private val pages: List<T>, private val label: (T) -> String) {
+    private val keys = pages.map { key(label(it)) }
+
+    private fun key(value: String) = Normalizer.normalize(cleanPrintedLabel(value), Normalizer.Form.NFC)
+
+    fun filter(query: String): List<T> {
+        val term = key(query)
+        if (term.isEmpty()) return pages
+        val whole = mutableListOf<T>()
+        val partial = mutableListOf<T>()
+        for (i in keys.indices) {
+            val candidate = keys[i]
+            if (candidate.equals(term, ignoreCase = true)) whole.add(pages[i])
+            else if (candidate.contains(term, ignoreCase = true)) partial.add(pages[i])
+        }
+        whole.addAll(partial)
+        return whole
+    }
+
+    // Find offers only whole labels. Literal spelling wins over the fallback
+    // so that, for example, Roman numerals i and I retain separate targets.
+    fun find(query: String): List<T> {
+        val literal = cleanPrintedLabel(query)
+        if (literal.isEmpty()) return emptyList()
+        return pages.filter { label(it) == literal }.ifEmpty {
+            val term = Normalizer.normalize(literal, Normalizer.Form.NFC)
+            pages.filterIndexed { i, _ -> keys[i].equals(term, ignoreCase = true) }
+        }
+    }
+}
 
 // PDF cursors count occurrences within a page. Reflowable books use source offsets.
 internal sealed interface ReaderFindCursor

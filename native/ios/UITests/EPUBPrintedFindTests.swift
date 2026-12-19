@@ -74,7 +74,18 @@ final class EPUBPrintedFindTests: XCTestCase {
         let match = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker)
         let body = (vertical ? app.staticTexts : app.textViews).matching(match).firstMatch
         waitFor("Expected the visible text \(marker)") { [self] in
-            !panel.exists && body.exists && !body.frame.isEmpty && app.frame.intersects(body.frame)
+            guard !panel.exists else { return false }
+            if !vertical { return body.exists && !body.frame.isEmpty && app.frame.intersects(body.frame) }
+            // WebKit can replace a node between separate label and frame reads.
+            guard let window = try? app.windows.firstMatch.snapshot() else { return false }
+            func visibleText(_ node: XCUIElementSnapshot) -> Bool {
+                if node.elementType == .staticText, !node.frame.intersection(window.frame).isEmpty,
+                   node.label.contains(marker) || (node.value as? String)?.contains(marker) == true {
+                    return true
+                }
+                return node.children.contains(where: visibleText)
+            }
+            return visibleText(window)
         }
         return body
     }
@@ -140,6 +151,24 @@ final class EPUBPrintedFindTests: XCTestCase {
         checkRows([5], label: "I", qualifiers: ["Tide Log"])
         enter("Plate A")
         checkRows([6], label: "Plate A", qualifiers: ["Tide Log"])
+        // Use a real paste instead of relying on a particular simulator keyboard.
+        tap(clear)
+        waitFor("Clear did not empty the previous query") { [self] in !clear.exists && !original(6).exists }
+        tap(field)
+        let mixed = "각 が CAFÉ"
+        UIPasteboard.general.setItems([["public.utf8-plain-text": mixed]], options: [.localOnly: true])
+        XCTAssertEqual(UIPasteboard.general.string, mixed)
+        field.typeKey("v", modifierFlags: .command)
+        waitFor("Missing multilingual query") { [self] in field.value as? String == mixed }
+        field.typeText("\n")
+        for (index, marker) in [(8, "The illustrated harbor."), (7, "South pier.")] {
+            checkRows([7, 8], label: "각 が Café", qualifiers: ["Occurrence 1", "Occurrence 2"])
+            tap(original(index))
+            visible(marker)
+            restore(origin)
+            openFind()
+        }
+        print("APPLE_MULTILINGUAL_PRINTED_FIND_PASS unicode-labels")
         enter("South pier")
         let match = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                     "Match 1", "South pier.")).firstMatch
@@ -179,6 +208,9 @@ final class EPUBPrintedFindTests: XCTestCase {
     }
 
     func testZoomedFixedPageWithTwoEmptyDestinations() {
+        // On 18.1 XCTest's accessibility snapshots can trigger a log-volume
+        // fault in XCTAutomationSupport while tapping the second fragment.
+        if #unavailable(iOS 18.2) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         let origin = open("Fixed Tide Ledger")
         let zoom = app.buttons["Page Zoom"].firstMatch
         tap(zoom)

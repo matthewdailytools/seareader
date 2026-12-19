@@ -8525,6 +8525,42 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
+    private fun verifyUnicodePdfPrintedPages() {
+        val titles = listOf("Appendix 각 が Café", "각 が Café", "\u1100\u1161\u11a8 か\u3099 Cafe\u0301")
+        val fixture = PDDocument().use { pdf ->
+            repeat(titles.size) { pdf.addPage(com.tom_roush.pdfbox.pdmodel.PDPage()) }
+            val labels = com.tom_roush.pdfbox.pdmodel.common.PDPageLabels(pdf)
+            titles.forEachIndexed { index, title ->
+                labels.setLabelItem(index, com.tom_roush.pdfbox.pdmodel.common.PDPageLabelRange().apply {
+                    prefix = title
+                })
+            }
+            pdf.documentCatalog.pageLabels = labels
+            ByteArrayOutputStream().also { pdf.save(it) }.toByteArray()
+        }
+        withResumedTestBook("Printed index.pdf", fixture, "OFF", ReaderLayout.SINGLE) { activity ->
+            check(multilingualFolio(activity, 1).second == 3)
+            clickAccessibilityNode("1 / 3")
+            clickAccessibilityNode(activity.getString(R.string.original_pages))
+            val editor = waitForAccessibilityNode(activity.getString(R.string.original_page_search)) { it.isEditable }
+            check(editor.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "각 が CAFÉ")
+            }))
+            // Exact duplicates retain physical order, followed by the earlier substring.
+            val rows = listOf(1, 2, 0).map { index ->
+                val text = titles[index] + " · " + activity.getString(R.string.physical_page, index + 1)
+                val row = waitForAccessibilityNode(text) { it.isVisibleToUser && it.text?.toString() == text }
+                generateSequence(row) { it.parent }.first { it.isClickable }
+            }
+            val positions = rows.map { row -> Rect().apply { row.getBoundsInScreen(this) }.top }
+            check(positions.zipWithNext().all { (a, b) -> a < b }) { "Wrong PDF page label order: $positions" }
+            check(rows[1].performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            multilingualFolio(activity, 3)
+            clickMultilingualControl(activity, R.string.return_to_origin)
+            multilingualFolio(activity, 1)
+        }
+    }
+
     private fun verifyEpubPrintedFind(): String {
         fun edition(asset: String, title: String, verify: PrintedFindUi.(Library, Book) -> Unit) {
             val fixture = uniqueEpubFixture("multilingual/$asset.epub") { path, bytes ->
@@ -8563,10 +8599,21 @@ class LibraryTestRunner : Instrumentation() {
         }
         edition("printed-find", "Printed Tide Ledger") { library, book ->
             val pages = epub.printedPages
-            check(pages.map { it.label } == listOf("2", "12", "2", "i", "I", "Plate A", "9999")) { pages }
+            val decomposed = "\u1100\u1161\u11a8 か\u3099 Cafe\u0301"
+            val composed = "각 が Café"
+            val mixed = "각 が CAFÉ"
+            check(pages.map { it.label } == listOf("2", "12", "2", "i", "I", "Plate A", decomposed, composed, "9999")) { pages }
+            val equivalent = pages.slice(6..7)
+            check(epub.printedPageFindMatches(mixed) == equivalent) { "Find missed equivalent Unicode page labels" }
+            check(epub.printedPageFindMatches(composed) == listOf(pages[7]))
+            check(epub.printedPageFindMatches(decomposed) == listOf(pages[6]))
+            check(equivalent.map { it.occurrence } == listOf(1, 2))
+            check(epub.printedPageMatches(" 각\u00a0 が ") == equivalent)
+            check(epub.printedPageMatches(" が ").size == 2 && epub.printedPageMatches("か").isEmpty())
+            check(epub.printedPageFindMatches("각 が Cafe").isEmpty() && epub.printedPageFindMatches("각").isEmpty())
             val twos = pages.filter { it.label == "2" }
             check(twos.map { it.chapter } == listOf(1, 2) && twos.all { it.chapterTitle == "Tide Log" && it.occurrence == null })
-            check(pages.drop(3).map { it.chapter } == listOf(1, 2, 2, 2))
+            check(pages.drop(3).map { it.chapter } == listOf(1, 2, 2, 2, 2, 2))
             check(epub.printedPageFindMatches("Plate").isEmpty() && epub.printedPageFindMatches(" ").isEmpty())
             val opening = "Harbor opening."
             fun original() {
@@ -8576,6 +8623,13 @@ class LibraryTestRunner : Instrumentation() {
             }
             original()
             check(multilingualFolio(activity).second > 2)
+            for ((index, marker) in listOf(1 to "The illustrated harbor.", 0 to "South pier.")) {
+                choose(mixed, equivalent, index)
+                multilingualText(activity, marker)
+                library.exact(book, equivalent[index])
+                back()
+                original()
+            }
             // A selection is a literal text search even when its entire contents are a page label.
             activateNativeTextAction(activity, "2", R.string.find_in_book)
             val selectedResults = dialog(R.string.search_results)
@@ -8710,8 +8764,10 @@ class LibraryTestRunner : Instrumentation() {
             multilingualFolio(activity, 1)
             library.exact(book)
         }
+        verifyUnicodePdfPrintedPages()
         return "PASS: Android EPUB printed Find distinguishes original labels, screen pages and text, exact case and whitespace, " +
-            "out-of-layout labels and cancellation, repeat titles, vertical NCX and zoomed fixed fragments with return and forward history"
+            "out-of-layout labels and cancellation, repeat titles, vertical NCX and zoomed fixed fragments with return and forward history\n" +
+            "PASS: Unicode EPUB destinations and PDF whole labels before partial, page 3 and return"
     }
 
     private fun verifyFindRotation(epub: Boolean): String {

@@ -92,7 +92,7 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --page-roundtrip-only` 在 iPhone 单页、iPad 双页逐本前进至末页再返回。按页码顺序读取 TextKit 行和 WebKit 正文，核对 TXT 解码结果及 EPUB 两章正文与注音，返回时核对原页内容和双页顺序。临时快照与样书随运行清理。用 `scripts/with-scratch.sh python3 -B native/tests/test_apple_page_roundtrip.py` 检查重复页、缺字、错序和注音等反例。
 
-两个多语言脚本均可用 `--reader-find-continuity-only` 检查 TXT 查找后的返回、前进及新跳转替换旧路径，用 `--pdf-find-step-only` 复验 PDF 跨批次往返和清空高亮。每次只选一种模式。Android 另用 `--epub-printed-find-only` 检查 EPUB 原书页码和固定版式的缩放位置。
+两个多语言脚本均可用 `--reader-find-continuity-only` 检查 TXT 查找后的返回、前进及新跳转替换旧路径，用 `--pdf-find-step-only` 复验 PDF 跨批次往返和清空高亮。每次只选一种模式。
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --vertical-find-rotation-only` 在 iPhone、iPad 复验两种日文竖排的相邻匹配、旋转、后退、前进和清除。随后手选连续滚动，从第二章横滑回第一章。样书直接放入临时书库，前后校验文件字节及批注。
 
@@ -132,7 +132,7 @@ Apple 在处理冲突后保持账户页打开，从系统分享面板导入云�
 
 Apple 和 Android 脚本均支持 `--system-theme-only`，可用日文竖排 EPUB 和阿拉伯文 TXT 复验系统深浅色实时切换、独立护眼纸色和恢复跟随书库。两端核对实际截图中的纸色和开篇正文。
 
-给任一多语言验收脚本加上 `--device both --epub-printed-find-only`，可用三本临时 EPUB 复验书内查找。手输数字时分别检查原书页码、当前排版页和正文结果，长按选中的数字只搜索正文。另检查日文竖排同章重号、固定版放大后的同页不同位置和逐次返回。Apple 用截图核对目标色块，Android 检查视口中心和屏幕可见范围。
+给任一多语言验收脚本加上 `--device both --epub-printed-find-only`，可用三本临时 EPUB 复验书内查找。手输数字时分别检查原书页码、当前排版页和正文结果，长按选中的数字只搜索正文。用 `각 が CAFÉ` 查同一章中采用两种 Unicode 写法的页标，依次跳到两个原文位置并返回。另检查日文竖排同章重号、固定版放大后的同页不同位置和逐次返回。Apple 用截图核对目标色块，Android 检查视口中心和屏幕可见范围。Android 还用三页 PDF 检查完整页标排在部分匹配前、重号保留物理页顺序、跳到第 3 页后返回第 1 页。加 `--include-api26` 可用同一 APK 复验 Android 8.0。
 
 Apple 可用 `--rich-footnote-only` 复跑 EPUB 脚注。样书覆盖横排、竖排和固定版式，核对脚注的原书文字样式、剪贴板纯文本和关闭后的阅读位置。可加 `--maximum-text-size` 复验最大辅助字号。
 

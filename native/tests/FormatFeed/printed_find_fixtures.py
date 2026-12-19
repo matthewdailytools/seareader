@@ -90,7 +90,9 @@ def write_printed_find_fixtures(folder: Path) -> list[Path]:
             ("Tide Log", '<h1 id="intro">Tide Log</h1>' + water + '<p id="south">South pier.</p>'
              + water + '<p id="plate">The illustrated harbor.</p>')],
             [("2", "2.xhtml#north"), ("12", "2.xhtml#twelve"), ("2", "3.xhtml#south"),
-             ("i", "2.xhtml#intro"), ("I", "3.xhtml#intro"), ("Plate&#160; A", "3.xhtml#plate")],
+             ("i", "2.xhtml#intro"), ("I", "3.xhtml#intro"), ("Plate&#160; A", "3.xhtml#plate"),
+             # Visually identical labels at different offsets in the same chapter.
+             ("\u1100\u1161\u11a8 か\u3099 Cafe\u0301", "3.xhtml#south"), ("각 が Café", "3.xhtml#plate")],
             ncx=[("2", "2.xhtml#north")]),
         _book(folder, "printed-find-vertical", "Vertical Tide Ledger", [
             ("港", "<p>港の夜。</p>" + tide),

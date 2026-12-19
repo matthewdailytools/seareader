@@ -3144,6 +3144,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 output = instrument(adb, "-e", "multilingual_reader_mode", "epub-printed-find")
                 if "PASS: Android EPUB printed Find" not in output:
                     raise RuntimeError(f"{key} did not verify printed labels and their EPUB destinations")
+                if "PASS: Unicode EPUB destinations and PDF whole labels before partial" not in output:
+                    raise RuntimeError(f"{key} did not verify multilingual page labels and PDF return")
+                check_reader_anr(adb)
                 return
             if pdf_find_step_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "pdf-find-step")
@@ -3771,7 +3774,7 @@ def main():
     modes.add_argument("--import-integrity-only", action="store_true",
                        help="Verify concurrent TXT import and repair missing and damaged originals without losing reading data")
     parser.add_argument("--include-api26", action="store_true",
-                        help="Add Android 8.0 to --device both --import-integrity-only using the same test APK")
+                        help="Add Android 8.0 to import-integrity or EPUB printed Find on both devices with the same APK")
     modes.add_argument("--system-split-only", action="store_true",
                        help="Verify Japanese vertical EPUB, Arabic EPUB/TXT and Big5 TXT in tablet split screen")
     parser.add_argument("--split-large-text", action="store_true",
@@ -4020,8 +4023,8 @@ def main():
     sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or default_sdk).expanduser().resolve()
     selection = ("phone", "tablet") if args.device == "both" else [args.device]
     if args.include_api26:
-        if not args.import_integrity_only or args.device != "both":
-            parser.error("--include-api26 requires --device both --import-integrity-only")
+        if not (args.import_integrity_only or args.epub_printed_find_only) or args.device != "both":
+            parser.error("--include-api26 requires --device both with --import-integrity-only or --epub-printed-find-only")
         selection = ("api26", "phone", "tablet")
     if args.annotation_drafts_only and args.device == "both":
         selection = ("phone", "tablet35")

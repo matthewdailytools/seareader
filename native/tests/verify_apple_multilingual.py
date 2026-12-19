@@ -1793,7 +1793,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         return
     if mode == "epub-printed-find":
         completed = re.findall(r"^APPLE_MULTILINGUAL_PRINTED_FIND_PASS (\S+)$", output, re.MULTILINE)
-        expected = ["selected-literal", "duplicate-chapters", "numeric-clear-body", "vertical-ncx", "fixed-fragments"]
+        expected = ["selected-literal", "duplicate-chapters", "unicode-labels", "numeric-clear-body",
+                    "vertical-ncx", "fixed-fragments"]
         if sorted(completed) != sorted(expected):
             raise RuntimeError(f"{label} did not complete the EPUB printed-page jumps and returns: {completed}")
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
