@@ -113,7 +113,7 @@ async function fixture(t) {
   const [laptop, tablet, other] = await Promise.all([
     device("reader", "laptop", "Laptop"), device("reader", "tablet", "Tablet"), device("other", "other-phone", "Phone"),
   ]);
-  return { DB, ORIGINALS, laptop, tablet, other };
+  return { DB, ORIGINALS, device, laptop, tablet, other };
 }
 
 test("devices share a snapshot and ordered deltas without sharing data across accounts", async (t) => {
@@ -277,6 +277,54 @@ test("one concurrent progress write wins and the other can be chosen by a differ
     { kind: "conflict", id: candidate.id, entity: null },
   ]);
   assert.deepEqual((await laptop.snapshot()).conflicts, []);
+});
+
+test("four devices retain concurrent positions and converge after competing mobile choices and delayed retries", async (t) => {
+  const { device, other } = await fixture(t);
+  const clients = await Promise.all(["Windows", "macOS", "iOS", "Android"].map(name => device("reader", name, name)));
+  const [desktop, mac, phone, android] = clients;
+  await desktop.push(book("seed-book"), progress("seed-position", 0, 1));
+  const inputs = clients.map(({ name }, i) => progress("position-" + name, 1, 10 * (i + 1)));
+  const send = () => Promise.all(clients.map((client, i) => client.push(inputs[i])));
+  const receipts = await send();
+  const statuses = receipts.flat().map(row => row.status);
+  assert.deepEqual(statuses.slice().sort(), ["applied", "conflict", "conflict", "conflict"]);
+  const before = await mac.snapshot();
+  assert.equal(before.progress.length, 1);
+  assert.equal(before.progress[0].rev, 2);
+  assert.deepEqual(before.progress[0].anchor, inputs[statuses.indexOf("applied")].value.anchor);
+  const expected = inputs.flatMap((op, i) => statuses[i] === "conflict" ?
+    [[op.opId, clients[i].name, op.value.anchor.offset]] : []);
+  assert.deepEqual(before.conflicts.map(c => [c.id, c.deviceName, c.anchor.offset]).sort(), expected.sort());
+
+  const choices = [phone, android].map(({ name }, i) => operation("progress.resolve", bookId,
+    "choose-" + name, 2, { candidateId: before.conflicts[i].id, candidateCount: 3 }));
+  const resolve = () => Promise.all([phone.push(choices[0]), android.push(choices[1])]);
+  const decisions = await resolve();
+  const results = decisions.flat();
+  assert.deepEqual(results.map(row => row.status).sort(), ["applied", "conflict"]);
+  assert.equal(results.find(row => row.status === "conflict").code, "stale_revision");
+  const selected = before.conflicts[results.findIndex(row => row.status === "applied")];
+  const final = await desktop.snapshot();
+  assert.deepEqual(final.conflicts, []);
+  assert.deepEqual(final.progress, [{ ...before.progress[0], rev: 3, anchor: selected.anchor }]);
+
+  // Lost responses can cause retries even after another client has resolved the conflict.
+  assert.deepEqual(await send(), receipts);
+  assert.deepEqual(await resolve(), decisions);
+  for (const client of clients) {
+    assert.deepEqual(await client.snapshot(), final);
+    const delta = await client.pull(before.cursor);
+    assert.equal(delta.cursor, final.cursor);
+    assert.equal(delta.hasMore, false);
+    assert.deepEqual(delta.changes.filter(c => c.kind === "progress"), [
+      { kind: "progress", id: bookId, entity: final.progress[0] },
+    ]);
+    assert.deepEqual(delta.changes.filter(c => c.kind === "conflict" && c.entity === null)
+      .map(c => c.id).sort(), before.conflicts.map(c => c.id).sort());
+    assert.equal(delta.changes.length, 4);
+  }
+  assert.deepEqual(await other.pull(0), { changes: [], cursor: 0, hasMore: false });
 });
 
 test("resolving a position never clears an unseen candidate at the same progress revision", async (t) => {
