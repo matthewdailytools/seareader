@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-19 当前移动候选版双向同步与官网回归
+
+在 `5b09b6b6` 运行 `python3 -Bu native/tests/verify_mobile_bookmark_relay.py --apk release/android/b16ae4668d6b-348f08c3b37d/SeaReader-Android-unsigned.apk`，退出 0，收到 `MOBILE_BOOKMARK_RELAY_PASS`。本地 HTTPS Worker 使用临时存储和模拟 WorkOS 授权。两端均通过授权中断重开检查，同一临时账号取得两个设备会话。
+
+- iPhone 16 Pro 模拟器（iOS 18.1）XCTest 1 项 0 失败，六个成功标记齐全。Android 15 模拟器使用临时签名的 Release APK，16 KB ZIP 对齐通过，六项断言通过，仪器码 −1。
+- 双向删除重建书签时保留独立笔记，离线修改经确认后应用到替换书签。Android 修复损坏的 Big5 原书后再发送离线修改，并保留本地副本。iOS 通过竖排 EPUB 原书修复检查，两个近似段落偏移为 629 和 870，Android 收到第一处定位。PDF 重复页标回传物理第一页。
+- `scripts/with-scratch.sh node website/workflow.mjs check` 通过 35/35，跳过 0，Wrangler HTTP 冒烟与部署预演通过。官网用例模拟四端登录、退出与远程撤销。本轮没有部署，未覆盖公网 WorkOS 注册登录、四台原生设备同时联测或真机签名安装。
+
+
 ## 2026-12-19 SYS-02 原书页标修订版 Android 16 KB 分包升级
 
 在 Android 15 ARM64 Pixel 6 隔离模拟器运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/b16ae4668d6b-348f08c3b37d/SeaReader-Android-unsigned.aab --upgrade-from release/android/198231f1f3dc-9851fff71959/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --upgrade-all-languages --bundletool <本机可执行文件>`，另将失败现场目录指向本轮临时目录。bundletool 1.17.2，实测页大小 16,384 字节。回退 APK `198231f1f3dc` 到 AAB `348f08c3b37d`，两版均核对完整 SHA-256。基础、ARM64 和 xxhdpi 分包签名、对齐与安装后哈希通过。
