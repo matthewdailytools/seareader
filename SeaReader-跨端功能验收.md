@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-19 WorkOS 托管登录页重开与取消
+
+- Android 15 的 Pixel 6 和 Pixel Tablet 分别运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --apk release/android/b16ae4668d6b-348f08c3b37d/SeaReader-Android-unsigned.apk` 和替换为 `--device tablet35` 的同一命令。停用 Chrome 时仍保留授权入口，恢复后两次加载 AuthKit 的邮箱登录按钮和注册链接，返回应用并取消。加强后的检查在同一份应用界面快照中要求登录按钮启用、同步范围说明可见，且没有重开、取消、立即同步或浏览器打开失败提示。中英文合成快照另验禁用、残留控件与其他应用同名控件。
+- 手机通过。平板原有检查通过，加强检查后首次运行在浏览器打开前显示操作失败、检查连接的提示，未到取消步骤。原因未确定。单独使用同一命令重跑，未修改超时和断言，完整通过。
+- `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --cloud-browser-only --maximum-text-size` 退出 0。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 模拟器在最大辅助字号下均通过 Safari 两次打开托管表单并取消的检查。返回后登录可用，范围说明可见，没有重开或立即同步入口。
+
+本轮使用真实托管页，未提交账号或验证码，未验证成功授权后的回调和同步。
+
+
 ## 2026-12-19 RD-04 最低支持版本 Android 8.0 系统选图识别
 
 在 Pixel 2 API 26 隔离模拟器运行 `python3 -Bu native/tests/verify_android_multilingual.py --device api26 --image-ocr-files-only --apk release/android/b16ae4668d6b-348f08c3b37d/SeaReader-Android-unsigned.apk`，退出 0。APK SHA-256 为 `b16ae4668d6bd2f82f1bea5fbe9ec622346e7e08b5f21fafb505f2a2afc1a2bb`。

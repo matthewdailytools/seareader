@@ -521,11 +521,20 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
              "同步 TXT、EPUB 和 PDF 的书目信息、阅读进度与书签。原书可逐本上传或下载。")
     ui.exact(*scope)
 
-    def cancel_sign_in():
-        ui.button("Cancel sign-in", "取消登录")
-        if ui.exact(*sign_in).get("enabled") != "true":
-            raise RuntimeError("Cancelling WorkOS did not restore an enabled sign-in control")
-        ui.exact(*scope)
+    cancel = ("Cancel sign-in", "取消登录")
+    sign_in_labels = {label.casefold() for label in sign_in}
+    scope_labels = {label.casefold() for label in scope}
+    stale = {label.casefold() for label in (*reopen, *cancel, *browser_error, "Sync now", "立即同步")}
+
+    def signed_out(nodes):
+        # Require a single coherent app snapshot. The scope itself contains “Sync”.
+        panel = [node for node in nodes if node.get("package") == APP]
+        labels = {label.casefold() for node in panel for label in ui.labels(node)}
+        return (not labels.isdisjoint(scope_labels)
+                and labels.isdisjoint(stale)
+                and any(node.get("enabled") == "true" and
+                        any(label.casefold() in sign_in_labels for label in ui.labels(node))
+                        for node in panel))
 
     ui.shell("pm", "disable-user", "--user", "0", browser)
     try:
@@ -549,7 +558,8 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
         else:
             ui.launch()
         ui.wait_for_match(recovered, include_labels=False)
-    cancel_sign_in()
+    ui.button(*cancel)
+    ui.wait_for_match(signed_out, include_labels=False)
     check_reader_anr(adb)
     print(f"HOSTED WORKOS BROWSER PASS: unavailable, opened in {browser}, reopened and cancelled", flush=True)
 
