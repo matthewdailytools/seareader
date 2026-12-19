@@ -527,6 +527,8 @@
     <string name="cloud_flow_expired">The sign-in request expired. Start again.</string>
     <string name="cloud_workos_retrying">Could not check sign-in. Retrying…</string>
     <string name="cloud_session_ended">This device session ended. Sign in again.</string>
+    <string name="cloud_rate_limited">Too many attempts. Try again later.</string>
+    <string name="cloud_timeout">The cloud request timed out. Try again.</string>
     <string name="cloud_service_unavailable">The cloud service is temporarily unavailable.</string>
     <string name="cloud_storage_failed">The device session could not be read or saved.</string>
     <string name="cloud_sync_storage_failed">Could not read local sync data. Check your library and device storage, then retry.</string>

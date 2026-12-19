@@ -3296,6 +3296,7 @@ class LibraryTestRunner : Instrumentation() {
         val revoked = java.util.concurrent.atomic.AtomicBoolean()
         val sessionEnded = java.util.concurrent.atomic.AtomicBoolean()
         val authorizationStarts = java.util.concurrent.atomic.AtomicInteger()
+        val startStatus = java.util.concurrent.atomic.AtomicInteger(200)
         val lifetimeSeconds = java.util.concurrent.atomic.AtomicInteger(600)
         val timeShift = java.util.concurrent.atomic.AtomicLong()
         class Poll(val success: Boolean) {
@@ -3345,6 +3346,10 @@ class LibraryTestRunner : Instrumentation() {
             }
             override fun getResponseCode() = when {
                 sessionEnded.get() && url.path == "/api/v1/devices" -> 401
+                url.path == "/api/v1/auth/native/start" -> when (val status = startStatus.get()) {
+                    0 -> throw java.net.SocketTimeoutException()
+                    else -> status
+                }
                 redeem?.success == false -> 202
                 else -> 200
             }
@@ -3469,6 +3474,19 @@ class LibraryTestRunner : Instrumentation() {
                         val signIn = activity.getString(R.string.cloud_sign_in)
                         val reopen = activity.getString(R.string.cloud_reopen_browser)
                         val cancel = activity.getString(R.string.cloud_cancel_sign_in)
+                        for ((status, message) in listOf(
+                            429 to R.string.cloud_rate_limited, 503 to R.string.cloud_service_unavailable,
+                            0 to R.string.cloud_timeout, 502 to R.string.cloud_service_unavailable,
+                            400 to R.string.cloud_operation_failed,
+                        )) {
+                            startStatus.set(status)
+                            clickAccessibilityNode(signIn)
+                            waitForAccessibilityNode(activity.getString(message)) { it.isVisibleToUser }
+                            waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled && it.isClickable }
+                            check(rejectBrowser.get() && browser.hits == 0 && authorizationStarts.get() == 0)
+                            check(store.load() == null)
+                        }
+                        startStatus.set(200)
                         clickAccessibilityNode(signIn)
                         val unavailable = activity.getString(R.string.cloud_browser_unavailable)
                         waitForAccessibilityNode(unavailable) { it.isVisibleToUser }
@@ -3604,6 +3622,7 @@ class LibraryTestRunner : Instrumentation() {
             "401 cleared local session; browser reopened the same flow and cancel allowed a new flow\n" +
             "PASS: Android locked credentials after 401 and 409, local retry and replacement session protection\n" +
             "PASS: Android WorkOS single reopen during pending redemption, no reopen after cancellation or success\n" +
+            "PASS: WorkOS start rate limit, service errors, timeout and rejected request before retry\n" +
             "PASS: WorkOS expiry while idle, on resume, at reopen and after pending reply, successful redemption retained\n" +
             "PASS: Same-name device revocation by sign-in time and reference after reordering\n" +
             "PASS: Device activity time, current row protection and confirmation dismissal\n" +

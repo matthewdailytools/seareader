@@ -4,6 +4,13 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-19 Android 云账户请求失败与重试
+
+Android 账户面板区分 HTTP 429、服务端 5xx 和套接字超时，已有的凭据、同步存储和原书错误仍优先显示。中文、英文、日文资源均已检查。授权兑换轮询继续使用原有重试策略。上一次平板连接失败没有响应码证据，无法追溯归类。
+
+`python3 -Bu native/tests/verify_android_multilingual.py --device phone --cloud-offline-sign-out-only` 在 Android 15 Pixel 6 隔离模拟器通过，仪器码 −1。模拟启动依次收到 429、503、套接字超时、502、400，每次核对对应提示和可操作的登录按钮，确认没有触发浏览器、创建授权流程或保存会话。随后成功启动流程，原有浏览器故障恢复、取消、过期、会话保护、撤销与无障碍焦点检查均通过。测试使用模拟响应，未提交线上凭据。
+
+
 ## 2026-12-19 WorkOS 托管登录页重开与取消
 
 - Android 15 的 Pixel 6 和 Pixel Tablet 分别运行 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --apk release/android/b16ae4668d6b-348f08c3b37d/SeaReader-Android-unsigned.apk` 和替换为 `--device tablet35` 的同一命令。停用 Chrome 时仍保留授权入口，恢复后两次加载 AuthKit 的邮箱登录按钮和注册链接，返回应用并取消。加强后的检查在同一份应用界面快照中要求登录按钮启用、同步范围说明可见，且没有重开、取消、立即同步或浏览器打开失败提示。中英文合成快照另验禁用、残留控件与其他应用同名控件。

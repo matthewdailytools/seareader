@@ -927,7 +927,9 @@ internal class CloudAccountPanel(
             failure?.status == 409 && failure.code == "upload_in_progress" -> R.string.cloud_original_busy
             failure?.code == "original_changed" || (failure?.status == 409 &&
                 (failure.code == "book_replaced" || failure.code == "upload_cancelled")) -> R.string.cloud_original_changed
-            failure?.status == 503 -> R.string.cloud_service_unavailable
+            failure?.status == 429 -> R.string.cloud_rate_limited
+            (failure?.status ?: 0) in 500..599 -> R.string.cloud_service_unavailable
+            error is java.net.SocketTimeoutException -> R.string.cloud_timeout
             else -> R.string.cloud_operation_failed
         }
         render()

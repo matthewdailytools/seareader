@@ -526,6 +526,8 @@
     <string name="cloud_flow_expired">登录请求已过期，请重新发起。</string>
     <string name="cloud_workos_retrying">暂时无法检查登录结果，正在重试…</string>
     <string name="cloud_session_ended">设备会话已结束，请重新登录。</string>
+    <string name="cloud_rate_limited">请求过于频繁，请稍后重试。</string>
+    <string name="cloud_timeout">云服务请求超时，请重试。</string>
     <string name="cloud_service_unavailable">云服务暂时不可用。</string>
     <string name="cloud_storage_failed">无法读取或保存设备会话。</string>
     <string name="cloud_sync_storage_failed">无法读取本机同步记录。请检查书库和存储空间后重试。</string>
