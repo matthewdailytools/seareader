@@ -102,10 +102,16 @@ def reap_abandoned_runs(parent, prefix, *, apply=True, report=False):
     return reclaimed
 
 
-def stop_interrupted_group(group):
-    """Give remaining build processes time to exit before removing their outputs."""
-    # Simulator shutdown and deletion can outlast the initial signal to the test runner.
-    deadline = time.monotonic() + 20
+def stop_owned_group(group, *, interrupted):
+    """Drain only the private process group created for a non-interactive run."""
+    # A launcher may exit before its preview server. Interrupted runs already
+    # received the forwarded signal and can need longer for simulator shutdown.
+    if not interrupted:
+        try:
+            os.killpg(group, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            return
+    deadline = time.monotonic() + (20 if interrupted else 3)
     while time.monotonic() < deadline:
         try:
             os.killpg(group, 0)
@@ -200,9 +206,9 @@ def main(command):
                     break
                 except subprocess.TimeoutExpired:
                     continue
-            if received_signal is not None and own_group:
+            if own_group:
                 child.poll()
-                stop_interrupted_group(child.pid)
+                stop_owned_group(child.pid, interrupted=received_signal is not None)
             status = child.wait()
 
     if received_signal is not None:

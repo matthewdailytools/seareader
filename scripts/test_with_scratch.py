@@ -3,6 +3,8 @@
 import importlib.util
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -16,6 +18,46 @@ spec.loader.exec_module(scratch)
 android_spec = importlib.util.spec_from_file_location("android_check", Path(__file__).resolve().parents[1] / "native/android/check.py")
 android = importlib.util.module_from_spec(android_spec)
 android_spec.loader.exec_module(android)
+
+
+@unittest.skipUnless(os.name == "posix", "POSIX process groups")
+class ScratchProcessTests(unittest.TestCase):
+    def test_preview_children_stop_before_removal_and_preserve_exit_status(self):
+        server = """
+import os, pathlib, signal, sys, time
+marker = pathlib.Path(sys.argv[1])
+work = pathlib.Path(os.environ['SEAREADER_SCRATCH'])
+def stop(*_):
+    marker.write_text('stopped' if (work / '.lease').exists() else 'too late')
+    sys.exit(0)
+signal.signal(signal.SIGTERM, stop)
+marker.write_text('ready')
+time.sleep(8)
+"""
+        launcher = """
+import os, pathlib, subprocess, sys, time
+root = pathlib.Path(sys.argv[1])
+markers = [root / str(i) for i in range(2)]
+for marker in markers:
+    subprocess.Popen([sys.executable, '-B', '-c', sys.argv[2], str(marker)])
+deadline = time.monotonic() + 5
+while not all(m.exists() and m.read_text() == 'ready' for m in markers):
+    if time.monotonic() >= deadline:
+        sys.exit(99)
+    time.sleep(0.02)
+sys.exit(int(sys.argv[3]))
+"""
+        for status in (0, 7):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                result = subprocess.run(
+                    [sys.executable, "-B", scratch.__file__, "--publish-in", folder,
+                     sys.executable, "-B", "-c", launcher, folder, server, str(status)],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    env=dict(os.environ, SEAREADER_SCRATCH=folder), timeout=30)
+                self.assertEqual(result.returncode, status)
+                self.assertEqual(sorted(p.name for p in root.iterdir()), ["0", "1"])
+                self.assertEqual([(root / str(i)).read_text() for i in range(2)], ["stopped"] * 2)
 
 
 class AndroidRetentionTests(unittest.TestCase):

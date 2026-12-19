@@ -321,6 +321,8 @@ native/macos/build-macos.sh package
 
 ### 构建和测试临时文件
 
+macOS 和 Linux 非交互运行时，包装器为任务创建独立进程组。主命令正常或异常退出后，包装器通知同组残留进程退出，最多等待 3 秒后强制结束，再删除临时目录。收到外部中断时仍保留 20 秒退出时间。预览服务器应在前台运行到测试结束，避免主动脱离进程组。交互终端不对共享进程组执行清理。可用 `scripts/with-scratch.sh python3 -B scripts/test_with_scratch.py` 回归验证。
+
 每次构建和测试使用独立的临时目录。macOS 和 Linux 用 `scripts/with-scratch.sh <命令> [参数]`，Windows 用 `python scripts/with-scratch.py <命令> [参数]`。包装器设置 `SEAREADER_SCRATCH`、`TMPDIR`、`TEMP` 和 `TMP`，在命令成功或失败退出后删除本次临时目录，并处理可捕获的中断。工具有专用输出参数时，将编译中间文件、临时样书、截图和测试报告定向到 `SEAREADER_SCRATCH`。例如，临时生成多语言样书可运行：
 
 ```bash
