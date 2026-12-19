@@ -109,7 +109,8 @@ internal fun verifyBookmarkRelay(context: Context, assets: AssetManager, config:
             exchangeVerticalOriginal(assets, library, sync, session)
             exchangePDF(assets, library, sync, session, directory)
         }
-        return "PASS: Android restored the damaged Big5 original before sending offline edits\n" +
+        return "PASS: Android received the iOS Big5 progress resolution without replay\n" +
+            "PASS: Android restored the damaged Big5 original before sending offline edits\n" +
             "PASS: Android read duplicate PDF labels and returned physical page one\n" +
             "PASS: Android sent the vertical EPUB and received the first of two near-identical passages\n" +
             "PASS: Android downloaded the Big5 original, sent progress and retained its local copy\n" +
@@ -184,6 +185,22 @@ private fun exchangeBig5Original(library: Library, sync: CloudLibrarySync, sessi
     check(library.marks(hash).single().let {
         it.bookmarked && it.sourceOffset == 72 && it.bookmarkLabel == label && it.note == "Private Big5 note"
     })
+
+    // iOS still has the previous baseline. Wait for its explicit choice without consuming the delta.
+    library.setPosition(hash, 0, 30, reopened = true)
+    sync.exchange(session, 1)
+    val deadline = SystemClock.elapsedRealtime() + 120_000
+    while (sync.shelf(session).single { it.book.id == id }.position != CloudReadingAnchor.Txt(40, "big5")) {
+        check(SystemClock.elapsedRealtime() < deadline) { "Missing iOS progress resolution" }
+        SystemClock.sleep(1000)
+    }
+    check(sync.localShelfBook(session, id).sourceOffset == 30)
+    sync.exchange(session, 0)
+    check(sync.localShelfBook(session, id).sourceOffset == 40)
+    check(library.marks(hash) == editedMarks)
+    sync.exchange(session, 0)
+    check(sync.localShelfBook(session, id).sourceOffset == 40)
+
 }
 
 private fun exchangeVerticalOriginal(assets: AssetManager, library: Library, sync: CloudLibrarySync, session: CloudSession) {

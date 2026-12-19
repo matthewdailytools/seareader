@@ -320,6 +320,8 @@ final class MobileBookmarkRelayTests: XCTestCase {
         XCTAssertEqual(sync.message, .complete)
         let current = try XCTUnwrap(sync.shelf.first { $0.id == id })
         XCTAssertTrue(current.hasOriginal)
+        let baseline = try await client.snapshot()
+        let revision = try XCTUnwrap(baseline.progress.first { $0.bookId == id }).rev
         await sync.removeOriginal(current, confirmedBy: account)
         XCTAssertEqual(sync.message, .originalRemoved)
         let reopened = MobileLibrary(directory: library.directory)
@@ -333,6 +335,40 @@ final class MobileBookmarkRelayTests: XCTestCase {
         XCTAssertTrue(mark.isBookmarked)
         XCTAssertEqual(mark.cloudLabel, "燈塔 · 항구 · الميناء")
         XCTAssertFalse(mark.hasSeparateNote)
+        // Observe Android independently so the local edit still uses the prior ledger revision.
+        let peer = SeaReaderCloudAnchor.txt(offset: 30, encoding: "big5")
+        let mine = SeaReaderCloudAnchor.txt(offset: 40, encoding: "big5")
+        library.update(legacy.id) { $0.sourcePosition = ReadingPosition(offset: 40) }
+        let limit = ContinuousClock.now + .seconds(120)
+        while true {
+            let snapshot = try await client.snapshot()
+            let position = try XCTUnwrap(snapshot.progress.first { $0.bookId == id })
+            if position.anchor == peer {
+                XCTAssertEqual(position.rev, revision + 1)
+                break
+            }
+            guard ContinuousClock.now < limit else { throw RelayTimeout.waitingForPeer }
+            try await Task.sleep(for: .seconds(1))
+        }
+        await sync.synchronize()
+        XCTAssertEqual(sync.message, .attention)
+        let review = try XCTUnwrap(sync.conflicts.first { $0.book.id == id })
+        XCTAssertEqual(review.current.anchor, peer)
+        XCTAssertEqual(review.current.rev, revision + 1)
+        XCTAssertEqual(review.candidates.map(\.anchor), [mine])
+        let candidate = try XCTUnwrap(review.candidates.first)
+        await sync.synchronize(resolving: .init(review: review, candidateID: candidate.id))
+        XCTAssertEqual(sync.message, .complete)
+        XCTAssertTrue(sync.conflicts.isEmpty)
+        let resolved = try await client.snapshot()
+        let winner = try XCTUnwrap(resolved.progress.first { $0.bookId == id })
+        XCTAssertEqual(winner.rev, revision + 2)
+        XCTAssertEqual(winner.anchor, mine)
+        XCTAssertTrue(resolved.conflicts.isEmpty)
+        let stored = try XCTUnwrap(MobileLibrary(directory: library.directory).books.first { $0.id == legacy.id })
+        XCTAssertEqual(stored.sourcePosition, ReadingPosition(offset: 40))
+        XCTAssertEqual(stored.marks, restored.marks)
+        if testRun?.failureCount == 0 { print("APPLE_RELAY_PROGRESS_CONFLICT_PASS") }
         print("APPLE_RELAY_BIG5_PASS")
     }
 

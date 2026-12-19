@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 iPhone 与 Android 通过同一 Worker 解决 Big5 进度冲突
+
+在 `6fede61e` 基础上运行 `python3 -Bu native/tests/verify_mobile_bookmark_relay.py --apk release/android/8d873a8a4daf-04b78c83a4cd/SeaReader-Android-unsigned.apk`，退出 0。iOS 18.1 与 Android 15 手机模拟器同时运行原生同步引擎，通过 HTTPS 访问同一个本地 Worker 和临时 D1 数据库。模拟 WorkOS 授权，确认同一账号、两个不同设备会话。未连接生产服务。
+
+- 两端同一本 Big5 TXT 从偏移 72 开始。Android 提交 30，iPhone 保留原同步版本并独立读取服务端确认版本增加 1。iPhone 提交 40 后收到冲突，当前值仍为 30，唯一候选是 40。确认候选后版本相对起点增加 2，服务端候选清空，iPhone 重读磁盘位置为 40。
+- Android 查看云端 40 时本地仍为 30。主动同步后读取到 40，再同步仍为 40，两轮均无写入。原书签和 Android 私密笔记保持不变。两端脚本分别强制核对新增结果。
+- 同次通过双向书签替换、Big5 原书修复、竖排 EPUB 相似段落定位（629、870）及重复页码 PDF 接力。收到 `APPLE_RELAY_PROGRESS_CONFLICT_PASS` 和 `MOBILE_BOOKMARK_RELAY_PASS`。临时目录已回收。
+
 ## 2026-12-20 Android 手机和平板同时确认进度回归
 
 执行 `python3 -Bu native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk release/android/8d873a8a4daf-04b78c83a4cd/SeaReader-Android-unsigned.apk`。Android 15 手机和 Android 14 平板模拟器各返回 20 组 PASS，均包含进度选择回归，脚本退出 0。候选 APK 未修改。

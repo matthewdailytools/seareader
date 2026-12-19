@@ -3052,6 +3052,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 run(*adb, "reverse", port, port)
                 try:
                     output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-bookmark-relay")
+                    if "PASS: Android received the iOS Big5 progress resolution without replay" not in output:
+                        raise RuntimeError("Missing Android progress resolution result")
                     if "PASS: Android received the iOS deletion and kept the independent note" not in output:
                         raise RuntimeError("Missing Android relay result")
                     if "PASS: Android reviewed its offline edit before updating the replacement iOS bookmark" not in output:
