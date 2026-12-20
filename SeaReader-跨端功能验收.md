@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 移动端原型双页定位与末页读完操作
+
+- 四端原型的 iOS 和 Android 分页示例从第 2 页续读时，原先显示 2–3 页。现按原生端的顺序配对为 1–2 和 3–4，单独保留选中的原页。按钮、方向键和滑动使用相同的翻页逻辑，首末屏越界不改变选页。末屏可主动标为读完或完成重读，已读完按钮禁用。
+- `scripts/with-scratch.sh python3 -B native/tests/verify_mobile_prototype.py <chrome-headless-shell可执行文件路径>` 在 Chromium headless shell 1228、1248 两个构建分别通过 iOS 和 Android 示例。测试先复现错配和手机按钮宽度不足，再检查双页往返、跳至第 4 页、切换到手机及返回第 2 页、方向键边界、读完、重读一次和按钮最小尺寸（iOS 44、Android 48 CSS 像素）。脚本只在临时目录注入场景和创建浏览器配置。
+- 本次没有改动原生程序，未模拟触摸滑动或验收连续滚动。未检测到连接的 iOS 或 Android 真机。
+
 ## 2026-12-21 Android 14 平板低空间启动与六语双页补验
 
 - 解决上轮模拟器要求 7372.8 MB 导致无法启动的问题。API 34 AOSP 的 1 MiB 全零占位文件与初始 data 目录同时存在时，在新建临时设备中用 Platform Tools 的 mke2fs -d 预建 2 GiB 数据盘。独立试验通过 e2fsck -fn，盘中检出 local.prop 和 radioconfig.xml。保留 SDK 原件、非零模板和已有设备盘。Android 脚本单测 33/33，运行后清理预览无遗留临时目录。
