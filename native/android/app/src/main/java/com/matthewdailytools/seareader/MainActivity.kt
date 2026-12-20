@@ -1157,8 +1157,14 @@ class MainActivity : Activity() {
             val press = historyPresses[key]
             if (press != null) {
                 if (event.action == KeyEvent.ACTION_UP) {
+                    // Focus loss can synthesize a cancelled up before the physical release.
+                    // Consume that later release even if Alt is no longer held.
+                    if (event.isCanceled) {
+                        historyPresses[key] = HistoryPress.CANCELLED
+                        return true
+                    }
                     historyPresses.remove(key)
-                    if (press == HistoryPress.ACTIVE && !event.isCanceled && currentFocus !is EditText && hasWindowFocus()) {
+                    if (press == HistoryPress.ACTIVE && currentFocus !is EditText && hasWindowFocus()) {
                         revisitJump(event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN)
                     }
                 }

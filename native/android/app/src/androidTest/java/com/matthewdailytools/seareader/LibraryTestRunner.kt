@@ -8134,6 +8134,27 @@ class LibraryTestRunner : Instrumentation() {
                 expectNoJumpControl(activity, forward = true)
                 sendReaderShortcut(activity, KeyEvent.KEYCODE_PAGE_UP, alt = true, cancelled = true)
                 expectPosition(secondHit)
+                // A dialog can take and return focus while a history chord is still held.
+                fun checkOffset(stage: String) {
+                    val offset = library.books().single { it.id == id }.sourceOffset
+                    check(offset == text.indexOf(secondHit)) { "$layout $stage offset=$offset expected=${text.indexOf(secondHit)}" }
+                }
+                sendReaderShortcut(activity, KeyEvent.KEYCODE_PAGE_UP, alt = true, releaseAltFirst = true) {
+                    openMultilingualSearch(activity)
+                    waitForReaderView(activity, "Find took focus during Alt+Page Up") {
+                        activity.takeUnless { it.hasWindowFocus() }
+                    }
+                    expectQuery(term)
+                    checkOffset("dialog")
+                    find(R.string.cancel)
+                    waitForReaderView(activity, "reader regained focus before Page Up release") {
+                        Unit.takeIf { activity.hasWindowFocus() }
+                    }
+                    checkOffset("refocused")
+                }
+                checkOffset("released")
+                expectPosition(secondHit)
+                expectNoJumpControl(activity, forward = true)
                 sendReaderShortcut(activity, KeyEvent.KEYCODE_PAGE_UP, alt = true, repeat = true, releaseAltFirst = true)
                 expectPosition(firstHit)
 
@@ -8233,7 +8254,8 @@ class LibraryTestRunner : Instrumentation() {
                 find(R.string.cancel)
             }
             val reselected = "PASS: TXT $layout reselected 252, advanced to 253 and returned to 252 and opening\n" +
-                "PASS: TXT $layout Alt released first, history boundary, repeat and cancellation"
+                "PASS: TXT $layout Alt released first, history boundary, repeat and cancellation\n" +
+                "PASS: TXT $layout Find interrupted Alt+Page Up without moving"
             if (layout == ReaderLayout.CONTINUOUS) return reselected
             return "$reselected\n" +
                 "PASS: Android Find restored the second batch and selected hit, preserved two source returns, " +

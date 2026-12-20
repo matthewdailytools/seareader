@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Android 查找框中断键盘跳转
+
+旧版 `f759b7d8351b-9bcfac7ffd0c` 在 Android 15 的 16 KB 分包实装后通过跨章检查，但新增的查找框中断测试失败。新增测试第一次编译因回调类型不符，已修正。随后用同版 APK 在手机复现。临时记录窗口按键，观察到 Alt+Page Up 按下、系统取消松键、实际松键三次事件。查找框开启和关闭均保持偏移 15838，最后一次松键却触发普通翻页到 15305。移除诊断代码后保留三个时点的偏移断言。
+
+现收到系统取消松键时保留取消状态，以便消费下一次真实松键。新按下仍重置该键的状态。`python3 -Bu native/tests/verify_android_multilingual.py --device both --reader-find-continuity-only` 在 API 35 手机和 API 34 平板均返回仪器码 −1。单页与连续滚动中，第 253 条的位置在三个时点不变，前进按钮未出现，下一次组合键能回到第 252 条。原有 EPUB 跨批次、TXT 与 EPUB 旋转和触控历史测试通过。APK SHA-256 为 `3471dfeeca862f416010768ff6e06e319f0eced69da8f07c2d559442149e9e81`。模拟器注入按键，未连接实体键盘。
+
 ## 2026-12-20 Android 键盘修复候选包
 
 `python3 -Bu native/android/check.py --package-release` 退出 0，Release lint、分享入口、APK 与 AAB 各四个原生库的 16 KB ELF 对齐及 SHA256SUMS 复核通过。APK 与两组模拟器回归使用的未签名包哈希一致。新 AAB 尚未实装，先前分包升级结果对应旧版。
