@@ -1,6 +1,7 @@
 """Run both native sync engines on one temporary HTTPS Worker and D1 database."""
 
 import argparse
+from contextlib import ExitStack
 import base64
 import hashlib
 import http.client
@@ -95,7 +96,44 @@ def issue_session(origin, cert, device):
                 accountId=session["account"]["id"], deviceId=session["device"]["id"])
 
 
-def clients(work, cert, apk):
+def build_desktop(work):
+    dotnet = shutil.which("dotnet")
+    if not dotnet:
+        raise RuntimeError("Add a .NET 9 SDK to PATH for --desktop-peers")
+    env = dict(os.environ, DOTNET_CLI_HOME=str(work), DOTNET_CLI_TELEMETRY_OPTOUT="1",
+               DOTNET_NOLOGO="1", DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE="1")
+    project = work / "desktop"
+    project.mkdir()
+    (project / "global.json").write_text(json.dumps({"sdk": {"version": "9.0.100", "rollForward": "latestFeature"}}))
+    (project / "Relay.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>""")
+    shutil.copyfile(TESTS / "WindowsProgressRelay.cs", project / "Program.cs")
+    shutil.copyfile(ROOT / "native/SeaReader.Native/CloudApiClient.cs", project / "CloudApiClient.cs")
+    subprocess.run([dotnet, "build", "--disable-build-servers", "-p:NuGetAudit=false", "-o", str(work / "bin")],
+                   cwd=project, env=env, check=True)
+    subprocess.run(["xcrun", "swiftc", "-module-cache-path", str(work / "modules"),
+                    str(ROOT / "native/macos/Sources/SeaReaderCloudClient.swift"), str(TESTS / "MacProgressRelay.swift"),
+                    "-o", str(work / "mac")], cwd=work, check=True)
+    return [[str(work / "mac")], [dotnet, str(work / "bin/Relay.dll")]]
+
+
+def stop_peer(peer):
+    if peer.poll() is None:
+        peer.terminate()
+        try:
+            peer.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            peer.kill()
+            peer.wait()
+
+
+def clients(work, cert, apk, desktop):
     config = work / "apple.json"
     with apple.booted_simulator("SeaReader Bookmark Relay", apple.DEVICES["iphone"][1],
                                 "com.apple.CoreSimulator.SimRuntime.iOS-18-1") as device:
@@ -104,12 +142,20 @@ def clients(work, cert, apk):
                    "--cloud-bookmark-relay", str(work / "android.json"), "--apk", str(apk)]
         ios = [str(ROOT / "native/ios/check.sh"), "-jobs", "4", "-destination", f"platform=iOS Simulator,id={device}",
                "-parallel-testing-enabled", "NO", "-only-testing:SeaReaderTests/MobileBookmarkRelayTests"]
-        with (work / "ios.log").open("w+") as log, subprocess.Popen(android, cwd=ROOT) as peer:
+        with ExitStack() as stack:
+            log = stack.enter_context((work / "ios.log").open("w+"))
+            peers = []
+            for cmd in desktop:
+                process = subprocess.Popen(cmd, cwd=work)
+                stack.callback(stop_peer, process)
+                peers.append(process)
+            peer = subprocess.Popen(android, cwd=ROOT)
+            stack.callback(stop_peer, peer)
             result = subprocess.run(ios, env=dict(os.environ, SEAREADER_RELAY_CONFIG=str(config)),
                                     stdout=log, stderr=subprocess.STDOUT, cwd=ROOT)
             log.seek(0)
             lines = [line.strip() for line in log if any(key in line for key in
-                     ("error:", "APPLE_RELAY_", "APPLE_REVERSE_RELAY_", "Test Case ", "Executed ", "TEST FAILED", "TEST SUCCEEDED"))]
+                     ("error:", "APPLE_DESKTOP_", "APPLE_RELAY_", "APPLE_REVERSE_RELAY_", "Test Case ", "Executed ", "TEST FAILED", "TEST SUCCEEDED"))]
             for line in lines[-16:]:
                 print(line, flush=True)
             result.check_returncode()
@@ -117,6 +163,12 @@ def clients(work, cert, apk):
                            "APPLE_RELAY_VERTICAL_REPAIR_PASS", "APPLE_RELAY_VERTICAL_PASS", "APPLE_RELAY_PDF_PASS"):
                 if not any(marker in line for line in lines):
                     raise RuntimeError(f"Missing iOS result {marker}")
+            if desktop and not any("APPLE_DESKTOP_PROGRESS_PASS" in line for line in lines):
+                raise RuntimeError("Missing desktop to iOS progress result")
+            for process in peers:
+                process.wait(timeout=30)
+                if process.returncode:
+                    raise RuntimeError("Desktop sync client failed")
             if peer.wait() != 0:
                 raise RuntimeError("Android relay failed")
 
@@ -124,11 +176,13 @@ def clients(work, cert, apk):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apk", type=Path, required=True)
+    parser.add_argument("--desktop-peers", action="store_true", help="Include Swift and .NET desktop API clients")
     args = parser.parse_args()
     apk = args.apk.resolve(strict=True)
     work = Path(os.environ["SEAREADER_SCRATCH"]) / "bookmark-relay"
     site = work / "website"
     site.mkdir(parents=True)
+    desktop = build_desktop(work) if args.desktop_peers else []
     for name in ("package.json", "package-lock.json", "wrangler.jsonc"):
         shutil.copyfile(ROOT / "website" / name, site / name)
     for name in ("migrations", "worker"):
@@ -157,9 +211,20 @@ def main():
             if ios["accountId"] != android["accountId"] or ios["deviceId"] == android["deviceId"]:
                 raise RuntimeError("Expected two sessions on the same account")
             print("MOBILE_RELAY_AUTH_PASS two devices on one temporary account", flush=True)
+            if desktop:
+                digest = hashlib.sha256(("臺灣舊書館，海港與燈塔。繁體中文閱讀記錄。" * 5).encode("big5")).hexdigest()
+                (work / "cert.der").write_bytes(ssl.PEM_cert_to_DER_cert(cert.read_text()))
+                devices = {ios["deviceId"], android["deviceId"]}
+                for name in ("mac", "windows"):
+                    session = issue_session(origin, cert, name)
+                    if session["accountId"] != ios["accountId"] or session["deviceId"] in devices:
+                        raise RuntimeError("Expected four distinct devices on the same account")
+                    devices.add(session["deviceId"])
+                    (work / (name + ".json")).write_text(json.dumps(dict(session, bookId="txt:" + digest)))
+                ios["desktopBook"] = android["desktopBook"] = "txt:" + digest
             (work / "apple.json").write_text(json.dumps(ios))
             (work / "android.json").write_text(json.dumps(dict(android, certificate=cert.read_text())))
-            clients(work, cert, apk)
+            clients(work, cert, apk, desktop)
         finally:
             worker.stdin.close()
             worker.wait(timeout=30)

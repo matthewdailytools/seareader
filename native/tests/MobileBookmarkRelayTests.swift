@@ -5,6 +5,7 @@ import XCTest
 final class MobileBookmarkRelayTests: XCTestCase {
     private struct Session: Decodable {
         let port: Int
+        let desktopBook: String?
         let accountId, deviceId, token, email: String
     }
 
@@ -104,6 +105,31 @@ final class MobileBookmarkRelayTests: XCTestCase {
         try await exchangeOriginal(library, sync: sync, client: client, account: identity)
         try await receiveVerticalBook(library, sync: sync, client: client, account: identity)
         try await exchangePDF(library, sync: sync, client: client, account: identity)
+        if let id = session.desktopBook {
+            let local = try XCTUnwrap(library.books.first { $0.cloudID == id })
+            for offset in [60, 68] {
+                let deadline = ContinuousClock.now + .seconds(120)
+                while true {
+                    let snapshot = try await client.snapshot()
+                    if snapshot.progress.first(where: { $0.bookId == id })?.anchor == .txt(offset: offset, encoding: "big5") {
+                        break
+                    }
+                    guard ContinuousClock.now < deadline else { throw RelayTimeout.waitingForPeer }
+                    try await Task.sleep(for: .seconds(1))
+                }
+                await sync.synchronize()
+                XCTAssertEqual(sync.message, .complete)
+                let stored = try XCTUnwrap(MobileLibrary(directory: library.directory).books.first { $0.cloudID == id })
+                XCTAssertEqual(stored.sourcePosition, ReadingPosition(offset: offset))
+                XCTAssertEqual(stored.marks, local.marks)
+                if offset == 60 {
+                    library.update(local.id) { $0.sourcePosition = ReadingPosition(offset: 65) }
+                    await sync.synchronize()
+                    XCTAssertEqual(sync.message, .complete)
+                }
+            }
+            if testRun?.failureCount == 0 { print("APPLE_DESKTOP_PROGRESS_PASS") }
+        }
     }
 
     private func exchangePDF(_ library: MobileLibrary, sync: MobileCloudSync,

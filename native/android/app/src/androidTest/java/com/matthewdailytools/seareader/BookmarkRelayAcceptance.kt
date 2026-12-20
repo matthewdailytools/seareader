@@ -108,6 +108,22 @@ internal fun verifyBookmarkRelay(context: Context, assets: AssetManager, config:
             exchangeBig5Original(library, sync, session)
             exchangeVerticalOriginal(assets, library, sync, session)
             exchangePDF(assets, library, sync, session, directory)
+            if (config.has("desktopBook")) {
+                val id = config.getString("desktopBook")
+                val deadline = SystemClock.elapsedRealtime() + 120_000
+                while (sync.shelf(session).single { it.book.id == id }.position != CloudReadingAnchor.Txt(65, "big5")) {
+                    check(SystemClock.elapsedRealtime() < deadline) { "Missing iOS return from desktop" }
+                    SystemClock.sleep(1000)
+                }
+                sync.exchange(session, 0)
+                val local = sync.localShelfBook(session, id)
+                check(local.sourceOffset == 65)
+                library.setPosition(local.id, 0, 68, reopened = true)
+                sync.exchange(session, 1)
+                sync.exchange(session, 0)
+                check(sync.localShelfBook(session, id).sourceOffset == 68)
+                check(library.marks(local.id).single().let { it.sourceOffset == 72 && it.note == "Private Big5 note" })
+            }
         }
         return "PASS: Android received the iOS Big5 progress resolution without replay\n" +
             "PASS: Android restored the damaged Big5 original before sending offline edits\n" +

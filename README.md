@@ -106,6 +106,8 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 在 macOS 上运行 `python3 -B native/tests/verify_mobile_bookmark_relay.py --apk <本地未签名 Release APK 路径>`，用 iPhone 16 Pro iOS 18.1 和 Pixel 6 API 35 模拟器接力同步 UTF-8、Big5 两份 TXT、日文竖排 EPUB 和带重复页码的 PDF。需要两套模拟器运行时、Node.js、npm 和支持 `req -addext` 的 OpenSSL。脚本沿用 Windows 同步验收的本地 HTTPS Worker 和模拟 WorkOS 授权，在临时 D1 上兑换同一账号的两个设备会话。两端分别运行原生同步代码。第一轮由 Android 删除并重加书签，iPhone 一次同步接回新名称。第二轮由 iPhone 删除并重加，Android 在原书签上离线改名。核对确认前云端名称不变，确认后 iPhone 收到本机选择。两轮都检查各自的私人笔记。随后 iPhone 向临时 R2 上传 Big5 原书，Android 下载并接收原文位置，再回传新位置和多语言书签。iPhone 移除云端原书后，两端核对本地原件与书签，Android 另查私人笔记。接着由 Android 上传竖排 EPUB 和两条仅末字不同的书签，iPhone 下载后从「乙」移到「甲」并改名，Android 接收后移除云端原书。检查两条书签、进度和两端本地原件。最后 iPhone 上传原书页码都为「1」的两页 PDF，Android 改名后再跨页、删除其中一条书签。检查实际页序、进度百分比、同页缩放、私人笔记和移除云端文件后的本机副本。
 
+为上面的命令追加 `--desktop-peers` 可联测四个设备会话。先把 .NET 9 SDK 的 `dotnet` 加到 PATH。脚本用 Swift 编译 macOS 同步客户端，用 .NET 编译 Windows 的 CloudApiClient，两者在 macOS 上通过临时证书访问同一个本地 Worker。移动端完成 PDF 接力后，在同一本 Big5 TXT 上依次由 macOS、Windows、iPhone、Android 写入偏移 50、60、65、68。检查位置回传、版本递增和偏移 72 的书签保留。桌面客户端各自输出 `MAC_PROGRESS_RELAY_PASS` 和 `WINDOWS_API_PROGRESS_RELAY_PASS`，iPhone 输出 `APPLE_DESKTOP_PROGRESS_PASS`。桌面端覆盖 API 互操作，桌面窗口、系统凭据持久化和 Windows 系统环境仍须分别验收。
+
 接力脚本还会在 Android 下载的 Big5 TXT 和 iPhone 下载的竖排 EPUB 上各改动一个字节。先用完整副本确认同步正常，再检查损坏状态、未上传的进度和书签。普通同步应保留损坏副本并报告异常，只有确认下载后才恢复原书。iPhone 另检查错误账号的确认无效。恢复前后检查原书字节、本机编辑、云端状态和后续跨设备同步。测试只写入临时书库。
 
 同步前，脚本在两个设备的模拟授权流程中分别中断交换、重开网页，再送达旧网页的回调。只允许当前尝试提示重开，原请求应仍能等待授权。最后一次授权成功后只可兑换一次。看到两条 `MOBILE_RELAY_REOPEN_PASS` 表示这一步通过，随后将会话交给原生客户端。此步骤不操作 Safari 或 Chrome 界面。

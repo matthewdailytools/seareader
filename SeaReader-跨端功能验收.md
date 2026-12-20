@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 四设备会话通过同一 HTTPS Worker 接力同步
+
+在 `b50aeca7` 上新增可选的桌面联测，执行 `PATH=/opt/homebrew/opt/dotnet@9/bin:$PATH python3 -Bu native/tests/verify_mobile_bookmark_relay.py --apk release/android/8d873a8a4daf-04b78c83a4cd/SeaReader-Android-unsigned.apk --desktop-peers`，退出 0。模拟 WorkOS 授权，四个会话的账号相同、设备 ID 各异。iPhone 和 Android 手机模拟器运行原生同步引擎，macOS Swift 客户端及 Windows 项目的 CloudApiClient 在本机 macOS 上编译运行，.NET SDK 9.0.117。四个进程同时在线，按顺序写入。
+
+Big5 TXT 完成移动端冲突处理后偏移为 40。macOS 写入 50，C# 客户端读取 50 后写入 60。iPhone 重新读盘核实 60 并提交 65，Android 同步到 65 后写入 68，再同步无新增写入。iPhone 重读磁盘、两个桌面客户端读取快照均确认 68。相对起点版本恰好增加 4，候选清空，偏移 72 的书签保留，Android 私密笔记仍在。
+
+收到 `MAC_PROGRESS_RELAY_PASS`、`WINDOWS_API_PROGRESS_RELAY_PASS`、`APPLE_DESKTOP_PROGRESS_PASS`、Android instrumentation -1 及 `MOBILE_BOOKMARK_RELAY_PASS`。原有双向书签、损坏原书修复、日文竖排 EPUB 和 PDF 回归通过。正常完成和缺少 SDK 时均检查临时目录回收。未验证桌面窗口、Windows 系统运行、真实四端 WorkOS 授权或四台实体设备并发写入。
+
 ## 2026-12-20 iPhone 与 Android 通过同一 Worker 解决 Big5 进度冲突
 
 在 `6fede61e` 基础上运行 `python3 -Bu native/tests/verify_mobile_bookmark_relay.py --apk release/android/8d873a8a4daf-04b78c83a4cd/SeaReader-Android-unsigned.apk`，退出 0。iOS 18.1 与 Android 15 手机模拟器同时运行原生同步引擎，通过 HTTPS 访问同一个本地 Worker 和临时 D1 数据库。模拟 WorkOS 授权，确认同一账号、两个不同设备会话。未连接生产服务。
