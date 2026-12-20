@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Windows 原生桌面复验手机会话与六语阅读
+
+源码 `7ceb6ad7` 在 GitHub 托管的 Windows Server 2025 上构建 x64 便携包。两个任务均核对签出提交、实际执行步骤及日志，结论为成功。此前仅创建预览分支时未生成运行记录，在分支推送源码变更后触发。
+
+- [Windows 账号及临时 Worker 验收](https://github.com/matthewdailytools/seareader/actions/runs/50588619871/job/156097375746)。设备行及撤销确认框共用同一份名称和会话编号，撤销请求仍使用完整设备 ID。实际窗口核对两台同名手机编号 `1140-77DD-C78B`、`299E-D1A9-09F9` 和当前设备按钮禁用。两套 WPF 窗口兑换同一测试账户的独立设备会话，核对 DPAPI 恢复、原书传输、书签冲突、账号隔离及退出。未自动点按新确认框或使用真实 WorkOS。
+- [Windows 多语言原生阅读验收](https://github.com/matthewdailytools/seareader/actions/runs/50588619911/job/156097375891)。简中、英语、韩文、繁中、日文和阿拉伯文各一本 TXT 和 EPUB，12/12 完成开篇、第二章、末段及重开续读。Big5 TXT 识别和编码保留、日文竖排 EPUB 末章位置、阿拉伯文 EPUB RTL 翻页通过。另两本日文混排 EPUB 分别横排和竖排开篇，第二章切换方向后核对左右边缘前进和返回。
+- macOS 本地另用 .NET 9 临时测试拒绝八种无效列表，验证同名设备顺序交换后编号稳定。.NET 10 交叉编译通过，`LibraryStore.cs` 第 173 行既有 CS8604 在临时项目和主项目各出现一次。以上结果不代表四个应用界面在同一线上账号同时运行。
+
 ## 2026-12-20 iPhone SE 与 iPad 覆盖安装后的设备管理
 
 在 iOS 18.1 隔离模拟器运行 `python3 -Bu native/tests/verify_apple_workos.py --session-recovery` 和 `python3 -Bu native/tests/verify_apple_workos.py --session-recovery --replace-from-ref 437cdb0b`，两轮均退出 0。后者先在旧版写入隔离钥匙串，再覆盖安装包含 `43c8b627` 设备校验的版本。两台模拟器实测主程序 SHA-256 均从 `106e3c9ce929bd783bb59343f08e225c7b6c54ddc155dddf4811d16c9630084c` 变为 `39ac15886f21f4e6f00675ffee01858af40041d6a9b6da1f44f58b23803a1e9e`。
