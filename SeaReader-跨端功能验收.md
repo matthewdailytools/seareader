@@ -4,6 +4,29 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 Android 双浏览器修复版 AAB 的 16 KB 覆盖升级
+
+从 APK `8ef282b26c09` 覆盖升级至提交 `12343344` 的 AAB `ec392b60e352f1e09d452ddc0ba97bffc5a75624c3524e3938d5cc860051470a`。在共享临时目录用 bundletool 1.17.2、同一临时签名与 Android 15 Google APIs ARM64 16 KB 镜像 r05，运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/7bbb54522b49-ec392b60e352/SeaReader-Android-unsigned.aab --upgrade-from release/android/8ef282b26c09-99bbad19f541/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages --bundletool <临时启动器> --cold-failure-evidence-dir <临时证据目录>`，退出 0。运行时页大小 16384 字节。设备拒绝增量安装，ADB 回退流式安装成功。三个分包签名、16 KB ZIP 对齐和设备实装摘要通过。
+
+| 临时签名分包 | 设备 SHA-256 |
+| --- | --- |
+| base.apk | `e931dec42dafd2dacc0ebb40b29af85075934d9327d463446e5bfd1b69926479` |
+| split_config.arm64_v8a.apk | `791b44c9814a62d3ab08b1e0b6015946958d539c5ccedcdbacf1292df94f4246` |
+| split_config.xxhdpi.apk | `d8219136e216227f6a942fc873c6c05c451bdfb0c170bc2c8a68a68197ee865d` |
+
+旧版写入 12 本，新版逆序回读，原书哈希、末页与末句、书签跳转、笔记定位均通过。下表为升级前后相同的末页页码。标注与隔离云会话恢复通过。
+
+| 样书 | TXT | EPUB |
+| --- | ---: | ---: |
+| 简体中文 | 15 | 12 |
+| 英语 | 18 | 14 |
+| 韩文 | 15 | 12 |
+| 繁体中文 Big5 | 15 | 12 |
+| 日文竖排样书 | 15 | 14 |
+| 阿拉伯文 RTL 样书 | 18 | 14 |
+
+UI 自动化期间偶发空根节点，重试后所有断言通过。已核对临时目录移除和模拟器退出。本项验证阅读数据升级，未对文字方向做逐字视觉复核，未测试界面语言分包、真实账户登录或实体设备。
+
 ## 2026-12-21 Android 15 默认 Chrome 下的双浏览器登录
 
 旧 APK `8ef282b26c09` 在手机和平板上均复现了跳过选择的问题。安装第二个浏览器后，MATCH_ALL 能查到两个处理程序，但系统收到 ACTION_CHOOSER 后直接启动 Chrome。新版用无授权参数的通用 HTTPS 地址查询浏览器，排除限域处理程序，多项时用原生对话框显示名称与包名，并向选中的组件发送当前登录链接。普通重开继续走默认浏览器。关闭选择器恢复轮询，取消登录或过期会关闭选择器。
