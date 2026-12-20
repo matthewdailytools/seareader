@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 Android 14 平板低空间启动与六语双页补验
+
+- 解决上轮模拟器要求 7372.8 MB 导致无法启动的问题。API 34 AOSP 的 1 MiB 全零占位文件与初始 data 目录同时存在时，在新建临时设备中用 Platform Tools 的 mke2fs -d 预建 2 GiB 数据盘。独立试验通过 e2fsck -fn，盘中检出 local.prop 和 radioconfig.xml。保留 SDK 原件、非零模板和已有设备盘。Android 脚本单测 33/33，运行后清理预览无遗留临时目录。
+- `python3 -Bu native/tests/verify_android_multilingual.py --device tablet --spread-roundtrip-only` 在 Pixel Tablet Android 14 模拟器通过 12/12，Release APK SHA-256 与 Android 15 上轮相同。合计 152 页、77 屏、130 次翻页。简中、韩文、繁中 Big5、日文和阿拉伯文 TXT 各 14 页，英文 TXT 18 页。英文 EPUB 14 页，其余 EPUB 各 10 页。
+- 日文竖排 EPUB 10 页分 6 屏，按章节配对，两个单页章尾均被覆盖。日文竖排和阿拉伯文 EPUB 从右页开始，逐屏核对往返页码与正文。此项未检查实体设备和像素裁切。
+
 ## 2026-12-21 Android 15 平板六语双页逐屏往返
 
 - Pixel Tablet 模拟器，Release APK SHA-256 `cc718948f47d3f29559d447d0b87368296df362382dd5677ecb446a0c35e3de7`。运行 README 中 `--device tablet35 --spread-roundtrip-only`，简中、英文、韩文、繁中 Big5、日文和阿拉伯文 TXT / EPUB 通过 12/12。共 112 页、58 屏、92 次翻页。简中、韩文、繁中和日文 TXT 各 9 页，末屏只显示第 9 页。

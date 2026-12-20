@@ -46,7 +46,7 @@ Android 系统分享用 `python3 -B native/tests/verify_android_multilingual.py 
 
 Apple 可用 `--book-details-only` 复验简体中文、英语和日语界面的书目保存失败及重试。脚本只在新建的模拟器里暂时阻断书库索引写入，核对原表单里的书名和作者仍可编辑，恢复写入后用同一表单保存。
 
-运行 `python3 -B native/tests/verify_android_multilingual.py` 可复跑 Android Release 多语言验收。需要 Android 模拟器、Command-line Tools、Build Tools 35.0.0 及宿主架构对应的 Android 35 Google APIs 和 Android 34 AOSP 系统镜像。默认依次测试 Pixel 6 和 Pixel Tablet。每台模拟器退出后立即回收该设备的临时目录与数据盘，共用安装包及本轮证据保留到整组测试结束。Android 14 平板镜像可能要求 6 GiB 数据盘和约 7.2 GiB 可用空间。单独测试时，也可用 `--device phone` 或 `--device tablet` 单独运行。指定 `--apk` 可复用同一源码构建的未签名 APK。使用 `--bundle <AAB>` 时，脚本通过 `bundletool` 安装设备拆分包。可用 `--bundletool <可执行文件>` 指定本地工具。脚本在构建前检查所选设备的系统镜像，模拟器数据及配置、测试证书和构建产物均写入单次临时目录并随退出清理。
+运行 `python3 -B native/tests/verify_android_multilingual.py` 可复跑 Android Release 多语言验收。需要 Android 模拟器、Command-line Tools、Build Tools 35.0.0 及宿主架构对应的 Android 35 Google APIs 和 Android 34 AOSP 系统镜像。默认依次测试 Pixel 6 和 Pixel Tablet。每台模拟器退出后立即回收该设备的临时目录与数据盘，共用安装包及本轮证据保留到整组测试结束。Android 14 AOSP 平板镜像若带 1 MiB 全零 userdata.img 和初始 data 目录，脚本用 SDK Platform Tools 的 mke2fs 和 mke2fs.conf 将初始数据写入临时 2 GiB 分区。其他模板或缺少工具时由模拟器初始化，可能要求 6 GiB 数据盘和约 7.2 GiB 可用空间。单独测试时，也可用 `--device phone` 或 `--device tablet` 单独运行。指定 `--apk` 可复用同一源码构建的未签名 APK。使用 `--bundle <AAB>` 时，脚本通过 `bundletool` 安装设备拆分包。可用 `--bundletool <可执行文件>` 指定本地工具。脚本在构建前检查所选设备的系统镜像，模拟器数据及配置、测试证书和构建产物均写入单次临时目录并随退出清理。
 
 运行 `python3 -B native/tests/verify_android_multilingual.py --device both --home-resume-cards-only` 在 Pixel 6 和 Pixel Tablet 上复验 Android 首页续读卡。用 PDF、固定版 EPUB、CBZ、AZW4、可重排 EPUB 和 TXT 检查预览入库与桌面格式交换。重开书库后核对页码、进度条、读屏标签和原文位置，再验证重复导入不覆盖本地进度。测试同时检查同名书、重读、云端位置、横滑卡片及键盘焦点。可加 `--apk` 指向本机未签名候选。
 
