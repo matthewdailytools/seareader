@@ -124,6 +124,8 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 用 `python3 -B native/tests/verify_apple_workos.py --fixed-resume` 验证 iPhone SE 和 iPad 的云端续读。测试在临时模拟器和本机回环服务上分别下载印刷页码重复的 PDF 和固定版 EPUB，只提供原文位置。先退出应用再冷启动，检查首次打开前的首页页码、点卡片后实际到达的页面和原书内容。可加 `--runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 指定系统版本。
 
+Android 登录时，如果默认浏览器无法载入 WorkOS，可返回账户页点「选择其他浏览器」，在系统选择器中选用已安装的浏览器。只有一个可用浏览器时，系统可能直接打开它。此操作继续当前授权。若正在确认登录，应用会先等确认结果。取消登录、授权过期或登录完成都会清除等待中的打开请求。
+
 在隔离模拟器上复查 WorkOS 托管登录页，运行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --cloud-browser-only` 或 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only`。两者均从原生账号页打开真实表单，核对邮箱登录按钮和注册链接，重开并取消，不提交账号。iPhone 和 iPad 会展开 Safari 地址栏并校验 SeaReader Staging 的完整 AuthKit 主机名。用 `--device both` 一起复查两种布局。Android 也要求浏览器地址栏显示对应主机名，并在同一份界面树中找到两项操作。用 `--device tablet35` 复查 Chrome 平板布局，用 `--device api26` 复查旧版 WebView Browser Tester 的完整 HTTPS 地址。浏览器未识别或地址栏不唯一时不通过。切换租户时需同时复核 iOS、Android 和 Windows 托管页测试中的主机名。Android 还会在临时模拟器内停用和恢复浏览器，确认返回应用后错误消失。用 `python3 -B native/tests/verify_apple_workos.py --default-staging --preflight` 可分别从有样书的 iPhone 和空书库的 iPad 检查登录入口及取消状态。这些检查不代表登录成功或同步完成。Apple 入口自动使用模拟器签名以访问钥匙串。Android 将最后一个参数改为 `--cloud-offline-sign-out-only` 可通过模拟响应复测授权查询期间的重开、取消、成功登录和离线退出。同一组测试也检查浏览器不可用时自动过期、返回前台和重开前的有效期，以及确认登录时跨过有效期的成功和等待两种结果。
 
 用 `python3 -B native/tests/verify_apple_workos.py --session-recovery` 从 iPhone SE 和 iPad 原生账户页复测冷启动恢复失败。回环服务分别模拟持续不可用和重试后恢复。两端退出并重启，核对请求次数、登录入口和原书字节。Android 的 `--cloud-offline-sign-out-only` 还覆盖同步日志损坏、会话被拒绝、清除凭据失败和切换账户后保护新会话。这些故障测试无需提供线上账号。

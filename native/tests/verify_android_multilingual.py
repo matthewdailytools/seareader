@@ -535,13 +535,20 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
             raise RuntimeError(f"The system image did not resolve an HTTPS browser: {handler}")
         browser = component[1]
     reopen = ("Reopen sign-in page", "重新打开登录网页")
+    choose = ("Choose another browser", "选择其他浏览器")
     sign_in = ("Sign in or register with WorkOS", "通过 WorkOS 登录或注册")
     browser_error = ("The browser could not be opened.", "无法打开浏览器。")
 
-    def hosted_form():
+    def hosted_form(choosing):
         onboarding = {"Use without an account", "Continue without an account", "No thanks", "Not now", "Keep Google"}
 
         def browser_state(nodes):
+            if choosing:
+                target = "WebView Browser Tester" if use_system_browser else "Chrome"
+                for node in nodes:
+                    if (node.get("package") in {"android", "com.android.intentresolver"}
+                            and node.get("text") == target):
+                        return False, node
             if hosted_workos_form(nodes, browser):
                 return True, None
             for node in nodes:
@@ -570,7 +577,7 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
     cancel = ("Cancel sign-in", "取消登录")
     sign_in_labels = {label.casefold() for label in sign_in}
     scope_labels = {label.casefold() for label in scope}
-    stale = {label.casefold() for label in (*reopen, *cancel, *browser_error, "Sync now", "立即同步")}
+    stale = {label.casefold() for label in (*reopen, *choose, *cancel, *browser_error, "Sync now", "立即同步")}
 
     def signed_out(nodes):
         # Require a single coherent app snapshot. The scope itself contains “Sync”.
@@ -595,9 +602,9 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
         labels = {label for node in nodes if node.get("package") == APP for label in ui.labels(node)}
         return bool(labels.intersection(reopen)) and not labels.intersection(browser_error)
 
-    for attempt in range(1, 3):
-        ui.button(*reopen)
-        hosted_form()
+    for attempt, action in enumerate((reopen, reopen, choose), start=1):
+        ui.button(*action)
+        hosted_form(action == choose)
         print(f"HOSTED WORKOS BROWSER LOADED: attempt {attempt}", flush=True)
         if use_system_browser:
             ui.shell("input", "keyevent", "KEYCODE_BACK")
@@ -3160,6 +3167,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     raise RuntimeError(f"{key} did not verify same-name device revocation")
                 if "PASS: Device activity time, current row protection and confirmation dismissal" not in output:
                     raise RuntimeError(f"{key} did not verify device activity and revocation dialog cleanup")
+                if "PASS: WorkOS chooser reused pending flow and discarded stale requests" not in output:
+                    raise RuntimeError(f"{key} did not verify WorkOS browser selection")
                 if "PASS: WorkOS accessibility focus on cancel, sign-in and sync" not in output:
                     raise RuntimeError(f"{key} did not verify WorkOS accessibility focus")
                 if "PASS: WorkOS start rate limit, service errors, timeout and rejected request before retry" not in output:

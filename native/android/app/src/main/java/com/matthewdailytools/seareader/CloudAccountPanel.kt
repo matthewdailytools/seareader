@@ -87,7 +87,8 @@ internal class CloudAccountPanel(
     private var recoverySession: Recovery? = null
     private var flow: CloudWorkOsFlow? = null
     private var launchOnResume = false
-    private var pendingReopen: CloudWorkOsFlow? = null
+    private class BrowserRequest(val authorization: CloudWorkOsFlow, val choose: Boolean)
+    private var pendingReopen: BrowserRequest? = null
     private var task: Future<*>? = null
     private var lastSync: CloudSyncResult? = null
     private var reviews = CloudReviews()
@@ -146,7 +147,7 @@ internal class CloudAccountPanel(
         if (checkWorkOsExpiry()) return
         if (launchOnResume) {
             launchOnResume = false
-            flow?.let(::openWorkOsBrowser)
+            flow?.let { openWorkOsBrowser(it) }
             return
         }
         if (flow != null && waitingForBrowser) {
@@ -237,13 +238,13 @@ internal class CloudAccountPanel(
         return false
     }
 
-    private fun openWorkOsBrowser(current: CloudWorkOsFlow) {
+    private fun openWorkOsBrowser(current: CloudWorkOsFlow, choose: Boolean = false) {
         if (current !== flow || dialog?.isShowing != true || activity.isFinishing) return
         // The enabled Reopen button can be tapped while the foreground poll is
         // redeeming the flow. Never interrupt a possibly successful redemption.
         if (busy) {
-            if (foreground) {
-                pendingReopen = current
+            if (foreground && pendingReopen == null) {
+                pendingReopen = BrowserRequest(current, choose)
                 setStatus(R.string.cloud_opening_browser)
             }
             return
@@ -254,8 +255,9 @@ internal class CloudAccountPanel(
         status = R.string.cloud_complete_in_browser
         render()
         try {
-            launchBrowser(Intent(Intent.ACTION_VIEW, Uri.parse(current.browserUrl))
-                .addCategory(Intent.CATEGORY_BROWSABLE))
+            val view = Intent(Intent.ACTION_VIEW, Uri.parse(current.browserUrl))
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+            launchBrowser(if (choose) Intent.createChooser(view, activity.getString(R.string.cloud_choose_browser)) else view)
             return
         } catch (_: android.content.ActivityNotFoundException) {
             // The reader can choose a browser and try this same authorization again.
@@ -283,10 +285,10 @@ internal class CloudAccountPanel(
         if (busy || !foreground || waitingForBrowser) return
         fun stillPending(message: Int, delay: Long) {
             if (checkWorkOsExpiry()) return
-            val reopen = pendingReopen === current
+            val reopen = pendingReopen
             pendingReopen = null
-            if (reopen && foreground) {
-                openWorkOsBrowser(current)
+            if (reopen != null && reopen.authorization === current && foreground) {
+                openWorkOsBrowser(current, reopen.choose)
             } else {
                 setStatus(message)
                 schedulePoll(delay)
@@ -953,8 +955,12 @@ internal class CloudAccountPanel(
         val authorization = flow
         val recovering = recoverySession
         if (authorization != null) {
-            content.addView(button(R.string.cloud_reopen_browser, !launchOnResume && pendingReopen == null) {
+            val canOpen = !launchOnResume && pendingReopen == null
+            content.addView(button(R.string.cloud_reopen_browser, canOpen) {
                 openWorkOsBrowser(authorization)
+            })
+            content.addView(button(R.string.cloud_choose_browser, canOpen) {
+                openWorkOsBrowser(authorization, choose = true)
             })
             content.addView(button(R.string.cloud_cancel_sign_in, true) { stopWorkOs(0) })
         } else if (recovering != null) {

@@ -3387,11 +3387,21 @@ class LibraryTestRunner : Instrumentation() {
             Library(targetContext).use { library ->
                 verifyRejectedSessionCleanup(activity, library, 401)
                 verifyRejectedSessionCleanup(activity, library, 409)
+                val choices = java.util.concurrent.CopyOnWriteArrayList<String>()
+                val choose = activity.getString(R.string.cloud_choose_browser)
                 val rejectBrowser = java.util.concurrent.atomic.AtomicBoolean(true)
                 val panel = CloudAccountPanel(activity, library, api, launchBrowser = { intent ->
                     if (rejectBrowser.getAndSet(false)) throw android.content.ActivityNotFoundException()
-                    opened.add(checkNotNull(intent.dataString))
-                    activity.startActivity(intent)
+                    if (intent.action == Intent.ACTION_CHOOSER) {
+                        @Suppress("DEPRECATION")
+                        val view = checkNotNull(intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))
+                        check(view.action == Intent.ACTION_VIEW && view.hasCategory(Intent.CATEGORY_BROWSABLE))
+                        check(intent.data == null && view.clipData == null && view.extras == null)
+                        choices.add(checkNotNull(view.dataString))
+                    } else {
+                        opened.add(checkNotNull(intent.dataString))
+                        activity.startActivity(intent)
+                    }
                 }) {}
                 try {
                     val devices = activity.getString(R.string.cloud_devices)
@@ -3519,6 +3529,9 @@ class LibraryTestRunner : Instrumentation() {
                         clickAccessibilityNode(reopen)
                         waitForIdleSync()
                         check(browser.hits == 2 && authorizationStarts.get() == 1)
+                        clickAccessibilityNode(choose)
+                        waitForIdleSync()
+                        check(choices.toList() == listOf(opened.first()) && authorizationStarts.get() == 1)
                         focusAction(cancel)
                         clickAccessibilityNode(cancel)
                         waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled && it.isAccessibilityFocused }
@@ -3527,20 +3540,23 @@ class LibraryTestRunner : Instrumentation() {
                         waitForIdleSync()
                         check(browser.hits == 3 && authorizationStarts.get() == 2)
                         fun reopenDuringPoll(success: Boolean = false, cancelBeforeReply: Boolean = false,
-                                             expireBeforeReply: Boolean = false) {
+                                             expireBeforeReply: Boolean = false, chooser: Boolean = false) {
                             val gate = Poll(success)
                             poll.set(gate)
                             runOnMainSync { panel.pause(); panel.resume() }
                             try {
                                 check(gate.started.await(10, TimeUnit.SECONDS))
                                 val before = opened.size
-                                focusAction(reopen)
-                                clickAccessibilityNode(reopen)
+                                val previousChoices = choices.size
+                                val action = if (chooser) choose else reopen
+                                focusAction(action)
+                                clickAccessibilityNode(action)
                                 waitForAccessibilityNode(activity.getString(R.string.cloud_opening_browser)) { it.isVisibleToUser }
                                 waitForAccessibilityNode(reopen) { it.isVisibleToUser && !it.isEnabled }
+                                waitForAccessibilityNode(choose) { it.isVisibleToUser && !it.isEnabled }
                                 waitForAccessibilityNode(cancel) { it.isVisibleToUser && it.isEnabled && it.isAccessibilityFocused }
                                 waitForIdleSync()
-                                check(opened.size == before) { "Reopened before knowing whether authorization succeeded" }
+                                check(opened.size == before && choices.size == previousChoices) { "Reopened before knowing whether authorization succeeded" }
                                 if (expireBeforeReply) {
                                     timeShift.addAndGet(600_000)
                                     if (success) {
@@ -3564,7 +3580,11 @@ class LibraryTestRunner : Instrumentation() {
                         check(opened.size == 4 && opened[2] == opened[3] && browser.hits == 4 && authorizationStarts.get() == 2) {
                             "One click during pending redemption must reopen the same flow exactly once"
                         }
-                        reopenDuringPoll(cancelBeforeReply = true)
+                        reopenDuringPoll(chooser = true)
+                        val choiceDeadline = SystemClock.uptimeMillis() + 10_000
+                        while (choices.size < 2 && SystemClock.uptimeMillis() < choiceDeadline) SystemClock.sleep(50)
+                        check(choices.toList() == listOf(opened.first(), opened[3]) && authorizationStarts.get() == 2)
+                        reopenDuringPoll(cancelBeforeReply = true, chooser = true)
                         waitForAccessibilityNode(signIn) { it.isVisibleToUser && it.isEnabled }
                         fun checkExpired(expectedOpens: Int) {
                             waitForAccessibilityNode(activity.getString(R.string.cloud_flow_expired)) { it.isVisibleToUser }
@@ -3610,19 +3630,20 @@ class LibraryTestRunner : Instrumentation() {
                         runOnMainSync(panel::resume)
                         waitForAccessibilityNode(reopen) { it.isVisibleToUser && it.isEnabled }
                         check(opened.size == 5 && browser.hits == 5)
-                        reopenDuringPoll(expireBeforeReply = true)
+                        reopenDuringPoll(expireBeforeReply = true, chooser = true)
                         checkExpired(5)
                         clickAccessibilityNode(signIn)
                         waitForAccessibilityNode(reopen) { it.isVisibleToUser }
                         waitForIdleSync()
                         check(opened.size == 6 && opened[5] != opened[4] && opened[4] != opened[3] && authorizationStarts.get() == 8)
-                        reopenDuringPoll(success = true, expireBeforeReply = true)
+                        reopenDuringPoll(success = true, expireBeforeReply = true, chooser = true)
                         waitForAccessibilityNode(activity.getString(R.string.cloud_sync_now)) {
                             it.isVisibleToUser && it.isEnabled && it.isAccessibilityFocused
                         }
                         waitForAccessibilityNode(devices) { it.isVisibleToUser && it.isEnabled }
                         waitForIdleSync()
                         check(store.load()?.token == session.token && opened.size == 6 && browser.hits == 6)
+                        check(choices.size == 2) { "Stale browser chooser after cancel, expiry or success" }
                     } finally {
                         info.flags = oldFlags
                         uiAutomation.serviceInfo = info
@@ -3640,6 +3661,7 @@ class LibraryTestRunner : Instrumentation() {
         return "ANDROID CLOUD DEVICE REVOCATION PASS cancel preserved peer; confirmed DELETE removed peer; " +
             "401 cleared local session; browser reopened the same flow and cancel allowed a new flow\n" +
             "PASS: Android locked credentials after 401 and 409, local retry and replacement session protection\n" +
+            "PASS: WorkOS chooser reused pending flow and discarded stale requests\n" +
             "PASS: Android WorkOS single reopen during pending redemption, no reopen after cancellation or success\n" +
             "PASS: WorkOS start rate limit, service errors, timeout and rejected request before retry\n" +
             "PASS: WorkOS expiry while idle, on resume, at reopen and after pending reply, successful redemption retained\n" +

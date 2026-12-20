@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Android WorkOS 选择其他浏览器
+
+在 `b0d5e117` 基础上为等待授权的账户面板增加中文、英文和日文的系统浏览器选择入口。沿用现有授权链接，默认打开和重开不变。确认登录期间只排队一次，取消、过期、进入后台或成功登录后不再补开。未向剪贴板写入链接。
+
+- `python3 -Bu native/android/check.py --package-release` 构建通过，Release lint、分享入口、APK 和 AAB 内各四个原生库的 16 KB ELF 对齐与 SHA256SUMS 通过。候选目录 `release/android/8ef282b26c09-99bbad19f541`，回退目录 `3471dfeeca86-0d6be366b27c`。此版 AAB 尚未实装。
+- `python3 -Bu native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only --apk release/android/8ef282b26c09-99bbad19f541/SeaReader-Android-unsigned.apk` 在 Android 15 Pixel 6、Android 14 Pixel Tablet 上通过，仪器码均为 −1。模拟网络，拦截选择器核对目标 Intent、同一授权链接、等待期间禁用两个打开操作及取消、过期和成功后不再弹出，兼测设备撤销、无障碍焦点和离线退出。
+- 同一 APK 用 `--cloud-browser-only` 分别运行 `phone`、`tablet35` 和 `api26`。三台均在停用浏览器后保留授权，恢复后两次默认重开和一次新入口打开各核对正确租户及真实表单，返回并取消后入口无残留。首轮并行模拟器的系统界面在打开设置前无响应，单独重跑通过。脚本单元测试 24 项通过。未输入密码，未在多浏览器真机验证切换。
+
 ## 2026-12-20 Android 三种设备的托管登录页地址栏复验
 
 以 `8b1782ee` 为基线，运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --apk release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.apk` 并将设备分别换为 `tablet35` 和 `api26`。Android 15 Pixel 6、Pixel Tablet 的 Chrome 与 Android 8.0 Pixel 2 的 WebView Browser Tester 均退出 0。APK SHA-256 为 `3471dfeeca862f416010768ff6e06e319f0eced69da8f07c2d559442149e9e81`，临时签名后 16 KB ZIP 对齐验证通过。
@@ -2495,14 +2503,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-19 Android 归档已包含 `19584528` 的云账户错误提示修订，回退包为 `b16ae4668d6b-348f08c3b37d`。APK 哈希与 Pixel 6 账户测试一致，AAB 已通过 16 KB 分包升级。上版原书页标修订的升级结果保留在对应日期的 SYS-02 记录中。
 
-2026-12-20 两端归档已包含设备列表一致性检查，以及同名设备减少后仍显示登录时间和编号的修复（`ab50f035`）。Apple 归档还包含查找跳转后的键盘前进与后退修复。Android 归档包含 Alt 松键顺序修复（`afd39860`）和查找框中断按键修复（`e4f573b2`），回退包为 `f759b7d8351b-9bcfac7ffd0c`。旧版升级及跨端接力记录仅对应各自的测试版本。
+2026-12-20 两端归档已包含设备列表一致性检查，以及同名设备减少后仍显示登录时间和编号的修复（`ab50f035`）。Apple 归档还包含查找跳转后的键盘前进与后退修复。Android 归档包含 Alt 松键顺序修复（`afd39860`）和查找框中断按键修复（`e4f573b2`），并新增授权期间的系统浏览器选择入口，回退包为 `3471dfeeca86-0d6be366b27c`。旧版升级及跨端接力记录仅对应各自的测试版本。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `1b27cc66921f584f9eb6f1ebf0169971602b174cd30e393aa938c7a5be465309` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `c9b63b212068c2f4a15ed68d4bc5d56ef4142273a73ba78098a6076624b3d1e7` |
-| Android 直接安装候选 | `release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.apk` | `3471dfeeca862f416010768ff6e06e319f0eced69da8f07c2d559442149e9e81` |
-| Android 分发候选 | `release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.aab` | `0d6be366b27cb36fb08a37dafa0ead9b3b06b40226c4120c3b39479c31ce0729` |
+| Android 直接安装候选 | `release/android/8ef282b26c09-99bbad19f541/SeaReader-Android-unsigned.apk` | `8ef282b26c09254b09792c249429a660e5d914bd190b641c2dfbd2b184d62178` |
+| Android 分发候选 | `release/android/8ef282b26c09-99bbad19f541/SeaReader-Android-unsigned.aab` | `99bbad19f541c7649de08e4cf5df2ce7a962cef9d237d76051158a984c02c81c` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
