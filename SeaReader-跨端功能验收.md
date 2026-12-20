@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Apple 会话编号候选包复核
+
+从 `b2be6061` 重新构建。iOS 未签名 IPA 和 ZIP 内 20 个文件逐项一致，主程序与分享扩展均为 arm64，App Group、10 种文档类型和三语检查通过。已更新下方 SHA-256。macOS 本地临时签名包 `release/macos/SeaReader-macOS.dmg` 的 SHA-256 为 `0bb648ac23112558e5c5402519cc236d6d2da40aa73f5d70cfc0e5e8c0b1d1ef`，只读挂载后与发布目录应用逐文件一致，映像及深度严格签名校验通过。
+
+核对 macOS 两种架构的中文格式串。iOS 初次直接搜索完整格式串失败，用 otool 核实 arm64 指令组传给 SwiftUI appendLiteral 的 15 个字节为“会话编号：”。两端英、日译文各包含一个 %@，模拟遗漏和重复均被拒绝。本次未做签名真机安装、Developer ID 公证或商店发布。
+
 ## 2026-12-20 macOS 管理同名移动设备
 
 在 Mac 账户与同步窗口增加“已登录设备”面板，显示当前设备、登录及活动时间和会话编号。会话编号改由 Apple 两端共用实现。确认时检查账号、设备完整记录和本机标志。刷新返回重复 ID 时清空旧列表并提示重新刷新，退出后清空所有设备记录。英文和日文资源通过 plutil 检查。
@@ -2347,8 +2353,8 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `900f6ea786fd51ea80d2e8b46ab28d029addddfa925b2d3dba8d0a318725c3e1` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `ad2e37003656e1e5a2fa1065e8ae6a222f7370e73a4f2cb29136302b03f31581` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `1abc8452eaca754c24ab5ad3078e3b8a80b9787aa77966001ade50224ddc8376` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `b475cf1b5c6a2ab03c0beb7c5eef9ed04a21547821c3f7cc60e32eef8098992d` |
 | Android 直接安装候选 | `release/android/5bc83852180b-a8dceb0593fd/SeaReader-Android-unsigned.apk` | `5bc83852180bddbddb0227581fa46285c00f5cec6c39788a58281219082bc8d8` |
 | Android 分发候选 | `release/android/5bc83852180b-a8dceb0593fd/SeaReader-Android-unsigned.aab` | `a8dceb0593fd1d1a650a165e2ff556963d873c856db08024399733d6f900d80a` |
 
