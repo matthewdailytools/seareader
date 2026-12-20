@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 Android 浏览器选择版 AAB 六语覆盖升级
+
+12 月 20 日启动，21 日完成。使用临时 SDK、bundletool 1.17.2 和同一临时签名证书，从上一版 APK 升级至 `82668bcc` 对应的新 AAB 分包。首次提取设备规格时临时启动器缺少 Kotlin 运行库，补入 kotlin-stdlib 2.1.20 后完整重跑退出 0。复跑命令为 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/8ef282b26c09-99bbad19f541/SeaReader-Android-unsigned.aab --upgrade-from release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages --bundletool <临时启动器> --cold-failure-evidence-dir <临时证据目录>`。
+
+Android 15 ARM64 Pixel 6 模拟器页大小为 16384 字节。增量安装不可用，流式安装通过。三个分包签名、16 KB ZIP 对齐和实装 SHA-256 均通过。临时签名后的基础包、ARM64 和 xxhdpi 摘要依次为 `485eea681599f56a3c488402226c642e5dff98ca24ce9c0a75be61e9f6f9f7b4`、`4a0b0c1dfc50e25ed0172bbabdc5ce9b91c851098d6a720ffed36c4fc2c89590`、`4fc005114ea0395cd1bf9ed6e76576814ecb6e018c1c880394fde543db78b634`。
+
+旧版准备、新版末页及末句恢复、首页书签跳转、首页笔记跳转均为 12/12。各组文件名一一匹配。升级前后末页相同，按 TXT／EPUB 顺序为简中 15／12、英文 18／14、韩文 15／12、繁中 Big5 15／12、日文竖排 15／14、阿拉伯文 18／14。隔离账户会话及标注写入与恢复四次仪器码均为 −1。界面树偶发为空后重读成功。未使用真实账号、商店签名或实体设备。
+
 ## 2026-12-20 Android 分包一一对应检查
 
 `install_split_apks` 在调用 adb 之前核对输入分包内容互不重复，避免同内容的不同文件在摘要映射中被合并。设备上的文件名和返回顺序可以变化，实装文件数量和内容仍须与输入逐一对应。
