@@ -3780,6 +3780,19 @@ final class MultilingualReadingTests: XCTestCase {
             tap(marks)
         }
 
+        func revealAnnotation(_ target: XCUIElement, backwards: Bool = false,
+                              file: StaticString = #filePath, line: UInt = #line) {
+            if target.waitForExistence(timeout: 1), target.isHittable { return }
+            let list = app.collectionViews.firstMatch
+            XCTAssertTrue(list.waitForExistence(timeout: 5), app.debugDescription, file: file, line: line)
+            for _ in 0..<8 {
+                if target.exists && target.isHittable { return }
+                let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: backwards ? 0.3 : 0.75))
+                start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: backwards ? 160 : -160)))
+            }
+            XCTAssertTrue(target.exists && target.isHittable, app.debugDescription, file: file, line: line)
+        }
+
         func checkSystemSplit(marker: String, filename: String, chapter: String) {
             let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
@@ -3917,21 +3930,30 @@ final class MultilingualReadingTests: XCTestCase {
                     waitForMarker(sample.last)
                     if updatePhase == "AFTER" {
                         openSavedMarks()
-                        tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
-                                                            "bookmark-row-", "第 1 页")).firstMatch)
+                        let bookmark = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+                                                            "bookmark-row-", "第 1 页")).firstMatch
+                        revealAnnotation(bookmark)
+                        tap(bookmark)
                         waitForMarker(sample.first)
                         try jump(to: XCTUnwrap(totalPages(ending)))
                         waitForMarker(sample.last)
                         _ = waitForStatus { $0 == ending }
                         openSavedMarks()
                         let search = app.textFields["搜索摘录或笔记"].firstMatch
+                        revealAnnotation(search)
                         tap(search)
-                        search.typeText("AbsentMemo")
+                        search.typeText("AbsentMemo\n")
+                        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+                        revealAnnotation(app.staticTexts["没有匹配的标注"].firstMatch)
                         XCTAssertTrue(app.staticTexts["没有匹配的标注"].firstMatch.waitForExistence(timeout: 8))
-                        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "AbsentMemo".count) + memo)
+                        revealAnnotation(search, backwards: true)
+                        tap(search)
+                        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "AbsentMemo".count) + memo + "\n")
+                        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
                         let result = app.buttons.matching(NSPredicate(
                             format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "bookmark-row-", memo
                         )).firstMatch
+                        revealAnnotation(result)
                         tap(result)
                         XCTAssertTrue(search.waitForNonExistence(timeout: 8))
                         waitForMarker(sample.first)
@@ -3940,6 +3962,7 @@ final class MultilingualReadingTests: XCTestCase {
                         _ = waitForStatus { $0 == ending }
                         print("APPLE_UPGRADE_NOTE_PASS \(filename)")
                         openSavedMarks()
+                        revealAnnotation(search)
                         tap(search)
                         let selectionMemo = "SelectionMemo" + sample.name.filter { $0.isLetter }
                         XCTAssertNotEqual(search.value as? String, memo)
@@ -3951,9 +3974,7 @@ final class MultilingualReadingTests: XCTestCase {
                             format: "label CONTAINS %@ AND label CONTAINS %@ AND value == %@",
                             format == "txt" ? sample.second : sample.headings[1], selectionMemo, "无高亮"
                         )).firstMatch
-                        let results = app.collectionViews.containing(.textField, identifier: "搜索摘录或笔记").firstMatch
-                        for _ in 0..<3 where !selection.isHittable && results.exists { results.swipeUp(velocity: .slow) }
-                        XCTAssertTrue(selection.waitForExistence(timeout: 8), app.buttons.debugDescription)
+                        revealAnnotation(selection)
                         tap(selection)
                         XCTAssertTrue(search.waitForNonExistence(timeout: 8))
                         waitForMarker(sample.second)
