@@ -4,6 +4,13 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 Android 逐设备回收临时数据盘及六语组合复验
+
+上次组合运行手机结束后仍保留其临时设备，平板启动时可用 7058 MiB，低于模拟器要求的 7373 MiB。现在每台模拟器在独立临时目录中运行，等进程退出再释放其 AVD、数据盘与模拟器主目录。共用签名包、测试样书和日志仍在整组临时目录中。未改写系统镜像或对带有初始数据的 Android 14 平板强制格式化。
+
+- `scripts/with-scratch.sh python3 -B -m unittest discover -s native/tests -p 'test_android*.py'` 31 项通过。新增测试模拟手机成功和平板启动异常，分别检查设备目录已清除、安装包和日志保留、父环境未改写。
+- `python3 -Bu native/tests/verify_android_multilingual.py --device both --page-roundtrip-only --apk release/android/cc718948f47d-4a8b15715521/SeaReader-Android-unsigned.apk` 本次同一命令退出 0。Android 15 Pixel 6 和 Android 14 Pixel Tablet 各 12 本，合计 262 页、476 次按钮翻页。现场检查平板启动时已无手机目录，117 MiB 共用 APK 仍在，可用空间约 8.2 GiB。结束后临时目录与模拟器均已退出清理。此调整减少前一设备遗留的占用，不降低平板本身的空间要求。
+
 ## 2026-12-21 VIS-02 手机页脚版 Android AAB 运行验收
 
 使用 `0cb9d62e` 对应的 AAB，SHA-256 `4a8b157155216998b11f9d7a67b3b906b0fed813a46f26e60963f14ef84ce35b`。在共享临时目录配置 Android 15 ARM64 Google APIs 16 KB r05 镜像和 bundletool 1.17.2，运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/cc718948f47d-4a8b15715521/SeaReader-Android-unsigned.aab --appearance-only --bundletool <临时启动器>`，退出 0。实测页大小 16384 字节。设备端三个分包与本次临时签名后的输入逐一匹配，签名和 16 KB ZIP 对齐通过。

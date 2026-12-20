@@ -8,6 +8,37 @@ from unittest.mock import patch
 import verify_android_multilingual as qa
 
 
+class ProfileCleanupTests(unittest.TestCase):
+    def test_release_device_before_next_boot_even_on_failure(self):
+        with tempfile.TemporaryDirectory() as root:
+            work = Path(root)
+            shared = work / "candidate.apk"
+            shared.write_bytes(b"shared")
+            env = {"ANDROID_AVD_HOME": root, "ANDROID_EMULATOR_HOME": root}
+            homes = []
+
+            def simulate(work, sdk, key, isolated, candidate):
+                self.assertFalse(any(path.exists() for path in homes))
+                home = Path(isolated["ANDROID_EMULATOR_HOME"])
+                self.assertEqual(home.parent, work)
+                avds = Path(isolated["ANDROID_AVD_HOME"])
+                self.assertEqual(avds.parent, home)
+                homes.append(home)
+                (avds / "userdata-qemu.img").write_bytes(b"temporary")
+                (work / f"{key}.log").write_text("evidence")
+                self.assertEqual(candidate.read_bytes(), b"shared")
+                if key == "tablet":
+                    raise RuntimeError("boot failed")
+
+            with patch.object(qa, "run_profile", side_effect=simulate):
+                qa.verify_profile(work, None, "phone", env, shared)
+                with self.assertRaisesRegex(RuntimeError, "boot failed"):
+                    qa.verify_profile(work, None, "tablet", env, shared)
+            self.assertEqual(env["ANDROID_AVD_HOME"], root)
+            self.assertFalse(any(path.exists() for path in homes))
+            self.assertEqual(set(work.iterdir()), {shared, work / "phone.log", work / "tablet.log"})
+
+
 class PhoneFolioTests(unittest.TestCase):
     def test_touch_targets_and_center_space(self):
         left, right = (0, 0, 112, 104), (608, 0, 720, 104)

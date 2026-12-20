@@ -3042,7 +3042,17 @@ def wait_for_test_launcher(ui, *, wait_for_fonts=False):
     raise RuntimeError(f"Android launcher did not settle before instrumentation: {focused_window()}")
 
 
-def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *,
+def verify_profile(work, sdk, key, env, *args, **kwargs):
+    # The next device needs free space at boot. Keep shared packages and evidence
+    # in work, but release this AVD only after the emulator has been reaped.
+    with tempfile.TemporaryDirectory(prefix=f"{key}-", dir=work) as home:
+        avds = Path(home) / "avd"
+        avds.mkdir()
+        profile_env = dict(env, ANDROID_AVD_HOME=str(avds), ANDROID_EMULATOR_HOME=home)
+        return run_profile(work, sdk, key, profile_env, *args, **kwargs)
+
+
+def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *,
                    pdf_outline_position_only=False, large_text=False, appearance_only=False,
                    system_theme_only=False, theme_accessibility_only=False, talkback_split_focus_only=False,
                    direction_only=False, horizontal_selection=False, page_roundtrip=False,
