@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 Android 原型补齐浏览器选择与返回
+
+在四端交互原型的 Android 设置中进入「阅读云同步」，发起登录后选择「返回 SeaReader」，再选「选择其他浏览器」。默认和备用选项使用同一示例账户。按 Esc 或点「取消」回到等待授权，焦点恢复到选择入口。账户页取消登录后回到登录按钮。选择备用浏览器后返回，再用普通重开不会残留备用浏览器标识。模拟授权完成后焦点落到同步按钮，退出回到登录入口。
+
+本地 Chrome 自动化跑通标准字号的 Android 360、900 像素和 iOS 390 像素视口。再用辅助字号测试 Android 360、iOS 390 像素手机夜间外观和两个平台 900 像素平板浅色外观。检查键盘选择、取消、焦点、选择器宽度及 iOS 不显示此入口。无页面异常或 HTTP 请求。此项只验证 HTML 原型，原生系统交接见 12 月 20 日记录。
+
 ## 2026-12-21 Android 浏览器选择版 AAB 六语覆盖升级
 
 12 月 20 日启动，21 日完成。使用临时 SDK、bundletool 1.17.2 和同一临时签名证书，从上一版 APK 升级至 `82668bcc` 对应的新 AAB 分包。首次提取设备规格时临时启动器缺少 Kotlin 运行库，补入 kotlin-stdlib 2.1.20 后完整重跑退出 0。复跑命令为 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/8ef282b26c09-99bbad19f541/SeaReader-Android-unsigned.aab --upgrade-from release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages --bundletool <临时启动器> --cold-failure-evidence-dir <临时证据目录>`。

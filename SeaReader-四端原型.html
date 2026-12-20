@@ -250,6 +250,12 @@ document.addEventListener('keydown', event => {
 .home-dialog input { width:100%; min-height:var(--tap,44px); box-sizing:border-box; margin-block:12px; }
 .home-dialog .demo-actions { justify-content:flex-end; }
 .home-dialog .demo-actions h3 { margin-right:auto; }
+.mobile-demo.android .browser-options { display:grid; gap:8px; margin:16px 0; }
+.mobile-demo.android .browser-options button {
+  display:flex; align-items:center; gap:12px; padding:12px 16px; text-align:left;
+  background:var(--selected); color:var(--ink); border:0; border-radius:16px;
+}
+.browser-options svg { flex:none; }
 .home-dialog [data-action="pick-theme"] { width:100%; text-align:left; margin-top:8px; border:0; }
 .mobile-demo .library-section { margin:22px 0 0; }
 .mobile-demo .library-section + .library-section { padding-top:18px; }
@@ -654,13 +660,30 @@ document.addEventListener('keydown', event => {
       '<div data-results aria-live="polite">'+cards(shelfBooks())+'</div>';
   }
   const syncScope = '<p>同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可逐本上传或下载。</p>';
-  function showCloudBrowser() {
+  function showCloudBrowser(choose=false) {
     const dialog=area.querySelector('[data-cloud-browser]');
     if (!dialog || dialog.open || cloudDemo[platform]?.phase!=='pending') return;
+    const trigger=choose?'cloud-choose':'cloud-reopen';
+    if (choose) {
+      const option=(value,label,path)=>button('cloud-browser-option',
+        '<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7">'+
+        '<circle cx="12" cy="12" r="10"/><path d="'+path+'"/></svg>'+label,'data-value="'+value+'"');
+      dialog.innerHTML='<h3 id="cloud-browser-title">选择浏览器</h3>'+
+        '<p>在所选浏览器中继续本次登录。这里仅演示系统选择器。</p><div class="browser-options">'+
+        option('default','默认浏览器','M2 12h20M12 2C6 8 6 16 12 22C18 16 18 8 12 2Z')+
+        option('alternate','备用浏览器','M16 8l-2 6-6 2 2-6Z')+'</div>'+
+        '<div class="demo-actions">'+button('cloud-return','取消')+'</div>';
+    } else renderCloudBrowser(dialog);
     dialog.addEventListener('close',()=>{
-      if (dialog.isConnected) area.querySelector('[data-action="cloud-reopen"]')?.focus();
+      if (dialog.isConnected) area.querySelector('[data-action="'+trigger+'"]')?.focus();
     },{once:true});
     dialog.showModal();
+  }
+  function renderCloudBrowser(dialog, browser) {
+    const suffix=browser==='alternate'?' · 备用浏览器':browser==='default'?' · 默认浏览器':'';
+    dialog.innerHTML='<h3 id="cloud-browser-title">WorkOS 登录演示'+suffix+'</h3>'+
+      '<p>使用示例账户 reader@example.com 继续。返回 SeaReader 后，可重新打开此页面。</p>'+
+      '<div class="demo-actions">'+button('cloud-return','返回 SeaReader')+button('cloud-complete','模拟授权完成')+'</div>';
   }
   const cloudReading = {
     epub:{title:'潮汐手记 · EPUB', progress:'第 2 章，章内位置 46 · 37.5%',
@@ -709,10 +732,9 @@ document.addEventListener('keydown', event => {
   function cloudAccount() {
     const {phase,synced,browsed,uploaded,downloaded,confirmation} = cloudDemo[platform];
     if (phase==='pending') return '<section class="demo-card"><p role="status">等待在浏览器中完成 WorkOS 登录</p>'+
-      '<div class="demo-actions">'+button('cloud-reopen','重新打开登录网页')+button('cloud-reset','取消登录')+'</div></section>'+
-      '<dialog class="home-dialog" data-cloud-browser aria-labelledby="cloud-browser-title">'+
-      '<h3 id="cloud-browser-title">WorkOS 登录演示</h3><p>使用示例账户 reader@example.com 继续。返回 SeaReader 后，可重新打开此页面。</p>'+
-      '<div class="demo-actions">'+button('cloud-return','返回 SeaReader')+button('cloud-complete','模拟授权完成')+'</div></dialog>';
+      '<div class="demo-actions">'+button('cloud-reopen','重新打开登录网页')+
+      (platform==='android'?button('cloud-choose','选择其他浏览器'):'')+button('cloud-reset','取消登录')+'</div></section>'+
+      '<dialog class="home-dialog" data-cloud-browser aria-labelledby="cloud-browser-title"></dialog>';
     const signIn = platform==='ios' ? '使用 WorkOS 登录或注册' : '通过 WorkOS 登录或注册';
     if (phase==='recovering') return '<section class="demo-card"><h3>恢复登录</h3>'+
       '<p role="status">云服务暂时不可用。此设备仍保留登录信息。</p>'+
@@ -1139,6 +1161,13 @@ document.addEventListener('keydown', event => {
       }
       case 'cloud-marks': showCloudReading(value); return;
       case 'cloud-reopen': showCloudBrowser(); return;
+      case 'cloud-choose': showCloudBrowser(true); return;
+      case 'cloud-browser-option': {
+        const dialog=btn.closest('dialog');
+        renderCloudBrowser(dialog,value);
+        dialog.querySelector('[data-action="cloud-return"]').focus();
+        return;
+      }
       case 'cloud-return': btn.closest('dialog').close(); return;
       case 'cloud-offline':
         cloudDemo[platform].phase='recovering';
