@@ -504,6 +504,7 @@ def hosted_workos_form(nodes, browser):
     host = "perceptive-pine-45-staging.authkit.app"
     labels = set()
     field = {
+        "test.seareader.browser": "origin",
         "com.android.chrome": "url_bar",
         "org.chromium.webview_shell": "url_field",
     }.get(browser)
@@ -526,7 +527,32 @@ def hosted_workos_form(nodes, browser):
             and not labels.isdisjoint({"Sign up", "注册", "註冊"}))
 
 
-def verify_hosted_workos_browser(adb, *, use_system_browser=False):
+def build_test_browser(work, sdk):
+    source = ROOT / "native/tests/chooser"
+    tools = sdk / "build-tools/35.0.0"
+    platform = sdk / "platforms/android-35/android.jar"
+    out = work / "chooser"
+    out.mkdir()
+    apk = out / "browser.apk"
+    run(tools / "aapt", "package", "-M", source / "AndroidManifest.xml", "-S", source / "res",
+        "-I", platform, "-J", out, "-F", apk)
+    run("javac", "--release", "8", "-classpath", platform, "-d", out, source / "Browser.java", out / "R.java")
+    run(tools / "d8", "--lib", platform, "--min-api", "34", "--output", out, *out.rglob("*.class"))
+    with zipfile.ZipFile(apk, "a") as archive:
+        archive.write(out / "classes.dex", "classes.dex", compress_type=zipfile.ZIP_DEFLATED)
+    run(tools / "apksigner", "sign", "--ks", work / "qa.jks", "--ks-pass", "pass:android", apk)
+    return apk
+
+
+def alternate_browser_choice(nodes):
+    choices = {node.get("text", "").split("\n")[-1]: node for node in nodes
+               if node.get("package") == APP and "\n" in node.get("text", "")}
+    if "com.android.chrome" in choices:
+        return choices.get("test.seareader.browser")
+    return None
+
+
+def verify_hosted_workos_browser(adb, *, use_system_browser=False, alternate_browser_apk=None):
     ui = AndroidUI(adb)
     browser = "com.android.chrome"
     if use_system_browser:
@@ -541,7 +567,7 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
     sign_in = ("Sign in or register with WorkOS", "通过 WorkOS 登录或注册")
     browser_error = ("The browser could not be opened.", "无法打开浏览器。")
 
-    def hosted_form(choosing):
+    def hosted_form(choosing, browser):
         onboarding = {"Use without an account", "Continue without an account", "No thanks", "Not now", "Keep Google"}
 
         def browser_state(nodes):
@@ -605,10 +631,23 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
         return bool(labels.intersection(reopen)) and not labels.intersection(browser_error)
 
     for attempt, action in enumerate((reopen, reopen, choose), start=1):
+        alternate = action == choose and alternate_browser_apk is not None
+        if alternate:
+            run(*adb, "install", "-t", str(alternate_browser_apk), timeout=60)
+            ui.button(*choose)
+            ui.wait_for_match(alternate_browser_choice, include_labels=False)
+            ui.shell("input", "keyevent", "KEYCODE_BACK")
+            ui.wait_for_match(recovered, include_labels=False)
+            print("Dismissed dual browser chooser with sign-in pending", flush=True)
         ui.button(*action)
-        hosted_form(action == choose)
+        if alternate:
+            ui.tap(ui.wait_for_match(alternate_browser_choice, include_labels=False))
+            hosted_form(False, "test.seareader.browser")
+            print("Verified hosted form in QA Browser", flush=True)
+        else:
+            hosted_form(action == choose, browser)
         print(f"HOSTED WORKOS BROWSER LOADED: attempt {attempt}", flush=True)
-        if use_system_browser:
+        if use_system_browser or alternate:
             ui.shell("input", "keyevent", "KEYCODE_BACK")
         else:
             ui.launch()
@@ -2988,7 +3027,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    cold_failure_evidence=None, reader_evidence=None, pending_reader_back_only=False,
                    cloud_account_switch_only=False, bookmark_relay_port=None,
                    reading_goals_only=False, annual_goals_only=False,
-                   cloud_offline_sign_out_only=False, cloud_browser_only=False,
+                   cloud_offline_sign_out_only=False, cloud_browser_only=False, alternate_browser_apk=None,
                    catalog_refresh_position_only=False, catalog_offline_only=False,
                    catalog_return_focus_only=False, catalog_download_actions_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
@@ -3180,7 +3219,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 check_reader_anr(adb)
                 return
             if cloud_browser_only:
-                verify_hosted_workos_browser(adb, use_system_browser=key == "api26")
+                verify_hosted_workos_browser(adb, use_system_browser=key == "api26",
+                                             alternate_browser_apk=alternate_browser_apk)
                 return
             if fixed_svg_viewport_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "fixed-svg-viewport")
@@ -4035,7 +4075,11 @@ def main():
     parser.add_argument("--kindlegen-fixture-port", type=int, help="Host port serving the pinned sample-multimedia.mobi")
     modes.add_argument("--cloud-browser-only", action="store_true",
                        help="Exercise a real WorkOS browser launch failure, retry and cancellation")
+    parser.add_argument("--dual-browser", action="store_true",
+                        help="Build an isolated test-only WebView activity for the dual-browser chooser test")
     args = parser.parse_args()
+    if args.dual_browser and (not args.cloud_browser_only or args.device not in {"phone", "tablet35"}):
+        parser.error("--dual-browser requires --cloud-browser-only and --device phone or tablet35")
     if args.reader_interactions_only:
         args.pdf_find_step_only = True
         args.reader_find_continuity_only = True
@@ -4210,6 +4254,7 @@ def main():
             runner, = (output / "androidTest").rglob("*.apk")
         previous = args.upgrade_from.resolve(strict=True) if args.upgrade_from else None
         signed, archive = sign_apks(work, sdk, candidate, runner, bundle, args.bundletool, previous_apk=previous)
+        alternate_browser_apk = build_test_browser(work, sdk) if args.dual_browser else None
         # The signed copies live at the scratch root. Release Gradle intermediates
         # before the emulator checks available space for its userdata partition.
         if tasks:
@@ -4293,6 +4338,7 @@ def main():
                            reading_goals_only=args.reading_goals_only, annual_goals_only=args.annual_goals_only,
                            cloud_offline_sign_out_only=args.cloud_offline_sign_out_only,
                            cloud_browser_only=args.cloud_browser_only,
+                           alternate_browser_apk=alternate_browser_apk,
                            fixed_svg_viewport_only=args.fixed_svg_viewport_only,
                            fixed_svg_selection_note_only=args.fixed_svg_selection_note_only,
                            fixed_svg_vertical_decoration_only=args.fixed_svg_vertical_decoration_only,

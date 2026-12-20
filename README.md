@@ -128,6 +128,8 @@ Android 登录时，如果默认浏览器无法载入 WorkOS，可返回账户�
 
 在隔离模拟器上复查 WorkOS 托管登录页，运行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --cloud-browser-only` 或 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-browser-only`。两者均从原生账号页打开真实表单，核对邮箱登录按钮和注册链接，重开并取消，不提交账号。iPhone 和 iPad 会展开 Safari 地址栏并校验 SeaReader Staging 的完整 AuthKit 主机名。用 `--device both` 一起复查两种布局。Android 也要求浏览器地址栏显示对应主机名，并在同一份界面树中找到两项操作。用 `--device tablet35` 复查 Chrome 平板布局，用 `--device api26` 复查旧版 WebView Browser Tester 的完整 HTTPS 地址。浏览器未识别或地址栏不唯一时不通过。切换租户时需同时复核 iOS、Android 和 Windows 托管页测试中的主机名。Android 还会在临时模拟器内停用和恢复浏览器，确认返回应用后错误消失。用 `python3 -B native/tests/verify_apple_workos.py --default-staging --preflight` 可分别从有样书的 iPhone 和空书库的 iPad 检查登录入口及取消状态。这些检查不代表登录成功或同步完成。Apple 入口自动使用模拟器签名以访问钥匙串。Android 将最后一个参数改为 `--cloud-offline-sign-out-only` 可通过模拟响应复测授权查询期间的重开、取消、成功登录和离线退出。同一组测试也检查浏览器不可用时自动过期、返回前台和重开前的有效期，以及确认登录时跨过有效期的成功和等待两种结果。
 
+Android 15 双浏览器回归用 `python3 -Bu native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --dual-browser`，平板用 `--device tablet35`。保留 Chrome 默认设置，先验证不可用和两次重开，再在一次性模拟器内安装从 `native/tests/chooser` 构建的 testOnly WebView。选择时核对两个包名，按返回取消选择，再选 QA Browser，检查该进程界面中的已提交 HTTPS 来源、邮箱登录和注册入口。最后按返回并在应用中取消登录。测试浏览器只用于加载预发布表单，不输入凭据，随临时工程清除。
+
 用 `python3 -B native/tests/verify_apple_workos.py --session-recovery` 从 iPhone SE 和 iPad 原生账户页复测冷启动恢复失败。回环服务分别模拟持续不可用和重试后恢复。两端退出并重启，核对请求次数、登录入口和原书字节。Android 的 `--cloud-offline-sign-out-only` 还覆盖同步日志损坏、会话被拒绝、清除凭据失败和切换账户后保护新会话。这些故障测试无需提供线上账号。
 
 iOS 和 Android 的已登录设备列表始终显示上次活动、登录时间和会话编号。即使设备同名、登录时间相同，也可以对照目标设备上标为本机的编号，再在确认框中核对。撤销另一台同名设备后，刷新列表仍能看到原来的编号。每次重新登录都会得到新的编号。上述 iPad 和 Android 用例共用一对同名设备 ID，检查列表、无障碍信息和确认框里的编号，以及取消后服务端实际收到的撤销目标。Android 还会在重新打开列表时调换两行的位置。

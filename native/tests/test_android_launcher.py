@@ -106,6 +106,17 @@ class HostedWorkOSTests(unittest.TestCase):
     browser = "com.android.chrome"
     host = "perceptive-pine-45-staging.authkit.app"
 
+    def test_chooser_requires_both_browser_packages(self):
+        chrome = {"package": qa.APP, "text": "Chrome\ncom.android.chrome"}
+        shell = dict(chrome, text="QA Browser\ntest.seareader.browser")
+        self.assertIs(qa.alternate_browser_choice([chrome, shell]), shell)
+        for nodes in ([chrome], [shell], [chrome, dict(shell, package=self.browser)],
+                      [shell, dict(chrome, text="Chrome")], [chrome, dict(shell, text="QA Browser\nother")]):
+            self.assertIsNone(qa.alternate_browser_choice(nodes))
+
+    def test_old_chrome_form_cannot_confirm_alternate_launch(self):
+        self.assertFalse(qa.hosted_workos_form(self.form(self.host), "test.seareader.browser"))
+
     def form(self, url, proceed="Continue with email", signup="Sign up"):
         return [
             {"package": self.browser, "resource-id": self.browser + ":id/url_bar", "text": url},

@@ -2,6 +2,8 @@ package com.matthewdailytools.seareader
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -94,6 +96,7 @@ internal class CloudAccountPanel(
     private var reviews = CloudReviews()
     private var foreground = true
     private var busy = false
+    private var browserDialog: AlertDialog? = null
     private var waitingForBrowser = false
     private var generation = 0L
     private var status = R.string.cloud_loading
@@ -150,7 +153,7 @@ internal class CloudAccountPanel(
             flow?.let { openWorkOsBrowser(it) }
             return
         }
-        if (flow != null && waitingForBrowser) {
+        if (flow != null && waitingForBrowser && browserDialog == null) {
             waitingForBrowser = false
             schedulePoll(0)
         }
@@ -257,6 +260,7 @@ internal class CloudAccountPanel(
         try {
             val view = Intent(Intent.ACTION_VIEW, Uri.parse(current.browserUrl))
                 .addCategory(Intent.CATEGORY_BROWSABLE)
+            if (choose && showBrowserChoices(current, view)) return
             launchBrowser(if (choose) Intent.createChooser(view, activity.getString(R.string.cloud_choose_browser)) else view)
             return
         } catch (_: android.content.ActivityNotFoundException) {
@@ -265,6 +269,49 @@ internal class CloudAccountPanel(
         }
         waitingForBrowser = false
         setStatus(R.string.cloud_browser_unavailable)
+    }
+
+    // A generic HTTPS chooser can immediately open the default browser on Android 15.
+    // Discover generic handlers without passing the authorization URI to the query.
+    @Suppress("DEPRECATION")
+    private fun showBrowserChoices(current: CloudWorkOsFlow, view: Intent): Boolean {
+        val manager = activity.packageManager
+        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.invalid/"))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+        val flags = PackageManager.MATCH_ALL or PackageManager.MATCH_DEFAULT_ONLY or PackageManager.GET_RESOLVED_FILTER
+        val browsers = manager.queryIntentActivities(probe, flags).filter {
+            it.activityInfo.exported && it.activityInfo.packageName != activity.packageName &&
+                it.filter?.countDataAuthorities() == 0
+        }.distinctBy { it.activityInfo.packageName }
+        if (browsers.size < 2) return false
+        val labels = browsers.map {
+            val name = it.loadLabel(manager).toString().lineSequence().first().take(60)
+            "$name\n${it.activityInfo.packageName}"
+        }.toTypedArray()
+        browserDialog = AlertDialog.Builder(activity)
+            .setTitle(R.string.cloud_choose_browser)
+            .setItems(labels) { _, index ->
+                browserDialog = null
+                if (current !== flow || !foreground || checkWorkOsExpiry()) return@setItems
+                val target = browsers[index].activityInfo
+                try {
+                    launchBrowser(Intent(view).setComponent(ComponentName(target.packageName, target.name)))
+                    return@setItems
+                } catch (_: android.content.ActivityNotFoundException) {
+                } catch (_: SecurityException) {
+                }
+                waitingForBrowser = false
+                setStatus(R.string.cloud_browser_unavailable)
+            }
+            .setNegativeButton(android.R.string.cancel) { d, _ -> d.cancel() }
+            .setOnCancelListener {
+                browserDialog = null
+                if (current === flow && foreground && !checkWorkOsExpiry()) {
+                    waitingForBrowser = false
+                    schedulePoll(0)
+                }
+            }.show()
+        return true
     }
 
     private fun stopWorkOs(message: Int) {
@@ -835,6 +882,8 @@ internal class CloudAccountPanel(
     }
 
     private fun cancelTask() {
+        browserDialog.dismissAttached()
+        browserDialog = null
         generation++
         handler.removeCallbacks(poll)
         handler.removeCallbacks(expiry)
