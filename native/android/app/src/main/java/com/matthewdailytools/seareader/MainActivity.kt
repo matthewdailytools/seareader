@@ -4740,6 +4740,8 @@ class MainActivity : Activity() {
                     if (document === doc && readerBody === body && current?.id == book.id &&
                         books.firstOrNull { it.id == book.id }?.eligibleForResume == true) {
                         library.markFinished(book.id)
+                        // The leading source column alone would be centered on reopen.
+                        library.saveReaderViewport(book.id, ReaderOrigin(page, readerSourceOffset, verticalEnd = true))
                         reload()
                         // Rebuilding the WebView would recenter the leading column away from the end.
                         endView.onColumnEndChanged?.invoke()
@@ -4870,7 +4872,10 @@ class MainActivity : Activity() {
         }
         continuousTextAnchor = scrollTextOffset
         if (authoredScroll != null && columnRun != null) {
-            body.addView(authoredVerticalScroll(authoredScroll, columnRun, ::updateFolio), FrameLayout.LayoutParams(-1, -1))
+            val restoreEnd = columnRun.last == doc.pageCount - 1 && current?.eligibleForResume == false &&
+                pagedViewport?.verticalEnd == true && pagedViewport.page == page && pagedViewport.sourceOffset == readerSourceOffset
+            body.addView(authoredVerticalScroll(authoredScroll, columnRun, restoreEnd, ::updateFolio),
+                FrameLayout.LayoutParams(-1, -1))
         } else if (layout == ReaderLayout.CONTINUOUS) {
             val list = ScrollReaderList(this, scrollRun ?: (0 until doc.pageCount), bodyWidth, readerTextLayoutKey()).apply {
                 dividerHeight = dp(1)
@@ -6168,7 +6173,8 @@ class MainActivity : Activity() {
             postDelayed(captureOffset, 240)
         }
 
-        fun showReadingStart(offset: Int?, requestId: Long, isCurrent: () -> Boolean = { true }, onReady: () -> Unit = {}) {
+        fun showReadingStart(offset: Int?, requestId: Long, isCurrent: () -> Boolean = { true },
+                             restoreEnd: Boolean = false, onReady: () -> Unit = {}) {
             fun ready() {
                 if (isAttachedToWindow && isCurrent()) {
                     readyForPageTurn = true
@@ -6180,7 +6186,7 @@ class MainActivity : Activity() {
                 override fun onComplete(requestId: Long) {
                     if (!isAttachedToWindow || !isCurrent()) return
                     if (authoredScroll) {
-                        evaluateJavascript(verticalRestoreAuthoredAnchorScript(rightToLeft)) {
+                        evaluateJavascript(verticalRestoreAuthoredAnchorScript(rightToLeft, restoreEnd)) {
                             ready()
                         }
                     } else if (offset != null && offset > 0) {
@@ -6464,7 +6470,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun authoredVerticalScroll(book: Epub, pages: IntRange, onOffsetChanged: () -> Unit): View {
+    private fun authoredVerticalScroll(book: Epub, pages: IntRange, restoreEnd: Boolean, onOffsetChanged: () -> Unit): View {
         val source = checkNotNull(book.screenText)
         val start = checkNotNull(source.base(pages.first))
         val end = source.base(pages.last + 1) ?: source.length
@@ -6472,13 +6478,13 @@ class MainActivity : Activity() {
         val breaks = source.chapters.asSequence()
             .map(IntRange::first).filter { it > start && it < end }.map { it - start }.toSet()
         return verticalScreenLeaf(book, source, start, end, book.writing(page), chapterBreaks = breaks,
-            scrollAnchor = anchor, onOffsetChanged = onOffsetChanged)
+            scrollAnchor = anchor, restoreEnd = restoreEnd, onOffsetChanged = onOffsetChanged)
     }
 
     private fun verticalScreenLeaf(
         book: Epub, source: EpubScreenSource, start: Int, end: Int, writing: EpubWriting,
         chapterBreaks: Set<Int> = emptySet(), scrollAnchor: Int? = null, thumbnail: Boolean = false,
-        onOffsetChanged: () -> Unit = {}, rebind: VerticalDocumentUpdate? = null
+        restoreEnd: Boolean = false, onOffsetChanged: () -> Unit = {}, rebind: VerticalDocumentUpdate? = null
     ): View {
         val paged = scrollAnchor == null
         val localBook = current
@@ -6559,7 +6565,7 @@ class MainActivity : Activity() {
             val path = if (paged) "vertical-screen" else "vertical-scroll"
             if (rebind == null) {
                 loadVerticalPublication(this, book, "$path/$start", html, content, allowLinks = true) {
-                    showReadingStart(scrollAnchor, start.toLong()) {
+                    showReadingStart(scrollAnchor, start.toLong(), restoreEnd = restoreEnd) {
                         if (paged && content.text.any { !it.isWhitespace() && it != '\uFFFC' && it != '\u200B' }) {
                             inspectReadingAccessibility(book, start until end) {
                                 document === book && parent === (readerBody as? FrameLayout)?.getChildAt(0)

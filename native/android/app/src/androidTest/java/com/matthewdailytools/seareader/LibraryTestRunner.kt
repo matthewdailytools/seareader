@@ -393,6 +393,7 @@ class LibraryTestRunner : Instrumentation() {
                     "vertical-inline-note-cold" -> verifyVerticalInlineNote(cold = true)
                     "vertical-inline-note-accessibility" -> verifyVerticalInlineNote(cold = true, verifyAccessibility = true)
                     "vertical-finish" -> verifyVerticalFinish()
+                    "vertical-finish-cold" -> verifyVerticalFinishCold()
                     "vertical-authored-scroll-note" -> verifyVerticalInlineNote(cold = false, authoredScroll = true)
                     "vertical-authored-scroll-note-cold" -> verifyVerticalInlineNote(cold = true, authoredScroll = true)
                     "pdf-selection-note" -> verifyPdfSelectionNote(cold = false)
@@ -4994,7 +4995,7 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun withResumedTestBook(name: String, data: ByteArray, guide: String, layout: ReaderLayout? = null,
                                     highlightedText: String? = null, legacyPagination: Boolean = false,
-                                    restoreLegacyTextViewport: Boolean = false,
+                                    restoreLegacyTextViewport: Boolean = false, retainForColdCheck: Boolean = false,
                                     prepare: (Library, Book) -> Unit = { _, _ -> },
                                     verify: (Activity) -> Unit) {
         val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
@@ -5042,8 +5043,10 @@ class LibraryTestRunner : Instrumentation() {
             if (savedResume == null) edit.remove(resumeKey) else edit.putBoolean(resumeKey, savedResume)
             edit.commit()
             if (highlightedText != null) library.highlights(book.id).forEach { library.deleteHighlight(book.id, it) }
-            library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
-            library.file(book).delete()
+            if (!retainForColdCheck) {
+                library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
+                library.file(book).delete()
+            }
             library.close()
         }
     }
@@ -11574,6 +11577,70 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
+    private fun finishGeometry(view: android.webkit.WebView, rtl: Boolean): JSONArray = JSONArray(evaluateNoteJavascript(view, """
+        (() => {
+            const host = document.querySelector('.vertical-scroll');
+            const max = host.scrollWidth - host.clientWidth;
+            return [max, ${if (rtl) "host.scrollLeft" else "max - host.scrollLeft"},
+                getComputedStyle(document.querySelector('.vertical-book')).writingMode];
+        })()
+    """.trimIndent(), timeoutSeconds = 8))
+
+    private fun finishState(library: Library, book: Book) =
+        "${book.page}:${book.sourceOffset}:${book.finished}:${book.completedRereads}:" +
+            library.rereads(book.id).joinToString { "${it.id}:${it.started}:${it.finished}" }
+
+    private fun verifyVerticalFinishCold(): String = Library(targetContext).use { library ->
+        val saved = targetContext.getSharedPreferences("vertical_end_qa", Context.MODE_PRIVATE)
+        val results = mutableListOf<String>()
+        for (flow in listOf("manual", "scrolled-continuous", "scrolled-doc")) {
+            val id = checkNotNull(saved.getString(flow, null))
+            val expected = checkNotNull(saved.getString("$flow-state", null))
+            fun verifyRecord() {
+                val book = library.books().single { it.id == id }
+                val actual = finishState(library, book)
+                check(!book.eligibleForResume && actual == expected) { "$flow expected $expected got $actual" }
+            }
+            verifyRecord()
+            val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                clickMultilingualControl(activity, R.string.library)
+                clickAccessibilityNode("$flow columns")
+                val web = committedVerticalReader(activity, "/vertical-scroll/")
+                val rtl = flow != "scrolled-continuous"
+                val title = activity.getString(R.string.finished)
+                waitForReaderView(activity, "$flow disabled finished control after restart") { view ->
+                    view.takeIf { it.isClickable && !it.isEnabled &&
+                        ((it as? TextView)?.text?.toString() == title || it.contentDescription?.toString() == title) }
+                }
+                val end = finishGeometry(web, rtl)
+                check(end.getString(2) == (if (rtl) "vertical-rl" else "vertical-lr") &&
+                    end.getDouble(0) > 1 && kotlin.math.abs(end.getDouble(1)) <= 1) { "$flow restored $end" }
+                verifyRecord()
+            } finally {
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+            }
+            verifyRecord()
+            // A fresh round starts at the beginning. Cancelling it restores the prior end.
+            val closed = library.books().single { it.id == id }
+            val offset = checkNotNull(closed.sourceOffset)
+            check(library.readerViewport(id, closed.page, offset)?.verticalEnd == true)
+            check(library.readerViewport(id, closed.page, offset + 1) == null)
+            check(library.readerViewport(id, closed.page + 1, offset) == null)
+            check(library.startReread(id))
+            val fresh = library.books().single { it.id == id }
+            check(fresh.isRereading && fresh.page == 0 && fresh.sourceOffset == null)
+            check(library.readerViewport(id, closed.page, offset) == null)
+            check(library.cancelReread(id))
+            verifyRecord()
+            check(library.readerViewport(id, closed.page, offset)?.verticalEnd == true)
+            results += "VERTICAL FINISH COLD $flow"
+        }
+        "VERTICAL FINISH PID ${android.os.Process.myPid()}\n" + results.joinToString("\n")
+    }
+
     private fun verifyVerticalFinish(): String {
         val results = mutableListOf<String>()
         for (flow in listOf("manual", "scrolled-continuous", "scrolled-doc")) {
@@ -11599,9 +11666,10 @@ class LibraryTestRunner : Instrumentation() {
             }
             lateinit var library: Library
             lateinit var id: String
-            withResumedTestBook("$flow columns.epub", fixture, "OFF", prepare = { store, book ->
+            withResumedTestBook("$flow columns.epub", fixture, "OFF", retainForColdCheck = true, prepare = { store, book ->
                 library = store
                 id = book.id
+                check(store.editBookDetails(id, "$flow columns", book.author))
                 store.setReadingLayout(id, if (flow == "manual") ReaderLayout.CONTINUOUS else ReaderLayout.AUTO)
                 if (reread) {
                     store.markFinished(id)
@@ -11617,14 +11685,7 @@ class LibraryTestRunner : Instrumentation() {
                     epub.pageCount - 1
                 }
                 fun web() = committedVerticalReader(activity, "/vertical-scroll/")
-                fun geometry(view: android.webkit.WebView): JSONArray = JSONArray(evaluateNoteJavascript(view, """
-                    (() => {
-                        const host = document.querySelector('.vertical-scroll');
-                        const max = host.scrollWidth - host.clientWidth;
-                        return [max, ${if (rtl) "host.scrollLeft" else "max - host.scrollLeft"},
-                            getComputedStyle(document.querySelector('.vertical-book')).writingMode];
-                    })()
-                """.trimIndent(), timeoutSeconds = 8))
+                fun geometry(view: android.webkit.WebView) = finishGeometry(view, rtl)
                 fun control(label: Int, enabled: Boolean) {
                     val title = activity.getString(label)
                     waitForReaderView(activity, "$flow control $title enabled=$enabled at ${position()}") { v ->
@@ -11710,6 +11771,8 @@ class LibraryTestRunner : Instrumentation() {
                     check(stored().finished != null && !stored().eligibleForResume && position() == anchor)
                     check(stored().completedRereads == if (reread) 1 else 0)
                     check(web() === columns && geometry(columns).getDouble(1) <= 1)
+                    check(targetContext.getSharedPreferences("vertical_end_qa", Context.MODE_PRIVATE).edit()
+                        .putString(flow, id).putString("$flow-state", finishState(library, stored())).commit())
                     results += "$flow ${if (rtl) "vertical-rl" else "vertical-lr"} anchor=$anchor last=$last rereads=${stored().completedRereads}"
                 } finally {
                     if (activity !== original) {
@@ -11719,7 +11782,7 @@ class LibraryTestRunner : Instrumentation() {
                 }
             }
         }
-        return "PASS: vertical EPUB finish " + results.joinToString("; ")
+        return "VERTICAL FINISH PID ${android.os.Process.myPid()}\nPASS: vertical EPUB finish " + results.joinToString("; ")
     }
 
     private fun verifyVerticalInlineNote(

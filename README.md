@@ -100,7 +100,7 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --reread-restart-only` 复验 Android 本轮重读。检查 TXT 取消后恢复原页及页内行位置，PDF 从书库和阅读器两次重开同一轮并取消恢复第 2 页。可加 `--apk` 指定本地候选。
 
-用 `python3 -B native/tests/verify_android_multilingual.py --device both --vertical-finish-only` 检查 Android 竖排 EPUB 的书尾操作。手选连续滚动、原书指定连续滚动和逐章滚动都要到最后一列才显示完成按钮。连续滚动的长末章还会从最后一列重开本轮，核对轮次 ID 和书首列位置。回滑时检查按钮消失，点按后核对原文位置和重读记录。
+用 `python3 -B native/tests/verify_android_multilingual.py --device both --vertical-finish-only` 检查 Android 竖排 EPUB 的书尾操作。手选连续滚动、原书指定连续滚动和逐章滚动都要到最后一列才显示完成按钮。连续滚动的长末章还会从最后一列重开本轮，核对轮次 ID 和书首列位置。回滑时检查按钮消失，点按后核对原文位置和重读记录。脚本随后强制停止应用，核对新进程从书库重开三本书时的末列位置和已读完状态，并验证开始及取消重读时的本地视口。
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --reread-restart-only` 复验 iPhone 和 iPad 的重读。先从已读完的 PDF 开始重读，再从阅读器和冷启动后的书库分别选择「重新开始本轮」。核对同一轮 ID、页序和总页数，取消本轮后恢复原页。
 

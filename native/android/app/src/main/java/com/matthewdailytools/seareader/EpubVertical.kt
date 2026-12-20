@@ -701,12 +701,14 @@ internal fun verticalRestoreOffsetScript(offset: Int) = """
     })()
 """.trimIndent()
 
-internal fun verticalRestoreAuthoredAnchorScript(rightToLeft: Boolean) = """
+internal fun verticalRestoreAuthoredAnchorScript(rightToLeft: Boolean, restoreEnd: Boolean) = """
     (() => {
         const scroller = document.querySelector('.vertical-scroll');
         if (!scroller) return;
         const anchor = document.getElementById('$VERTICAL_READING_ANCHOR');
-        if (anchor) {
+        if ($restoreEnd) {
+            scroller.scrollLeft = ${if (rightToLeft) "0" else "scroller.scrollWidth"};
+        } else if (anchor) {
             const rect = anchor.getBoundingClientRect();
             scroller.scrollLeft += (rect.left + rect.right) / 2
                 - (scroller.getBoundingClientRect().left + scroller.clientWidth / 2);

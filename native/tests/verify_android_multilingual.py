@@ -3530,6 +3530,14 @@ def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_as
                 if "PASS: vertical EPUB finish" not in output or any(
                         mode not in output for mode in ("manual vertical-rl", "scrolled-continuous vertical-lr", "scrolled-doc vertical-rl")):
                     raise RuntimeError(f"{key} did not verify all vertical EPUB finish boundaries")
+                run(*adb, "shell", "am", "force-stop", APP)
+                cold = instrument(adb, "-e", "multilingual_reader_mode", "vertical-finish-cold")
+                pids = re.findall(r"^VERTICAL FINISH PID (\d+)$", output + "\n" + cold, re.MULTILINE)
+                if len(pids) != 2 or pids[0] == pids[1]:
+                    raise RuntimeError(f"{key} did not restart the vertical reader process")
+                flows = re.findall(r"^VERTICAL FINISH COLD (\S+)$", cold, re.MULTILINE)
+                if sorted(flows) != ["manual", "scrolled-continuous", "scrolled-doc"]:
+                    raise RuntimeError(f"{key} missing cold vertical finish checks: {flows}")
                 return
             if vertical_inline_note_only or vertical_authored_scroll_note_only:
                 mode = "vertical-authored-scroll-note" if vertical_authored_scroll_note_only else "vertical-inline-note"

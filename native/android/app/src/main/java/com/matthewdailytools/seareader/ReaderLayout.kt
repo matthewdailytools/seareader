@@ -73,7 +73,8 @@ internal data class ReaderOrigin(
     val pagedTextOffset: Int? = null,
     val pagedScroll: PagedTextScroll? = null,
     val textMatch: List<TextHighlight> = emptyList(),
-    val findOccurrence: ReaderFindOccurrence? = null
+    val findOccurrence: ReaderFindOccurrence? = null,
+    val verticalEnd: Boolean = false
 ) {
     fun offsetForLayout(width: Int, typography: String): Int? =
         continuousOffset?.takeIf { continuousWidth == width && continuousTypography == typography }
@@ -214,6 +215,7 @@ private fun JSONArray?.readCoordinates(limit: Int): FloatArray? {
 internal fun ReaderOrigin.saveCheckpoint() = JSONObject()
     .put("page", page)
     .put("offset", sourceOffset)
+    .put("verticalEnd", true.takeIf { verticalEnd })
     .put("match", pdfHit?.saveCheckpoint())
     .put("viewport", fixedViewport?.saveCheckpoint())
     .put("fraction", continuousFraction?.toDouble())
@@ -227,6 +229,7 @@ internal fun ReaderOrigin.saveCheckpoint() = JSONObject()
 internal fun restoreOriginCheckpoint(checkpoint: JSONObject): ReaderOrigin? {
     val page = checkpoint.optInt("page", -1).takeIf { it >= 0 } ?: return null
     return ReaderOrigin(page, checkpoint.optInt("offset", -1).takeIf { it >= 0 },
+        verticalEnd = checkpoint.optBoolean("verticalEnd"),
         pdfHit = restoreMatchCheckpoint(checkpoint.optJSONObject("match")),
         fixedViewport = restoreFixedCheckpoint(checkpoint.optJSONObject("viewport")),
         continuousFraction = checkpoint.optDouble("fraction").toFloat().takeIf { it in 0f..1f },
