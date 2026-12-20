@@ -102,6 +102,76 @@ def issue_session(origin, cert, device):
                 accountId=session["account"]["id"], deviceId=session["device"]["id"])
 
 
+def verify_revocation(cert, peers):
+    """Exercise the local Worker after the native clients finish their last read."""
+    owner, removed = peers["apple"], peers["android"]
+    tls = ssl.create_default_context(cafile=str(cert))
+    port = owner["port"]
+
+    def call(peer, path, method="GET", expected=200, body=None):
+        headers = {"Cookie": "__Host-seareader=" + peer["token"], "X-SeaReader-Device": peer["deviceId"],
+                   "Origin": f"https://127.0.0.1:{port}", "Content-Type": "application/json"}
+        conn = http.client.HTTPSConnection("127.0.0.1", port, context=tls, timeout=15)
+        try:
+            conn.request(method, "/api/v1/" + path, json.dumps(body) if body else None, headers)
+            response = conn.getresponse()
+            data = response.read()
+            if response.status != expected:
+                raise RuntimeError(f"Relay {method} {path.split('/')[0]}: expected {expected}, got {response.status}")
+            return json.loads(data)
+        finally:
+            conn.close()
+
+    def verify_remaining(active, snapshot):
+        ids = {peer["deviceId"] for peer in active}
+        for peer in active:
+            rows = call(peer, "devices")["devices"]
+            if (len(rows) != len(ids) or {row["id"] for row in rows} != ids or
+                    any(row["name"] != "Relay" or row["isCurrent"] is not (row["id"] == peer["deviceId"])
+                        for row in rows)):
+                raise RuntimeError("Unexpected surviving relay devices")
+            if call(peer, "sync/snapshot") != snapshot:
+                raise RuntimeError("Relay snapshot diverged")
+
+    active = list(peers.values())
+    snapshot = call(owner, "sync/snapshot")
+    books = snapshot["books"]
+    if len(books) != 4 or len({row["id"] for row in books}) != 4 or snapshot["conflicts"]:
+        raise RuntimeError("Incomplete relay library")
+    verify_remaining(active, snapshot)
+    progress, = [row for row in snapshot["progress"] if row["anchor"].get("encoding") == "big5"]
+    if "desktopBook" in owner and (progress["bookId"] != owner["desktopBook"] or progress["anchor"]["offset"] != 68):
+        raise RuntimeError("Incorrect final desktop handoff")
+    target = "devices/" + removed["deviceId"]
+    call(owner, target, "DELETE")
+    active.remove(removed)
+    call(owner, target, "DELETE", 404)
+    for route in ("me", "devices", "sync/snapshot", "sync/pull"):
+        call(removed, route, expected=401)
+    book = progress["bookId"]
+    operation = {"opId": secrets.token_hex(16), "type": "progress.set", "id": book, "baseRev": progress["rev"],
+                 "value": {"bookId": book, "anchor": dict(progress["anchor"], offset=69)}}
+    update = {"operations": [operation]}
+    call(removed, "sync/push", "POST", 401, update)
+    verify_remaining(active, snapshot)
+    # Send the exact same write through a survivor to rule out a malformed operation.
+    result, = call(owner, "sync/push", "POST", body=update)["results"]
+    if result["status"] != "applied" or result["rev"] != progress["rev"] + 1:
+        raise RuntimeError("Surviving session could not write")
+    after = call(owner, "sync/snapshot")
+    row, = [item for item in after["progress"] if item["bookId"] == book]
+    if (row["anchor"] != operation["value"]["anchor"] or after["cursor"] != snapshot["cursor"] + 1 or
+            any(after[key] != snapshot[key] for key in ("books", "bookmarks", "conflicts"))):
+        raise RuntimeError("Unexpected relay data after revocation")
+    verify_remaining(active, after)
+    while active:
+        peer = active.pop()
+        call(peer, "auth/logout", "POST", body={"logout": True})
+        call(peer, "me", expected=401)
+        verify_remaining(active, after)
+    print(f"RELAY_REVOCATION_PASS {len(peers)} devices, stale write denied, survivor applied once", flush=True)
+
+
 def build_desktop(work):
     dotnet = shutil.which("dotnet")
     if not dotnet:
@@ -235,6 +305,7 @@ def main():
             for name, peer in peers.items():
                 (work / (name + ".json")).write_text(json.dumps(dict(peer, references=refs)))
             clients(work, cert, apk, desktop)
+            verify_revocation(cert, peers)
         finally:
             worker.stdin.close()
             worker.wait(timeout=30)

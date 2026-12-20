@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 同名设备撤销与继续同步
+
+在 `29a9881c` 基础上运行 `python3 -Bu native/tests/verify_mobile_bookmark_relay.py --apk release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.apk`，并追加 `--desktop-peers` 单独运行一次。两种模式均退出 0，输出 `RELAY_REVOCATION_PASS` 和 `MOBILE_BOOKMARK_RELAY_PASS`。双端首次 Android 模拟器未启动，停止等待中的 XCTest，清理后单独重跑通过。
+
+- iOS 18.1 和 Android 15 模拟器运行原生接力。四会话另含 macOS Swift 和 Windows .NET 9 客户端，均在 Mac 执行。本地 Worker 使用模拟身份提供方。四会话 Big5 最后偏移为 68。
+- 接力结束后由脚本使用 iPhone 会话撤销同名 Android，再撤销返回 404。原 Android 会话访问账户、设备、快照、增量和推送均返回 401。剩余一台或三台的当前设备标识、设备集合和完整快照符合预期，四本书无重复或缺失。有效会话提交刚被拒绝的同一操作，偏移变为 69，版本和游标各增加一次。逐台退出并核对失效及剩余会话。不覆盖退出按钮或 Windows 系统实机。
+- 另启本地 HTTPS preview 请求 WorkOS Staging。独立 Chrome 会话在托管邮箱步骤超时，复查有一次经过 WorkOS 控制台转到其登录页，未收到应用成功回调。真实登录接力本轮未通过，原因待查。四轮临时身份均已删除，按 ID 查询 404 且邮箱查询为空。未修改控制台配置。
+
 ## 2026-12-20 iPad 双页六语覆盖升级
 
 与下方 iPhone 同一轮 `--device both --replace-from-ref fda25240 --upgrade-all-languages`，iPad Pro 11 英寸 M4 模拟器运行 iPadOS 18.1。两台使用同一套旧版与新版 Release 模拟器构建，完整命令退出 0。iPad 旧版导入 12 本，逐一校验原书 SHA-256。新版替换后可执行文件 SHA-256 为 `e43c578a79a7917f5387e49412ac07bd2342e744207b87c16540b035e72556da`。
