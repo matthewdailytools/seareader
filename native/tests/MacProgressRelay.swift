@@ -3,6 +3,7 @@ import Security
 
 private struct Session: Decodable, SeaReaderCloudCredentialStore {
     let port: Int
+    let references: [String: String]
     let accountId, deviceId, token, email, bookId: String
     func load() throws -> SeaReaderCloudCredential? {
         .init(identity: .init(accountId: accountId, deviceId: deviceId, email: email),
@@ -53,6 +54,11 @@ struct MacProgressRelay {
             return (body, http)
         }
         guard try await client.restoreSession()?.deviceId == config.deviceId else { throw Failure.session }
+        let devices = try await client.devices()
+        guard devices.count == config.references.count, devices.allSatisfy({
+            $0.name == "Relay" && $0.isCurrent == ($0.id == config.deviceId)
+                && config.references[$0.id] == $0.signInReference
+        }) else { throw SeaReaderCloudError.invalidResponse }
         let id = config.bookId
         let limit = ContinuousClock.now + .seconds(900)
         var baseline: Int64?

@@ -23,6 +23,12 @@ ROOT = Path(__file__).resolve().parents[2]
 TESTS = ROOT / "native/tests"
 
 
+def device_references(ids):
+    if len(set(ids)) != len(ids):
+        raise ValueError("Duplicate relay device IDs")
+    return {key: hashlib.sha256(key.encode()).digest()[:6].hex("-", 2).upper() for key in ids}
+
+
 def issue_session(origin, cert, device):
     # Reuse the Windows test provider. Never follow the public AuthKit URL or use .dev.vars.
     tls = ssl.create_default_context(cafile=str(cert))
@@ -47,7 +53,7 @@ def issue_session(origin, cert, device):
     verifier = secrets.token_urlsafe(32)
     digest = hashlib.sha256(verifier.encode()).digest()
     _, body = call("/api/v1/auth/native/start", 200, {
-        "locale": "en", "deviceName": device,
+        "locale": "en", "deviceName": "Relay",
         "codeChallenge": base64.urlsafe_b64encode(digest).decode().rstrip("="),
     })
     flow = json.loads(body)
@@ -211,6 +217,7 @@ def main():
             if ios["accountId"] != android["accountId"] or ios["deviceId"] == android["deviceId"]:
                 raise RuntimeError("Expected two sessions on the same account")
             print("MOBILE_RELAY_AUTH_PASS two devices on one temporary account", flush=True)
+            peers = {"apple": ios, "android": android}
             if desktop:
                 digest = hashlib.sha256(("臺灣舊書館，海港與燈塔。繁體中文閱讀記錄。" * 5).encode("big5")).hexdigest()
                 (work / "cert.der").write_bytes(ssl.PEM_cert_to_DER_cert(cert.read_text()))
@@ -220,10 +227,13 @@ def main():
                     if session["accountId"] != ios["accountId"] or session["deviceId"] in devices:
                         raise RuntimeError("Expected four distinct devices on the same account")
                     devices.add(session["deviceId"])
-                    (work / (name + ".json")).write_text(json.dumps(dict(session, bookId="txt:" + digest)))
+                    peers[name] = session
+                    session["bookId"] = "txt:" + digest
                 ios["desktopBook"] = android["desktopBook"] = "txt:" + digest
-            (work / "apple.json").write_text(json.dumps(ios))
-            (work / "android.json").write_text(json.dumps(dict(android, certificate=cert.read_text())))
+            android["certificate"] = cert.read_text()
+            refs = device_references([peer["deviceId"] for peer in peers.values()])
+            for name, peer in peers.items():
+                (work / (name + ".json")).write_text(json.dumps(dict(peer, references=refs)))
             clients(work, cert, apk, desktop)
         finally:
             worker.stdin.close()

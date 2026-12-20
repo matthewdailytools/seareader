@@ -5,6 +5,7 @@ import XCTest
 final class MobileBookmarkRelayTests: XCTestCase {
     private struct Session: Decodable {
         let port: Int
+        let references: [String: String]
         let desktopBook: String?
         let accountId, deviceId, token, email: String
     }
@@ -36,6 +37,11 @@ final class MobileBookmarkRelayTests: XCTestCase {
         let sync = MobileCloudSync(library: library, client: client)
         await sync.prepare()
         XCTAssertEqual(sync.identity, identity)
+        let devices = try await client.devices()
+        guard devices.count == session.references.count, devices.allSatisfy({
+            $0.name == "Relay" && $0.isCurrent == ($0.id == session.deviceId)
+                && session.references[$0.id] == $0.signInReference
+        }) else { throw SeaReaderCloudError.invalidResponse }
         let position = ReadingPosition(chapter: 0, offset: 8)
         func edit(_ expected: MobileMark?, _ edit: MobileLibrary.PageMarkEdit) throws -> MobileMark {
             try XCTUnwrap(library.editPageMark(bookID: book.id, at: position, expected: expected, edit: edit))

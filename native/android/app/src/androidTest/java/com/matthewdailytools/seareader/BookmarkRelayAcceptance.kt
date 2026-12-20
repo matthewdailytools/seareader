@@ -32,6 +32,14 @@ internal fun verifyBookmarkRelay(context: Context, assets: AssetManager, config:
         }
     })
     val session = CloudSession(CloudIdentity.from(config), config.getString("token"), System.currentTimeMillis() + 1_800_000)
+    val references = config.getJSONObject("references")
+    val devices = api.devices(session)
+    check(devices.size == references.length())
+    for (device in devices) {
+        check(device.name == "Relay" && device.isCurrent == (device.id == config.getString("deviceId")))
+        val number = sha256OfCloudString(device.id).take(12).uppercase().chunked(4).joinToString("-")
+        check(number == references.getString(device.id))
+    }
     val name = "bookmark-relay-" + UUID.randomUUID()
     val directory = File(context.cacheDir, name).apply { check(mkdir()) }
     val scratch = object : ContextWrapper(context) {

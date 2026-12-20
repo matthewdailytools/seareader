@@ -16,6 +16,11 @@ var token = deadline.Token;
 var identity = await api.IdentityAsync(session, token);
 if (identity.AccountId != settings.AccountId || identity.DeviceId != settings.DeviceId)
     throw new InvalidDataException("Unexpected desktop identity");
+var devices = await api.DevicesAsync(session, token);
+if (devices.Length != settings.References.Count || devices.Any(d =>
+    d.Name != "Relay" || d.IsCurrent != (d.Id == settings.DeviceId) ||
+    settings.References.GetValueOrDefault(d.Id) != d.SignInReference))
+    throw new InvalidDataException("Unexpected device list");
 var id = settings.BookId;
 long? revision = null;
 while (true)
@@ -42,4 +47,4 @@ while (true)
     await Task.Delay(2000, token);
 }
 
-record Settings(int Port, string AccountId, string DeviceId, string Token, string Email, string BookId);
+record Settings(int Port, string AccountId, string DeviceId, string Token, string Email, string BookId, Dictionary<string, string> References);

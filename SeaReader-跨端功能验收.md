@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 四端同名设备与移动端同步回归
+
+执行 `PATH=/opt/homebrew/opt/dotnet@9/bin:$PATH python3 -Bu native/tests/verify_mobile_bookmark_relay.py --apk release/android/5bc83852180b-a8dceb0593fd/SeaReader-Android-unsigned.apk --desktop-peers`，退出 0，收到 MOBILE_BOOKMARK_RELAY_PASS。
+
+- 临时 HTTPS Worker、D1 与模拟认证提供方签发同一账号下四个均名为 Relay 的会话。每端调用设备列表 API，按完整 ID 核对数量、名称、本机标记和编号。Python 独立计算预期编号，另测 abc 得到 BA78-16BF-8F01，重复 ID 被拒绝。Android 在测试中用客户端散列函数和界面相同的分组逻辑，未读取屏幕显示值。
+- iPhone iOS 18.1 模拟器 XCTest 1 项通过，158.397 秒。Android API 35 模拟器安装签名测试候选，16 KB ZIP 对齐检查通过。书签删除、独立笔记保留、离线编辑冲突、Big5 原书修复与进度合并、竖排 EPUB 相似段落偏移 629 和 870、PDF 重复页码及四端进度接力通过。
+- macOS Swift 与 Windows .NET 9 客户端均运行在 Mac。本轮覆盖原生客户端接口，未实测四台实体设备 UI、线上 WorkOS 或 Windows 桌面系统。
+
 ## 2026-12-20 Apple 会话编号候选包复核
 
 从 `b2be6061` 重新构建。iOS 未签名 IPA 和 ZIP 内 20 个文件逐项一致，主程序与分享扩展均为 arm64，App Group、10 种文档类型和三语检查通过。已更新下方 SHA-256。macOS 本地临时签名包 `release/macos/SeaReader-macOS.dmg` 的 SHA-256 为 `0bb648ac23112558e5c5402519cc236d6d2da40aa73f5d70cfc0e5e8c0b1d1ef`，只读挂载后与发布目录应用逐文件一致，映像及深度严格签名校验通过。
