@@ -4,6 +4,13 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Android 三种设备的托管登录页地址栏复验
+
+以 `8b1782ee` 为基线，运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --apk release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.apk` 并将设备分别换为 `tablet35` 和 `api26`。Android 15 Pixel 6、Pixel Tablet 的 Chrome 与 Android 8.0 Pixel 2 的 WebView Browser Tester 均退出 0。APK SHA-256 为 `3471dfeeca862f416010768ff6e06e319f0eced69da8f07c2d559442149e9e81`，临时签名后 16 KB ZIP 对齐验证通过。
+
+- 首轮 Android 8 检查超时。系统 HTTPS 处理程序为 `org.chromium.webview_shell`，实际地址栏为 `url_field`。修订后按包名和资源 ID 匹配唯一地址栏，旧浏览器必须显示完整 HTTPS 租户，Chrome 可省略协议。浏览器不可用时保留重试，恢复后各两次看到预期域名、继续和注册入口，返回并取消后恢复未登录界面。偶发界面树为空，后续读取恢复。
+- Android 脚本单元测试 24 项通过。含错误租户、缺少操作、错误资源 ID、HTTP 和两种顺序的地址栏冲突。旧 WebView 58 日志出现 JavaScript 语法错误。仅验证真实表单及原生往返，未提交凭据，不确认旧 WebView 能完成登录。
+
 ## 2026-12-20 Safari 18.1 与 26.4 的四组托管登录页复验
 
 执行 `python3 -Bu native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --cloud-browser-only` 退出 0。iPhone 16 Pro、iPad Pro 11 英寸 M4 分别在 18.1 和 26.4 模拟器运行，同一 Release 可执行文件实装 SHA-256 为 `ade87bc5bc48f0bca45069a8a7010652a1dbf3c8b84ee2aacc00a3a96f0dcdc2`。四组均输出地址匹配与浏览器往返两个通过标记。首次打开、重开各核对完整租户、邮箱输入、继续按钮与注册入口，取消后恢复未登录操作。

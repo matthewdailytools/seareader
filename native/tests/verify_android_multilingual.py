@@ -501,15 +501,25 @@ def hosted_workos_form(nodes, browser):
     # Match the staging tenant in browser chrome, never a hostname in page content.
     host = "perceptive-pine-45-staging.authkit.app"
     labels = set()
-    address = False
+    field = {
+        "com.android.chrome": "url_bar",
+        "org.chromium.webview_shell": "url_field",
+    }.get(browser)
+    if not field:
+        return False
+    addresses = []
     for node in nodes:
         if node.get("package") != browser:
             continue
-        if node.get("resource-id") == browser + ":id/url_bar":
-            url = node.get("text", "").removeprefix("https://")
-            address = url == host or url.startswith(host + "/")
+        if node.get("resource-id") == browser + ":id/" + field:
+            addresses.append(node.get("text", ""))
         else:
             labels.update(label.strip() for label in AndroidUI.labels(node))
+    if len(addresses) != 1:
+        return False
+    url = addresses[0]
+    address = (url == "https://" + host or url.startswith("https://" + host + "/")
+               or (browser == "com.android.chrome" and (url == host or url.startswith(host + "/"))))
     return (address and not labels.isdisjoint({"Continue with email", "使用电子邮件继续", "使用電子郵件繼續"})
             and not labels.isdisjoint({"Sign up", "注册", "註冊"}))
 

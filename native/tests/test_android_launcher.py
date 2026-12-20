@@ -101,6 +101,27 @@ class HostedWorkOSTests(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertFalse(qa.hosted_workos_form(self.form(url), self.browser))
 
+    def test_legacy_browser_requires_its_native_https_field(self):
+        browser = "org.chromium.webview_shell"
+        nodes = self.form("https://" + self.host + "/sign-in?flow=test")
+        for node in nodes:
+            node["package"] = browser
+        nodes[0]["resource-id"] = browser + ":id/url_bar"
+        self.assertFalse(qa.hosted_workos_form(nodes, browser))
+        nodes[0]["resource-id"] = browser + ":id/url_field"
+        self.assertTrue(qa.hosted_workos_form(nodes, browser))
+        for index in (1, 2):
+            self.assertFalse(qa.hosted_workos_form(nodes[:index] + nodes[index + 1:], browser))
+        for url in (self.host, "http://" + self.host, "https://other.authkit.app/"):
+            nodes[0]["text"] = url
+            self.assertFalse(qa.hosted_workos_form(nodes, browser))
+
+    def test_reject_ambiguous_address_bars_in_either_order(self):
+        nodes = self.form(self.host)
+        other = dict(nodes[0], text="another.authkit.app")
+        self.assertFalse(qa.hosted_workos_form([other, *nodes], self.browser))
+        self.assertFalse(qa.hosted_workos_form([*nodes, other], self.browser))
+
 
 class RestoredFolioTests(unittest.TestCase):
     def test_strict_upgrade_and_cold_reopen_require_the_whole_folio(self):
