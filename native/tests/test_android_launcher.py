@@ -1,10 +1,41 @@
 """Deterministic checks for the native Android test launch gate."""
+import hashlib
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import verify_android_multilingual as qa
+
+
+class SplitInstallTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.apks = [Path(temp.name) / name for name in ("base.apk", "arm64.apk")]
+        for path, data in zip(self.apks, (b"a", b"b")):
+            path.write_bytes(data)
+
+    @patch.object(qa, "run")
+    def test_duplicate_content_rejected_before_install(self, install):
+        self.apks[1].write_bytes(b"a")
+        with self.assertRaisesRegex(RuntimeError, "Duplicate APK content"):
+            qa.install_split_apks("phone", ["adb"], self.apks, replace=True)
+        install.assert_not_called()
+
+    def verify(self, contents):
+        paths = "".join(f"package:/data/{i}.apk\n" for i in range(len(contents)))
+        hashes = [hashlib.sha256(data).hexdigest() for data in contents]
+        with patch.object(qa, "run") as install, patch("builtins.print"), \
+                patch.object(qa.subprocess, "check_output", side_effect=[paths, *hashes]):
+            qa.install_split_apks("phone", ["adb"], self.apks, replace=True)
+            install.assert_called_once_with("adb", "install-multiple", "-r", *map(str, self.apks))
+
+    def test_only_exact_installed_set_passes_regardless_of_order(self):
+        self.verify([b"b", b"a"])
+        for contents in ([b"a"], [b"a", b"a"], [b"c", b"d"], [b"a", b"b", b"a"]):
+            with self.subTest(contents=contents), self.assertRaisesRegex(RuntimeError, "Installed"):
+                self.verify(contents)
 
 
 class EmptyUserdataTests(unittest.TestCase):

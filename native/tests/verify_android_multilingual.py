@@ -145,8 +145,10 @@ def prepare_split_apks(work, sdk, key, adb, bundletool, archive):
 
 
 def install_split_apks(key, adb, apks, *, replace=False):
-    run(*adb, "install-multiple", *(["-r"] if replace else []), *map(str, apks))
     expected = {hashlib.sha256(apk.read_bytes()).hexdigest(): apk.name for apk in apks}
+    if len(expected) != len(apks):
+        raise RuntimeError(f"Duplicate APK content in split inputs for {key}")
+    run(*adb, "install-multiple", *(["-r"] if replace else []), *map(str, apks))
     paths = subprocess.check_output([*adb, "shell", "pm", "path", APP], text=True).splitlines()
     actual = set()
     for row in paths:
