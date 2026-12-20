@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Apple 同名设备修复覆盖安装
+
+`python3 -Bu native/tests/verify_apple_workos.py --session-recovery --replace-from-ref 0203eb2c` 退出 0。iPhone SE 和 iPad 的 iOS 18.1 模拟器均先在旧版写入独立钥匙串会话，覆盖安装新版后实测应用可执行文件 SHA-256 从 `97d989615797cfb457398ed3905413e5e7f0e3b6963b6b9543750a49421faeab` 变为 `cde503e0cd35438e713e30a7d88661b04b63656783522d0bacbd1251cabca27a`。
+
+iPhone SE 连续 503 后可退出。iPad 首次 503、重试 200，校验同名设备列表、取消、一次指定 ID 撤销、刷新后剩余设备的编号和再次取消。两端退出重启后未恢复旧会话，原书 SHA-256 不变。使用临时 Debug 模拟器应用和回环服务，未安装设备版 IPA。
+
 ## 2026-12-20 Android 16 KB 六语分包升级及提前检查
 
 运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/42dcce9efd34-b8a81fa170ab/SeaReader-Android-unsigned.aab --upgrade-from release/android/5bc83852180b-a8dceb0593fd/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages --bundletool <临时启动器> --cold-failure-evidence-dir <临时目录>`，最终退出 0。Android 15 Pixel 6 ARM64 模拟器报告 16384 字节页。
