@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 iPad 双页六语覆盖升级
+
+与下方 iPhone 同一轮 `--device both --replace-from-ref fda25240 --upgrade-all-languages`，iPad Pro 11 英寸 M4 模拟器运行 iPadOS 18.1。两台使用同一套旧版与新版 Release 模拟器构建，完整命令退出 0。iPad 旧版导入 12 本，逐一校验原书 SHA-256。新版替换后可执行文件 SHA-256 为 `e43c578a79a7917f5387e49412ac07bd2342e744207b87c16540b035e72556da`。
+
+升级前后各 12 条，文件名无重复，双页范围及章节字符串逐一相同。六本 TXT 均为第 9–10 页，共 10 页。六本 EPUB 均为第 7–8 页，共 8 页，日文竖排保留原书第 23 页。12 本都从末页恢复，逐本核对开头书签、页笔记、无高亮选文笔记及返回末页。回读每本后全库 12 本的原件和阅读状态均一致。未触发日文重排例外。测试完成后 22 项 Apple 脚本测试再次通过。未覆盖真机安装及实体键盘。
+
 ## 2026-12-20 iPhone 键盘修复版六语升级及逐本全库检查
 
 执行 `python3 -Bu native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --replace-from-ref fda25240 --upgrade-all-languages`。本节记录 iPhone 16 Pro 阶段。首次阿拉伯文 EPUB 文件交接中断，自动重试后 12 本原书 SHA-256 均通过。新版 Release 模拟器可执行文件 SHA-256 为 `e43c578a79a7917f5387e49412ac07bd2342e744207b87c16540b035e72556da`。
