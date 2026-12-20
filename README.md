@@ -234,6 +234,8 @@ bash native/ios/build-ios.sh
 python3 -B native/android/check.py --package-release
 ```
 
+两端打包后，运行 `scripts/with-scratch.sh python3 -B native/tests/verify_mobile_handoff.py`。它只读核对[真机验收表](SeaReader-跨端功能验收.md#真机验收所用的本地候选包)里的四份未签名归档、Android 发布清单和两份真机样书，要求本机已生成这些文件。发布目录有更新的未固定 Android 候选时会报错。临时重建样书后逐项比较，退出即清理。该命令不验证签名或实际安装。
+
 iOS 脚本用 `project.yml` 在临时目录生成工程，构建 arm64 Release，并核对主应用和分享扩展的版本、最低系统版本、iPhone／iPad 支持、系统打开与分享类型、三种界面语言及两个压缩包内的文件。未签名的应用 ZIP 和 `SeaReader-unsigned.ipa` 均输出到 `release/ios/`。设备安装需要有效签名和对应配置。
 
 iPhone／iPad 真机内测使用 Xcode 的 Release Testing 分发。用 `project.yml` 在临时源码目录生成工程，为 `SeaReader` 和 `SeaReaderShare` 选择同一 Apple Developer 团队。两个 App ID 的配置描述文件均需允许 `group.com.matthewdailytools.seareader`，并覆盖本次登记的设备。以 `SeaReader` scheme 和通用 iOS 设备目标归档，再由 Xcode Organizer 导出签名 IPA。工程、归档及 DerivedData 都放在本次临时目录中，只将交付的签名 IPA 留在 `release/ios/`。安装后按[真机验收表](SeaReader-跨端功能验收.md#真机验收所用的本地候选包)记录签名包哈希，实际验证分享扩展和主应用可通过 App Group 交接文件。[Apple 注册设备分发指南](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)

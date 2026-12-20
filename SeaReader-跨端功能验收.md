@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 移动端未签名候选与真机样书交接复核
+
+- `bash native/ios/build-ios.sh` 从 `1fc5e042` 构建 iOS 0.1.0（1）。主程序及分享扩展的 App Group、arm64、最低 iOS 18.0、iPhone 和 iPad、10 类文档与三语资源检查通过。更新[当前交接表](#真机验收所用的本地候选包)，移除该表指向已清理 Android 候选的失效路径，历史验收保留各自版本。
+- 新增 `scripts/with-scratch.sh python3 -B native/tests/verify_mobile_handoff.py`。旧表未通过，更新后四份归档摘要和完整性、Apple 两份归档内 20 个文件、Android 发布清单均匹配。重建六语和混合分享包，与本地样书的 12、17 项内容及各自两份清单逐项一致。临时文件随运行清理。
+- `scripts/with-scratch.sh python3 -B -m unittest discover -s native/tests -p test_mobile_handoff.py` 通过 4 项，包括错误摘要、缺行或重行、更新的 Android 发布、缺失或篡改样书清单。Apple 有效签名身份 0，本机未枚举到 iOS 和 Android 真机，未验证真机安装。
+
 ## 2026-12-21 Android 15 16 KB 页环境下的竖排末列修复版覆盖升级
 
 - 使用上一节相同的旧版 APK 和新 AAB，保持六语全量、会话、书签、标注及页码检查，设备改为 `--device phone16k`。按 README 在 scratch 安装 Android 35 Google APIs ARM64 16 KB 镜像 r05，实测运行页大小 16384 字节。首次旧版打开更多菜单时 UI 树连续四次读取超时，尚未升级。重建临时模拟器后原命令通过，未删减断言。增量安装不受支持，ADB 流式安装成功。
@@ -2666,7 +2672,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 <a id="mobile-sync-packages-dec14"></a>
 ### 真机验收所用的本地候选包
 
-2026-12-13 核对当时的四份候选归档及两份真机样书包。下表的 SHA-256 已于 2026-12-18 更新。Android APK 再次通过 16 KB ZIP 对齐。Apple 包包含[窄屏辅助字号工具图标修订](#apple-compact-shelf-tools)和[系列筛选位置修订](#apple-series-filtered-viewport-fix)，Android 包包含[重新打开 WorkOS 登录页的修订](#android-workos-reopen)。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
+2026-12-13 核对当时的四份候选归档及两份真机样书包。下表的 SHA-256 已于 2026-12-21 更新。Android APK 再次通过 16 KB ZIP 对齐。Apple 包包含[窄屏辅助字号工具图标修订](#apple-compact-shelf-tools)和[系列筛选位置修订](#apple-series-filtered-viewport-fix)，Android 包包含[重新打开 WorkOS 登录页的修订](#android-workos-reopen)。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
@@ -2694,12 +2700,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-20 两端归档已包含设备列表一致性检查，以及同名设备减少后仍显示登录时间和编号的修复（`ab50f035`）。Apple 归档还包含查找跳转后的键盘前进与后退修复。Android 归档包含 Alt 松键顺序修复（`afd39860`）和查找框中断按键修复（`e4f573b2`），并新增授权期间的系统浏览器选择入口，回退包为 `3471dfeeca86-0d6be366b27c`。旧版升级及跨端接力记录仅对应各自的测试版本。
 
+2026-12-21 Apple 归档已包含 TXT 章节标题去重（`e4e0f2fd`），Android 已包含竖排末列冷启动恢复（`e83a9971`），回退候选为 `cc718948f47d-4a8b15715521`。交接前运行 `scripts/with-scratch.sh python3 -B native/tests/verify_mobile_handoff.py` 核对本表及下方两份样书。
+
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `1b27cc66921f584f9eb6f1ebf0169971602b174cd30e393aa938c7a5be465309` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `c9b63b212068c2f4a15ed68d4bc5d56ef4142273a73ba78098a6076624b3d1e7` |
-| Android 直接安装候选 | `release/android/8ef282b26c09-99bbad19f541/SeaReader-Android-unsigned.apk` | `8ef282b26c09254b09792c249429a660e5d914bd190b641c2dfbd2b184d62178` |
-| Android 分发候选 | `release/android/8ef282b26c09-99bbad19f541/SeaReader-Android-unsigned.aab` | `99bbad19f541c7649de08e4cf5df2ce7a962cef9d237d76051158a984c02c81c` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `49932b97766043765a32bb42f672cf2d85c1529440df3bdeeccdc0bcf3b9aac6` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `259e0e9b523fa939c8efe1f7ffa6cc1bf1ed4f6cc5cb83d8696f7ac68219cfac` |
+| Android 直接安装候选 | `release/android/644ee466823e-f46610d79fd9/SeaReader-Android-unsigned.apk` | `644ee466823eb132a9bda19a6741bdd2742b24c2a9d12005b54cfb5c41fb8543` |
+| Android 分发候选 | `release/android/644ee466823e-f46610d79fd9/SeaReader-Android-unsigned.aab` | `f46610d79fd90e8ac7934a673ef150a8a71ee35478b6e873ddb2662b33263720` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
