@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 Android 竖排 EPUB 页脚保留当前原书页码
+
+旧 APK `13a9089516fe` 在 Android 15 Pixel Tablet 上用新增断言复现。日文 EPUB 末屏期望原书 23，实际只读到「第二章 夜の灯」。之前按屏幕实测分页的分支先于竖排判断，只收集当前屏内的页标。现与 iPad 一样，竖排先取当前原文位置或之前最近的页标，横排继续收集可见页标。断言区分设备页码、原书页码与章节名，防止把 230、多个页标或章节名中的 23 当作目标。升级用例只要求新版恢复时显示正确标签。
+
+- `python3 -Bu native/android/check.py --package-release` 构建与 Release lint 通过，`release/android/695b39cbf7bb-035e66b6d611` 的 APK 与 AAB 哈希、16 KB 原生库对齐通过。以下实装复验均用该 APK。Android 验收脚本单测 29 项通过。
+- `python3 -Bu native/tests/verify_android_multilingual.py --device tablet35 --cold-only --apk <候选 APK> --reader-evidence-dir <临时截图目录>` 全量 12／12 通过。另在临时样书清单只选日文 TXT、EPUB，切到 Android 15 Pixel 6 两本均通过。竖排开篇原书 12、跳末页和结束进程重开后原书 23。查看实际截图，平板 1–2／8 → 7–8／8，末屏显示「Original 23 · 第二章 夜の灯」。手机 1／14 → 14／14，原书 12、23 均完整显示，后接章节名在窄屏两行页脚中省略。临时截图已清理。
+- 同一脚本 `--device both --epub-printed-find-only --apk <候选 APK>` 在 Android 15 手机、Android 14 平板均通过横排、竖排 NCX 重号、固定版放大片段、原书页码与屏幕页码区分、Unicode 定位及 PDF 页标跳转返回。未在本轮运行新版 AAB 或实体设备。
+
 ## 2026-12-21 Android 平板失焦处理与六语阅读复验
 
 在 Pixel Tablet Android 15 与 iPad 模拟器并行测试时，旧版 APK `7bbb54522b49` 在韩文 TXT 打开跳页面板时发生 ANR。系统报告 FocusEvent(false) 等待 5021 ms。采样栈为 MainActivity.onWindowFocusChanged → stopReadingDisplay → Handler.removeCallbacks → MessageQueue.removeMessages。未开启亮屏也会在失焦时清理不存在的任务。改为按实际挂起的亮屏计时器执行取消，计时结束清除状态，重复续期不重复设置窗口标志。单次采样不能证明消息队列扫描独自造成超时。

@@ -2632,6 +2632,13 @@ def capture_cold_failure(adb, destination, profile):
             print(f"Could not capture {name} for {profile}: {error}", file=sys.stderr)
 
 
+def require_vertical_original(node, expected):
+    # Match the complete printed label, never a device page number or a chapter title.
+    detail = node.get("text", "").partition("\n")[2].split(" · ", 1)[0]
+    if detail not in {f"Original {expected}", f"原书 {expected}", f"原書 {expected}"}:
+        raise RuntimeError(f"Expected vertical EPUB original page {expected}, got {detail!r}")
+
+
 def require_restored_folio(filename, before, after, *, upgrade, strict):
     # Both values come from show_folio(last=True). A new edition of the
     # layout engine may intentionally change pagination across an upgrade.
@@ -2709,6 +2716,8 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
         path = ui.import_book(assets / filename)
         ui.open_book(title, kind)
         progress, first = show_folio(sample["first"])
+        if filename == "ja-vertical.epub" and install_replacement is None:
+            require_vertical_original(progress, "12")
         capture_page(filename, "opening")
         if verify_upgrade_bookmarks:
             open_reader_action("More", "更多")
@@ -2717,7 +2726,9 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
         ui.go_to_page(progress, first.split(" / ")[-1])
         ending = sample["last"]
         if not large_text:
-            _, last = show_folio(ending, last=True)
+            last_node, last = show_folio(ending, last=True)
+            if filename == "ja-vertical.epub" and install_replacement is None:
+                require_vertical_original(last_node, "23")
             last_marker = ending
         else:
             last, last_marker = show_large_text_ending(ending)
@@ -2779,7 +2790,9 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
                 raise RuntimeError(f"Book {title!r} not found after scrolling")
         else:
             ui.open_book(title, kind)
-        _, restored = show_folio(last_marker, last=True)
+        restored_node, restored = show_folio(last_marker, last=True)
+        if filename == "ja-vertical.epub":
+            require_vertical_original(restored_node, "23")
         process = subprocess.run([*adb, "shell", "pidof", APP], timeout=10, capture_output=True, text=True)
         new_pid = process.stdout.strip()
         if process.returncode:

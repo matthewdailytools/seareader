@@ -8,6 +8,15 @@ from unittest.mock import patch
 import verify_android_multilingual as qa
 
 
+class VerticalOriginalTests(unittest.TestCase):
+    def test_only_current_printed_label_counts(self):
+        for label in ("Original 23", "原书 23", "原書 23"):
+            qa.require_vertical_original({"text": f"7–8 / 8\n{label} · 第二章"}, "23")
+        for detail in ("", "第二章 · Original 23", "Original 12", "Original 230", "Original 12、23"):
+            with self.assertRaises(RuntimeError):
+                qa.require_vertical_original({"text": f"23 / 23\n{detail}"}, "23")
+
+
 class SplitInstallTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

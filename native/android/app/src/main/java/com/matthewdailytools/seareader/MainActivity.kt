@@ -4799,12 +4799,14 @@ class MainActivity : Activity() {
             }
             val section = chapter?.title
             val publication = doc as? Epub
-            val labels = if (publication != null && measured) {
+            // Vertical text keeps the last printed marker at the source anchor, even
+            // when the measured spread no longer contains the marker itself.
+            val labels = if (publication != null && publication.writing(page) != EpubWriting.HORIZONTAL) {
+                listOfNotNull(publication.currentPrintedPage(page, readerSourceOffset)?.label)
+            } else if (publication != null && measured) {
                 publication.printedPages.asSequence().filter { printed ->
                     measuredPageNumber(publication, printed.page, printed.targetOffset)?.let { it - 1 in visible } == true
                 }.map(EpubPrintedPage::label).distinct().take(3).toList()
-            } else if (publication != null && publication.writing(page) != EpubWriting.HORIZONTAL) {
-                listOfNotNull(publication.currentPrintedPage(page, readerSourceOffset)?.label)
             } else {
                 publication?.printedPages?.asSequence()?.filter { it.page in visible }
                     ?.map(EpubPrintedPage::label)?.distinct()?.take(3)?.toList()
