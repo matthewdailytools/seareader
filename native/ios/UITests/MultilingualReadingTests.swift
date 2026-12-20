@@ -4087,10 +4087,19 @@ final class MultilingualReadingTests: XCTestCase {
                     print("APPLE_MULTILINGUAL_SEARCH_PASS \(filename)")
                     continue
                 }
+                // Check both the device folio and the exact printed label. Equality with
+                // a previously captured status alone would also accept a missing label.
+                func checkVerticalFolio(_ status: String, chapter: Int) {
+                    guard filename == "ja-vertical.epub" else { return }
+                    let printed = chapter == 0 ? "12" : "23"
+                    XCTAssertTrue(status.hasSuffix("，原书 \(printed)，\(sample.headings[chapter])"), status)
+                }
+                checkVerticalFolio(origin, chapter: 0)
                 let openingFolio = origin.prefix { $0 != "，" }
                 try capturePage(filename, "opening")
                 tap(app.buttons["下一页"].firstMatch)
-                _ = waitForStatus { !$0.hasPrefix(openingFolio + "，") && totalPages($0) != nil }
+                let nextFolio = waitForStatus { !$0.hasPrefix(openingFolio + "，") && totalPages($0) != nil }
+                checkVerticalFolio(nextFolio, chapter: 0)
                 tap(app.buttons["上一页"].firstMatch)
                 // The first display can repaginate when the original-page label changes the footer height.
                 origin = waitForStatus { $0.hasPrefix(openingFolio + "，") && totalPages($0) != nil }
@@ -4103,7 +4112,8 @@ final class MultilingualReadingTests: XCTestCase {
                 tap(chapter)
                 let closeDirectory = app.buttons["关闭目录"].firstMatch
                 if closeDirectory.exists { closeDirectory.tap() }
-                _ = waitForStatus { $0.contains(chapterTitle) && totalPages($0) != nil }
+                let chapterFolio = waitForStatus { $0.contains(chapterTitle) && totalPages($0) != nil }
+                checkVerticalFolio(chapterFolio, chapter: 1)
                 waitForMarker(chapterTitle)
                 if splitOnly {
                     checkSystemSplit(marker: sample.second, filename: filename, chapter: chapterTitle)
@@ -4121,6 +4131,7 @@ final class MultilingualReadingTests: XCTestCase {
                 try jump(to: total)
                 waitForMarker(sample.last)
                 let ending = waitForStatus { totalPages($0) == total && $0 != origin }
+                checkVerticalFolio(ending, chapter: 1)
                 tap(app.buttons["返回原位"].firstMatch)
                 _ = waitForStatus { $0 == origin }
                 waitForMarker(sample.first)
@@ -4132,6 +4143,7 @@ final class MultilingualReadingTests: XCTestCase {
                 app.launch()
                 open(title, format: format)
                 let restored = waitForStatus { $0 == ending }
+                checkVerticalFolio(restored, chapter: 1)
                 waitForMarker(sample.last)
                 try capturePage(filename, "restored")
 
