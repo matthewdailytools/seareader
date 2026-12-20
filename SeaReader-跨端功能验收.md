@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Android 查找框修复版分包实装
+
+从 `e4f573b2` 构建的 APK、AAB 均通过 SHA256SUMS、系统分享入口和原生库 16 KB ELF 对齐检查。APK 与手机和平板查找回归使用的输入哈希一致。使用临时 SDK 与 bundletool 1.17.2，执行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.aab --bundletool <临时启动器>`，分别追加 `--chapter-reading-order-only` 和 `--reader-find-continuity-only`。
+
+两轮独立安装到 Android 15 Pixel 6 模拟器，均报告 16384 字节页。每轮基础包、ARM64、xxhdpi 三个分包均通过签名一致性、ZIP 对齐、安装后数量与 SHA-256 检查，仪器码均为 −1。单页 12 页、连续滚动正反各 15 屏，完整检查 208 个标记，短章在第 4 页。单页和连续 TXT 均通过查找框中断组合键、先松 Alt、历史边界、重复和取消。EPUB 跨批次跳转、触控与键盘双向历史、TXT 和 EPUB 旋转通过。此次为临时签名全新安装，未重验六语覆盖升级或实体键盘。
+
 ## 2026-12-20 Android 查找框中断键盘跳转
 
 旧版 `f759b7d8351b-9bcfac7ffd0c` 在 Android 15 的 16 KB 分包实装后通过跨章检查，但新增的查找框中断测试失败。新增测试第一次编译因回调类型不符，已修正。随后用同版 APK 在手机复现。临时记录窗口按键，观察到 Alt+Page Up 按下、系统取消松键、实际松键三次事件。查找框开启和关闭均保持偏移 15838，最后一次松键却触发普通翻页到 15305。移除诊断代码后保留三个时点的偏移断言。
@@ -2413,14 +2419,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-19 Android 归档已包含 `19584528` 的云账户错误提示修订，回退包为 `b16ae4668d6b-348f08c3b37d`。APK 哈希与 Pixel 6 账户测试一致，AAB 已通过 16 KB 分包升级。上版原书页标修订的升级结果保留在对应日期的 SYS-02 记录中。
 
-2026-12-20 两端归档已包含设备列表一致性检查，以及同名设备减少后仍显示登录时间和编号的修复（`ab50f035`）。Apple 归档还包含查找跳转后的键盘前进与后退修复。Android 归档包含 Alt 松键顺序修复（`afd39860`），回退包为 `42dcce9efd34-b8a81fa170ab`。旧版升级及跨端接力记录仅对应各自的测试版本。
+2026-12-20 两端归档已包含设备列表一致性检查，以及同名设备减少后仍显示登录时间和编号的修复（`ab50f035`）。Apple 归档还包含查找跳转后的键盘前进与后退修复。Android 归档包含 Alt 松键顺序修复（`afd39860`）和查找框中断按键修复（`e4f573b2`），回退包为 `f759b7d8351b-9bcfac7ffd0c`。旧版升级及跨端接力记录仅对应各自的测试版本。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `1b27cc66921f584f9eb6f1ebf0169971602b174cd30e393aa938c7a5be465309` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `c9b63b212068c2f4a15ed68d4bc5d56ef4142273a73ba78098a6076624b3d1e7` |
-| Android 直接安装候选 | `release/android/f759b7d8351b-9bcfac7ffd0c/SeaReader-Android-unsigned.apk` | `f759b7d8351b2408b9de2c5948e73f8d1c400d3f05d28602f0ce849c090be040` |
-| Android 分发候选 | `release/android/f759b7d8351b-9bcfac7ffd0c/SeaReader-Android-unsigned.aab` | `9bcfac7ffd0c10fe683519a384220add9a05a4dc52adc4d0a0bea2ae0f841ba3` |
+| Android 直接安装候选 | `release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.apk` | `3471dfeeca862f416010768ff6e06e319f0eced69da8f07c2d559442149e9e81` |
+| Android 分发候选 | `release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.aab` | `0d6be366b27cb36fb08a37dafa0ead9b3b06b40226c4120c3b39479c31ce0729` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
