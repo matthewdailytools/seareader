@@ -276,8 +276,8 @@ final class MobileLayoutTests: XCTestCase {
                 view.frame = CGRect(origin: .zero, size: fit)
                 view.layoutManager.ensureLayout(for: view.textContainer)
                 let occupied = view.layoutManager.usedRect(for: view.textContainer).maxY
-                let room = page.title.isEmpty ? layout.bodyHeight
-                    : layout.bodyHeight - layout.titleHeight - MobileTextPageLayout.titleSpacing
+                XCTAssertNil(page.supplementalTitle(in: document))
+                let room = layout.bodyHeight
                 XCTAssertLessThanOrEqual(occupied, room + 1, "\(page.range), \(layout)")
             }
         }
@@ -2219,6 +2219,26 @@ final class MobileLayoutTests: XCTestCase {
         var unstructured = book
         unstructured.contents = []
         XCTAssertNil(pages.currentSection(at: 0, in: unstructured))
+    }
+
+    func testTXTTitleStaysInReaderHeaderWithoutReservingBodySpace() throws {
+        let layout = try XCTUnwrap(MobileTextPageLayout(viewport: CGSize(width: 375, height: 420),
+            facing: false, fontSize: 21, titleSize: 48, typography: MobileTypographyPreset.classic.defaults))
+        for text in ["Harbor\nAuthor's opening line.", String(repeating: "第一章 晨霧\n海港的清晨。\n", count: 80)] {
+            func book(_ heading: String) -> ReaderDocument {
+                ReaderDocument(url: URL(fileURLWithPath: "/Harbor.txt"), format: .txt, title: "Harbor",
+                               author: "", chapters: [ReaderChapter(id: "text", title: heading, text: text)])
+            }
+            let document = book("Harbor")
+            let pages = layout.paginate(document)
+            XCTAssertEqual(pages.entries.map(\.range), layout.paginate(book("")).entries.map(\.range))
+            XCTAssertEqual(pages.entries.map { (text as NSString).substring(with: $0.range) }.joined(), text)
+            for index in [MobilePages(document), pages] {
+                let first = try XCTUnwrap(index.entries.first)
+                XCTAssertNil(first.supplementalTitle(in: document))
+                XCTAssertTrue(index.text(at: 0, in: document).hasPrefix(text.hasPrefix("Harbor") ? "Harbor" : "第一章"))
+            }
+        }
     }
 
     func testEPUBSupplementalTitleDoesNotRepeatTheFirstBodyLine() throws {

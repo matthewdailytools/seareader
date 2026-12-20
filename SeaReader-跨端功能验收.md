@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 iPhone SE 最大辅助字号与 TXT 重复标题修复
+
+第三代 iPhone SE iOS 18.1 模拟器在 `35033500` 基线上通过阅读断言，但简中、韩文 TXT 开篇截图出现两次文件名。加载器用文件名作为单个 TXT 章节的内部标题，阅读器顶部已经显示书名，正文又排了一次。现让 TXT 的正文排版和预留空间共同忽略这个附加标题，保留书目、目录和原文，包括与文件名相同的首行。EPUB 仍按原文首行决定是否补充章名。
+
+- `native/ios/check.sh -destination "platform=iOS Simulator,id=<临时设备>" -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileLayoutTests` 在 iPhone 16 Pro iOS 18.1 模拟器通过 87 项。新增测试比较有、无内部标题的分页范围，核对长短原文和同名首行。保留逐页 TextKit 高度、原文拼接和阅读位置校验。
+- 修复前后分别运行 `python3 -Bu native/tests/verify_apple_multilingual.py --device iphone-se --large-text-only --reader-evidence-dir <临时新目录>`。确认系统返回 `accessibility-extra-extra-extra-large`。两次均匹配 12 份原书 SHA-256，通过 12 次阅读、前后翻页、目录跳转、返回、书末与冷启动恢复。两次各生成 24 张临时截图，抽查后清理。新版 Release 可执行文件 SHA-256 为 `b8ba2095ce9c13a8a71d2ce0679111493390decd5dfe8561e7950a1eaa89dfb3`。
+- 新版简中、韩文、阿拉伯文 TXT 开篇截图中书名仅出现一次，原章名保留。Big5 TXT 恢复到 25／25，末句完整。英语和阿拉伯文 TXT 从 38 页变为 37 页，其余十本总页数不变。日文 EPUB 右起竖排，原书 12 到 23，末屏 28／28，注音与合排数字可见。阿拉伯文 EPUB 正文右对齐，拉丁字符与数字混排，末屏 34／34。
+- 两轮分别使用干净书库，未验证旧版覆盖安装后的原文位置。未测试真机或实际 VoiceOver 语音。
+
 ## 2026-12-21 iPhone SE 六语阅读和竖排原书页码
 
 执行 `python3 -Bu native/tests/verify_apple_multilingual.py --device iphone-se --reading-only --reader-evidence-dir <共享临时目录内的新目录>`，iOS 18.1 第三代 iPhone SE 模拟器退出 0。Release 可执行文件 SHA-256 为 `217a1233e6ddbbdf80250daf4ab5b1d52a7b166071111691d8e9d839524d0214`，12 份导入原书哈希匹配，12 次阅读、前后翻页、目录跳转与返回、跳末页及冷启动回读通过。简中、韩文、Big5 繁中、日文的 TXT／EPUB 分别为 20／16 页，英文、阿拉伯文分别为 25／20 页。Big5 仅指 TXT，EPUB 使用 UTF-8。

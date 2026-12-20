@@ -15,7 +15,9 @@ struct MobilePage: Hashable {
     let title: String
 
     func supplementalTitle(in document: ReaderDocument) -> String? {
-        guard !title.isEmpty else { return nil }
+        // TXT has a synthetic chapter named after the file. The reader header
+        // already shows the book title. Keep every authored line in the body.
+        guard document.format != .txt, !title.isEmpty else { return nil }
         guard document.format == .epub, range.length > 0 else { return title }
         let source = document.chapters[chapter].text.drop(while: \.isWhitespace)
         let firstLine = source.split(maxSplits: 1, whereSeparator: \.isNewline).first?

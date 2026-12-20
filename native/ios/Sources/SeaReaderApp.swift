@@ -5348,11 +5348,11 @@ struct MobileReader: View {
             VStack(alignment: .leading, spacing: MobileTextPageLayout.titleSpacing) {
                 if let title = entry.supplementalTitle(in: document) {
                     if let measured {
-                        Text(document.format == .txt ? item.title : title)
+                        Text(title)
                             .font(.system(size: measured.titleSize, weight: .bold))
                             .lineLimit(1).frame(height: measured.titleHeight)
                     } else {
-                        Text(document.format == .txt ? item.title : title).font(.title2.bold())
+                        Text(title).font(.title2.bold())
                     }
                 }
                 let blocks = pages.readingBlocks(at: entry, in: document)
