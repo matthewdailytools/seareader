@@ -4,6 +4,22 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Android 16 KB 六语书库覆盖升级
+
+在 `43c8b627` 使用临时 SDK、签名和 bundletool 1.17.2，执行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/5bc83852180b-a8dceb0593fd/SeaReader-Android-unsigned.aab --upgrade-from release/android/8d873a8a4daf-04b78c83a4cd/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages --bundletool <临时启动器> --cold-failure-evidence-dir <临时目录>`，退出 0。Android 15 ARM64 Pixel 6 模拟器实测页大小 16,384 字节。设备不支持增量安装，ADB 改用流式安装成功。两次界面树短暂为空后恢复，未放宽页码或正文检查。
+
+- 旧 APK 和新 AAB 哈希与回退包、当前包清单一致。基础、ARM64、xxhdpi 三个分包均通过签名、ZIP 对齐及安装后哈希比对。测试会话与标注写入、升级恢复四次仪器码均为 −1。升级前后各核对 12 本原书的 SHA-256、格式和标注内容。
+- 12/12 在新进程恢复末页和末句，12/12 书签、12/12 笔记分别跳回第一页。下表为升级前后相同的末页号。临时 SDK、模拟器及运行目录已回收。未使用正式签名、真实账户或实体设备。
+
+| 样书 | TXT | EPUB |
+| --- | ---: | ---: |
+| 简体中文 | 15 | 12 |
+| 英语 | 18 | 14 |
+| 韩文 | 15 | 12 |
+| 繁体中文（TXT 为 Big5） | 15 | 12 |
+| 日文（EPUB 竖排） | 15 | 14 |
+| 阿拉伯文（从右向左） | 18 | 14 |
+
 ## 2026-12-20 已登录设备列表一致性与撤销保护
 
 Apple 共用客户端和 Android 校验设备 ID 不重复、当前设备恰有一个且与会话一致。允许设备同名。iOS 刷新时清除上次结果，失败后不再展示旧的撤销入口。两端分别注入空列表、仅有其他设备、当前设备重复、其他设备重复、两个当前标志、错误的唯一当前标志。检查异常被拒绝及恢复正常列表后仍能精确撤销。未在真实 WorkOS 服务注入错误数据。
