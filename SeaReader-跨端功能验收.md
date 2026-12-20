@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 WorkOS Staging 四次独立授权与四客户端接力
+
+在 `885f08c8` 上执行 `scripts/with-scratch.sh node website/workflow.mjs preview`。用测试环境接口预建一个随机、已验证的临时用户。分别为 iPhone、Android、macOS、Windows 创建设备请求，独立 Chrome 会话逐次在真实 AuthKit 页面填写测试账户和密码，四次成功回调并各自兑换 200。核对账号相同、设备 ID 和会话凭据各不相同。每个会话通过 `me` 和 `devices` 确认同一组四台设备，只有自身标为当前设备。
+
+- 本轮使用一次性脚本调用 `verify_mobile_bookmark_relay.py` 的 `build_desktop` 和 `clients`。把四次兑换结果分别传给测试客户端，用仅接受本轮会话的回环 HTTPS 转发服务将客户端请求映射至本地预览。身份服务为真实 WorkOS 测试环境，数据使用本地 Worker、D1 和 R2。仓库的常规 `--desktop-peers` 命令仍使用模拟身份服务，不能单独复现本轮真实授权。
+- iOS 18.1 和 Android 15 手机模拟器、macOS Swift 客户端、运行在 macOS .NET 9 的 Windows C# 客户端同时在线。Android 使用 `8d873a8a4daf-04b78c83a4cd` 候选包。四端分别有 12、11、1、1 次同步推送返回 200。双向书签、Big5 冲突确认、损坏原书修复、竖排 EPUB、PDF 和桌面进度接力通过。四个会话独立读取的完整快照一致，共四本书，Big5 偏移 68，冲突为空。
+- 按 iPhone、Android、macOS、Windows 顺序调用退出接口。每个旧会话访问 `me` 均返回 401。其余会话分别验证剩余 3、2、1 台设备及当前标志。最后一个会话也已失效。删除本轮临时用户，按 ID 查询返回 404，按邮箱查询无结果。确认临时目录已删除，8787 端口已释放。
+- 本轮未从四个应用界面发起登录，未运行 Windows 桌面窗口，未在四台实体设备上并发写入，未部署线上服务。
+
 ## 2026-12-20 四设备会话通过同一 HTTPS Worker 接力同步
 
 在 `b50aeca7` 上新增可选的桌面联测，执行 `PATH=/opt/homebrew/opt/dotnet@9/bin:$PATH python3 -Bu native/tests/verify_mobile_bookmark_relay.py --apk release/android/8d873a8a4daf-04b78c83a4cd/SeaReader-Android-unsigned.apk --desktop-peers`，退出 0。模拟 WorkOS 授权，四个会话的账号相同、设备 ID 各异。iPhone 和 Android 手机模拟器运行原生同步引擎，macOS Swift 客户端及 Windows 项目的 CloudApiClient 在本机 macOS 上编译运行，.NET SDK 9.0.117。四个进程同时在线，按顺序写入。
