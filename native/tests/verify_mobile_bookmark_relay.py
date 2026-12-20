@@ -156,7 +156,8 @@ def verify_revocation(cert, peers):
     verify_remaining(active, snapshot)
     # Send the exact same write through a survivor to rule out a malformed operation.
     result, = call(owner, "sync/push", "POST", body=update)["results"]
-    if result["status"] != "applied" or result["rev"] != progress["rev"] + 1:
+    if (result["opId"] != operation["opId"] or result["status"] != "applied"
+            or result["rev"] != progress["rev"] + 1):
         raise RuntimeError("Surviving session could not write")
     after = call(owner, "sync/snapshot")
     row, = [item for item in after["progress"] if item["bookId"] == book]
@@ -164,6 +165,16 @@ def verify_revocation(cert, peers):
             any(after[key] != snapshot[key] for key in ("books", "bookmarks", "conflicts"))):
         raise RuntimeError("Unexpected relay data after revocation")
     verify_remaining(active, after)
+    # A stored receipt must neither bypass revocation nor accept a different payload.
+    call(removed, "sync/push", "POST", 401, update)
+    changed = dict(operation, value={"bookId": book, "anchor": dict(progress["anchor"], offset=67)})
+    rejected = {"opId": operation["opId"], "status": "rejected", "code": "operation_id_reused"}
+    for peer in reversed(active):
+        for request, receipt in ((update, result), ({"operations": [changed]}, rejected), (update, result)):
+            if call(peer, "sync/push", "POST", body=request)["results"] != [receipt]:
+                raise RuntimeError("Unexpected relay receipt for repeated or changed progress")
+        verify_remaining(active, after)
+    print(f"RELAY_RETRY_PASS {len(active)} survivors, unchanged snapshot and receipt", flush=True)
     while active:
         peer = active.pop()
         call(peer, "auth/logout", "POST", body={"logout": True})

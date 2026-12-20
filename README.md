@@ -110,7 +110,7 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 为上面的命令追加 `--desktop-peers` 可联测四个设备会话。先把 .NET 9 SDK 的 `dotnet` 加到 PATH。脚本用 Swift 编译 macOS 同步客户端，用 .NET 编译 Windows 的 CloudApiClient，两者在 macOS 上通过临时证书访问同一个本地 Worker。移动端完成 PDF 接力后，在同一本 Big5 TXT 上依次由 macOS、Windows、iPhone、Android 写入偏移 50、60、65、68。检查位置回传、版本递增和偏移 72 的书签保留。桌面客户端各自输出 `MAC_PROGRESS_RELAY_PASS` 和 `WINDOWS_API_PROGRESS_RELAY_PASS`，iPhone 输出 `APPLE_DESKTOP_PROGRESS_PASS`。桌面端覆盖 API 互操作，桌面窗口、系统凭据持久化和 Windows 系统环境仍须分别验收。
 
-接力结束后，脚本通过 iPhone 会话撤销同名 Android 设备，核对旧会话无法读写、其余设备列表和书库快照一致。把被拒绝的同一笔进度交给有效会话写入，检查游标和版本只增加一次，再逐台退出。成功输出 `RELAY_REVOCATION_PASS`。这一步直接请求本地 Worker，未操作客户端的退出按钮。
+接力结束后，脚本通过 iPhone 会话撤销同名 Android 设备，核对旧会话无法读写、其余设备列表和书库快照一致。把被拒绝的同一笔进度交给有效会话写入，检查游标和版本只增加一次，再让已撤销会话重试，仍须返回 401。其余会话各自重发原请求、用相同操作编号提交不同进度、再重发原请求，核对回执不变、不同进度被拒绝且快照保持一致。最后逐台退出。成功输出 `RELAY_RETRY_PASS` 和 `RELAY_REVOCATION_PASS`。这一步直接请求本地 Worker，未操作客户端的退出按钮。
 
 接力脚本还会在 Android 下载的 Big5 TXT 和 iPhone 下载的竖排 EPUB 上各改动一个字节。先用完整副本确认同步正常，再检查损坏状态、未上传的进度和书签。普通同步应保留损坏副本并报告异常，只有确认下载后才恢复原书。iPhone 另检查错误账号的确认无效。恢复前后检查原书字节、本机编辑、云端状态和后续跨设备同步。测试只写入临时书库。
 

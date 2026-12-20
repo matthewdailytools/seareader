@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 四会话接力及撤销后的进度重试
+
+- 在 `79eabcd4` 基础上运行 `python3 -Bu native/tests/verify_mobile_bookmark_relay.py --apk release/android/644ee466823e-f46610d79fd9/SeaReader-Android-unsigned.apk --desktop-peers`。iPhone 16 Pro iOS 18.1 与 Pixel 6 Android 15 模拟器运行原生同步代码，macOS Swift 与 Windows .NET 9 API 客户端均在 Mac 运行。本地 HTTPS Worker、D1、R2 和模拟 WorkOS 授权，未访问生产账号。临时 .NET SDK 9.0.321 的 SHA-512 匹配发行清单。
+- 双向书签替换与私人笔记、离线编辑、进度冲突、Big5 TXT 和竖排 EPUB 的原书修复、同名页码 PDF 均通过。日文两处原文偏移 629 和 870。iOS XCTest 111.696 秒、0 失败。四个会话接力到 Big5 偏移 68 后撤销 Android，原会话写入被拒绝，存活会话提交同一操作至 69，版本和游标各增加一次。
+- 新增回执检查。已有回执后被撤销的会话仍返回 401。其余三个会话分别重复提交 69、用相同编号改为 67、再提交 69。两次原请求回执均与首次相同，改写均返回 `operation_id_reused`。每组检查三端完整快照与设备列表，逐台退出后检查失效。输出 `RELAY_RETRY_PASS`、`RELAY_REVOCATION_PASS`、`MOBILE_BOOKMARK_RELAY_PASS`，退出 0。撤销和重试由脚本经本地接口执行，未验证客户端按钮、Windows 主机或签名真机。
+
 ## 2026-12-21 移动端未签名候选与真机样书交接复核
 
 - `bash native/ios/build-ios.sh` 从 `1fc5e042` 构建 iOS 0.1.0（1）。主程序及分享扩展的 App Group、arm64、最低 iOS 18.0、iPhone 和 iPad、10 类文档与三语资源检查通过。更新[当前交接表](#真机验收所用的本地候选包)，移除该表指向已清理 Android 候选的失效路径，历史验收保留各自版本。
