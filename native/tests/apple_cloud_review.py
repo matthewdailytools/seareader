@@ -275,14 +275,18 @@ def verify_session_recovery(device, key, app, plan, sample, work, *, previous=No
 
         def do_GET(self):
             if online and self.path == "/api/v1/devices":
-                self.reply(200, {"devices": [
+                rows = [
                     dict(id=identity["deviceId"], name="iPad QA", isCurrent=True, createdAt=1, lastSeenAt=1700000000000),
                     dict(id="11111111-1111-4111-8111-000000000001", name="Remote QA", isCurrent=False,
                          createdAt=1660000000001, lastSeenAt=1690000000000),
                     dict(id=peer, name="Remote QA", isCurrent=False, createdAt=1660000000000, lastSeenAt=1690000000000),
                     dict(id="33333333-3333-4333-8333-000000000001", name="Remote QA", isCurrent=False,
                          createdAt=1670000000000, lastSeenAt=1680000000000),
-                ]})
+                ]
+                # A third peer independently signed out before the user refreshed.
+                if ("DELETE", f"/api/v1/devices/{peer}", 200) in requests:
+                    rows = rows[:2]
+                self.reply(200, {"devices": rows})
             elif self.path == "/api/v1/me" and (seeding or (online and requests)):
                 self.reply(200, identity)
             else:
@@ -317,7 +321,8 @@ def verify_session_recovery(device, key, app, plan, sample, work, *, previous=No
     final = 200 if online else 503
     expected = [("GET", "/api/v1/me", 503), ("GET", "/api/v1/me", final)]
     if online:
-        expected.extend([("GET", "/api/v1/devices", 200), ("DELETE", f"/api/v1/devices/{peer}", 200)])
+        expected.extend([("GET", "/api/v1/devices", 200), ("DELETE", f"/api/v1/devices/{peer}", 200),
+                         ("GET", "/api/v1/devices", 200)])
     expected.append(("POST", "/api/v1/auth/logout", final))
     if requests != expected or f"APPLE_CLOUD_RECOVERY_PASS {outcome}" not in log.read_text():
         raise RuntimeError(f"{key} unexpected session recovery: {requests}")

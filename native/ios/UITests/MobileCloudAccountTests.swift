@@ -681,6 +681,21 @@ final class MobileCloudAccountTests: XCTestCase {
             XCTAssertEqual(peers.count, 2)
             XCTAssertEqual(peers.firstMatch.value as? String, details[0])
             XCTAssertEqual(peers.element(boundBy: 1).value as? String, details[2])
+            app.buttons["端末一覧を更新"].tap()
+            XCTAssertTrue(peers.element(boundBy: 1).waitForNonExistence(timeout: 10))
+            XCTAssertEqual(peers.count, 1)
+            XCTAssertEqual(peers.firstMatch.value as? String, details[0])
+            peers.firstMatch.tap()
+            let remaining = app.alerts.firstMatch
+            XCTAssertTrue(remaining.waitForExistence(timeout: 10))
+            let confirmation = try XCTUnwrap(remaining.staticTexts.allElementsBoundByIndex.map(\.label)
+                .first { $0.contains("Remote QA") })
+            let expected = "アクセスを取り消すと、Remote QA で再度ログインが必要になります。 " + details[0]
+            XCTAssertEqual(confirmation.split(whereSeparator: { $0.isWhitespace }),
+                           expected.split(whereSeparator: { $0.isWhitespace }))
+            remaining.buttons["キャンセル"].tap()
+            XCTAssertTrue(remaining.waitForNonExistence(timeout: 10))
+            XCTAssertEqual(peers.count, 1)
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(signOut.waitForExistence(timeout: 10))
         } else {

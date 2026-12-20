@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 iOS 刷新后保留会话编号
+
+已登录设备列表、撤销按钮的辅助功能值和确认框均显示活动时间、登录时间及会话编号。修复同名设备减少至一台时隐藏后两项的问题。
+
+`python3 -Bu native/tests/verify_apple_workos.py --session-recovery` 在 iOS 18.1 模拟器退出 0。iPad 日文界面从 503 恢复，取消首台并撤销第二台，模拟第三台自行退出后手动刷新。仅余一台远端，编号 1140-77DD-C78B、时间及确认框均保持一致。再次取消，服务端记录仅一次 DELETE。iPhone SE 英文界面两次 503 后本地退出。两端均重启验证未恢复旧会话，原书散列不变。使用隔离回环服务，未覆盖线上认证。当前未签名归档仍对应此前版本。
+
 ## 2026-12-20 四端同名设备与移动端同步回归
 
 执行 `PATH=/opt/homebrew/opt/dotnet@9/bin:$PATH python3 -Bu native/tests/verify_mobile_bookmark_relay.py --apk release/android/5bc83852180b-a8dceb0593fd/SeaReader-Android-unsigned.apk --desktop-peers`，退出 0，收到 MOBILE_BOOKMARK_RELAY_PASS。

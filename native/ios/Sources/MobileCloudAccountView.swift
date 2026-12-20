@@ -675,23 +675,16 @@ private struct MobileCloudDevicesView: View {
     @EnvironmentObject private var cloud: MobileCloudSync
     @State private var revocation: SeaReaderCloudDevice?
 
-    private func deviceDetails(_ device: SeaReaderCloudDevice, names: [String: Int]) -> Text {
+    private func deviceDetails(_ device: SeaReaderCloudDevice) -> Text {
         func timestamp(_ milliseconds: Int64) -> String {
             Date(timeIntervalSince1970: Double(milliseconds) / 1000).formatted(date: .abbreviated, time: .shortened)
         }
-        let duplicate = names[device.name, default: 0] > 1
-        var details = Text("上次活动：\(timestamp(device.lastSeenAt))", tableName: "MobileCloud")
-        if duplicate {
-            details = details + Text("\n") + Text("登录时间：\(timestamp(device.createdAt))", tableName: "MobileCloud")
-        }
-        if duplicate || device.isCurrent || device.id == cloud.identity?.deviceId {
-            details = details + Text("\n") + Text("会话编号：\(device.signInReference)", tableName: "MobileCloud")
-        }
-        return details
+        return Text("上次活动：\(timestamp(device.lastSeenAt))", tableName: "MobileCloud")
+            + Text("\n") + Text("登录时间：\(timestamp(device.createdAt))", tableName: "MobileCloud")
+            + Text("\n") + Text("会话编号：\(device.signInReference)", tableName: "MobileCloud")
     }
 
     var body: some View {
-        let names = (cloud.devices ?? []).reduce(into: [String: Int]()) { $0[$1.name, default: 0] += 1 }
         List {
             if let message = cloud.message {
                 Text(message.title).foregroundStyle(.secondary)
@@ -700,7 +693,7 @@ private struct MobileCloudDevicesView: View {
                 ForEach(devices) { device in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(verbatim: device.name)
-                        deviceDetails(device, names: names)
+                        deviceDetails(device)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -713,7 +706,7 @@ private struct MobileCloudDevicesView: View {
                                     .contentShape(Rectangle())
                             }
                             .accessibilityLabel(Text("撤销 \(device.name) 的登录", tableName: "MobileCloud"))
-                            .accessibilityValue(deviceDetails(device, names: names))
+                            .accessibilityValue(deviceDetails(device))
                             .buttonStyle(.borderless)
                             .disabled(cloud.busy)
                         }
@@ -738,7 +731,7 @@ private struct MobileCloudDevicesView: View {
         .onChange(of: cloud.identity) { _, _ in revocation = nil }
         .alert(item: $revocation) { device in
             Alert(title: Text("撤销登录", tableName: "MobileCloud"),
-                  message: Text("撤销后，\(device.name) 需要重新登录。", tableName: "MobileCloud") + Text("\n\n") + deviceDetails(device, names: names),
+                  message: Text("撤销后，\(device.name) 需要重新登录。", tableName: "MobileCloud") + Text("\n\n") + deviceDetails(device),
                   primaryButton: .destructive(Text("撤销登录", tableName: "MobileCloud")) {
                       Task { await cloud.revokeDevice(device) }
                   },
