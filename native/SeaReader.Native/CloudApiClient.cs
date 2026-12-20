@@ -11,7 +11,18 @@ using System.Text.Json.Serialization;
 namespace SeaReader.Native;
 
 internal sealed record CloudIdentity(string AccountId, string DeviceId, string Email, long? ReauthAt);
-internal sealed record CloudDevice(string Id, string Name, long LastSeenAt, bool IsCurrent);
+internal sealed record CloudDevice(string Id, string Name, long LastSeenAt, bool IsCurrent)
+{
+    // Match the mobile display reference. Requests always use the full device ID.
+    public string SignInReference
+    {
+        get
+        {
+            var hex = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Id)).AsSpan(0, 6));
+            return $"{hex[..4]}-{hex[4..8]}-{hex[8..]}";
+        }
+    }
+}
 internal sealed record CloudAnchor(string Type, long? Offset = null, string? Encoding = null, int? Chapter = null,
     string? Context = null, int? Page = null);
 internal sealed record CloudBook(string Id, string BookId, long Rev, string Format, string Sha256, string Title, string Author,
@@ -103,8 +114,16 @@ internal sealed class CloudApiClient : IDisposable
     public Task<CloudIdentity> IdentityAsync(CloudSession session, CancellationToken token) =>
         GetAsync<CloudIdentity>("me", session, token);
 
-    public async Task<CloudDevice[]> DevicesAsync(CloudSession session, CancellationToken token) =>
-        (await GetAsync<DevicesResult>("devices", session, token)).Devices;
+    public async Task<CloudDevice[]> DevicesAsync(CloudSession session, CancellationToken token)
+    {
+        var rows = (await GetAsync<DevicesResult>("devices", session, token)).Devices;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        if (rows is null || rows.Any(row => row is null || string.IsNullOrWhiteSpace(row.Id) ||
+            !ids.Add(row.Id) || row.IsCurrent != (row.Id == session.Identity.DeviceId)) ||
+            !ids.Contains(session.Identity.DeviceId))
+            throw new CloudApiException("invalid_response", HttpStatusCode.OK);
+        return rows;
+    }
 
     public async Task RevokeDeviceAsync(CloudSession session, string deviceId, CancellationToken token)
     {

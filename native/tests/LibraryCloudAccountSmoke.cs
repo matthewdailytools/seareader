@@ -114,8 +114,20 @@ internal static partial class ReaderStartupSpreadSmoke
             var devices = Named<ListBox>(account, "Devices");
             var status = Named<TextBlock>(account, "StatusLabel");
             await Wait(() => signOut.IsVisible && signOut.IsEnabled && email.Text == "fixture@example.test" &&
-                books.Items.Count == 1 && conflicts.Items.Count == 1 && devices.Items.Count == 1,
+                books.Items.Count == 1 && conflicts.Items.Count == 1 && devices.Items.Count == 3,
                 "The account modal restores the user's cloud records before sign-out.", 5);
+
+            var remove = Named<Button>(account, "RemoveDevice");
+            devices.SelectedIndex = 0;
+            Require(!remove.IsEnabled, "The local device cannot revoke itself.");
+            foreach (var (index, reference) in new[] { (1, "1140-77DD-C78B"), (2, "299E-D1A9-09F9") })
+            {
+                devices.SelectedIndex = index;
+                var text = Read<string>(devices.SelectedItem, "Text");
+                Require(remove.IsEnabled && text.Contains("Mobile QA") && text.Contains(reference),
+                    "Same-name phones display their distinct cross-platform session references.");
+            }
+            Console.WriteLine("PASS Windows distinguishes same-name mobile sessions and protects the current device.");
 
             Invoke(signOut);
             await Wait(() => transport.LogoutAttempts > 0, "The sign-out button requests remote revocation.", 5);
@@ -229,9 +241,12 @@ internal static partial class ReaderStartupSpreadSmoke
                     {"books":[{"id":"fixture","bookId":"fixture","rev":1,"format":"txt","sha256":"fixture","title":"Fixture book","author":"","hasOriginal":false}],
                     "progress":[],"bookmarks":[],"conflicts":[{"id":"conflict","bookId":"fixture","rev":1,"anchor":{"type":"txt","offset":6,"encoding":"utf-8"},"percent":10,"deviceName":"Other device","createdAt":1}],"cursor":1}
                     """,
-                "/api/v1/devices" => """
-                    {"devices":[{"id":"fixture-device","name":"Fixture device","lastSeenAt":1,"isCurrent":true}]}
-                    """,
+                "/api/v1/devices" => JsonSerializer.Serialize(new { devices = new[]
+                {
+                    new { id = deviceId, name = "Fixture device", lastSeenAt = 1, isCurrent = true },
+                    new { id = "11111111-1111-4111-8111-000000000001", name = "Mobile QA", lastSeenAt = 1, isCurrent = false },
+                    new { id = "22222222-2222-4222-8222-000000000001", name = "Mobile QA", lastSeenAt = 1, isCurrent = false }
+                } }),
                 _ => throw new InvalidOperationException("Unexpected fixture API request.")
             };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

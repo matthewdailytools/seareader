@@ -67,6 +67,7 @@ internal static class InterfaceLanguage
         ("Ui.CloudOriginalFailed", "无法验证或保存原书。", "The original couldn't be verified or saved.", "原本を検証または保存できませんでした。"),
         ("Ui.CloudUploadConfirm", "将这本原书上传到你的私有云书库？", "Upload this original to your private cloud library?", "この原本を非公開クラウドライブラリにアップロードしますか？"),
         ("Ui.CloudRevokeConfirm", "结束这台设备的登录会话？", "End the sign-in session on this device?", "この端末のサインインセッションを終了しますか？"),
+        ("Ui.CloudSessionReference", "会话编号 {0}", "Session number {0}", "セッション番号 {0}"),
         ("Ui.CloudCurrentDevice", "当前设备", "This device", "この端末"),
         ("Ui.InterfaceLanguage", "界面语言", "Interface language", "表示言語"),
         ("Ui.EbookFileFilter", "电子书", "E-books", "電子書籍"),

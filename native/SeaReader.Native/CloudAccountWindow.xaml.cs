@@ -176,8 +176,8 @@ public partial class CloudAccountWindow : Window
 
     private async void OnRemoveDevice(object sender, RoutedEventArgs args)
     {
-        if (session is not { } account || Devices.SelectedItem is not DeviceItem { Value: { IsCurrent: false } device } ||
-            !Confirm("结束这台设备的登录会话？")) return;
+        if (session is not { } account || Devices.SelectedItem is not DeviceItem { Value: { IsCurrent: false } device } selected ||
+            device.Id == account.Identity.DeviceId || !Confirm("结束这台设备的登录会话？", selected.Text)) return;
         await RunAsync(async token =>
         {
             await client.RevokeDeviceAsync(account, device.Id, token);
@@ -257,8 +257,12 @@ public partial class CloudAccountWindow : Window
 
     private async Task LoadDevicesAsync(CloudSession account, CancellationToken token)
     {
-        Devices.ItemsSource = (await client.DevicesAsync(account, token)).Select(device => new DeviceItem(device,
-            device.IsCurrent ? $"{device.Name}  ·  {Label("当前设备")}" : device.Name)).ToArray();
+        Devices.ItemsSource = null;
+        Devices.ItemsSource = (await client.DevicesAsync(account, token)).Select(device =>
+        {
+            var name = device.IsCurrent ? $"{device.Name}  ·  {Label("当前设备")}" : device.Name;
+            return new DeviceItem(device, $"{name}\n{InterfaceLanguage.Format("会话编号 {0}", device.SignInReference)}");
+        }).ToArray();
     }
 
     private async Task RunAsync(Func<CancellationToken, Task> action)
@@ -360,7 +364,8 @@ public partial class CloudAccountWindow : Window
         _ => InterfaceLanguage.Format("正文位置 {0}", anchor?.Offset ?? 0)
     };
 
-    private bool Confirm(string text) => MessageBox.Show(this, Label(text), Title, MessageBoxButton.YesNo,
+    private bool Confirm(string text, string? detail = null) => MessageBox.Show(this,
+        detail is null ? Label(text) : $"{Label(text)}\n\n{detail}", Title, MessageBoxButton.YesNo,
         MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private static string Label(string chinese) => InterfaceLanguage.Text(chinese);
