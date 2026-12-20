@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Safari 18.1 与 26.4 的四组托管登录页复验
+
+执行 `python3 -Bu native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --cloud-browser-only` 退出 0。iPhone 16 Pro、iPad Pro 11 英寸 M4 分别在 18.1 和 26.4 模拟器运行，同一 Release 可执行文件实装 SHA-256 为 `ade87bc5bc48f0bca45069a8a7010652a1dbf3c8b84ee2aacc00a3a96f0dcdc2`。四组均输出地址匹配与浏览器往返两个通过标记。首次打开、重开各核对完整租户、邮箱输入、继续按钮与注册入口，取消后恢复未登录操作。
+
+早期一轮授权启动超时，后续重跑才进入 Safari。26.4 手机上首击后可能仍是折叠标题，测试仅在 URL 框缺失且标题仍可点击时再点一次。平板统一地址栏同时暴露简写标题与完整地址，测试在点击位置等到至少一个带协议的地址，要求全部匹配预期 HTTPS 租户。未输出授权地址。此项只打开真实表单，未提交账号，也不覆盖真机。
+
 ## 2026-12-20 iOS 26.4 授权启动超时后的手动恢复
 
 在 `cdf6423f` 基础上使用 iPhone 16 Pro 模拟器和 `native/ios/check.sh -jobs 3 -destination <模拟器> -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileCloudSyncTests`，执行 43 项，0 失败。新增 `testWorkOSStartTimeoutAllowsOneManualRetryAndCancellation` 在同一个原生同步模型上先模拟授权启动超时，确认未打开浏览器，随后连点两次登录，仅发起一次新请求、打开一次浏览器，旧超时提示消失。取消后尝试重开没有再次调用浏览器，登录入口恢复，模型及系统测试钥匙串均无账户。

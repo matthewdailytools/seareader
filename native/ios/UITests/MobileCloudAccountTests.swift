@@ -32,13 +32,18 @@ final class MobileCloudAccountTests: XCTestCase {
         XCTAssertTrue(email.isEnabled && registration.isEnabled, "Disabled sign-in form", file: file, line: line)
         // Expand Safari’s compact address before comparing. Keep the full URL out of failures.
         let collapsed = safari.textFields["TabBarItemTitle"].firstMatch
-        let address: XCUIElement
         if collapsed.exists {
             collapsed.tap()
-            address = safari.textFields["URL"].firstMatch
+            let address = safari.textFields["URL"].firstMatch
+            // Compact Safari may still show the collapsed title after the first tap.
+            if !address.waitForExistence(timeout: 3), collapsed.isHittable {
+                collapsed.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
             XCTAssertTrue(address.waitForExistence(timeout: 5), "Missing URL field", file: file, line: line)
+            XCTAssertTrue(Self.isHostedAddress(address.value as? String ?? ""),
+                          "Wrong Safari tenant", file: file, line: line)
         } else {
-            // On iPad the unified bar exposes an unnamed field only after expansion.
+            // On iPad the unified bar exposes the complete address only after expansion.
             let menu = safari.buttons["PageFormatMenuButton"].firstMatch
             let reload = safari.buttons["ReloadButton"].firstMatch
             guard menu.exists && reload.waitForExistence(timeout: 10) else {
@@ -49,16 +54,18 @@ final class MobileCloudAccountTests: XCTestCase {
             let target = middle.withOffset(offset)
             let point = target.screenPoint
             target.tap()
-            address = safari.textFields.firstMatch
+            // iPadOS 26 exposes both the abbreviated title and the URL at the same point.
             let expanded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                address.exists && address.frame.contains(point)
+                let addresses = safari.textFields.allElementsBoundByAccessibilityElement.compactMap { field -> String? in
+                    guard field.frame.contains(point), let value = field.value as? String,
+                          value.contains("://") else { return nil }
+                    return value
+                }
+                return !addresses.isEmpty && addresses.allSatisfy(Self.isHostedAddress)
             }, object: nil)
-            guard XCTWaiter.wait(for: [expanded], timeout: 8) == .completed else {
-                return XCTFail("No field at the unified address bar", file: file, line: line)
-            }
+            XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 10), .completed,
+                           "Missing or unexpected unified Safari address", file: file, line: line)
         }
-        XCTAssertTrue(Self.isHostedAddress(address.value as? String ?? ""),
-                      "Wrong Safari tenant", file: file, line: line)
         if safari.buttons["Cancel"].firstMatch.exists { safari.buttons["Cancel"].firstMatch.tap() }
     }
 
