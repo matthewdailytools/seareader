@@ -25,6 +25,14 @@ struct SeaReaderCloudDevice: Codable, Equatable, Identifiable, Sendable {
     let createdAt: Int64
     let lastSeenAt: Int64
     let isCurrent: Bool
+
+    // Display only. The API's full device ID remains the revocation target.
+    var signInReference: String {
+        let bytes = SHA256.hash(data: Data(id.utf8)).prefix(6)
+        return bytes.enumerated().map { index, byte in
+            (index == 2 || index == 4 ? "-" : "") + String(format: "%02X", byte)
+        }.joined()
+    }
 }
 
 enum SeaReaderCloudFormat: String, Codable, Sendable {

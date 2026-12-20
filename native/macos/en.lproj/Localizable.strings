@@ -458,3 +458,14 @@
 "私有原书已上传。" = "Private original uploaded.";
 "原书已下载到本机书库。" = "Original downloaded to this library.";
 "云端原书已移除。" = "Cloud original removed.";
+"已登录设备" = "Signed-In Devices";
+"此设备" = "This Device";
+"登录时间：%@" = "Signed in %@";
+"会话编号：%@" = "Sign-in reference %@";
+"上次活动：%@" = "Last active %@";
+"刷新设备" = "Refresh Devices";
+"撤销登录" = "Revoke Access";
+"撤销 %@ 的登录" = "Revoke Access for %@";
+"撤销后，%@ 需要重新登录。" = "After access is revoked, %@ will need to sign in again.";
+"已撤销设备登录。" = "Device access revoked.";
+"无法确认设备状态，请刷新设备列表。" = "Could not confirm device status. Refresh the device list.";

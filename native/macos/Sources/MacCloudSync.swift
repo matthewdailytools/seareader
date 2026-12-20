@@ -239,11 +239,13 @@ final class MacCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired, browserUnavailable
         case originalUploaded, originalDownloaded, originalRemoved, originalTooLarge, originalMismatch, storage
-        case signOutUnconfirmed, signOutStorageFailed, bookmarkChanged
+        case signOutUnconfirmed, signOutStorageFailed, bookmarkChanged, deviceRevoked, deviceRequestFailed
         var title: String {
             switch self {
             case .signedIn: "已登录。选择“立即同步”以同步这台 Mac 的阅读数据。"
             case .signedOut: "已退出登录。"
+            case .deviceRequestFailed: "无法确认设备状态，请刷新设备列表。"
+            case .deviceRevoked: "已撤销设备登录。"
             case .signOutUnconfirmed: "已在此设备退出登录，暂无法确认服务器上的会话已结束。"
             case .signOutStorageFailed: "无法清除本机登录凭据，请重试退出登录。"
             case .complete: "同步完成。"
@@ -311,6 +313,7 @@ final class MacCloudSync: ObservableObject {
     @Published private(set) var signingIn = false
     @Published private(set) var signInURL: URL?
     @Published private(set) var message: Message?
+    @Published private(set) var devices: [SeaReaderCloudDevice]?
     @Published private(set) var shelf: [SeaReaderCloudBook] = []
     @Published private(set) var shelfProgress: [String: SeaReaderCloudProgress] = [:]
     @Published private(set) var shelfBookmarks: [String: [SeaReaderCloudBookmark]] = [:]
@@ -432,7 +435,26 @@ final class MacCloudSync: ObservableObject {
         }
     }
 
+    func loadDevices(for account: SeaReaderCloudIdentity) async {
+        guard identity == account else { return }
+        await perform(failure: .deviceRequestFailed) {
+            devices = nil
+            devices = try await client.devices()
+        }
+    }
+
+    func revokeDevice(_ device: SeaReaderCloudDevice, confirmedBy account: SeaReaderCloudIdentity) async {
+        guard identity == account, device.id != account.deviceId, !device.isCurrent,
+              devices?.contains(device) == true else { return }
+        await perform(failure: .deviceRequestFailed) {
+            try await client.revokeDevice(device.id)
+            devices?.removeAll { $0.id == device.id }
+            message = .deviceRevoked
+        }
+    }
+
     private func clearAccount() {
+        devices = nil
         identity = nil
         deferredReaders = 0
         unavailable = []
@@ -535,7 +557,7 @@ final class MacCloudSync: ObservableObject {
         try save(ledger, account: account)
     }
 
-    private func perform(_ action: () async throws -> Void) async {
+    private func perform(failure: Message = .retry, _ action: () async throws -> Void) async {
         guard !busy else { return }
         busy = true
         message = nil
@@ -557,13 +579,13 @@ final class MacCloudSync: ObservableObject {
             case .keychain: message = .storage
             case .server(let status, _):
                 if status == 429 { message = .rateLimited }
-                else { message = .retry }
-            default: message = .retry
+                else { message = failure }
+            default: message = failure
             }
         } catch is LibraryError, is DecodingError {
-            message = .storage
+            message = failure == .deviceRequestFailed ? failure : .storage
         } catch {
-            message = .retry
+            message = failure
         }
         sessionRecovery = identity == nil ? await client.sessionRecovery : nil
     }

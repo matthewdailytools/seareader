@@ -4,6 +4,7 @@ struct MacCloudSyncView: View {
     @ObservedObject var model: MacCloudSync
     @Environment(\.locale) private var locale
     @Environment(\.openWindow) private var openWindow
+    @State private var showingDevices = false
     @State private var originalTransfer: OriginalTransfer?
     @State private var bookmarkDecision: BookmarkDecision?
 
@@ -68,6 +69,12 @@ struct MacCloudSyncView: View {
                 signInView
             }
         }
+        .sheet(isPresented: $showingDevices) {
+            if let account = model.identity {
+                MacCloudDevicesView(model: model, account: account)
+            }
+        }
+        .onChange(of: model.identity) { _, _ in showingDevices = false }
         .task { await model.prepare() }
         .onDisappear { model.cancelWorkOS() }
         .alert(item: $originalTransfer) { transfer in
@@ -122,6 +129,12 @@ struct MacCloudSyncView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Text(t("“立即同步”会同步这台 Mac 的书目、阅读进度和书签。原书由你单独上传。"))
                     .foregroundStyle(.secondary)
+                Button {
+                    showingDevices = true
+                } label: {
+                    Label(t("已登录设备"), systemImage: "laptopcomputer.and.iphone")
+                }
+                .accessibilityIdentifier("cloud-signed-in-devices")
                 if model.deferredReaders > 0 {
                     Label(t("请关闭正在阅读的书籍，然后再次同步以应用其他设备的进度。"),
                           systemImage: "book")
@@ -318,4 +331,75 @@ struct MacCloudSyncView: View {
         let fraction = (percent / 100).formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
         return location + " · " + fraction
     }
+}
+
+private struct MacCloudDevicesView: View {
+    @ObservedObject var model: MacCloudSync
+    let account: SeaReaderCloudIdentity
+    @Environment(\.locale) private var locale
+    @Environment(\.dismiss) private var dismiss
+    @State private var selected: SeaReaderCloudDevice?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(t("已登录设备")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if model.busy { ProgressView().controlSize(.small).accessibilityLabel(t("正在连接")) }
+                Button(t("刷新设备")) { Task { await model.loadDevices(for: account) } }
+                    .disabled(model.busy)
+            }
+            Text(verbatim: account.email).foregroundStyle(.secondary).textSelection(.enabled)
+            if let message = model.message { Text(t(message.title)).font(.callout) }
+            List(model.devices ?? []) { device in
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(verbatim: device.name).font(.headline).textSelection(.enabled)
+                        Text(verbatim: details(device)).font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    if device.isCurrent || device.id == account.deviceId {
+                        Label(t("此设备"), systemImage: "checkmark.circle").foregroundStyle(.secondary)
+                    } else {
+                        Button(t("撤销登录"), role: .destructive) { selected = device }
+                            .buttonStyle(.bordered)
+                            .disabled(model.busy)
+                            .accessibilityLabel(InterfaceText.format("撤销 %@ 的登录", locale: locale, device.name))
+                            .accessibilityValue(details(device))
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+            .listStyle(.inset)
+            HStack {
+                Spacer()
+                Button(t("关闭")) { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 520, height: 420)
+        .task { await model.loadDevices(for: account) }
+        .alert(item: $selected) { device in
+            let question = InterfaceText.format("撤销后，%@ 需要重新登录。", locale: locale, device.name)
+            return Alert(title: Text(t("撤销登录")), message: Text(verbatim: question + "\n\n" + details(device)),
+                         primaryButton: .destructive(Text(t("撤销登录"))) {
+                             Task { await model.revokeDevice(device, confirmedBy: account) }
+                         }, secondaryButton: .cancel(Text(t("取消"))))
+        }
+    }
+
+    private func details(_ device: SeaReaderCloudDevice) -> String {
+        func timestamp(_ ms: Int64) -> String {
+            Date(timeIntervalSince1970: Double(ms) / 1000)
+                .formatted(.dateTime.year().month().day().hour().minute().locale(locale))
+        }
+        return [
+            InterfaceText.format("上次活动：%@", locale: locale, timestamp(device.lastSeenAt)),
+            InterfaceText.format("登录时间：%@", locale: locale, timestamp(device.createdAt)),
+            InterfaceText.format("会话编号：%@", locale: locale, device.signInReference)
+        ].joined(separator: "\n")
+    }
+
+    private func t(_ key: String) -> String { InterfaceText.value(key, locale: locale) }
 }

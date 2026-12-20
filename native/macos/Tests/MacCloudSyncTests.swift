@@ -5,6 +5,7 @@ import SQLite3
 enum MacCloudSyncTests {
     static func run(in directory: URL) async throws {
         try verifyCloudExcerptIdentity()
+        try await verifyDeviceManagement(in: directory.appendingPathComponent("devices"))
         try await preserveFixedEPUBReading(in: directory.appendingPathComponent("fixed-epub-cloud"))
         try await mergeNewBookmarks(in: directory.appendingPathComponent("bookmark-first-encounter"))
         try await retryBookmarkAfterBookRestore(in: directory)
@@ -143,6 +144,45 @@ enum MacCloudSyncTests {
         zip.waitUntilExit()
         guard zip.terminationStatus == 0 else { throw MacBookmarkFixtureError.invalidRequest }
         return original
+    }
+
+    private static func verifyDeviceManagement(in directory: URL) async throws {
+        let fixture = try await MacBookmarkFixture(directory: directory)
+        let model = fixture.model()
+        await model.prepare()
+        let account = fixture.server.identity
+        func row(_ id: String, current: Bool = false, lastSeen: Int64 = 2) -> SeaReaderCloudDevice {
+            .init(id: id, name: "Mobile QA", createdAt: 1, lastSeenAt: lastSeen, isCurrent: current)
+        }
+        let local = row(account.deviceId, current: true)
+        let first = row("11111111-1111-4111-8111-000000000001")
+        let second = row("22222222-2222-4222-8222-000000000001")
+        await fixture.server.setDevices([first, local, second])
+        await model.loadDevices(for: account)
+        try check("Mac shows the same session references as iPhone, Android and Windows",
+                  model.devices == [first, local, second] && first.signInReference == "1140-77DD-C78B"
+                    && second.signInReference == "299E-D1A9-09F9")
+        await model.revokeDevice(local, confirmedBy: account)
+        await model.revokeDevice(first, confirmedBy: fixture.server.replacementIdentity)
+        await fixture.server.setDevices([local, first, first])
+        await model.loadDevices(for: account)
+        try check("Mac discards stale device rows when refresh returns duplicate IDs",
+                  model.message == .deviceRequestFailed && model.devices == nil)
+        await model.revokeDevice(first, confirmedBy: account)
+        let updated = row(first.id, lastSeen: 3)
+        await fixture.server.setDevices([second, updated, local])
+        await model.loadDevices(for: account)
+        await model.revokeDevice(first, confirmedBy: account)
+        let ignored = await fixture.server.revokedPeers
+        try check("Mac ignores current, foreign, unavailable and changed session targets", ignored.isEmpty)
+        await model.revokeDevice(second, confirmedBy: account)
+        let removed = await fixture.server.revokedPeers
+        try check("Mac revokes only the confirmed phone by full ID after reordering",
+                  removed == [second.id] && model.devices == [updated, local] && model.message == .deviceRevoked)
+        await model.loadDevices(for: account)
+        try check("Mac verifies removal on refresh", model.devices == [updated, local])
+        await model.signOut()
+        try check("Mac removes the device list on sign-out", model.devices == nil && model.identity == nil)
     }
 
     private static func verifyLocalSignOut(in directory: URL, offline: Bool) async throws {
@@ -635,6 +675,9 @@ private actor MacBookmarkServer {
     let replacementIdentity = SeaReaderCloudIdentity(accountId: UUID().uuidString, deviceId: UUID().uuidString,
                                                      email: "returning@example.invalid")
     private let logout: @Sendable () async throws -> Void
+    private var deviceRows: [SeaReaderCloudDevice] = []
+    private(set) var revokedPeers: [String] = []
+    func setDevices(_ rows: [SeaReaderCloudDevice]) { deviceRows = rows }
     private(set) var revokingDevice: String?
     private(set) var identityRequests = 0
     private var rejectionStatus: Int?
@@ -727,6 +770,12 @@ private actor MacBookmarkServer {
         let data: Data
         let encoder = JSONEncoder()
         switch url.path {
+        case "/api/v1/devices" where request.httpMethod == "GET":
+            data = try encoder.encode(["devices": deviceRows])
+        case let path where request.httpMethod == "DELETE" && path.hasPrefix("/api/v1/devices/"):
+            revokedPeers.append(url.lastPathComponent)
+            deviceRows.removeAll { $0.id == url.lastPathComponent }
+            data = Data("{}".utf8)
         case "/api/v1/me":
             identityRequests += 1
             data = try encoder.encode(checkingReplacement ? replacementIdentity : identity)

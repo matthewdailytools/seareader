@@ -1,4 +1,3 @@
-import CryptoKit
 import SwiftUI
 
 extension MobileCloudSync {
@@ -669,16 +668,6 @@ struct MobileCloudAccountView: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-private extension SeaReaderCloudDevice {
-    // Display only. The API's full device ID remains the revocation target.
-    var signInReference: String {
-        let bytes = SHA256.hash(data: Data(id.utf8)).prefix(6)
-        return bytes.enumerated().map { index, byte in
-            (index == 2 || index == 4 ? "-" : "") + String(format: "%02X", byte)
-        }.joined()
     }
 }
 
