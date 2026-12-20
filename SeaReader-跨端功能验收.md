@@ -4,6 +4,18 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 Android 15 16 KB 页环境下的竖排末列修复版覆盖升级
+
+- 使用上一节相同的旧版 APK 和新 AAB，保持六语全量、会话、书签、标注及页码检查，设备改为 `--device phone16k`。按 README 在 scratch 安装 Android 35 Google APIs ARM64 16 KB 镜像 r05，实测运行页大小 16384 字节。首次旧版打开更多菜单时 UI 树连续四次读取超时，尚未升级。重建临时模拟器后原命令通过，未删减断言。增量安装不受支持，ADB 流式安装成功。
+- 旧版准备、升级后末页与正文、书签跳转、笔记跳转各 12/12。原书 SHA-256、选区高亮与纯笔记、隔离会话恢复通过。日文竖排 EPUB 14/14，书签和笔记定位原书页 12，返回原书页 23。原书页码与设备页码分别核对。测试使用临时签名和模拟账户，不含正式签名与线上登录。
+- 三个分包的签名、ZIP 对齐和实装摘要均通过。以下 SHA-256 仅对应本轮临时签名。
+
+| 设备实装 | SHA-256 |
+| --- | --- |
+| base.apk | `2a312962f483886115e72be88f94d60b2d3f2cb262aa3dd89b044b6462191af0` |
+| split_config.arm64_v8a.apk | `4dcd8598593cfee84f296770a0d4e79e7cc2b98435ed71dd22ec7f822838b99f` |
+| split_config.xxhdpi.apk | `aff389b0b21967efb13d687c9304c12e23aae3c4a5e85cfd8a7c51b444dfd827` |
+
 ## 2026-12-21 Android 竖排末列修复版分包升级和冷启动
 
 - 从 `e83a9971` 运行 `python3 -Bu native/android/check.py --package-release`，Release lint、分享入口、四个原生库的 16 KB ELF 对齐及 SHA256SUMS 校验通过。候选目录 `release/android/644ee466823e-f46610d79fd9`，未签名 APK 与前一节点运行包摘要相同，AAB SHA-256 为 `f46610d79fd90e8ac7934a673ef150a8a71ee35478b6e873ddb2662b33263720`。本机用 Gradle 缓存内 bundletool 1.17.2 生成临时签名分包。
