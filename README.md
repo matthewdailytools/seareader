@@ -90,6 +90,8 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 用 `python3 -B native/tests/verify_android_multilingual.py --device both --page-roundtrip-only` 在 Android 手机和平板逐页核对六种语言的 12 本 TXT 和 EPUB。可加 `--apk` 指定本地候选。两种设备均使用单页布局和 21 sp 字号，通过下一页、上一页从首页翻到末页再返回。每页核对页码、总页数和对应的解码原文。横排检查原生文本控件与方向标记，竖排检查 WebView 正文及书写方向。另用 `--direction-only` 验证手势。
 
+用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --spread-roundtrip-only` 在 Android 15 平板以 21 sp 强制双页，逐屏往返核对六语 12 本样书。也可指定 `tablet` 测 Android 14。按页码范围分别读取左右半屏的原生正文或竖排 WebView，核对 TXT 从左页开始、日文竖排和阿拉伯文 EPUB 从右页开始。竖排按章节配对，章节页数为奇数时允许末页独立显示。此项检查控件位置和原文，不判断像素裁切。
+
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --page-roundtrip-only` 在 iPhone 单页、iPad 双页逐本前进至末页再返回。按页码顺序读取 TextKit 行和 WebKit 正文，核对 TXT 解码结果及 EPUB 两章正文与注音，返回时核对原页内容和双页顺序。临时快照与样书随运行清理。用 `scripts/with-scratch.sh python3 -B native/tests/test_apple_page_roundtrip.py` 检查重复页、缺字、错序和注音等反例。
 
 两个多语言脚本均可用 `--reader-find-continuity-only` 检查 TXT 查找后的返回、前进及新跳转替换旧路径。iOS 还会在触控跳转后用 ⌘[ 和 ⌘] 往返，检查正文位置和历史两端的按键行为。Android 在单页与连续滚动模式分别检查 Alt+Page Up／Down，先松 Alt 仍按历史跳转，长按只触发一次，取消不跳转。还会在按键期间打开查找框，核对对话框取得焦点、阅读器重新获得焦点和松键三个时点的原文偏移，再用下一次组合键返回。另用 `--pdf-find-step-only` 复验 PDF 跨批次往返和清空高亮。每次只选一种模式。

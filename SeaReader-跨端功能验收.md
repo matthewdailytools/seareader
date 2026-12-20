@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 Android 15 平板六语双页逐屏往返
+
+- Pixel Tablet 模拟器，Release APK SHA-256 `cc718948f47d3f29559d447d0b87368296df362382dd5677ecb446a0c35e3de7`。运行 README 中 `--device tablet35 --spread-roundtrip-only`，简中、英文、韩文、繁中 Big5、日文和阿拉伯文 TXT / EPUB 通过 12/12。共 112 页、58 屏、92 次翻页。简中、韩文、繁中和日文 TXT 各 9 页，末屏只显示第 9 页。
+- 对照原文和页码范围，按控件可见区域中心区分左右页。日文竖排 EPUB 8 页 4 屏、阿拉伯文 EPUB 10 页 5 屏，右页在前。阿拉伯文 TXT 从左页开始，两种格式各核对 7 个排版方向标记。未检查像素裁切，竖排样书未触发奇数章长的单页分支。
+- 同一 APK 重跑 `--device tablet35 --page-roundtrip-only` 单页回归 12/12，76 页、128 次翻页。Android 脚本单测 31 项通过，手机误用双页专项返回 2。Android 14 临时模拟器创建数据盘需要 7372.8 MB，当时仅余 6311 MB，未启动，留待复测。
+
 ## 2026-12-21 iPad 双页逐屏布局与 TXT 标题修复后全文回归
 
 - iPad Pro 11 英寸 M4、iPadOS 18.1 模拟器运行 `python3 -Bu native/tests/verify_apple_multilingual.py --device ipad --page-roundtrip-only`。Release 可执行文件 SHA-256 为 `67264a4d423615aac8c407d806c01c39547735b603ec4821355043fa8121d281`，12 份样书导入哈希匹配。

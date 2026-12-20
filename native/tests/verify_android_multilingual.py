@@ -3055,7 +3055,7 @@ def verify_profile(work, sdk, key, env, *args, **kwargs):
 def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *,
                    pdf_outline_position_only=False, large_text=False, appearance_only=False,
                    system_theme_only=False, theme_accessibility_only=False, talkback_split_focus_only=False,
-                   direction_only=False, horizontal_selection=False, page_roundtrip=False,
+                   direction_only=False, horizontal_selection=False, page_roundtrip=False, spread_roundtrip=False,
                    vertical_reflow_only=False, epub_illustration_viewer_only=False, large_txt_index_only=False,
                    measured_txt_only=False, authored_epub_direction_only=False,
                    large_txt_import_only=False, import_integrity_only=False, system_split_assets=None,
@@ -3120,7 +3120,7 @@ def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_as
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
             short_ui_test = version == "android-35" and (
-                page_roundtrip or cloud_browser_only or cloud_offline_sign_out_only or
+                page_roundtrip or spread_roundtrip or cloud_browser_only or cloud_offline_sign_out_only or
                 shelf_sidebar_only or reading_goals_only or annual_goals_only or home_shortcuts_assets is not None or cloud_account_switch_only or
                 catalog_offline_only or shelf_arrival_expiry_only or
                 continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or
@@ -3841,7 +3841,7 @@ def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_as
                 if download_port is not None and not wifi_policy and "interrupted EPUB resumes at nonzero HTTP range" not in output:
                     raise RuntimeError(f"{key} did not complete the configured download checks")
                 return
-            mode = ("page-roundtrip" if page_roundtrip else "horizontal-selection" if horizontal_selection
+            mode = ("spread-roundtrip" if spread_roundtrip else "page-roundtrip" if page_roundtrip else "horizontal-selection" if horizontal_selection
                     else "direction" if direction_only else "all")
             if mode == "all" and version in ("android-34", "android-35"):
                 wait_for_test_launcher(AndroidUI(adb))
@@ -3852,6 +3852,14 @@ def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_as
             filenames = re.findall(r"^PASS: (\S+\.(?:txt|epub)) ", output, re.MULTILINE)
             if sorted(filenames) != sorted(samples):
                 raise RuntimeError(f"{key} did not pass every sample exactly once")
+            if spread_roundtrip:
+                rows = re.findall(r"^PASS: (\S+) matched (\d+) pages in (\d+) spreads over (\d+) turns, checked \d+ layout direction marks$",
+                                  output, re.MULTILINE)
+                if sorted(name for name, pages, spreads, turns in rows
+                          if 1 < int(spreads) < int(pages) <= 2 * int(spreads)
+                          and int(turns) == 2 * (int(spreads) - 1)
+                          and (name == "ja-vertical.epub" or int(spreads) == (int(pages) + 1) // 2)) != sorted(samples):
+                    raise RuntimeError(f"{key} did not traverse every spread in both directions")
             if page_roundtrip:
                 rows = re.findall(r"^PASS: (\S+) matched (\d+) pages over (\d+) turns, checked \d+ layout direction marks$",
                                   output, re.MULTILINE)
@@ -3963,6 +3971,8 @@ def main():
     parser.add_argument("--split-large-text", action="store_true",
                         help="Run the tablet split-screen checks at 200%% system text size")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
+    modes.add_argument("--spread-roundtrip-only", action="store_true",
+                       help="Compare both leaves of every tablet spread with source text in all 12 books")
     modes.add_argument("--page-roundtrip-only", action="store_true",
                        help="Compare each rendered single page with source text going forward and back in all 12 books")
     modes.add_argument("--authored-epub-direction-only", action="store_true",
@@ -4128,6 +4138,8 @@ def main():
     parser.add_argument("--dual-browser", action="store_true",
                         help="Build an isolated test-only WebView activity for the dual-browser chooser test")
     args = parser.parse_args()
+    if args.spread_roundtrip_only and args.device not in {"tablet", "tablet35"}:
+        parser.error("--spread-roundtrip-only requires --device tablet or tablet35")
     if args.dual_browser and (not args.cloud_browser_only or args.device not in {"phone", "tablet35"}):
         parser.error("--dual-browser requires --cloud-browser-only and --device phone or tablet35")
     if args.reader_interactions_only:
@@ -4332,7 +4344,7 @@ def main():
                                theme_accessibility_only=args.theme_accessibility_only,
                                talkback_split_focus_only=args.talkback_split_focus_only,
                            system_theme_only=args.system_theme_only, direction_only=args.direction_only,
-                           page_roundtrip=args.page_roundtrip_only,
+                           page_roundtrip=args.page_roundtrip_only, spread_roundtrip=args.spread_roundtrip_only,
                            horizontal_selection=args.horizontal_selection_only, vertical_reflow_only=args.vertical_reflow_only,
                                epub_illustration_viewer_only=args.epub_illustration_viewer_only,
                            large_txt_index_only=args.large_txt_index_only, measured_txt_only=args.measured_txt_only,

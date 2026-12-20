@@ -6084,7 +6084,8 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun verifyMultilingualReaders(selector: String): String {
         val directionVariants = selector == "direction"
-        val roundTrip = selector == "page-roundtrip"
+        val facingTrip = selector == "spread-roundtrip"
+        val roundTrip = selector == "page-roundtrip" || facingTrip
         val horizontalSelection = selector == "horizontal-selection"
         val manifestName = if (directionVariants) "direction-manifest.json" else "manifest.json"
         val manifest = context.assets.open("multilingual/$manifestName").bufferedReader().use { org.json.JSONArray(it.readText()) }
@@ -6115,7 +6116,7 @@ class LibraryTestRunner : Instrumentation() {
                 val name = sample.getString("name")
                 if (horizontalSelection && extension != (if (name == "en") "txt" else "epub")) continue
                 val result = runCatching {
-                    if (roundTrip) return@runCatching verifyEveryPage(sample, extension)
+                    if (roundTrip) return@runCatching verifyEveryPage(sample, extension, facingTrip)
                     val reading = verifyMultilingualReader(sample, extension, verifySearch = selector == "all" || directionVariants)
                     if (directionVariants) {
                         verifyVerticalSelectionAtPageEdge(name, sample.getString("epub_writing"), forwardOnLeft = false)
@@ -6155,7 +6156,7 @@ class LibraryTestRunner : Instrumentation() {
         return "PASS: ${reports.size} multilingual TXT and EPUB reader sessions"
     }
 
-    private fun verifyEveryPage(sample: JSONObject, extension: String): String {
+    private fun verifyEveryPage(sample: JSONObject, extension: String, facing: Boolean): String {
         val file = sample.getString("name") + "." + extension
         val bytes = context.assets.open("multilingual/$file").use { it.readBytes() }
         val vertical = extension == "epub" && sample.getString("epub_writing").startsWith("vertical-")
@@ -6163,27 +6164,31 @@ class LibraryTestRunner : Instrumentation() {
         var count = 0
         var turns = 0
         var directionMarks = 0
-        withResumedTestBook(file, bytes, "OFF", ReaderLayout.SINGLE) { activity ->
+        val rtl = extension == "epub" && sample.getString("page_progression") == "rtl"
+        val layoutMode = if (facing) ReaderLayout.FACING else ReaderLayout.SINGLE
+        var spreads = 0
+        withResumedTestBook(file, bytes, "OFF", layoutMode) { activity ->
             val field = MainActivity::class.java.getDeclaredField("measuredTextPages").apply { isAccessible = true }
             val pages = waitForReaderView(activity, "complete pagination of $file", attempts = 300) {
                 (field.get(activity) as? MeasuredTextPages)?.takeIf(MeasuredTextPages::isComplete)
             }
             count = pages.count
+            val chapterStarts = mutableSetOf<Int>()
             val source = Library(targetContext).use { library ->
                 val book = library.books().single { it.id == id }
                 NativeDocument.open(library.file(book), book).use { doc ->
                     val epub = (doc as? Epub)?.screenText
+                    if (vertical) checkNotNull(epub).chapters.forEach { chapterStarts.add(it.first) }
                     epub?.slice(0, epub.length) ?: checkNotNull(doc.plainTextSource)
                 }
             }
             check(count > 1 && pages.start(0) == 0 && pages.end(count - 1) == source.length)
             check(source.contains(sample.getString("first")) && source.contains(sample.getString("last")))
-            fun read(index: Int): String {
-                check(multilingualFolio(activity, index + 1) == (index + 1 to count))
+            fun read(index: Int, right: Boolean?): String {
                 if (!vertical) return waitForReaderView(activity, "visible body of $file page ${index + 1}") { view ->
                     val block = view as? ReaderTextBlock ?: return@waitForReaderView null
                     val layout = block.layout ?: return@waitForReaderView null
-                    if (!block.isTextSelectable || !block.getGlobalVisibleRect(Rect())) return@waitForReaderView null
+                    if (!onReaderSide(activity, block, right) || !block.isTextSelectable || !block.getGlobalVisibleRect(Rect())) return@waitForReaderView null
                     // Only remove directional marks inserted by layout. A mark in the source must survive.
                     val displayed = block.text
                     buildString {
@@ -6197,7 +6202,7 @@ class LibraryTestRunner : Instrumentation() {
                         }
                     }.also { check(it == block.sourceText.toString()) }
                 }
-                val web = committedVerticalReader(activity, "/vertical-screen/")
+                val web = committedVerticalReader(activity, "/vertical-screen/", right = right)
                 // Read the original runs, excluding ruby pronunciation and interface text.
                 val state = JSONArray(evaluateNoteJavascript(web, """
                     [getComputedStyle(document.body).writingMode,
@@ -6206,29 +6211,50 @@ class LibraryTestRunner : Instrumentation() {
                 check(state.getString(0) == sample.getString("epub_writing"))
                 return state.getString(1)
             }
-            fun compare(index: Int, direction: String) {
+            fun compare(index: Int, direction: String, right: Boolean?) {
                 val raw = source.substring(pages.start(index), pages.end(index))
                 // Native horizontal TextViews omit the terminal line break to avoid an extra blank line.
                 val expected = if (vertical) raw else raw.removeSuffix("\n").removeSuffix("\r")
-                val actual = read(index)
+                val actual = read(index, right)
                 check(expected.isNotEmpty() && actual == expected) {
                     "$file $direction page ${index + 1}/$count at source ${pages.start(index)}, " +
                         "first difference ${actual.commonPrefixWith(expected).length}, lengths ${actual.length}/${expected.length}"
                 }
             }
-            compare(0, "forward")
-            for (index in 1 until count) {
+            val ranges = mutableListOf<IntRange>()
+            var first = 0
+            while (first < count) {
+                val pair = facing && first + 1 < count && pages.start(first + 1) !in chapterStarts
+                val last = if (pair) first + 1 else first
+                ranges.add(first..last)
+                first = last + 1
+            }
+            spreads = ranges.size
+            if (facing) check(spreads < count && spreads > 1)
+            fun visit(range: IntRange, direction: String) {
+                val paired = range.first != range.last
+                val label = if (paired) "${range.first + 1}–${range.last + 1}" else "${range.first + 1}"
+                val progress = "$label / $count"
+                waitForReaderView(activity, "$file $direction $progress") { view ->
+                    (view as? TextView)?.text?.toString()?.takeIf { it.substringBefore('\n') == progress }
+                }
+                compare(range.first, direction, if (paired) rtl else null)
+                if (paired) compare(range.last, direction, !rtl)
+            }
+            visit(ranges.first(), "forward")
+            for (range in ranges.drop(1)) {
                 clickMultilingualControl(activity, R.string.next_page)
-                compare(index, "forward")
+                visit(range, "forward")
                 turns++
             }
-            for (index in count - 2 downTo 0) {
+            for (range in ranges.dropLast(1).asReversed()) {
                 clickMultilingualControl(activity, R.string.previous_page)
-                compare(index, "backward")
+                visit(range, "backward")
                 turns++
             }
         }
-        return "matched $count pages over $turns turns, checked $directionMarks layout direction marks"
+        val grouping = if (facing) " in $spreads spreads" else ""
+        return "matched $count pages$grouping over $turns turns, checked $directionMarks layout direction marks"
     }
 
     private fun verifyPageScrubber(activity: Activity, opening: Int, ending: Int, showEnding: () -> Unit) {
@@ -11482,10 +11508,10 @@ class LibraryTestRunner : Instrumentation() {
         return "PASS: $verification\nDIRECT SELECTION NOTE PID ${android.os.Process.myPid()}"
     }
 
-    private fun committedVerticalReader(activity: Activity, path: String, attempts: Int = 200): android.webkit.WebView =
+    private fun committedVerticalReader(activity: Activity, path: String, attempts: Int = 200, right: Boolean? = null): android.webkit.WebView =
         waitForReaderView(activity, "committed $path vertical reader", attempts = attempts) {
             val web = it as? android.webkit.WebView ?: return@waitForReaderView null
-            if (!activity.hasWindowFocus() || !web.url.orEmpty().contains(path)) return@waitForReaderView null
+            if (!activity.hasWindowFocus() || !onReaderSide(activity, web, right) || !web.url.orEmpty().contains(path)) return@waitForReaderView null
             val ready = web.javaClass.getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }
             web.takeIf { ready.invoke(it) == true }
         }
