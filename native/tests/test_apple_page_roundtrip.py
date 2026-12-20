@@ -20,6 +20,28 @@ class ReaderTraversalTests(unittest.TestCase):
     def test_odd_last_leaf_and_intact_return_spread(self):
         check_book([self.start, self.end, self.start], self.original, 3, 2, facing=True)
 
+    def test_txt_requires_pairs_even_when_every_character_round_trips(self):
+        for widths in [(2, 2, 1), (2, 2, 2), (1, 2, 2), (2, 1, 2), (2, 1, 1)]:
+            with self.subTest(widths=widths):
+                total = sum(widths)
+                source = "abcdef"[:total]
+                forward = []
+                index = 0
+                for width in widths:
+                    leaves = [[letter] for letter in source[index:index + width]]
+                    forward.append(spread(index + 1, *leaves, total=total))
+                    index += width
+                visits = forward + forward[-2::-1]
+                args = (visits, source, total, len(visits) - 1)
+                if widths in [(2, 2, 1), (2, 2, 2)]:
+                    check_book(*args, facing=True, plain_text=True)
+                else:
+                    with self.assertRaisesRegex(ValueError, "Unpaired TXT page"):
+                        check_book(*args, facing=True, plain_text=True)
+                if widths == (2, 1, 2):
+                    # A three-page EPUB chapter followed by a two-page chapter.
+                    check_book(*args, facing=True, plain_text=False)
+
     def test_complete_single_page_trace_cannot_pass_as_facing(self):
         visits = [spread(i, ["ABCD"[i - 1]], total=4) for i in (1, 2, 3, 4, 3, 2, 1)]
         check_book(visits, "ABCD", 4, 6, facing=False)

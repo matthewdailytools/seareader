@@ -23,7 +23,7 @@ def source_text(path, encoding, *, include_ruby=True):
     return "\n".join(paragraphs)
 
 
-def check_book(visits, source, total, turns, facing):
+def check_book(visits, source, total, turns, facing, *, plain_text=False):
     if total < 2 or turns < 2 or turns % 2 or len(visits) != turns + 1:
         raise ValueError("Incomplete forward or backward traversal")
     forward = visits[:turns // 2 + 1]
@@ -38,6 +38,9 @@ def check_book(visits, source, total, turns, facing):
         if (visit["first"] != page or visit["last"] != page + len(leaves) - 1
                 or visit["total"] != total or not 1 <= len(leaves) <= (2 if facing else 1)):
             raise ValueError(f"Unexpected page range at {page}/{total}")
+        # TXT has no authored spread breaks. EPUB may end a chapter on a single leaf.
+        if facing and plain_text and len(leaves) != min(2, total - page + 1):
+            raise ValueError(f"Unpaired TXT page {page}/{total}")
         for leaf in leaves:
             if not isinstance(leaf, list) or not all(isinstance(part, str) for part in leaf):
                 raise ValueError(f"Malformed page {page}")
@@ -71,7 +74,8 @@ def verify_visits(samples, traces, output, label, *, facing):
         path = folder / name
         visits = json.loads((traces / (name + ".json")).read_text())
         try:
-            check_book(visits, source_text(path, encodings[path.stem]), int(total), int(turns), facing)
+            check_book(visits, source_text(path, encodings[path.stem]), int(total), int(turns), facing,
+                       plain_text=path.suffix == ".txt")
         except ValueError as error:
             failures.append(f"{name}: {error}")
         else:

@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 iPad 双页逐屏布局与 TXT 标题修复后全文回归
+
+- iPad Pro 11 英寸 M4、iPadOS 18.1 模拟器运行 `python3 -Bu native/tests/verify_apple_multilingual.py --device ipad --page-roundtrip-only`。Release 可执行文件 SHA-256 为 `67264a4d423615aac8c407d806c01c39547735b603ec4821355043fa8121d281`，12 份样书导入哈希匹配。
+- 简中、英文、韩文、繁中 Big5、日文、阿拉伯文各一本 TXT 和一本 EPUB，12/12 通过。每本 TXT 10 页、往返 8 次翻页，每本 EPUB 8 页、往返 6 次翻页。逐页对照正文与返回顺序，日文竖排与阿拉伯文 EPUB 从右页开始。
+- 新增双页文本视图和网页视图边界相对于屏幕中线的检查，容差 1 点。TXT 仅允许奇数末页单独显示，EPUB 保留章节尾页独立显示的可能。Apple 脚本单测 26/26，含正文正确但配对错误的反例。检查范围为辅助功能快照，未覆盖实体屏幕。
+
 ## 2026-12-21 iPhone SE 最大辅助字号下的 TXT 覆盖升级
 
 - iOS 18.1 第三代 SE 模拟器，Release 从 35033500 覆盖至 e4e0f2fd 对应应用，英文、阿拉伯文 TXT 通过 2/2。复现见 README 的 `--txt-title-upgrade-from-ref`。

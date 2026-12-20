@@ -35,6 +35,8 @@ extension MultilingualReadingTests {
             collect(try app.snapshot())
             pages.sort { $0.0.midX < $1.0.midX }
             if pages.count == 2 {
+                XCTAssertLessThanOrEqual(pages[0].0.maxX, viewport.midX + 1, filename)
+                XCTAssertGreaterThanOrEqual(pages[1].0.minX, viewport.midX - 1, filename)
                 XCTAssertLessThanOrEqual(pages[0].0.maxX, pages[1].0.minX + 1, filename)
             }
             if rtl { pages.reverse() }
