@@ -4,6 +4,20 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 Android 竖排页码修复版 AAB 覆盖升级
+
+以旧版 `13a9089516fe` APK 写入数据，升级到 `5ce8f008` 的 AAB（SHA-256 `035e66b6d6110bb953c837a6190a67063f4a54fe3bb091b58873094d56c42a01`）。用临时 SDK、bundletool 1.17.2、同一份临时签名及 Android 15 ARM64 16 KB 模拟器运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/695b39cbf7bb-035e66b6d611/SeaReader-Android-unsigned.aab --upgrade-from release/android/13a9089516fe-2d37c1fc7886/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages --bundletool <临时启动器> --cold-failure-evidence-dir <临时证据目录>`。退出 0，运行页大小 16384 字节，增量安装不可用后流式安装成功。三个分包签名、16 KB ZIP 对齐与实装 SHA-256 通过。
+
+| 分包 | 本次临时签名后设备摘要 |
+| --- | --- |
+| base.apk | `c179a640807ae3400f6e3b375194231365a817fb644c1a9ce1e7e4bff29238f6` |
+| split_config.arm64_v8a.apk | `9cf8a1d4ac7c7524c49d6ccc4fc7f0e20e0bd9e9eb3f60dd1f0f03f3e5ca29ca` |
+| split_config.xxhdpi.apk | `8a705886aa845aeb46ba717ed4adeaf029eea2ea8f6025cc5ba049a4d3f95687` |
+
+- 简中、英文、韩文、Big5 繁中、日文和阿拉伯文 TXT 与 EPUB 各一份。按文件名去重，旧版写入、新版恢复末页、书签和笔记跳转各 12／12。原书哈希、末句、排版页码、标注和隔离会话恢复通过。
+- 日文竖排 EPUB 末页恢复 14／14，原书 23。书签返回开篇 1／14、原书 12，重返末页原书 23，再从笔记跳到 1／14、原书 12。新增断言读取实际页脚，未从设备页码推算。Android 验收辅助单测 29 项通过。
+- UI 自动化偶发空根节点，重试通过。临时 SDK、模拟器与证据目录已清理。本项未验证商店签名、真实账户或实体设备。
+
 ## 2026-12-21 Android 竖排 EPUB 页脚保留当前原书页码
 
 旧 APK `13a9089516fe` 在 Android 15 Pixel Tablet 上用新增断言复现。日文 EPUB 末屏期望原书 23，实际只读到「第二章 夜の灯」。之前按屏幕实测分页的分支先于竖排判断，只收集当前屏内的页标。现与 iPad 一样，竖排先取当前原文位置或之前最近的页标，横排继续收集可见页标。断言区分设备页码、原书页码与章节名，防止把 230、多个页标或章节名中的 23 当作目标。升级用例只要求新版恢复时显示正确标签。

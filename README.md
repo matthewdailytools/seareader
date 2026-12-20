@@ -217,7 +217,7 @@ scripts/with-scratch.sh bash -c '
 
 使用 `--cold-only` 可通过原生界面验证逐本导入和冷启动续读。配合已有 `--apk` 或 `--bundle <AAB>` 时，无需构建测试 APK。加上 `--upgrade-from <旧版未签名APK>` 可验证覆盖安装后续读。旧包和替换产物采用同一测试证书，覆盖安装后核对所有已安装 APK 的哈希、末页和原文。逐本读到末页和重新打开验收结束时，均在强制停止前后检查系统事件。若记录了阅读器主进程无响应，即使界面已恢复也判失败。
 
-Android 的 `--cold-only --upgrade-from` 默认测三本，即 Big5 TXT、日文竖排 EPUB 和阿拉伯文 TXT。加 `--upgrade-all-languages` 测六语 TXT 与 EPUB 共 12 本。按需再加 `--verify-upgrade-session` 检查隔离设备会话，`--verify-upgrade-bookmarks` 检查书签跳转，`--verify-upgrade-annotations` 检查标注与笔记定位，全语言下另核对原书 SHA-256。若两版排版规则相同，加 `--verify-upgrade-folios` 严格比对末页、双页范围和总页数。预期会重排的升级可以省略此选项，仍须定位末页并匹配末句。普通冷启动始终比对完整页码。
+Android 的 `--cold-only --upgrade-from` 默认测三本，即 Big5 TXT、日文竖排 EPUB 和阿拉伯文 TXT。加 `--upgrade-all-languages` 测六语 TXT 与 EPUB 共 12 本。按需再加 `--verify-upgrade-session` 检查隔离设备会话，`--verify-upgrade-bookmarks` 检查书签跳转，`--verify-upgrade-annotations` 检查标注与笔记定位，全语言下另核对原书 SHA-256。若两版排版规则相同，加 `--verify-upgrade-folios` 严格比对末页、双页范围和总页数。预期会重排的升级可以省略此选项，仍须定位末页并匹配末句。普通冷启动始终比对完整页码。日文竖排 EPUB 的升级回读还会检查新版页脚的原书页码。恢复末页应显示原书 23，同时开启书签与标注校验时，点开篇书签、重返末页、点开篇笔记依次应显示 12、23、12。旧版只负责写入阅读位置，不要求旧版已修复页脚。
 
 Apple 覆盖安装验收可用 `python3 -B native/tests/verify_apple_multilingual.py --device both --replace-from-ref <旧提交> --upgrade-all-languages` 示范。脚本使用临时模拟器构建两版 Release，默认三本，加 `--upgrade-all-languages` 后覆盖六语 TXT 与 EPUB 共 12 本，分别核对原书、末页、书签、页笔记和选区笔记，并在结束时自动清理。新版每读完一本都会重新读取书库，检查所有原书、书签、页笔记、选区笔记及原文位置。仅当日文竖排 EPUB 的末页重排时，允许该书自身的末页位置变化，仍要求末页、原书页码和章节符合预期。
 

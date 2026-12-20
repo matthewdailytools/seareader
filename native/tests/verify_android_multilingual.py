@@ -2815,7 +2815,10 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
             ui.button("Go to Original", "跳转")
             # Annotated text can be split across separate accessibility nodes.
             # The annotation instrument verifies the original text ranges separately.
-            _, opening = show_folio(None if verify_upgrade_annotations else first_marker)
+            bookmark_node, opening = show_folio(None if verify_upgrade_annotations else first_marker)
+            if filename == "ja-vertical.epub":
+                require_vertical_original(bookmark_node, "12")
+                print("UPDATE ORIGINAL PASS bookmark 12", flush=True)
             if not re.match(r"^1(?:[–-]\d+)? / ", opening):
                 raise RuntimeError(f"{filename}: bookmark returned to {opening}, expected the opening page")
             print(f"UPDATE BOOKMARK PASS {filename} {opening}", flush=True)
@@ -2824,7 +2827,10 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
             if verify_upgrade_bookmarks:
                 progress, _ = show_folio()
                 ui.go_to_page(progress, restored.split(" / ")[-1])
-                show_folio(last_marker, last=True)
+                end_node, _ = show_folio(last_marker, last=True)
+                if filename == "ja-vertical.epub":
+                    require_vertical_original(end_node, "23")
+                    print("UPDATE ORIGINAL PASS return 23", flush=True)
             open_reader_action("Annotations", "标注")
             # Wait for the dialog's editor to own input before sending ADB key events.
             # An early burst can be truncated while the IME is attaching.
@@ -2841,7 +2847,10 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
             ui.tap(ui.wait_for(lambda node: note in node.get("text", "")))
             ui.wait_for(lambda node: node.get("text", "").endswith("\n\n" + note))
             ui.button("Go to Original", "跳转")
-            _, located = show_folio()
+            note_node, located = show_folio()
+            if filename == "ja-vertical.epub":
+                require_vertical_original(note_node, "12")
+                print("UPDATE ORIGINAL PASS note 12", flush=True)
             if not re.match(r"^1(?:[–-]\d+)? / ", located):
                 raise RuntimeError(f"{filename}: upgraded note returned to {located}, expected the opening page")
             print(f"UPDATE NOTE PASS {filename} {located}", flush=True)
