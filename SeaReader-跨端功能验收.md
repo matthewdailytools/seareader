@@ -4,6 +4,18 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 VIS-02 手机页脚版 Android AAB 运行验收
+
+使用 `0cb9d62e` 对应的 AAB，SHA-256 `4a8b157155216998b11f9d7a67b3b906b0fed813a46f26e60963f14ef84ce35b`。在共享临时目录配置 Android 15 ARM64 Google APIs 16 KB r05 镜像和 bundletool 1.17.2，运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/cc718948f47d-4a8b15715521/SeaReader-Android-unsigned.aab --appearance-only --bundletool <临时启动器>`，退出 0。实测页大小 16384 字节。设备端三个分包与本次临时签名后的输入逐一匹配，签名和 16 KB ZIP 对齐通过。
+
+| 分包 | 设备端 SHA-256 |
+| --- | --- |
+| base.apk | `73afdf395e9ba1366864e18d73ae7837901f6c8361078e24d26132a529a48480` |
+| split_config.arm64_v8a.apk | `737a8de5663a4d6a557b2d86bd88a69afd4f7e4af8c2ca3895e38a3a89d07837` |
+| split_config.xxhdpi.apk | `a10b95d97363980136130e494c0f9b191038383fe0de9e1e95f3a2c9d8ed531c` |
+
+六组外观检查通过，覆盖阿拉伯文 TXT、日文竖排 EPUB 各自的暖纸、浅色和墨色开篇。八组页脚检查通过，包括两倍字号从首屏跳至末屏并标为读完。核对可访问操作名、按钮类型、可用状态、前景色差、点击区域和中间进度位置。偶发 UI 树为空后重试通过。临时 SDK、签名和模拟器均已回收。此次为分包新装，未验证商店签名、覆盖升级或真机。
+
 ## 2026-12-21 VIS-02 Android 手机阅读页脚和六语逐页回归
 
 上一版 Pixel 6 竖排 EPUB 截图显示「Original 12 · 第…」，短章名也被截断。当前窗口不足 600 dp 且没有缩放按钮时，左右翻页改用 56 × 52 dp 原生图标按钮，将其余宽度留给可点按的页章进度。保留读屏操作名、长按提示、状态颜色和书末完成操作。宽窗和有缩放按钮的布局沿用原规则。过长的标题仍允许尾部省略。
