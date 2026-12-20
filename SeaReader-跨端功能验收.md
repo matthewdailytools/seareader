@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 iPhone SE 与 iPad 覆盖安装后的设备管理
+
+在 iOS 18.1 隔离模拟器运行 `python3 -Bu native/tests/verify_apple_workos.py --session-recovery` 和 `python3 -Bu native/tests/verify_apple_workos.py --session-recovery --replace-from-ref 437cdb0b`，两轮均退出 0。后者先在旧版写入隔离钥匙串，再覆盖安装包含 `43c8b627` 设备校验的版本。两台模拟器实测主程序 SHA-256 均从 `106e3c9ce929bd783bb59343f08e225c7b6c54ddc155dddf4811d16c9630084c` 变为 `39ac15886f21f4e6f00675ffee01858af40041d6a9b6da1f44f58b23803a1e9e`。
+
+- iPhone SE 英文界面两次查询均为 503，可本地退出，提示服务端未确认。退出并重启后保持未登录。
+- iPad 日文界面首次 503，重试 200。三条同名设备可区分，本机没有撤销按钮。取消第一条不发请求，确认第二条只发一次对应 ID 的 DELETE，剩余两条会话信息正确。退出后重启未恢复旧会话。
+- 每轮独立核对请求序列、原书哈希及文件字节。使用本地模拟服务，未验证生产环境或实体设备。两轮临时目录和模拟器均已回收。
+
 ## 2026-12-20 Android 16 KB 六语书库覆盖升级
 
 在 `43c8b627` 使用临时 SDK、签名和 bundletool 1.17.2，执行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/5bc83852180b-a8dceb0593fd/SeaReader-Android-unsigned.aab --upgrade-from release/android/8d873a8a4daf-04b78c83a4cd/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages --bundletool <临时启动器> --cold-failure-evidence-dir <临时目录>`，退出 0。Android 15 ARM64 Pixel 6 模拟器实测页大小 16,384 字节。设备不支持增量安装，ADB 改用流式安装成功。两次界面树短暂为空后恢复，未放宽页码或正文检查。
