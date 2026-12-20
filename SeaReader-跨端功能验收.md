@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 更新两端设备管理候选包
+
+从 `ab50f035` 构建并更新下方真机验收表。运行 `bash native/ios/build-ios.sh`，主程序、分享扩展的 App Group、arm64、最低 iOS 18、10 种文档类型、三语资源及 IPA 和 ZIP 内 20 个文件一致性通过。运行 `python3 -B native/android/check.py --package-release`，Release lint、系统分享入口、APK 与 AAB 内各四个原生库的 16 KB ELF 对齐检查通过。两个发布文件均通过 SHA256SUMS 复核，APK 与上一轮手机和平板通过的测试输入逐字节散列一致。以上包均未正式签名。
+
 ## 2026-12-20 Android 同名设备撤销后保留编号
 
 `python3 -Bu native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only` 首轮手机失焦事件等待 5864 ms，系统报告 keyDispatchingTimedOut，仪器码 0。Apple 测试结束后单独重跑同一命令，未改代码或放宽断言，两轮 APK SHA-256 均为 `42dcce9efd34d2b65cd4a8281a384eebfbefc279ca84c4fe480b2e1c793f2adc`。手机和平板均返回 −1，脚本退出 0。未确定首次超时原因。
@@ -2369,14 +2373,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-19 Android 归档已包含 `19584528` 的云账户错误提示修订，回退包为 `b16ae4668d6b-348f08c3b37d`。APK 哈希与 Pixel 6 账户测试一致，AAB 已通过 16 KB 分包升级。上版原书页标修订的升级结果保留在对应日期的 SYS-02 记录中。
 
-2026-12-20 两端归档已包含登录设备列表一致性检查。Android 回退包为 `8d873a8a4daf-04b78c83a4cd`。旧版升级及跨端接力记录仅对应各自的测试版本。
+2026-12-20 两端归档已包含设备列表一致性检查，以及同名设备减少后仍显示登录时间和编号的修复（`ab50f035`）。Android 回退包为 `5bc83852180b-a8dceb0593fd`。旧版升级及跨端接力记录仅对应各自的测试版本。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `1abc8452eaca754c24ab5ad3078e3b8a80b9787aa77966001ade50224ddc8376` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `b475cf1b5c6a2ab03c0beb7c5eef9ed04a21547821c3f7cc60e32eef8098992d` |
-| Android 直接安装候选 | `release/android/5bc83852180b-a8dceb0593fd/SeaReader-Android-unsigned.apk` | `5bc83852180bddbddb0227581fa46285c00f5cec6c39788a58281219082bc8d8` |
-| Android 分发候选 | `release/android/5bc83852180b-a8dceb0593fd/SeaReader-Android-unsigned.aab` | `a8dceb0593fd1d1a650a165e2ff556963d873c856db08024399733d6f900d80a` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `0e6c6dddb094f23dcc52cd7400b628ba785e4a609a849b8afd24957e01d833d7` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `373b35340df266c69af69ab2432d05aaf27e5d3f793c555007678aea50651b4d` |
+| Android 直接安装候选 | `release/android/42dcce9efd34-b8a81fa170ab/SeaReader-Android-unsigned.apk` | `42dcce9efd34d2b65cd4a8281a384eebfbefc279ca84c4fe480b2e1c793f2adc` |
+| Android 分发候选 | `release/android/42dcce9efd34-b8a81fa170ab/SeaReader-Android-unsigned.aab` | `b8a81fa170ab559f91973c0b1b0f63f5f9944c1b05f0af68eb83461d38265b7d` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
