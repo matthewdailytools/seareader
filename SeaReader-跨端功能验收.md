@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Android 16 KB 六语分包升级及提前检查
+
+运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/42dcce9efd34-b8a81fa170ab/SeaReader-Android-unsigned.aab --upgrade-from release/android/5bc83852180b-a8dceb0593fd/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages --bundletool <临时启动器> --cold-failure-evidence-dir <临时目录>`，最终退出 0。Android 15 Pixel 6 ARM64 模拟器报告 16384 字节页。
+
+- 第一次使用软链接的 avdmanager 未找到临时镜像。复制命令行工具、模拟器并创建探测设备后解决。第二次本地 Gradle 缓存里的 bundletool 1.17.2 缺少 Kotlin 运行库，设备规格读取失败。启动器加入 kotlin-stdlib 2.1.20，脚本把设备规格、提取、验签与 ZIP 对齐检查移至旧版导书之前。仍在旧版会话和标注写入后才执行覆盖安装。
+- 重跑中增量安装不支持，流式安装成功，界面树曾短暂为空，最终逐本通过。三个分包安装后哈希符合预期，基础包在设备上名为 base.apk，另有 ARM64 和 xxhdpi。临时模拟 ADB 返回值，缺包、多包、旧哈希和重复哈希均被拒绝。
+- 会话和标注写入及恢复共四次仪器码 −1。12 本末页与末句全部恢复，书签及笔记各 12 次定位至第一页。升级前后页数一致，按 TXT／EPUB 顺序为简中 15／12、英语 18／14、韩文 15／12、Big5 繁中 15／12、日文竖排 15／14、阿拉伯文 18／14。测试会话与临时签名，未连接真实账号。
+
 ## 2026-12-20 更新两端设备管理候选包
 
 从 `ab50f035` 构建并更新下方真机验收表。运行 `bash native/ios/build-ios.sh`，主程序、分享扩展的 App Group、arm64、最低 iOS 18、10 种文档类型、三语资源及 IPA 和 ZIP 内 20 个文件一致性通过。运行 `python3 -B native/android/check.py --package-release`，Release lint、系统分享入口、APK 与 AAB 内各四个原生库的 16 KB ELF 对齐检查通过。两个发布文件均通过 SHA256SUMS 复核，APK 与上一轮手机和平板通过的测试输入逐字节散列一致。以上包均未正式签名。

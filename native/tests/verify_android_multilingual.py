@@ -120,7 +120,7 @@ def sign_apks(work, sdk, candidate, runner, bundle, bundletool, *, previous_apk=
     return signed, archive
 
 
-def install_split_apks(work, sdk, key, adb, bundletool, archive, *, replace=False):
+def prepare_split_apks(work, sdk, key, adb, bundletool, archive):
     spec = work / f"{key}-device.json"
     splits = work / f"{key}-splits"
     run(bundletool, "get-device-spec", f"--adb={adb[0]}", f"--device-id={adb[2]}", f"--output={spec}")
@@ -141,6 +141,10 @@ def install_split_apks(work, sdk, key, adb, bundletool, archive, *, replace=Fals
     if len(certificates) != 1:
         raise RuntimeError(f"APK splits do not share one signing certificate for {key}")
     print(f"Verified signatures and 16 KB ZIP alignment for {len(apks)} splits.", flush=True)
+    return apks
+
+
+def install_split_apks(key, adb, apks, *, replace=False):
     run(*adb, "install-multiple", *(["-r"] if replace else []), *map(str, apks))
     expected = {hashlib.sha256(apk.read_bytes()).hexdigest(): apk.name for apk in apks}
     paths = subprocess.check_output([*adb, "shell", "pm", "path", APP], text=True).splitlines()
@@ -151,7 +155,7 @@ def install_split_apks(work, sdk, key, adb, bundletool, archive, *, replace=Fals
         if digest not in expected:
             raise RuntimeError(f"Installed APK bytes differ: {path}")
         actual.add(digest)
-        print(f"INSTALLED_SPLIT {expected[digest]} {digest}", flush=True)
+        print(f"INSTALLED_SPLIT {expected[digest]} {digest} installed={Path(path).name}", flush=True)
     if actual != set(expected) or len(paths) != len(apks):
         raise RuntimeError(f"Installed split set differs for {key}")
 
@@ -3005,8 +3009,13 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 if page_size != "16384":
                     raise RuntimeError(f"Expected 16384-byte runtime pages, got {page_size!r}")
                 print(f"Runtime page size {page_size}", flush=True)
-            if split_archive is not None and not upgrade_to_splits:
-                install_split_apks(work, sdk, key, adb, bundletool, split_archive)
+            # Check device discovery, split extraction and signing before preparing the old library.
+            if split_archive is not None:
+                splits = prepare_split_apks(work, sdk, key, adb, bundletool, split_archive)
+                if not upgrade_to_splits:
+                    install_split_apks(key, adb, splits)
+            elif upgrade_to_splits:
+                raise RuntimeError("Missing split archive for upgrade")
             # Complete both installs before the first accessibility query in these short UI checks.
             install_options = ["--no-incremental"] if short_ui_test else []
             for apk in signed:
@@ -3620,8 +3629,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     print("System font scale 200%", flush=True)
                 install_replacement = None
                 if upgrade_to_splits:
-                    install_replacement = partial(install_split_apks, work, sdk, key, adb, bundletool, split_archive,
-                                                  replace=True)
+                    install_replacement = partial(install_split_apks, key, adb, splits, replace=True)
                 elif replacement is not None:
                     install_replacement = partial(install_replacement_apk, adb, replacement)
                 try:
