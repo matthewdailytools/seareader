@@ -3454,12 +3454,17 @@ class LibraryTestRunner : Instrumentation() {
                     check(revoked.get() && store.load()?.token == session.token)
                     clickAccessibilityNode(devices)
                     waitForAccessibilityNode(activity.getString(R.string.cloud_current_device, "Android QA")) { it.isVisibleToUser }
-                    waitForAccessibilityNode(lastActive) { it.isVisibleToUser && it.text?.toString() == lastActive }
+                    val survivor = waitForAccessibilityNode(other) { it.isVisibleToUser && it.text?.toString() == other }
                     check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(remote).count {
                         it.text?.toString() == remote
                     } == 1)
                     check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(target).isEmpty())
-                    clickAccessibilityNode(activity.getString(R.string.close))
+                    check(generateSequence(survivor) { it.parent }.first { it.isClickable }
+                        .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    val remainingMessage = activity.getString(R.string.cloud_revoke_device_confirmation, remote) + "\n\n" + other
+                    waitForAccessibilityNode(remainingMessage) { it.isVisibleToUser && it.text?.toString() == remainingMessage }
+                    clickAccessibilityNode(activity.getString(R.string.cancel))
+                    check(store.load()?.token == session.token)
                     sessionEnded.set(true)
                     clickAccessibilityNode(devices)
                     waitForAccessibilityNode(activity.getString(R.string.cloud_sign_in)) { it.isVisibleToUser && it.isEnabled }

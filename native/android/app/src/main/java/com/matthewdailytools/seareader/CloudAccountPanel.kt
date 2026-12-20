@@ -784,18 +784,14 @@ internal class CloudAccountPanel(
                 val value = java.util.Date(millis)
                 return activity.getString(label, date.format(value), time.format(value))
             }
-            val names = devices.groupingBy { it.name }.eachCount()
             val details = devices.map { device ->
-                val duplicate = names.getValue(device.name) > 1
-                buildList {
-                    add(timestamp(R.string.cloud_last_active, device.lastSeenAt))
-                    if (duplicate) add(timestamp(R.string.cloud_signed_in_at, device.createdAt))
-                    if (duplicate || device.isCurrent) {
-                        // Display only. Revocation always uses the full device ID.
-                        val number = sha256OfCloudString(device.id).take(12).uppercase().chunked(4).joinToString("-")
-                        add(activity.getString(R.string.cloud_session_number, number))
-                    }
-                }.joinToString("\n")
+                // Keep the same reference after another device with the same name is removed.
+                val number = sha256OfCloudString(device.id).take(12).uppercase().chunked(4).joinToString("-")
+                listOf(
+                    timestamp(R.string.cloud_last_active, device.lastSeenAt),
+                    timestamp(R.string.cloud_signed_in_at, device.createdAt),
+                    activity.getString(R.string.cloud_session_number, number)
+                ).joinToString("\n")
             }
             val rows = object : ArrayAdapter<CloudDevice>(activity, android.R.layout.simple_list_item_2, devices) {
                 override fun areAllItemsEnabled() = false
