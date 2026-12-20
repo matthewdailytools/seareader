@@ -178,6 +178,25 @@ def emulator_port():
     raise RuntimeError("No emulator port pair is available")
 
 
+def prepare_empty_userdata(sdk, key, avd):
+    # Emulator 33.1 expands new partitions to 6 GiB despite the 2G AVD
+    # setting. Only preformat images that explicitly request an empty disk.
+    image = sdk.joinpath(*system_image_package(key).split(";"))
+    formatter = sdk / "emulator/bin64/mkfs.ext4"
+    if (not (image / "data/empty_data_disk").is_file() or (image / "userdata.img").exists()
+            or not os.access(formatter, os.X_OK)):
+        return
+    target = avd / "userdata-qemu.img"
+    if target.exists() or target.is_symlink():
+        return
+    with tempfile.TemporaryDirectory(dir=avd) as temp:
+        disk = Path(temp) / "data.img"
+        run(str(formatter), "-q", "-F", "-b", "4096", "-L", "data", str(disk), "524288")
+        if disk.stat().st_size != 2 * 1024**3:
+            raise RuntimeError("Unexpected temporary userdata size")
+        os.link(disk, target)
+
+
 def wait_for_boot(emulator, adb, name):
     # First boot of a fresh system image can exceed three minutes on a busy build host.
     # Still require the assigned AVD and sys.boot_completed before installing anything.
@@ -2981,6 +3000,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
     config = Path(env["ANDROID_AVD_HOME"]) / f"{name}.avd/config.ini"
     config.write_text(re.sub(r"^disk.dataPartition.size\s*=.*$", "disk.dataPartition.size=2G",
                              config.read_text(), flags=re.MULTILINE))
+    prepare_empty_userdata(sdk, key, config.parent)
 
     log = work / f"{key}-emulator.log"
     with emulator_port() as port, log.open("w") as output:
@@ -4169,6 +4189,10 @@ def main():
             runner, = (output / "androidTest").rglob("*.apk")
         previous = args.upgrade_from.resolve(strict=True) if args.upgrade_from else None
         signed, archive = sign_apks(work, sdk, candidate, runner, bundle, args.bundletool, previous_apk=previous)
+        # The signed copies live at the scratch root. Release Gradle intermediates
+        # before the emulator checks available space for its userdata partition.
+        if tasks:
+            shutil.rmtree(android / "app/build")
         replacement = None
         if previous is not None:
             if archive is None:

@@ -4,6 +4,13 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Android 临时数据分区与低空间启动
+
+Android 15 的 Pixel 6 在 Emulator 33.1.24 上两次因新建分区需要 7372.8 MB 失败。独立测试中即使设置 2G 并加 `-partition-size 2048`，实际 hardware-qemu.ini 仍为 6g。签名并校验独立安装包后即删除本轮临时 app/build。对于带 data/empty_data_disk 且无 userdata.img 的镜像，使用 SDK 自带 mkfs.ext4 在临时 AVD 中预建 2 GiB 分区，通过硬链接发布，禁止覆盖。
+
+- `e2fsck -fn` 五项通过，文件为 2147483648 字节，重复准备后 inode 不变。Android 脚本单元测试 22 项通过，含已有文件、失效符号链接、模板、格式化失败、文件尺寸错误及并发创建。
+- Android 15 实际配置为 2g，在宿主机可用约 5 GiB 时启动并安装 3471dfeeca86 APK，随后原生测试完成 Big5 与竖排 EPUB 原书交换、损坏恢复以及 PDF 接力。此轮桌面进度写入遇到临时转发器 400，完整联测单独验收。未测其他系统镜像的分区行为。
+
 ## 2026-12-20 Android 托管登录页租户检查
 
 `python3 -Bu native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --apk release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.apk` 在 Android 15 Pixel 6 退出 0。停用 Chrome 时保留重开入口，恢复后连续两次在浏览器地址栏核对 SeaReader Staging 的 AuthKit 主机名，同一界面树具有邮箱继续和注册入口。取消后恢复未登录状态。期间出现短暂空界面树，重读成功。此项未输入账号。

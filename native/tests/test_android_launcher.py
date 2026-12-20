@@ -1,8 +1,74 @@
 """Deterministic checks for the native Android test launch gate."""
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
 import verify_android_multilingual as qa
+
+
+class EmptyUserdataTests(unittest.TestCase):
+    def setUp(self):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.sdk = Path(root.name)
+        self.avd = self.sdk / "temporary.avd"
+        self.avd.mkdir()
+        self.target = self.avd / "userdata-qemu.img"
+        self.image = self.sdk.joinpath(*qa.system_image_package("phone").split(";"))
+        (self.image / "data").mkdir(parents=True)
+        self.marker = self.image / "data/empty_data_disk"
+        self.marker.touch()
+        self.formatter = self.sdk / "emulator/bin64/mkfs.ext4"
+        self.formatter.parent.mkdir(parents=True)
+        self.formatter.touch(mode=0o700)
+
+    def prepare(self):
+        qa.prepare_empty_userdata(self.sdk, "phone", self.avd)
+
+    @patch.object(qa, "run")
+    def test_missing_marker_template_and_existing_images_are_untouched(self, run):
+        self.marker.unlink()
+        self.prepare()
+        self.marker.touch()
+        template = self.image / "userdata.img"
+        template.write_bytes(b"keep")
+        self.prepare()
+        template.unlink()
+        self.target.write_bytes(b"keep")
+        self.prepare()
+        self.assertEqual(self.target.read_bytes(), b"keep")
+        self.target.unlink()
+        self.target.symlink_to(template)
+        self.prepare()
+        run.assert_not_called()
+        self.assertTrue(self.target.is_symlink())
+        self.assertFalse(template.exists())
+
+    def test_invalid_format_and_race_leave_no_partial_image(self):
+        def format_disk(*args):
+            Path(args[-2]).touch()
+
+        def interrupted(*args):
+            format_disk(*args)
+            raise OSError("formatter failed")
+
+        with patch.object(qa, "run", side_effect=interrupted), self.assertRaises(OSError):
+            self.prepare()
+        self.assertEqual(list(self.avd.iterdir()), [])
+        with patch.object(qa, "run", side_effect=format_disk), self.assertRaises(RuntimeError):
+            self.prepare()
+        self.assertEqual(list(self.avd.iterdir()), [])
+
+        def race(*args):
+            with Path(args[-2]).open("xb") as stream:
+                stream.truncate(2 * 1024**3)
+            self.target.write_bytes(b"keep")
+
+        with patch.object(qa, "run", side_effect=race), self.assertRaises(FileExistsError):
+            self.prepare()
+        self.assertEqual(self.target.read_bytes(), b"keep")
+        self.assertEqual(list(self.avd.iterdir()), [self.target])
 
 
 class HostedWorkOSTests(unittest.TestCase):
