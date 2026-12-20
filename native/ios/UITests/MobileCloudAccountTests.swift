@@ -1,6 +1,23 @@
 import XCTest
 
 final class MobileCloudAccountTests: XCTestCase {
+    private static func isHostedAddress(_ value: String) -> Bool {
+        let host = "perceptive-pine-45-staging.authkit.app"
+        return value == host || value == "https://" + host || value.hasPrefix("https://" + host + "/")
+    }
+
+    func testHostedWorkOSAddress() {
+        let tenant = "perceptive-pine-45-staging.authkit.app"
+        XCTAssertTrue(Self.isHostedAddress(tenant))
+        XCTAssertTrue(Self.isHostedAddress("https://" + tenant + "/sign-in?flow=sample"))
+        for other in ["http://" + tenant, "https://" + tenant + ".example.org",
+                      "https://" + tenant + "@example.org", "https://other.authkit.app",
+                      "https://signin.workos.com/?next=" + tenant] {
+            XCTAssertFalse(Self.isHostedAddress(other))
+        }
+        print("APPLE_MULTILINGUAL_HOSTED_WORKOS_ADDRESS_PASS")
+    }
+
     private func assertHostedSignInForm(_ safari: XCUIApplication,
                                         file: StaticString = #filePath, line: UInt = #line) {
         let page = safari.webViews.firstMatch
@@ -13,6 +30,36 @@ final class MobileCloudAccountTests: XCTestCase {
         XCTAssertTrue(proceed.waitForExistence(timeout: 15), "Missing email sign-in button", file: file, line: line)
         XCTAssertTrue(registration.waitForExistence(timeout: 15), "Missing registration link", file: file, line: line)
         XCTAssertTrue(email.isEnabled && registration.isEnabled, "Disabled sign-in form", file: file, line: line)
+        // Expand Safari’s compact address before comparing. Keep the full URL out of failures.
+        let collapsed = safari.textFields["TabBarItemTitle"].firstMatch
+        let address: XCUIElement
+        if collapsed.exists {
+            collapsed.tap()
+            address = safari.textFields["URL"].firstMatch
+            XCTAssertTrue(address.waitForExistence(timeout: 5), "Missing URL field", file: file, line: line)
+        } else {
+            // On iPad the unified bar exposes an unnamed field only after expansion.
+            let menu = safari.buttons["PageFormatMenuButton"].firstMatch
+            let reload = safari.buttons["ReloadButton"].firstMatch
+            guard menu.exists && reload.waitForExistence(timeout: 10) else {
+                return XCTFail("Missing unified address bar", file: file, line: line)
+            }
+            let middle = menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let offset = CGVector(dx: (reload.frame.midX - menu.frame.midX) / 2, dy: 0)
+            let target = middle.withOffset(offset)
+            let point = target.screenPoint
+            target.tap()
+            address = safari.textFields.firstMatch
+            let expanded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                address.exists && address.frame.contains(point)
+            }, object: nil)
+            guard XCTWaiter.wait(for: [expanded], timeout: 8) == .completed else {
+                return XCTFail("No field at the unified address bar", file: file, line: line)
+            }
+        }
+        XCTAssertTrue(Self.isHostedAddress(address.value as? String ?? ""),
+                      "Wrong Safari tenant", file: file, line: line)
+        if safari.buttons["Cancel"].firstMatch.exists { safari.buttons["Cancel"].firstMatch.tap() }
     }
 
     func testHostedWorkOSPageCanBeReopenedAndCancelled() throws {

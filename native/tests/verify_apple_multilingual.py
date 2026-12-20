@@ -1388,9 +1388,13 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(plan),
                       "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                       "-collect-test-diagnostics", "never", "-resultBundlePath", str(work / f"{device}.xcresult"),
+                      "-only-testing:SeaReaderMultilingualUITests/MobileCloudAccountTests/testHostedWorkOSAddress",
                       "-only-testing:SeaReaderMultilingualUITests/MobileCloudAccountTests/testHostedWorkOSPageCanBeReopenedAndCancelled"],
                      log, label=label)
-        if "APPLE_MULTILINGUAL_HOSTED_WORKOS_BROWSER_PASS" not in log.read_text():
+        markers = log.read_text().splitlines()
+        if "APPLE_MULTILINGUAL_HOSTED_WORKOS_ADDRESS_PASS" not in markers:
+            raise RuntimeError(f"{label} did not check Safari address matching")
+        if "APPLE_MULTILINGUAL_HOSTED_WORKOS_BROWSER_PASS" not in markers:
             raise RuntimeError(f"{label} did not complete the Safari sign-in round trip")
         return
     if mode == "system-theme":

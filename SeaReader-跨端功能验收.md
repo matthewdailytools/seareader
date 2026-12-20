@@ -4,6 +4,13 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 iPhone 与 iPad 托管登录页租户检查
+
+在 `a345c9ca` 基础上运行 `python3 -Bu native/tests/verify_apple_multilingual.py --device both --cloud-browser-only`，退出 0。iOS 18.1 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 模拟器均安装 Release 可执行文件 `ef41279780bc812ac234cef2e5b15ae278bbd4b90bd68b53e3ac8bafd00054d7`。两台各输出 `APPLE_MULTILINGUAL_HOSTED_WORKOS_ADDRESS_PASS` 和 `APPLE_MULTILINGUAL_HOSTED_WORKOS_BROWSER_PASS`。Apple 脚本测试 22 项通过。
+
+- 两端从原生账户页打开并重开 Safari，检查邮箱输入框、继续按钮和注册入口，同时核对地址栏的完整租户域名。iPhone 展开折叠标签，iPad 通过页面菜单与刷新按钮定位统一地址栏，要求展开后的输入框覆盖点击位置。取消后检查登录入口与同步说明恢复，重开和立即同步控件消失。
+- 反例覆盖 HTTP、域名后缀混淆、用户名位置混淆、其他租户及重定向参数中的预期主机名。此项未提交身份，未验证真机或 iOS 26。
+
 ## 2026-12-20 WorkOS Staging 四会话原生接力与撤销复验通过
 
 使用 `54347199` 对应的测试代码和 Android APK `3471dfeeca86`，在共享临时目录运行 `node website/workflow.mjs preview`。本轮使用一次性脚本，预建已验证的随机 example.org 测试身份，四个独立 Chrome 上下文分别在 SeaReader Staging 的 AuthKit 完成登录，四次 localhost 回调后兑换成功，同一账号、四台设备及四个独立令牌。随后删除临时身份，按 ID 返回 404，按邮箱查询为空。此前跳转到控制台的根因未确定。未改 WorkOS 配置。
