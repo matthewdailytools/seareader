@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Android 查找框按键修复版六语覆盖升级
+
+使用临时 SDK、bundletool 1.17.2 和相同的临时测试证书执行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.aab --upgrade-from release/android/f759b7d8351b-9bcfac7ffd0c/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages --bundletool <临时启动器> --cold-failure-evidence-dir <临时目录>`，退出 0。Android 15 ARM64 Pixel 6 模拟器实测 16384 字节页。两版哈希与发布清单匹配，基础包、ARM64 和 xxhdpi 实装哈希与三个测试签名分包逐一匹配。
+
+旧版逐本准备、新版恢复末页和末句、首页书签跳转、首页笔记跳转各 12 条且文件名均不重复。按 TXT／EPUB 顺序，简中 15／12、英文 18／14、韩文 15／12、繁中 Big5 15／12、日文竖排 15／14、阿拉伯文 18／14，升级前后页码相同。隔离会话及标注写入、恢复四次仪器码均为 −1。模拟器增量安装不支持，流式安装通过。本次未连接线上账号或真机。
+
 ## 2026-12-20 Android 查找框修复版分包实装
 
 从 `e4f573b2` 构建的 APK、AAB 均通过 SHA256SUMS、系统分享入口和原生库 16 KB ELF 对齐检查。APK 与手机和平板查找回归使用的输入哈希一致。使用临时 SDK 与 bundletool 1.17.2，执行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.aab --bundletool <临时启动器>`，分别追加 `--chapter-reading-order-only` 和 `--reader-find-continuity-only`。
