@@ -3191,6 +3191,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 run(*adb, "shell", "pm", "clear", APP)
             if reader_find_continuity_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "reader-find-continuity")
+                for layout in ("SINGLE", "CONTINUOUS"):
+                    if f"PASS: TXT {layout} Alt released first, history boundary, repeat and cancellation" not in output:
+                        raise RuntimeError(f"{key} did not verify Alt release order in {layout}")
                 for case in ("TXT SINGLE", "TXT CONTINUOUS", "EPUB"):
                     if f"PASS: {case} reselected" not in output:
                         raise RuntimeError(f"{key} did not preserve forward history when reselecting a {case} hit")

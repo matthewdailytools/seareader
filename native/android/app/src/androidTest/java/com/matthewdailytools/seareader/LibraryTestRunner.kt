@@ -7988,6 +7988,7 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun sendReaderShortcut(activity: Activity, code: Int, shift: Boolean = false, repeat: Boolean = false,
                                    control: Boolean = false, alt: Boolean = false, inDialog: Boolean = false,
+                                   releaseAltFirst: Boolean = false, cancelled: Boolean = false,
                                    beforeRelease: (() -> Unit)? = null) {
         waitForReaderView(activity, "expected focus for native keyboard event") {
             activity.takeIf { it.hasWindowFocus() != inDialog }
@@ -7997,7 +7998,9 @@ class LibraryTestRunner : Instrumentation() {
             (if (shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0) or
             (if (alt) KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON else 0)
         fun event(action: Int, count: Int) = KeyEvent(time, SystemClock.uptimeMillis(), action, code,
-            count, modifiers, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
+            count, if (releaseAltFirst && action == KeyEvent.ACTION_UP) 0 else modifiers,
+            android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+            if (cancelled && action == KeyEvent.ACTION_UP) KeyEvent.FLAG_CANCELED else 0, InputDevice.SOURCE_KEYBOARD)
         check(uiAutomation.injectInputEvent(event(KeyEvent.ACTION_DOWN, 0), true))
         try {
             if (repeat) check(uiAutomation.injectInputEvent(event(KeyEvent.ACTION_DOWN, 1), true))
@@ -8123,6 +8126,17 @@ class LibraryTestRunner : Instrumentation() {
                 tapJumpControl(activity, forward = false)
                 multilingualText(activity, firstHit)
 
+                // Alt may be released first. A single ordinary page turn would lose the source offset.
+                sendReaderShortcut(activity, KeyEvent.KEYCODE_PAGE_DOWN, alt = true, repeat = true, releaseAltFirst = true)
+                expectPosition(secondHit)
+                sendReaderShortcut(activity, KeyEvent.KEYCODE_PAGE_DOWN, alt = true, releaseAltFirst = true)
+                expectPosition(secondHit)
+                expectNoJumpControl(activity, forward = true)
+                sendReaderShortcut(activity, KeyEvent.KEYCODE_PAGE_UP, alt = true, cancelled = true)
+                expectPosition(secondHit)
+                sendReaderShortcut(activity, KeyEvent.KEYCODE_PAGE_UP, alt = true, repeat = true, releaseAltFirst = true)
+                expectPosition(firstHit)
+
                 // Selecting the current result again is not a new branch.
                 openMultilingualSearch(activity)
                 find(R.string.search_results)
@@ -8218,7 +8232,8 @@ class LibraryTestRunner : Instrumentation() {
                 check(!hasSavedResults())
                 find(R.string.cancel)
             }
-            val reselected = "PASS: TXT $layout reselected 252, advanced to 253 and returned to 252 and opening"
+            val reselected = "PASS: TXT $layout reselected 252, advanced to 253 and returned to 252 and opening\n" +
+                "PASS: TXT $layout Alt released first, history boundary, repeat and cancellation"
             if (layout == ReaderLayout.CONTINUOUS) return reselected
             return "$reselected\n" +
                 "PASS: Android Find restored the second batch and selected hit, preserved two source returns, " +

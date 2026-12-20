@@ -241,7 +241,17 @@ class MainActivity : Activity() {
     )
     private var previewResume: PreviewResume? = null
     private var sourceScroll: ScrollView? = null
+    // Keep cancelled chords until key-up so releasing Alt first cannot turn a page.
+    private enum class HistoryPress { ACTIVE, CANCELLED }
+    private val historyPresses = mutableMapOf<Pair<Int, Int>, HistoryPress>()
+    private fun cancelHistoryPresses() {
+        historyPresses.keys.forEach { historyPresses[it] = HistoryPress.CANCELLED }
+    }
     private var document: NativeDocument? = null
+        set(value) {
+            if (field !== value) cancelHistoryPresses()
+            field = value
+        }
     private var page = 0
     private var readerSourceOffset: Int? = null
     private data class TextPageMeasurement(
@@ -966,6 +976,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        cancelHistoryPresses()
         if (cloudAccountPanel.isInitialized()) cloudAccountPanel.value.pause()
         abandonCatalogDownload()
         foreground = false
@@ -983,6 +994,7 @@ class MainActivity : Activity() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) cancelHistoryPresses()
         verticalReadingFocusBeforeWindowLoss = if (hasFocus) null else captureVerticalReadingFocus()
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus && document != null) cancelReaderFontPinch()
@@ -1134,11 +1146,22 @@ class MainActivity : Activity() {
             }
             return true
         }
-        if ((event.keyCode == KeyEvent.KEYCODE_PAGE_UP || event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN) &&
-            event.hasModifiers(KeyEvent.META_ALT_ON) && currentFocus !is EditText && hasWindowFocus()) {
-            val forward = event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN
-            if (jumpHistory.target(forward) != null) {
-                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) revisitJump(forward)
+        if (event.keyCode == KeyEvent.KEYCODE_PAGE_UP || event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN) {
+            val key = event.deviceId to event.keyCode
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                historyPresses.remove(key)
+                if (event.hasModifiers(KeyEvent.META_ALT_ON) && currentFocus !is EditText && hasWindowFocus()) {
+                    historyPresses[key] = HistoryPress.ACTIVE
+                }
+            }
+            val press = historyPresses[key]
+            if (press != null) {
+                if (event.action == KeyEvent.ACTION_UP) {
+                    historyPresses.remove(key)
+                    if (press == HistoryPress.ACTIVE && !event.isCanceled && currentFocus !is EditText && hasWindowFocus()) {
+                        revisitJump(event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN)
+                    }
+                }
                 return true
             }
         }
