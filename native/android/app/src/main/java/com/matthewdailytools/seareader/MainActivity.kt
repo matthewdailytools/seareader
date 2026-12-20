@@ -447,7 +447,10 @@ class MainActivity : Activity() {
     private var shelfSnapshotTime: Long? = null
     private val shelfExpiry = Runnable { refreshShelfArrivals() }
     private val readingHandler = Handler(Looper.getMainLooper())
+    // Main-thread only. The preference can change before the pending hold is released.
+    private var displayReleasePending = false
     private val releaseReadingDisplay = Runnable {
+        displayReleasePending = false
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
     private var foreground = false
@@ -1028,12 +1031,17 @@ class MainActivity : Activity() {
     private fun renewReadingDisplay() {
         if (!foreground || !hasWindowFocus() || document == null ||
             !preferences.getBoolean("reading-display-awake", false)) return
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        readingHandler.removeCallbacks(releaseReadingDisplay)
-        readingHandler.postDelayed(releaseReadingDisplay, 10 * 60_000L)
+        if (displayReleasePending) {
+            readingHandler.removeCallbacks(releaseReadingDisplay)
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        displayReleasePending = readingHandler.postDelayed(releaseReadingDisplay, 10 * 60_000L)
+        if (!displayReleasePending) releaseReadingDisplay.run()
     }
 
     private fun stopReadingDisplay() {
+        if (!displayReleasePending) return
         readingHandler.removeCallbacks(releaseReadingDisplay)
         releaseReadingDisplay.run()
     }

@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 Android 平板失焦处理与六语阅读复验
+
+在 Pixel Tablet Android 15 与 iPad 模拟器并行测试时，旧版 APK `7bbb54522b49` 在韩文 TXT 打开跳页面板时发生 ANR。系统报告 FocusEvent(false) 等待 5021 ms。采样栈为 MainActivity.onWindowFocusChanged → stopReadingDisplay → Handler.removeCallbacks → MessageQueue.removeMessages。未开启亮屏也会在失焦时清理不存在的任务。改为按实际挂起的亮屏计时器执行取消，计时结束清除状态，重复续期不重复设置窗口标志。单次采样不能证明消息队列扫描独自造成超时。
+
+- `python3 -Bu native/android/check.py --package-release`、Release lint、两包原生库对齐、SHA256SUMS 和 28 项 Android 验收辅助单测通过。候选目录 `release/android/13a9089516fe-2d37c1fc7886`。实测使用其中 APK，AAB 本轮只做构建和静态检查。
+- `python3 -Bu native/tests/verify_android_multilingual.py --device tablet35 --reading-display-only --apk <候选 APK>` 通过。验证默认关闭、开启、弹窗失焦与返回、退回书库和重开。增加关闭后连续两次开关排版面板再启用的回归。没有等待十分钟自然到期。
+- 单独重跑 `--device tablet35 --cold-only --reader-evidence-dir <临时目录> --apk <候选 APK>`，12 本全部通过，含韩文 TXT 末页 9／9。系统偶发空界面树，重试通过。未复现 ANR，未据此判定并发负载下已根治。
+- 全量运行结束后临时图像已清理。另在隔离工程内只选择日文、阿拉伯文和繁中六本，沿用同一阅读测试，6／6 通过。日文 TXT 横排，EPUB 开篇右页 01–08、左页 09–18，注音及 2026 可见，冷启动 7–8／8 末句在左页。阿拉伯文正文靠右，混排 (SeaReader B12) 与 ٤٢ 可辨。EPUB 右页开始、左页结束，TXT 保持默认双页顺序。Big5 TXT 末句完整。日文 EPUB 末屏 Android 只显示章节名，iPad 同屏有原书 23，原书页码显示策略另核。
+
 ## 2026-12-21 iPad 六语双页画面复核
 
 iPad Pro 11 英寸 M4、iPadOS 18.1 模拟器执行 README 的 `--device ipad --reading-only --reader-evidence-dir`。Release 可执行文件 SHA-256 为 `6a0b1c21faa17dcd0f9bec63fea119eff6c5eed2fb623969489a1aa4e2b3e885`。12 份输入 SHA-256 匹配，12 次阅读、翻页、章节跳转及冷启动恢复均通过。24 张开篇与末页截图生成齐全，以下为人工抽查，退出后清理临时目录。

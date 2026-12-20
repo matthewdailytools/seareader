@@ -4968,6 +4968,17 @@ class LibraryTestRunner : Instrumentation() {
                 choose(activity, enabled = true)
                 awaitDisplay(activity, false)
                 check(!settings.getBoolean(key, true))
+                // Repeated dialog focus changes must not re-arm a disabled hold.
+                repeat(2) {
+                    openLayout(activity)
+                    awaitDisplay(activity, false)
+                    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    awaitDisplay(activity, false)
+                }
+                openLayout(activity)
+                choose(activity, enabled = false)
+                awaitDisplay(activity, true)
+                check(settings.getBoolean(key, false))
             }
         } finally {
             val edit = settings.edit()
