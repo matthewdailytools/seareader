@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 Android 竖排末列修复版分包升级和冷启动
+
+- 从 `e83a9971` 运行 `python3 -Bu native/android/check.py --package-release`，Release lint、分享入口、四个原生库的 16 KB ELF 对齐及 SHA256SUMS 校验通过。候选目录 `release/android/644ee466823e-f46610d79fd9`，未签名 APK 与前一节点运行包摘要相同，AAB SHA-256 为 `f46610d79fd90e8ac7934a673ef150a8a71ee35478b6e873ddb2662b33263720`。本机用 Gradle 缓存内 bundletool 1.17.2 生成临时签名分包。
+- Android 14 Pixel Tablet 运行 `verify_android_multilingual.py --device tablet --bundle <本版 AAB> --upgrade-from <cc718948f47d 旧版 APK> --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages`。旧版从单 APK 覆盖至 base、ARM64、xhdpi 三个分包。12 本原书摘要、末页正文及页码、书签跳转和笔记跳转各 12/12。日文竖排 EPUB 10/10，书签和笔记原书页 12，返回原书页 23。选区高亮和纯笔记、隔离云会话恢复通过。自动化偶发空节点，重试后退出 0。
+- Android 15 Pixel 6 使用同一 AAB，`--device phone --vertical-finish-only` 运行 base、ARM64、xxhdpi 三个分包。强停前后进程 3105 → 4804，右起手选连续、左起原书连续、右起逐章的末列和读完记录全部通过。两台设备均核对三个分包的签名、ZIP 对齐和实装哈希。这里未测生产登录、正式分发签名或 16 KB 运行环境。
+
 ## 2026-12-21 Android 竖排 EPUB 读完后重开恢复末列
 
 - Android 15 手机原先读完手动连续滚动的短末章后，冷启动从书库重开把首个可见列居中，页脚变回「下一章」。此时原文锚点在块 1、偏移 392，末块为 2。修复在明确点按读完且 WebView 确认末列后将末列标志保存到本地视口。仅已完成且未在重读、原文位置匹配、滚动范围含书尾时使用，不更改原文位置或同步格式。
