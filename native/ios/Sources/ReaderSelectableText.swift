@@ -308,12 +308,21 @@ struct MobileReaderKeyActions {
     var stepFind: ((Int) -> Void)? = nil
     var bookmark: ((Bool) -> Void)? = nil
     var glossary: (() -> Void)? = nil
+    var historyBack: (() -> Void)? = nil
+    var historyForward: (() -> Void)? = nil
 
     func addingCommands(to inherited: [UIKeyCommand]?, action: Selector) -> [UIKeyCommand] {
         let findCommand = UIKeyCommand(input: "f", modifierFlags: .command, action: action)
         findCommand.discoverabilityTitle = String(localized: "查找")
         findCommand.wantsPriorityOverSystemBehavior = true
         var commands = [findCommand]
+        for (input, title, handler) in [("[", String(localized: "返回原位"), historyBack),
+                                        ("]", String(localized: "回到跳转位置"), historyForward)] where handler != nil {
+            let command = UIKeyCommand(input: input, modifierFlags: .command, action: action)
+            command.discoverabilityTitle = title
+            command.wantsPriorityOverSystemBehavior = true
+            commands.append(command)
+        }
         if glossary != nil {
             let command = UIKeyCommand(input: "l", modifierFlags: .command, action: action)
             command.discoverabilityTitle = String(localized: "术语表")
@@ -355,6 +364,10 @@ struct MobileReaderKeyActions {
     }
 
     func perform(_ command: UIKeyCommand) {
+        if command.modifierFlags == .command {
+            if command.input == "[" { historyBack?(); return }
+            if command.input == "]" { historyForward?(); return }
+        }
         if command.input == "l", command.modifierFlags == .command {
             glossary?()
             return

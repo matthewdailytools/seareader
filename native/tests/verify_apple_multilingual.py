@@ -2035,6 +2035,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             raise RuntimeError(f"{label} did not restore independent library and contents visibility")
         return
     if mode == "reader-find-continuity":
+        if "APPLE_FIND_HISTORY_KEYS_PASS 281 271 opening opening 271 281 281" not in output:
+            raise RuntimeError(f"{label} did not traverse the replacement branch and both boundaries by keyboard")
         if "APPLE_MULTILINGUAL_FIND_FORWARD_PASS opening 271 291 271 281 271 281" not in output:
             raise RuntimeError(f"{label} did not verify forward navigation and replacing the old branch")
         if "APPLE_MULTILINGUAL_FIND_RESELECT_PASS 271 271 291 271" not in output:

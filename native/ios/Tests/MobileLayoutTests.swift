@@ -580,7 +580,9 @@ final class MobileLayoutTests: XCTestCase {
         let handlers = MobileReaderKeyActions(find: { actions.append("find") }, escape: { actions.append("escape") },
                                               turn: { actions.append("page \($0)") },
                                               stepFind: { actions.append("match \($0)") },
-                                              bookmark: { actions.append($0 ? "bookmarks" : "toggle") })
+                                              bookmark: { actions.append($0 ? "bookmarks" : "toggle") },
+                                              historyBack: { actions.append("back") },
+                                              historyForward: { actions.append("forward") })
         text.readerKeyActions = handlers
         pdf.readerKeyActions = handlers
         web.readerKeyActions = handlers
@@ -602,6 +604,13 @@ final class MobileLayoutTests: XCTestCase {
                 XCTAssertTrue(paging.wantsPriorityOverSystemBehavior)
                 XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(paging.action), to: responder, from: paging, for: nil))
             }
+            for key in ["[", "]"] {
+                let commands = (responder.keyCommands ?? []).filter { $0.input == key && $0.modifierFlags == .command }
+                XCTAssertEqual(commands.count, 1)
+                let command = try XCTUnwrap(commands.first)
+                XCTAssertTrue(command.wantsPriorityOverSystemBehavior)
+                XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(command.action), to: responder, from: command, for: nil))
+            }
             let bookmarkModifiers: [UIKeyModifierFlags] = [.command, [.command, .shift]]
             for modifiers in bookmarkModifiers {
                 let command = try XCTUnwrap(responder.keyCommands?.first {
@@ -618,12 +627,21 @@ final class MobileLayoutTests: XCTestCase {
                 XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(match.action), to: responder, from: match, for: nil))
             }
         }
-        XCTAssertEqual(actions, Array(repeating: ["find", "escape", "page -1", "page 1", "toggle", "bookmarks", "match 1", "match -1"],
+        XCTAssertEqual(actions, Array(repeating: ["find", "escape", "page -1", "page 1", "back", "forward", "toggle", "bookmarks", "match 1", "match -1"],
                                       count: 5).flatMap { $0 })
         let fixedAction = try XCTUnwrap(fixedPublication.keyCommands?.first?.action)
         XCTAssertFalse((thumbnail.keyCommands ?? []).contains { $0.action == fixedAction })
         let readerSelector = try XCTUnwrap(text.keyCommands?.first?.action)
         var readOnly = handlers
+        readOnly.historyForward = nil
+        let backOnly = readOnly.addingCommands(to: nil, action: readerSelector)
+        XCTAssertTrue(backOnly.contains { $0.input == "[" })
+        XCTAssertFalse(backOnly.contains { $0.input == "]" })
+        let before = actions
+        readOnly.perform(UIKeyCommand(input: "]", modifierFlags: .command, action: readerSelector))
+        readOnly.perform(UIKeyCommand(input: "[", modifierFlags: [.command, .shift], action: readerSelector))
+        readOnly.perform(UIKeyCommand(input: "[", modifierFlags: [], action: readerSelector))
+        XCTAssertEqual(actions, before)
         readOnly.bookmark = nil
         text.readerKeyActions = readOnly
         XCTAssertFalse((text.keyCommands ?? []).contains { $0.action == readerSelector && $0.input == "d" })

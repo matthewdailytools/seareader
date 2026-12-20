@@ -92,7 +92,7 @@ iPhone 和 iPad 都可从「目录」进入术语表，iPad 宽屏还可点顶�
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --page-roundtrip-only` 在 iPhone 单页、iPad 双页逐本前进至末页再返回。按页码顺序读取 TextKit 行和 WebKit 正文，核对 TXT 解码结果及 EPUB 两章正文与注音，返回时核对原页内容和双页顺序。临时快照与样书随运行清理。用 `scripts/with-scratch.sh python3 -B native/tests/test_apple_page_roundtrip.py` 检查重复页、缺字、错序和注音等反例。
 
-两个多语言脚本均可用 `--reader-find-continuity-only` 检查 TXT 查找后的返回、前进及新跳转替换旧路径，用 `--pdf-find-step-only` 复验 PDF 跨批次往返和清空高亮。每次只选一种模式。
+两个多语言脚本均可用 `--reader-find-continuity-only` 检查 TXT 查找后的返回、前进及新跳转替换旧路径。iOS 还会在触控跳转后用 ⌘[ 和 ⌘] 往返，检查正文位置和历史两端的按键行为。另用 `--pdf-find-step-only` 复验 PDF 跨批次往返和清空高亮。每次只选一种模式。
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --device both --vertical-find-rotation-only` 在 iPhone、iPad 复验两种日文竖排的相邻匹配、旋转、后退、前进和清除。随后手选连续滚动，从第二章横滑回第一章。样书直接放入临时书库，前后校验文件字节及批注。
 

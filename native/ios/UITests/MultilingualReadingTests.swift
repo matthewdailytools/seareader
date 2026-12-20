@@ -3605,6 +3605,22 @@ final class MultilingualReadingTests: XCTestCase {
         tap(forward)
         expectBody("Q281")
         print("APPLE_MULTILINGUAL_FIND_FORWARD_PASS opening 271 291 271 281 271 281")
+        // Walk the replacement branch by keyboard, including one extra press at each end.
+        func follow(_ key: String, to marker: String, hasBack: Bool, hasForward: Bool,
+                    file: StaticString = #filePath, line: UInt = #line) {
+            app.typeKey(key, modifierFlags: .command)
+            expectBody(marker, file: file, line: line)
+            XCTAssertEqual(back.exists, hasBack, file: file, line: line)
+            XCTAssertEqual(forward.exists, hasForward, file: file, line: line)
+        }
+        follow("]", to: "Q281", hasBack: true, hasForward: false)
+        follow("[", to: "Q271", hasBack: true, hasForward: true)
+        follow("[", to: opening, hasBack: false, hasForward: true)
+        follow("[", to: opening, hasBack: false, hasForward: true)
+        follow("]", to: "Q271", hasBack: true, hasForward: true)
+        follow("]", to: "Q281", hasBack: true, hasForward: false)
+        follow("]", to: "Q281", hasBack: true, hasForward: false)
+        print("APPLE_FIND_HISTORY_KEYS_PASS 281 271 opening opening 271 281 281")
         print("APPLE_MULTILINGUAL_FIND_CONTINUITY_PASS 271 291 271 opening")
     }
 

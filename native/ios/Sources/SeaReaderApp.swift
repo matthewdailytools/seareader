@@ -2389,7 +2389,9 @@ struct MobileReader: View {
         return MobileReaderKeyActions(find: { panel = .find }, escape: close, turn: { direction in
             moveFromReaderControl(direction, layout: viewport.layout)
         }, stepFind: searchStep, bookmark: item.book == nil || hasPageDraft ? nil : handleBookmarkCommand,
-           glossary: document?.glossary.isEmpty == false ? { panel = .glossary } : nil)
+           glossary: document?.glossary.isEmpty == false ? { panel = .glossary } : nil,
+           historyBack: jumpHistory.canReturn ? { navigateHistory(.back) } : nil,
+           historyForward: jumpHistory.canGoForward ? { navigateHistory(.forward) } : nil)
     }
 
     private func handleBookmarkCommand(showList: Bool) {
@@ -2448,7 +2450,7 @@ struct MobileReader: View {
                 .id(readingPass)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(alignment: .topLeading) {
-                    if UIDevice.current.userInterfaceIdiom == .pad {
+                    if usesNativeToolbarFocus || jumpHistory.canReturn || jumpHistory.canGoForward {
                         MobileReaderKeyboardResponder(actions: keyActions, focusRevision: keyboardFocusRevision)
                             .frame(width: 0, height: 0)
                             .accessibilityHidden(true)

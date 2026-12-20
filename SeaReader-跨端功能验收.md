@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 阅读器查找跳转后键盘前进与后退
+
+iPhone 16 Pro iOS 18.1 模拟器在 `fda25240` 追加键盘验收后复现。触控返回与前进可用，但从 Q281 按 ⌘[ 后正文仍显示 Q280、Q281，等待 18 秒未返回 Q271。现将 ⌘[、⌘] 接入正文原生键盘命令，仅为可用的方向提供处理。在 iPhone 有历史时启用键盘响应视图，沿用面板打开时停用阅读命令的规则。
+
+- `native/ios/check.sh` 在独立 iOS 18.1 模拟器运行 MobileLayoutTests 成功。原生响应覆盖正文、PDF、竖排网页、固定版网页与漫画，另测无前进记录、无修饰键和额外 Shift 不执行。
+- `python3 -Bu native/tests/verify_apple_multilingual.py --device iphone --reader-find-continuity-only` 与 `--device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --reader-find-continuity-only` 均退出 0。原有触控重选与分支替换检查通过。键盘逐步核对可见正文与按钮状态，依次为 281、271、开头、开头、271、281、281。旧分支 291 未恢复。iPhone 和 iPad Pro 11 英寸 M4 的 Release 模拟器可执行文件 SHA-256 分别为 `f3a9944362fd1fa1f219931bbce0ada1268f8e3da38ea3c40e91bf5e97456bff`、`cadaef32db4aec7a3cffff99fd1766922c0cb612c074ea1376e965ca6084b75a`。
+- `bash native/ios/build-ios.sh` 通过，两份未签名归档的 20 个文件一致，已更新下表。使用 XCTest 合成按键，尚未验证实体外接键盘。
+
 ## 2026-12-20 Apple 同名设备修复覆盖安装
 
 `python3 -Bu native/tests/verify_apple_workos.py --session-recovery --replace-from-ref 0203eb2c` 退出 0。iPhone SE 和 iPad 的 iOS 18.1 模拟器均先在旧版写入独立钥匙串会话，覆盖安装新版后实测应用可执行文件 SHA-256 从 `97d989615797cfb457398ed3905413e5e7f0e3b6963b6b9543750a49421faeab` 变为 `cde503e0cd35438e713e30a7d88661b04b63656783522d0bacbd1251cabca27a`。
@@ -2387,12 +2395,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-19 Android 归档已包含 `19584528` 的云账户错误提示修订，回退包为 `b16ae4668d6b-348f08c3b37d`。APK 哈希与 Pixel 6 账户测试一致，AAB 已通过 16 KB 分包升级。上版原书页标修订的升级结果保留在对应日期的 SYS-02 记录中。
 
-2026-12-20 两端归档已包含设备列表一致性检查，以及同名设备减少后仍显示登录时间和编号的修复（`ab50f035`）。Android 回退包为 `5bc83852180b-a8dceb0593fd`。旧版升级及跨端接力记录仅对应各自的测试版本。
+2026-12-20 两端归档已包含设备列表一致性检查，以及同名设备减少后仍显示登录时间和编号的修复（`ab50f035`）。Apple 归档还包含查找跳转后的键盘前进与后退修复。Android 回退包为 `5bc83852180b-a8dceb0593fd`。旧版升级及跨端接力记录仅对应各自的测试版本。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `0e6c6dddb094f23dcc52cd7400b628ba785e4a609a849b8afd24957e01d833d7` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `373b35340df266c69af69ab2432d05aaf27e5d3f793c555007678aea50651b4d` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `1b27cc66921f584f9eb6f1ebf0169971602b174cd30e393aa938c7a5be465309` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `c9b63b212068c2f4a15ed68d4bc5d56ef4142273a73ba78098a6076624b3d1e7` |
 | Android 直接安装候选 | `release/android/42dcce9efd34-b8a81fa170ab/SeaReader-Android-unsigned.apk` | `42dcce9efd34d2b65cd4a8281a384eebfbefc279ca84c4fe480b2e1c793f2adc` |
 | Android 分发候选 | `release/android/42dcce9efd34-b8a81fa170ab/SeaReader-Android-unsigned.aab` | `b8a81fa170ab559f91973c0b1b0f63f5f9944c1b05f0af68eb83461d38265b7d` |
 
