@@ -2417,6 +2417,17 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
         print(f"SHELF SIDEBAR PASS 2.0 full-manage-width={full[2] - full[0]} narrow={narrow}px menu", flush=True)
 
 
+def check_phone_folio(left, center, right, density):
+    minimum = round(48 * density / 160)
+    if any(x2 - x1 < minimum or y2 - y1 < minimum for x1, y1, x2, y2 in (left, center, right)):
+        raise RuntimeError("Phone reader footer has an undersized touch target")
+    if not (left[2] <= center[0] < center[2] <= right[0] and
+            abs((center[0] - left[0]) - (right[2] - center[2])) <= 2 and
+            center[2] - center[0] > (right[2] - left[0]) / 2 and
+            max(left[1], center[1], right[1]) < min(left[3], center[3], right[3])):
+        raise RuntimeError(f"Phone folio is not centered between the controls: {left}, {center}, {right}")
+
+
 def verify_navigation_tint(ui, *, finished=False, compact=False):
     """Compare the painted glyphs as well as the accessibility enabled flags."""
     previous = ("Previous Page", "上一页", "Previous Chapter", "上一章")
@@ -2431,10 +2442,17 @@ def verify_navigation_tint(ui, *, finished=False, compact=False):
             return None
         enabled, disabled = (back, ahead) if finished else (ahead, back)
         if enabled.get("enabled") == "true" and disabled.get("enabled") == "false":
-            return enabled, disabled
+            folio = next((node for node in nodes if node.get("package") == APP and
+                          node.get("clickable") == "true" and re.match(r"^\d+ / \d+", node.get("text", ""))), None)
+            if not compact or folio is not None:
+                return enabled, disabled, folio
         return None
 
-    enabled, disabled = ui.wait_for_match(controls)
+    enabled, disabled, folio = ui.wait_for_match(controls)
+    if compact:
+        density = int(re.findall(r"density:\s*(\d+)", ui.shell("wm", "density"))[-1])
+        left, right = sorted((ui.bounds(enabled), ui.bounds(disabled)))
+        check_phone_folio(left, ui.bounds(folio), right, density)
     width, height, pixels = ui.screen_pixels()
 
     def ink(node):
@@ -2579,7 +2597,7 @@ def verify_reader_appearance(adb, assets, *, system_only=False, compact_check=Fa
             ui.open_book(title, kind)
             ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
             check_paper(filename, english, rgb, marker)
-            verify_navigation_tint(ui)
+            verify_navigation_tint(ui, compact=compact_check)
             ui.shell("input", "keyevent", "KEYCODE_BACK")
 
     # Check both ends of one book, including the transition from an enabled finish
@@ -3092,7 +3110,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
             short_ui_test = version == "android-35" and (
-                cloud_browser_only or cloud_offline_sign_out_only or
+                page_roundtrip or cloud_browser_only or cloud_offline_sign_out_only or
                 shelf_sidebar_only or reading_goals_only or annual_goals_only or home_shortcuts_assets is not None or cloud_account_switch_only or
                 catalog_offline_only or shelf_arrival_expiry_only or
                 continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or

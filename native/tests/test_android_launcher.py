@@ -8,6 +8,16 @@ from unittest.mock import patch
 import verify_android_multilingual as qa
 
 
+class PhoneFolioTests(unittest.TestCase):
+    def test_touch_targets_and_center_space(self):
+        left, right = (0, 0, 112, 104), (608, 0, 720, 104)
+        qa.check_phone_folio(left, (112, 0, 608, 104), right, 320)
+        for center in ((111, 0, 609, 104), (140, 0, 608, 104), (200, 0, 520, 104),
+                       (112, 0, 608, 95), (112, 110, 608, 214)):
+            with self.assertRaises(RuntimeError):
+                qa.check_phone_folio(left, center, right, 320)
+
+
 class VerticalOriginalTests(unittest.TestCase):
     def test_only_current_printed_label_counts(self):
         for label in ("Original 23", "原书 23", "原書 23"):

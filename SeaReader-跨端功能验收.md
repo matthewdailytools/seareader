@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 VIS-02 Android 手机阅读页脚和六语逐页回归
+
+上一版 Pixel 6 竖排 EPUB 截图显示「Original 12 · 第…」，短章名也被截断。当前窗口不足 600 dp 且没有缩放按钮时，左右翻页改用 56 × 52 dp 原生图标按钮，将其余宽度留给可点按的页章进度。保留读屏操作名、长按提示、状态颜色和书末完成操作。宽窗和有缩放按钮的布局沿用原规则。过长的标题仍允许尾部省略。
+
+- 初次编译缺少布局变量，补齐后重新执行 `python3 -Bu native/android/check.py --package-release` 成功。目录 `release/android/cc718948f47d-4a8b15715521` 的 APK 和 AAB 哈希、Release lint、分享入口和 16 KB 原生库对齐检查通过。运行测试使用该 APK。Android 辅助单测 30 项通过。
+- 在临时清单只选日文 TXT 与 EPUB，Pixel 6 Android 15 执行 `--device phone --cold-only --reader-evidence-dir <临时目录>`。两本均通过，查看首末屏截图，EPUB 的「Original 12 · 第一章 朝の霧」及「Original 23 · 第二章 夜の灯」均完整，右起竖排、注音、直排数字和 14 页总数保持，末屏前进图标切换为对勾。
+- `python3 -Bu native/tests/verify_android_multilingual.py --device phone --appearance-only --apk <候选 APK>` 通过。三套外观各检查阿拉伯文 TXT 和日文 EPUB，再在 2.0 字号检查首屏和标为读完后的末屏。共 8 次核对图标类别、启用状态、前景色差、至少 48 dp 的点击范围、居中及无重叠。检查了系统可访问标签，未实听读屏语音。
+- 同脚本 `--device both --page-roundtrip-only` 首轮被 Android 15 的 System UI 无响应窗口挡住。改为在应用启动前等待系统桌面稳定，保留窗口焦点和正文断言。复跑手机 12 本通过，Android 14 平板因临时空间不足未启动，组合命令退出 1。用同一 APK 单独执行 `--device tablet --page-roundtrip-only` 退出 0。该次显式指定 2048 MiB 分区，现场 hardware-qemu.ini 仍为 6g，已撤回无效参数。两台均为单页、21 sp，分别核对 174 页／324 次翻页、88 页／152 次翻页，六语 TXT 与 EPUB 均从书首到末页再返回。未运行新版 AAB 或实体设备。
+
 ## 2026-12-21 Android 竖排页码修复版 AAB 覆盖升级
 
 以旧版 `13a9089516fe` APK 写入数据，升级到 `5ce8f008` 的 AAB（SHA-256 `035e66b6d6110bb953c837a6190a67063f4a54fe3bb091b58873094d56c42a01`）。用临时 SDK、bundletool 1.17.2、同一份临时签名及 Android 15 ARM64 16 KB 模拟器运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/695b39cbf7bb-035e66b6d611/SeaReader-Android-unsigned.aab --upgrade-from release/android/13a9089516fe-2d37c1fc7886/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages --bundletool <临时启动器> --cold-failure-evidence-dir <临时证据目录>`。退出 0，运行页大小 16384 字节，增量安装不可用后流式安装成功。三个分包签名、16 KB ZIP 对齐与实装 SHA-256 通过。

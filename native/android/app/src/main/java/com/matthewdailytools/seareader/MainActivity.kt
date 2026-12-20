@@ -4719,14 +4719,18 @@ class MainActivity : Activity() {
         val bodyWidth = readerBodyWidth(sidebarWidth)
         val chapterList = if (sidebarWidth > 0) createContentsList(doc.navigationContents) else null
         val footer = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        val showZoom = doc.hasFixedPages || canRenderFixedEpub(doc)
+        // Reserve the middle of the phone footer for the two-line folio and chapter.
+        val phoneFolio = configuration.screenWidthDp < 600 && !showZoom
+        val iconNavigation = compactChrome || phoneFolio
         val previousLabel = getString(if (authoredScroll == null) R.string.previous_page else R.string.previous_chapter)
         val previousAction: () -> Unit = { performReaderTurn(doc, layout, forward = false) }
-        val previous = if (compactChrome) readerIcon(previousLabel, R.drawable.ic_reader_previous, previousAction)
+        val previous = if (iconNavigation) readerIcon(previousLabel, R.drawable.ic_reader_previous, previousAction)
             else button(previousLabel, previousAction)
         val folio = button("", ::showPages).apply {
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
-            if (compactChrome) setPadding(dp(3), 0, dp(3), 0)
+            if (iconNavigation) setPadding(dp(3), 0, dp(3), 0)
         }
         val nextAction: () -> Unit = {
             val endView = lastColumnView()
@@ -4745,7 +4749,7 @@ class MainActivity : Activity() {
         }
         val nextPageLabel = if (authoredScroll == null) R.string.next_page else R.string.next_chapter
         val nextLabel = getString(nextPageLabel)
-        val next = if (compactChrome) readerIcon(nextLabel, R.drawable.ic_reader_next, nextAction)
+        val next = if (iconNavigation) readerIcon(nextLabel, R.drawable.ic_reader_next, nextAction)
             else button(nextLabel, nextAction)
         // The same control becomes the finish action at the end of a book. Let Android
         // follow its enabled state across pagination, chapter changes and completion.
@@ -4761,7 +4765,7 @@ class MainActivity : Activity() {
                 is Button -> control.setTextColor(navigationTint)
             }
         }
-        zoomButton = if (doc.hasFixedPages || canRenderFixedEpub(doc)) button(zoomLabel(), ::chooseFixedZoom).apply {
+        zoomButton = if (showZoom) button(zoomLabel(), ::chooseFixedZoom).apply {
             contentDescription = getString(R.string.zoom_value, zoomLabel())
             if (compactChrome) {
                 setPadding(dp(3), 0, dp(3), 0)
@@ -4773,7 +4777,11 @@ class MainActivity : Activity() {
         listOfNotNull(previous, folio, zoomButton, next).forEach { control ->
             val weight = if (compactChrome && control === folio) 2f else 1f
             val height = if (compactChrome && control !== zoomButton) -2 else dp(52)
-            footer.addView(control, LinearLayout.LayoutParams(0, height, weight))
+            if (phoneFolio && control !== folio) {
+                footer.addView(control, LinearLayout.LayoutParams(dp(56), dp(52)))
+            } else {
+                footer.addView(control, LinearLayout.LayoutParams(0, height, weight))
+            }
         }
         fun updateFolio() {
             val screenPages = if (measured) screenTextPages(doc) else null
