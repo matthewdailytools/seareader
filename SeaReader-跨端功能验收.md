@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 iPad 六语双页画面复核
+
+iPad Pro 11 英寸 M4、iPadOS 18.1 模拟器执行 README 的 `--device ipad --reading-only --reader-evidence-dir`。Release 可执行文件 SHA-256 为 `6a0b1c21faa17dcd0f9bec63fea119eff6c5eed2fb623969489a1aa4e2b3e885`。12 份输入 SHA-256 匹配，12 次阅读、翻页、章节跳转及冷启动恢复均通过。24 张开篇与末页截图生成齐全，以下为人工抽查，退出后清理临时目录。
+
+- 日文 EPUB 开篇位于右页最右列，列内自上而下，右页段号 01–09、左页 10–20。注音与 2026 可见。末屏 7–8／8、原书 23，右页末段 31，左页接 32 至 36 并显示末句。
+- 阿拉伯文 EPUB 开篇在右页，末屏左页以「خاتمة سجل الميناء.」收尾。TXT 的双页从左页开始，两种格式的正文均靠右，拉丁片段 (SeaReader B12) 与 ٤٢ 可辨。TXT 不含 EPUB 书脊的页序声明，不据正文方向翻转整本书。测试段号的连字符两侧数字按双向文本规则显示，检查时以段序和正文为准。
+- 韩文 TXT 开篇左右页衔接第 7 段，繁体 Big5 TXT 冷启动后显示 9–10／10，末句「繁體中文舊編碼終點。」完整。未进行母语校对或实体屏幕验收。
+
 ## 2026-12-21 Android 双浏览器修复版 AAB 的 16 KB 覆盖升级
 
 从 APK `8ef282b26c09` 覆盖升级至提交 `12343344` 的 AAB `ec392b60e352f1e09d452ddc0ba97bffc5a75624c3524e3938d5cc860051470a`。在共享临时目录用 bundletool 1.17.2、同一临时签名与 Android 15 Google APIs ARM64 16 KB 镜像 r05，运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/7bbb54522b49-ec392b60e352/SeaReader-Android-unsigned.aab --upgrade-from release/android/8ef282b26c09-99bbad19f541/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages --bundletool <临时启动器> --cold-failure-evidence-dir <临时证据目录>`，退出 0。运行时页大小 16384 字节。设备拒绝增量安装，ADB 回退流式安装成功。三个分包签名、16 KB ZIP 对齐和设备实装摘要通过。
