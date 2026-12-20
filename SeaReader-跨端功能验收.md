@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 Android 托管登录页租户检查
+
+`python3 -Bu native/tests/verify_android_multilingual.py --device phone --cloud-browser-only --apk release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.apk` 在 Android 15 Pixel 6 退出 0。停用 Chrome 时保留重开入口，恢复后连续两次在浏览器地址栏核对 SeaReader Staging 的 AuthKit 主机名，同一界面树具有邮箱继续和注册入口。取消后恢复未登录状态。期间出现短暂空界面树，重读成功。此项未输入账号。
+
+`scripts/with-scratch.sh python3 -B -m unittest discover -s native/tests -p 'test_android*.py'` 通过 20 项。覆盖其他租户、控制台、HTTP、伪造域名后缀、用户名位置混淆、正文包含正确域名及其他应用提供控件等反例。
+
 ## 2026-12-20 同名设备撤销与继续同步
 
 在 `29a9881c` 基础上运行 `python3 -Bu native/tests/verify_mobile_bookmark_relay.py --apk release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.apk`，并追加 `--desktop-peers` 单独运行一次。两种模式均退出 0，输出 `RELAY_REVOCATION_PASS` 和 `MOBILE_BOOKMARK_RELAY_PASS`。双端首次 Android 模拟器未启动，停止等待中的 XCTest，清理后单独重跑通过。

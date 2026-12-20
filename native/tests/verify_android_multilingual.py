@@ -478,6 +478,23 @@ def check_reader_anr(adb):
             raise RuntimeError(f"SeaReader stopped responding during the UI check: {line}")
 
 
+def hosted_workos_form(nodes, browser):
+    # Match the staging tenant in browser chrome, never a hostname in page content.
+    host = "perceptive-pine-45-staging.authkit.app"
+    labels = set()
+    address = False
+    for node in nodes:
+        if node.get("package") != browser:
+            continue
+        if node.get("resource-id") == browser + ":id/url_bar":
+            url = node.get("text", "").removeprefix("https://")
+            address = url == host or url.startswith(host + "/")
+        else:
+            labels.update(label.strip() for label in AndroidUI.labels(node))
+    return (address and not labels.isdisjoint({"Continue with email", "使用电子邮件继续", "使用電子郵件繼續"})
+            and not labels.isdisjoint({"Sign up", "注册", "註冊"}))
+
+
 def verify_hosted_workos_browser(adb, *, use_system_browser=False):
     ui = AndroidUI(adb)
     browser = "com.android.chrome"
@@ -496,11 +513,7 @@ def verify_hosted_workos_browser(adb, *, use_system_browser=False):
         onboarding = {"Use without an account", "Continue without an account", "No thanks", "Not now", "Keep Google"}
 
         def browser_state(nodes):
-            browser_nodes = [node for node in nodes if node.get("package") == browser]
-            labels = {label for node in browser_nodes for label in ui.labels(node)}
-            if (any(re.match(r"^(?:https://)?[a-z0-9-]+\.authkit\.app(?:/|$)", label) for label in labels) and
-                    labels.intersection({"Continue with email", "使用电子邮件继续"}) and
-                    labels.intersection({"Sign up", "注册"})):
+            if hosted_workos_form(nodes, browser):
                 return True, None
             for node in nodes:
                 if (node.get("resource-id", "").endswith(":id/permission_deny_button") or

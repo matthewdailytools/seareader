@@ -5,6 +5,37 @@ from unittest.mock import patch
 import verify_android_multilingual as qa
 
 
+class HostedWorkOSTests(unittest.TestCase):
+    browser = "com.android.chrome"
+    host = "perceptive-pine-45-staging.authkit.app"
+
+    def form(self, url, proceed="Continue with email", signup="Sign up"):
+        return [
+            {"package": self.browser, "resource-id": self.browser + ":id/url_bar", "text": url},
+            {"package": self.browser, "text": proceed},
+            {"package": self.browser, "content-desc": signup},
+            {"package": self.browser, "text": self.host},
+        ]
+
+    def test_tenant_in_address_bar_and_both_actions_required(self):
+        for url in (self.host, "https://" + self.host + "/sign-in?flow=test"):
+            for labels in [("Continue with email ", "Sign up"), ("使用电子邮件继续", "注册"),
+                           ("使用電子郵件繼續", "註冊")]:
+                with self.subTest(url=url, labels=labels):
+                    self.assertTrue(qa.hosted_workos_form(self.form(url, *labels), self.browser))
+        for index in range(3):
+            nodes = self.form(self.host)
+            nodes[index]["package"] = "another.app"
+            self.assertFalse(qa.hosted_workos_form(nodes, self.browser))
+
+    def test_page_content_cannot_substitute_for_the_expected_tenant(self):
+        for url in ("other.authkit.app", "signin.workos.com", "dashboard.workos.com",
+                    "http://" + self.host, self.host + ".invalid", self.host + "@example.org",
+                    "example.org/" + self.host, ""):
+            with self.subTest(url=url):
+                self.assertFalse(qa.hosted_workos_form(self.form(url), self.browser))
+
+
 class RestoredFolioTests(unittest.TestCase):
     def test_strict_upgrade_and_cold_reopen_require_the_whole_folio(self):
         for before, after in [("15 / 15", "16 / 16"), ("13–14 / 14", "14 / 14"),
