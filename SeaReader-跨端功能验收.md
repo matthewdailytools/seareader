@@ -4,6 +4,15 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 WorkOS Staging 四会话原生接力与撤销复验通过
+
+使用 `54347199` 对应的测试代码和 Android APK `3471dfeeca86`，在共享临时目录运行 `node website/workflow.mjs preview`。本轮使用一次性脚本，预建已验证的随机 example.org 测试身份，四个独立 Chrome 上下文分别在 SeaReader Staging 的 AuthKit 完成登录，四次 localhost 回调后兑换成功，同一账号、四台设备及四个独立令牌。随后删除临时身份，按 ID 返回 404，按邮箱查询为空。此前跳转到控制台的根因未确定。未改 WorkOS 配置。
+
+- 用临时回环 HTTPS 转发器把客户端请求送到同一个本地 Worker，沿用本轮兑换的四个应用会话。前两类转发失败分别发生在原书响应缺少 X-Content-SHA256 和 Windows 发送分块请求时。补传原始响应头并读取分块请求体后重新登录、全程复跑。客户端校验保持原样。
+- iPhone 模拟器与 Android 15 Pixel 6 模拟器完成双向书签、离线编辑、进度冲突、Big5 TXT 原书修复、日文竖排 EPUB 修复和 PDF 同名页码接力。iOS XCTest 126.182 秒，0 失败。macOS Swift 与 Windows .NET 9 API 客户端在 Mac 运行。Big5 偏移依次 40、50、60、65、68，书签保留在 72。
+- 脚本用 iPhone 会话撤销同名 Android，重复删除 404，旧会话的账户、设备、快照、增量、推送均 401。其余三台的四本书和快照一致，合法会话将同一操作写到 69，版本与游标各增加一次，逐台退出后复查 401。`RELAY_REVOCATION_PASS 4 devices`、`LIVE_RELAY_PASS`，退出 0，预览关闭。
+- 本次覆盖真实托管密码登录、本地 D1/R2 与客户端同步。未覆盖客户端内填写、真实邮件、线上同步服务、Windows 主机或签名真机。临时脚本与凭据随本轮清理，仓库常规接力命令继续使用模拟身份提供方。
+
 ## 2026-12-20 Android 临时数据分区与低空间启动
 
 Android 15 的 Pixel 6 在 Emulator 33.1.24 上两次因新建分区需要 7372.8 MB 失败。独立测试中即使设置 2G 并加 `-partition-size 2048`，实际 hardware-qemu.ini 仍为 6g。签名并校验独立安装包后即删除本轮临时 app/build。对于带 data/empty_data_disk 且无 userdata.img 的镜像，使用 SDK 自带 mkfs.ext4 在临时 AVD 中预建 2 GiB 分区，通过硬链接发布，禁止覆盖。
