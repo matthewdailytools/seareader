@@ -126,15 +126,18 @@ internal class CloudApiClient(
 
     fun devices(session: CloudSession): List<CloudDevice> {
         val devices = get("devices", session).cloudArray("devices")
-        return List(devices.length()) { index ->
+        val seen = mutableSetOf<String>()
+        val rows = List(devices.length()) { index ->
             val item = devices.optJSONObject(index) ?: throw CloudApiFailure("invalid_response")
             val id = item.opt("id") as? String
             val name = item.opt("name") as? String
             val current = item.opt("isCurrent") as? Boolean
-            if (id == null || !cloudIdentifier.matches(id) || name == null ||
+            if (id == null || !cloudIdentifier.matches(id) || !seen.add(id) || name == null ||
                 current == null || current != (id == session.identity.deviceId)) throw CloudApiFailure("invalid_response")
             CloudDevice(id, name, item.cloudLong("createdAt"), item.cloudLong("lastSeenAt"), current)
         }
+        if (session.identity.deviceId !in seen) throw CloudApiFailure("invalid_response")
+        return rows
     }
 
     fun revokeDevice(session: CloudSession, deviceId: String) {

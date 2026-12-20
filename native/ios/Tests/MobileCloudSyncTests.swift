@@ -1471,6 +1471,19 @@ final class MobileCloudSyncTests: XCTestCase {
         let other = try XCTUnwrap(mobile.devices?.first(where: { !$0.isCurrent }))
         await mobile.revokeDevice(current)
         XCTAssertEqual(mobile.devices?.map(\.id), [current.id, other.id])
+        for invalid in [[], [other], [current, current], [current, other, other],
+                        [current, .init(id: other.id, name: other.name, createdAt: 0, lastSeenAt: 0, isCurrent: true)],
+                        [.init(id: other.id, name: other.name, createdAt: 0, lastSeenAt: 0, isCurrent: true)]] {
+            await relay.overrideDevices(invalid)
+            await mobile.loadDevices()
+            XCTAssertEqual(mobile.message, .retry)
+            XCTAssertNil(mobile.devices)
+            await mobile.revokeDevice(other)
+            XCTAssertEqual(mobile.identity, account)
+        }
+        await relay.overrideDevices(nil)
+        await mobile.loadDevices()
+        XCTAssertEqual(mobile.devices, [current, other])
         await mobile.revokeDevice(other)
         XCTAssertEqual(mobile.devices?.map(\.id), [current.id])
         XCTAssertEqual(mobile.identity, account)
@@ -2609,6 +2622,8 @@ private actor MockMobileCloud {
     private let lifetime: Int
     private let flowID = String(repeating: "a", count: 32)
     private let deviceID = UUID().uuidString.lowercased()
+    private var deviceOverride: [SeaReaderCloudDevice]?
+    func overrideDevices(_ rows: [SeaReaderCloudDevice]?) { deviceOverride = rows }
     private var otherDeviceID: String? = UUID().uuidString.lowercased()
     private var accountID = UUID().uuidString.lowercased()
     private let token = String(repeating: "b", count: 64)
@@ -2792,7 +2807,7 @@ private actor MockMobileCloud {
             if let otherDeviceID {
                 devices.append(.init(id: otherDeviceID, name: "Other device", createdAt: 0, lastSeenAt: 0, isCurrent: false))
             }
-            return try encoded(Devices(devices: devices), request)
+            return try encoded(Devices(devices: deviceOverride ?? devices), request)
         case let path where path == otherDeviceID.map({ "/api/v1/devices/\($0)" }):
             XCTAssertEqual(request.httpMethod, "DELETE")
             otherDeviceID = nil

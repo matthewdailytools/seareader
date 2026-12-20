@@ -529,7 +529,11 @@ final class MobileCloudSync: ObservableObject {
 
     func loadDevices() async {
         guard identity != nil else { return }
-        await perform { devices = try await client.devices() }
+        await perform {
+            // A failed refresh must not leave a stale target available for revocation.
+            devices = nil
+            devices = try await client.devices()
+        }
     }
 
     func revokeDevice(_ device: SeaReaderCloudDevice) async {

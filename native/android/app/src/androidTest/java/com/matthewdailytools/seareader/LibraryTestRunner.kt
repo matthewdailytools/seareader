@@ -3292,6 +3292,7 @@ class LibraryTestRunner : Instrumentation() {
         // Shared with the Apple recovery fixture. The public IDs even share their last twelve digits.
         val otherId = "11111111-1111-4111-8111-000000000001"
         val targetId = "22222222-2222-4222-8222-000000000001"
+        var deviceOverride: JSONArray? = null
         val listRequests = java.util.concurrent.atomic.AtomicInteger()
         val revoked = java.util.concurrent.atomic.AtomicBoolean()
         val sessionEnded = java.util.concurrent.atomic.AtomicBoolean()
@@ -3313,6 +3314,7 @@ class LibraryTestRunner : Instrumentation() {
                     "GET" to "/api/v1/devices" -> {
                         val devices = JSONArray().put(JSONObject().put("id", "current-device")
                             .put("name", "Android QA").put("isCurrent", true).put("createdAt", 1).put("lastSeenAt", 2))
+                        deviceOverride?.let { return@lazy JSONObject().put("devices", it) }
                         val request = listRequests.incrementAndGet()
                         fun peer(id: String, created: Long) = JSONObject().put("id", id).put("name", remote)
                             .put("isCurrent", false).put("createdAt", created).put("lastSeenAt", 1700000000000L)
@@ -3366,6 +3368,18 @@ class LibraryTestRunner : Instrumentation() {
             override fun getLocalCertificates(): Array<java.security.cert.Certificate>? = null
             override fun getServerCertificates(): Array<java.security.cert.Certificate>? = null
         } })
+        fun row(id: String, current: Boolean) = JSONObject().put("id", id).put("name", remote)
+            .put("isCurrent", current).put("createdAt", 1).put("lastSeenAt", 2)
+        val self = row(session.identity.deviceId, true)
+        val peer = row(otherId, false)
+        for (invalid in listOf(JSONArray(), JSONArray().put(peer), JSONArray().put(self).put(self),
+            JSONArray().put(self).put(peer).put(peer), JSONArray().put(self).put(row(otherId, true)),
+            JSONArray().put(row(otherId, true)))) {
+            deviceOverride = invalid
+            val failure = runCatching { api.devices(session) }.exceptionOrNull()
+            check(failure is CloudApiFailure && failure.code == "invalid_response")
+        }
+        deviceOverride = null
         val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {

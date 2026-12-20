@@ -633,7 +633,11 @@ actor SeaReaderCloudClient {
     func devices() async throws -> [SeaReaderCloudDevice] {
         struct Devices: Decodable { let devices: [SeaReaderCloudDevice] }
         let (body, _) = try await authorized("GET", path: ["devices"])
-        return try decode(Devices.self, body).devices
+        let rows = try decode(Devices.self, body).devices
+        guard let current = session?.identity.deviceId,
+              rows.filter(\.isCurrent).map(\.id) == [current],
+              Set(rows.map(\.id)).count == rows.count else { throw SeaReaderCloudError.invalidResponse }
+        return rows
     }
 
     func revokeDevice(_ id: String) async throws {
