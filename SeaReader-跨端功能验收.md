@@ -4,6 +4,14 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 iPhone 键盘修复版六语升级及逐本全库检查
+
+执行 `python3 -Bu native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --replace-from-ref fda25240 --upgrade-all-languages`。本节记录 iPhone 16 Pro 阶段。首次阿拉伯文 EPUB 文件交接中断，自动重试后 12 本原书 SHA-256 均通过。新版 Release 模拟器可执行文件 SHA-256 为 `e43c578a79a7917f5387e49412ac07bd2342e744207b87c16540b035e72556da`。
+
+- 旧版与新版各 12 条互不重复，末页、章节和原书页码字符串逐项一致。简中、英文、韩文、Big5 繁中为 TXT 16 页和 EPUB 12 页，日文为 16 与 14 页，竖排 EPUB 原书第 23 页。阿拉伯文分别为 20 和 16 页。每本均验证开头书签、页笔记、无高亮选文笔记及返回末页。
+- 修订验收脚本，回读每本后重新查询应用容器，比对全部 12 本的文件哈希、书签、笔记和原文位置。12 次通过。仅允许当前正在验证的日文竖排 EPUB 在末页重排时移动自身锚点，仍核对原书页码和章节。本轮没有触发例外。
+- `scripts/with-scratch.sh python3 -B -m unittest discover -s native/tests -p 'test_apple_*.py'` 22 项通过。新增反例覆盖同页位置漂移、其他书位置改变、重排时丢失锚点、笔记被改、书签丢失和等量替换书目。
+
 ## 2026-12-20 Android 查找框按键修复版六语覆盖升级
 
 使用临时 SDK、bundletool 1.17.2 和相同的临时测试证书执行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/3471dfeeca86-0d6be366b27c/SeaReader-Android-unsigned.aab --upgrade-from release/android/f759b7d8351b-9bcfac7ffd0c/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages --bundletool <临时启动器> --cold-failure-evidence-dir <临时目录>`，退出 0。Android 15 ARM64 Pixel 6 模拟器实测 16384 字节页。两版哈希与发布清单匹配，基础包、ARM64 和 xxhdpi 实装哈希与三个测试签名分包逐一匹配。

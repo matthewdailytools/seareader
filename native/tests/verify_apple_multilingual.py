@@ -765,10 +765,22 @@ def verify_picker_result(device, label, samples, picked, *, from_home=False):
     print(f"{label} verified {len(samples)} library books with matching SHA-256, intact originals and no temporary copies", flush=True)
 
 
+def check_upgrade_snapshot(expected, observed, active, *, repaginated=False):
+    """Only a repaginated book may move its own end anchor during the UI round trip."""
+    if active not in expected or expected.keys() != observed.keys():
+        raise RuntimeError("Changed upgrade book set")
+    for key, (anchor, marks) in expected.items():
+        actual_anchor, actual_marks = observed[key]
+        if actual_marks != marks:
+            raise RuntimeError(f"Changed upgrade bookmarks or page notes in {key}")
+        if not actual_anchor or (actual_anchor != anchor and not (key == active and repaginated)):
+            raise RuntimeError(f"Changed upgrade reading position in {key}")
+
+
 def verify_update(device, label, app, test_plan, previous, samples, work):
     previous_app, previous_plan, bookmark_label = previous
 
-    def test_phase(plan, test, phase):
+    def test_phase(plan, test, phase, baseline=None):
         result = {}
         for sample in samples:
             run_id = f"{device}-{phase}-{sample.name}"
@@ -788,7 +800,20 @@ def verify_update(device, label, app, test_plan, previous, samples, work):
                 raise RuntimeError(f"{label} did not reopen the upgraded note for {sample.name}")
             if phase == "AFTER" and f"APPLE_UPGRADE_SELECTION_PASS {sample.name}" not in log.read_text().splitlines():
                 raise RuntimeError(f"{label} did not reopen the upgraded selection for {sample.name}")
+            if sample.name in result:
+                raise RuntimeError(f"{label} repeated {sample.name} in upgrade phase {phase}")
             result[sample.name] = rows[0][1]
+            if baseline is not None:
+                observed = saved_books()
+                active = hashlib.sha256(sample.read_bytes()).hexdigest()
+                # The final folio comparison below separately checks the authored page and chapter.
+                reflow = sample.name == "ja-vertical.epub" and before[sample.name] != result[sample.name]
+                try:
+                    check_upgrade_snapshot(baseline, observed, active, repaginated=reflow)
+                except RuntimeError as error:
+                    raise RuntimeError(f"{label} after reopening {sample.name}: {error}") from error
+                baseline = observed
+                print(f"{label} verified {len(observed)} saved reading states after {sample.name}", flush=True)
         return result
 
     def saved_books():
@@ -849,8 +874,7 @@ def verify_update(device, label, app, test_plan, previous, samples, work):
         raise RuntimeError(f"{label} did not retain saved anchors and bookmarks across installation")
     print(f"{label} installed replacement executable SHA-256 {digest}", flush=True)
 
-    after = test_phase(test_plan, "testRestoreReadingAfterInPlaceUpdate", "AFTER")
-    saved_books()
+    after = test_phase(test_plan, "testRestoreReadingAfterInPlaceUpdate", "AFTER", previous_positions)
     for name, previous_folio in before.items():
         current_folio = after[name]
         if current_folio == previous_folio:
