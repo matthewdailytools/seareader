@@ -834,6 +834,50 @@ final class MobileCloudSyncTests: XCTestCase {
         }
     }
 
+    func testWorkOSStartTimeoutAllowsOneManualRetryAndCancellation() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        await relay.timeOutNextStart()
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        var opened: [URL] = []
+        let model = MobileCloudSync(library: MobileLibrary(directory: directory), client: client, openBrowser: { url in
+            opened.append(url)
+            return true
+        })
+        defer { model.cancelSignIn() }
+        model.signIn(locale: "en")
+        await waitForSignIn(model)
+        XCTAssertEqual(model.message, .timedOut)
+        XCTAssertEqual(model.accountAction, .signIn)
+        XCTAssertTrue(opened.isEmpty)
+        model.signIn(locale: "en")
+        model.signIn(locale: "en")
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while model.browserURL == nil && model.signingIn && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let url = try XCTUnwrap(model.browserURL)
+        XCTAssertEqual(opened, [url])
+        XCTAssertNil(model.message)
+        XCTAssertEqual(model.accountAction, .reopen)
+        model.cancelSignIn()
+        await waitForSignIn(model)
+        await model.reopenBrowser()
+        XCTAssertEqual(opened, [url])
+        XCTAssertNil(model.browserURL)
+        XCTAssertNil(model.identity)
+        XCTAssertNil(try credentials.load())
+        XCTAssertEqual(model.accountAction, .signIn)
+        let starts = await relay.startCount
+        XCTAssertEqual(starts, 2)
+    }
+
     func testWorkOSCanReopenAfterTheInitialBrowserLaunchFails() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -2637,6 +2681,9 @@ private actor MockMobileCloud {
     private var transferFailure: (Int, String)?
     func rejectNextTransfer(_ status: Int, _ code: String) { transferFailure = (status, code) }
     private var challenge: String?
+    private var startTimeout = false
+    private(set) var startCount = 0
+    func timeOutNextStart() { startTimeout = true }
     private(set) var pollCount = 0
     private var firstRedemptionStatus: Int?
     private var books: [String: SeaReaderCloudBook] = [:]
@@ -2767,6 +2814,11 @@ private actor MockMobileCloud {
         }
         switch url.path {
         case "/api/v1/auth/native/start":
+            startCount += 1
+            if startTimeout {
+                startTimeout = false
+                throw URLError(.timedOut)
+            }
             let body = try object(from: request)
             challenge = body["codeChallenge"]
             pollCount = 0

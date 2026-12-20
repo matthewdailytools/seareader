@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-20 iOS 26.4 授权启动超时后的手动恢复
+
+在 `cdf6423f` 基础上使用 iPhone 16 Pro 模拟器和 `native/ios/check.sh -jobs 3 -destination <模拟器> -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileCloudSyncTests`，执行 43 项，0 失败。新增 `testWorkOSStartTimeoutAllowsOneManualRetryAndCancellation` 在同一个原生同步模型上先模拟授权启动超时，确认未打开浏览器，随后连点两次登录，仅发起一次新请求、打开一次浏览器，旧超时提示消失。取消后尝试重开没有再次调用浏览器，登录入口恢复，模型及系统测试钥匙串均无账户。
+
+本项针对 Safari 实测前出现的启动超时。模拟传输与浏览器调用仅验证本机恢复行为，未验证服务端撤销或公网可用性。
+
 ## 2026-12-20 iPhone 与 iPad 托管登录页租户检查
 
 在 `a345c9ca` 基础上运行 `python3 -Bu native/tests/verify_apple_multilingual.py --device both --cloud-browser-only`，退出 0。iOS 18.1 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 模拟器均安装 Release 可执行文件 `ef41279780bc812ac234cef2e5b15ae278bbd4b90bd68b53e3ac8bafd00054d7`。两台各输出 `APPLE_MULTILINGUAL_HOSTED_WORKOS_ADDRESS_PASS` 和 `APPLE_MULTILINGUAL_HOSTED_WORKOS_BROWSER_PASS`。Apple 脚本测试 22 项通过。
