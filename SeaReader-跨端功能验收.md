@@ -4,6 +4,13 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 移动端功能冻结与最终候选交接
+
+- [四份未签名包及 SHA-256](#真机验收所用的本地候选包)对应应用源码 `7f419e8f`。之后只有测试和文档变化。沿用该次 Release 构建、原生库 16 KB ELF、Apple 两份归档及先前未受影响的阅读验收。复核 `scripts/with-scratch.sh python3 -B native/tests/verify_mobile_handoff.py`，Apple 20 项、Android 两包、六语及混合分享样书和清单全部匹配。
+- Android 15 ARM64 运行页大小实测 16384。bundletool 1.17.2，临时签名。运行 `python3 -Bu native/tests/verify_android_multilingual.py --device phone16k --bundle release/android/baac503accd1-298d5d98b164/SeaReader-Android-unsigned.aab --upgrade-from release/android/644ee466823e-f46610d79fd9/SeaReader-Android-unsigned.apk --cold-only --verify-upgrade-session --verify-upgrade-bookmarks --verify-upgrade-annotations --verify-upgrade-folios --upgrade-all-languages`。首次旧版导入时 Android System UI 无响应，未升级。重建临时模拟器，在 Apple 退出后单独运行，JVM 可用处理器设为 4，断言不变，退出 0。设备不支持增量安装，ADB 流式安装成功。
+- base、arm64_v8a、xxhdpi 三个分包通过签名、16 KB ZIP 对齐和安装摘要核对。会话及标注恢复通过。简中、英文、韩文、Big5 繁中、日文竖排、阿拉伯文 RTL 的 TXT 和 EPUB 末页正文及页码、书签跳转、笔记跳转各 12/12。日文 EPUB 为 14/14。Apple 会话升级结果见下节。
+- 本地冻结验收无遗留失败。发布前另验正式签名、实体机安装及升级、生产 WorkOS 注册登录和四端同步。当前 Apple 有效签名身份为 0，未连接移动真机。Android 只使用临时签名，回环服务未验证生产链路。
+
 ## 2026-12-21 冻结候选的 Apple 会话覆盖升级
 
 `python3 -Bu native/tests/verify_apple_workos.py --session-recovery --replace-from-ref 3c58e9c1` 退出 0。旧版写入隔离钥匙串后安装新版，应用源码为 `7f419e8f`，测试为 `fa6a66c5`。iPhone SE 持续不可用、iPad 与另一台 iPhone SE 重试恢复共 3/3 通过，覆盖日文同名设备确认、撤销和失效刷新、退出重启及原书摘要。三次 Debug 模拟器主程序 SHA-256 均从 `e21a2bdacac373696e9d42ed617fb1c5a3dcbf037529be0c79eadd529c17d9e3` 变为 `0ba1b01ba1069340f2acafcb89a3a0b4dfef4b2c4cb0f8ac8b44dad30f8cee41`。未覆盖签名真机和线上登录。
