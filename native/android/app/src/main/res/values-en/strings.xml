@@ -550,6 +550,7 @@
     <string name="cloud_current_device">%1$s (this device)</string>
     <string name="cloud_revoke_device">Sign out device</string>
     <string name="cloud_revoke_device_confirmation">Sign out %1$s?</string>
+    <string name="cloud_device_no_longer_listed">This session is no longer listed on your account.</string>
     <string name="cloud_device_revoked">The device signed out.</string>
     <string name="cloud_conflicts">Reading position conflicts</string>
     <string name="cloud_progress_review_changed">Your reading positions need review. Tap “Sync now” first, then check the latest positions.</string>

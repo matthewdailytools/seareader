@@ -3295,6 +3295,7 @@ class LibraryTestRunner : Instrumentation() {
         val targetId = "22222222-2222-4222-8222-000000000001"
         var deviceOverride: JSONArray? = null
         val listRequests = java.util.concurrent.atomic.AtomicInteger()
+        val staleDeletes = java.util.concurrent.atomic.AtomicInteger()
         val revoked = java.util.concurrent.atomic.AtomicBoolean()
         val sessionEnded = java.util.concurrent.atomic.AtomicBoolean()
         val authorizationStarts = java.util.concurrent.atomic.AtomicInteger()
@@ -3321,7 +3322,7 @@ class LibraryTestRunner : Instrumentation() {
                             .put("isCurrent", false).put("createdAt", created).put("lastSeenAt", 1700000000000L)
                         val target = peer(targetId, 1690000000000L)
                         if (request == 3 && !revoked.get()) devices.put(target)
-                        devices.put(peer(otherId, if (request == 1) 1680000000000L else 1690000000001L))
+                        if (staleDeletes.get() < 3) devices.put(peer(otherId, if (request == 1) 1680000000000L else 1690000000001L))
                         if (request != 3 && !revoked.get()) devices.put(target)
                         JSONObject().put("devices", devices)
                     }
@@ -3348,6 +3349,10 @@ class LibraryTestRunner : Instrumentation() {
                 }
             }
             override fun getResponseCode() = when {
+                requestMethod == "DELETE" && url.path == "/api/v1/devices/$otherId" -> {
+                    staleDeletes.incrementAndGet()
+                    404
+                }
                 sessionEnded.get() && url.path == "/api/v1/devices" -> 401
                 url.path == "/api/v1/auth/native/start" -> when (val status = startStatus.get()) {
                     0 -> throw java.net.SocketTimeoutException()
@@ -3361,7 +3366,11 @@ class LibraryTestRunner : Instrumentation() {
             override fun getOutputStream() = java.io.ByteArrayOutputStream()
             override fun getContentType() = "application/json"
             override fun getInputStream() = reply.toString().byteInputStream()
-            override fun getErrorStream() = """{"error":"unauthenticated"}""".byteInputStream()
+            override fun getErrorStream() = when {
+                url.path != "/api/v1/devices/$otherId" -> "unauthenticated"
+                staleDeletes.get() == 1 -> "route_missing"
+                else -> "not_found"
+            }.let { JSONObject().put("error", it).toString().byteInputStream() }
             override fun connect() = Unit
             override fun disconnect() = Unit
             override fun usingProxy() = false
@@ -3476,6 +3485,19 @@ class LibraryTestRunner : Instrumentation() {
                     waitForAccessibilityNode(remainingMessage) { it.isVisibleToUser && it.text?.toString() == remainingMessage }
                     clickAccessibilityNode(activity.getString(R.string.cancel))
                     check(store.load()?.token == session.token)
+                    for ((index, expected) in listOf(R.string.cloud_operation_failed,
+                            R.string.cloud_operation_failed, R.string.cloud_device_no_longer_listed).withIndex()) {
+                        clickAccessibilityNode(devices)
+                        val remaining = waitForAccessibilityNode(other) { it.isVisibleToUser && it.text?.toString() == other }
+                        check(generateSequence(remaining) { it.parent }.first { it.isClickable }
+                            .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                        waitForAccessibilityNode(remainingMessage) { it.isVisibleToUser && it.text?.toString() == remainingMessage }
+                        val before = listRequests.get()
+                        clickAccessibilityNode(revoke)
+                        waitForAccessibilityNode(activity.getString(expected)) { it.isVisibleToUser }
+                        check(listRequests.get() == before + (if (index == 0) 0 else 1))
+                        check(staleDeletes.get() == index + 1 && store.load()?.token == session.token)
+                    }
                     sessionEnded.set(true)
                     clickAccessibilityNode(devices)
                     waitForAccessibilityNode(activity.getString(R.string.cloud_sign_in)) { it.isVisibleToUser && it.isEnabled }
@@ -3666,6 +3688,7 @@ class LibraryTestRunner : Instrumentation() {
             "PASS: Android WorkOS single reopen during pending redemption, no reopen after cancellation or success\n" +
             "PASS: WorkOS start rate limit, service errors, timeout and rejected request before retry\n" +
             "PASS: WorkOS expiry while idle, on resume, at reopen and after pending reply, successful redemption retained\n" +
+            "PASS: Stale device distinguished from unrelated 404 without retry or local sign-out\n" +
             "PASS: Same-name device revocation by sign-in time and reference after reordering\n" +
             "PASS: Device activity time, current row protection and confirmation dismissal\n" +
             "PASS: WorkOS accessibility focus on cancel, sign-in and sync"

@@ -543,6 +543,7 @@
     <string name="cloud_current_device">%1$s（この端末）</string>
     <string name="cloud_revoke_device">端末をサインアウト</string>
     <string name="cloud_revoke_device_confirmation">%1$s をサインアウトしますか？</string>
+    <string name="cloud_device_no_longer_listed">このセッションはログイン中の端末一覧にありません。</string>
     <string name="cloud_device_revoked">端末をサインアウトしました。</string>
     <string name="cloud_conflicts">読書位置の競合</string>
     <string name="cloud_progress_review_changed">読書位置の再確認が必要です。まず「今すぐ同期」をタップしてから、最新の読書位置を確認してください。</string>

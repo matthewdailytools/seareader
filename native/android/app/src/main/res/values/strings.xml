@@ -549,6 +549,7 @@
     <string name="cloud_current_device">%1$s（本设备）</string>
     <string name="cloud_revoke_device">退出该设备</string>
     <string name="cloud_revoke_device_confirmation">退出 %1$s 上的登录？</string>
+    <string name="cloud_device_no_longer_listed">该会话已不在登录设备列表中。</string>
     <string name="cloud_device_revoked">已退出该设备。</string>
     <string name="cloud_conflicts">阅读进度冲突</string>
     <string name="cloud_progress_review_changed">需要重新核对阅读位置。请先点按「立即同步」，再查看最新位置。</string>

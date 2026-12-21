@@ -4,6 +4,12 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 移动端撤销已失效的设备会话
+
+- 设备在确认期间已退出和接口不存在都可能收到 `404 not_found`。原生两端重新读取设备列表，按会话 ID 核对。目标已消失时显示中、英、日三语对应提示，目标仍在或其他 404 沿用失败处理。不会自动重复撤销。
+- iPhone 16 Pro iOS 18.1 模拟器运行 `native/ios/check.sh` 的 `SeaReaderTests/MobileCloudSyncTests`，43/43 通过。模拟服务核对列表状态、本机身份、失效行重复操作和正常撤销。Android 运行 `python3 -Bu native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only`，Android 15 手机和 Android 14 平板通过，原生界面核对取消确认、同名重排、错误提示、请求次数和本机会话。使用隔离响应，未测试生产登录。
+- Android 脚本测试 33/33。按 `3c58e9c1` 的规则，有 userdata.img 模板时交由模拟器初始化，取代之前 Android 14 全零模板的预格式化做法。当前交接表仍对应之前的未签名包。
+
 ## 2026-12-21 四会话接力及撤销后的进度重试
 
 - 在 `79eabcd4` 基础上运行 `python3 -Bu native/tests/verify_mobile_bookmark_relay.py --apk release/android/644ee466823e-f46610d79fd9/SeaReader-Android-unsigned.apk --desktop-peers`。iPhone 16 Pro iOS 18.1 与 Pixel 6 Android 15 模拟器运行原生同步代码，macOS Swift 与 Windows .NET 9 API 客户端均在 Mac 运行。本地 HTTPS Worker、D1、R2 和模拟 WorkOS 授权，未访问生产账号。临时 .NET SDK 9.0.321 的 SHA-512 匹配发行清单。

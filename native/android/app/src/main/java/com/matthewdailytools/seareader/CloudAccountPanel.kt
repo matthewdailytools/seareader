@@ -871,8 +871,18 @@ internal class CloudAccountPanel(
                         .setPositiveButton(R.string.cloud_revoke_device) { _, _ ->
                             if (!active()) return@setPositiveButton
                             status = R.string.cloud_loading
-                            runTask({ api.revokeDevice(current, device.id) }) {
-                                status = R.string.cloud_device_revoked
+                            runTask({
+                                try {
+                                    api.revokeDevice(current, device.id)
+                                    R.string.cloud_device_revoked
+                                } catch (error: CloudApiFailure) {
+                                    if (error.status != 404 || error.code != "not_found") throw error
+                                    // A missing route can return the same error as a missing session.
+                                    if (api.devices(current).any { it.id == device.id }) throw error
+                                    R.string.cloud_device_no_longer_listed
+                                }
+                            }) { result ->
+                                status = result
                                 render()
                             }
                         })

@@ -216,7 +216,7 @@ final class MobileCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
         case shelfRefreshed, shelfEmpty, serviceUnavailable, timedOut
-        case browserUnavailable, signInRetrying, originalTooLarge, originalMismatch, originalOtherAccount, storage, deviceRevoked
+        case browserUnavailable, signInRetrying, originalTooLarge, originalMismatch, originalOtherAccount, storage, deviceRevoked, deviceNoLongerListed
         case originalUploaded, originalRemoved, originalDownloaded, originalChanged, originalQuota, originalBusy
         case progressChanged, bookmarkChanged
         case keychainUnavailable, signOutUnconfirmed, signOutStorageFailed
@@ -252,6 +252,7 @@ final class MobileCloudSync: ObservableObject {
             case .bookmarkChanged: String(localized: "书签已变化，本次选择未生效。请重新核对。", table: "MobileCloud")
             case .storage: String(localized: "无法保存同步状态，请检查书库和磁盘空间。", table: "MobileCloud")
             case .keychainUnavailable: String(localized: "无法访问系统钥匙串中的登录凭据，请稍后重试。", table: "MobileCloud")
+            case .deviceNoLongerListed: String(localized: "该会话已不在登录设备列表中。", table: "MobileCloud")
             case .deviceRevoked: String(localized: "已撤销设备登录。", table: "MobileCloud")
             }
         }
@@ -540,9 +541,17 @@ final class MobileCloudSync: ObservableObject {
         guard let identity, device.id != identity.deviceId, !device.isCurrent,
               devices?.contains(where: { $0.id == device.id }) == true else { return }
         await perform {
-            try await client.revokeDevice(device.id)
-            devices?.removeAll { $0.id == device.id }
-            message = .deviceRevoked
+            do {
+                try await client.revokeDevice(device.id)
+                devices?.removeAll { $0.id == device.id }
+                message = .deviceRevoked
+            } catch SeaReaderCloudError.server(404, "not_found") {
+                // A missing route can return the same error as a missing session.
+                devices = nil
+                let refreshed = try await client.devices()
+                devices = refreshed
+                message = refreshed.contains { $0.id == device.id } ? .retry : .deviceNoLongerListed
+            }
         }
     }
 

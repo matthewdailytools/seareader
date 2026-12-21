@@ -1528,6 +1528,26 @@ final class MobileCloudSyncTests: XCTestCase {
         await relay.overrideDevices(nil)
         await mobile.loadDevices()
         XCTAssertEqual(mobile.devices, [current, other])
+        await relay.failNextRevocation("route_missing")
+        await mobile.revokeDevice(other)
+        XCTAssertEqual(mobile.message, .retry)
+        XCTAssertEqual(mobile.devices, [current, other])
+        await relay.failNextRevocation("not_found")
+        await mobile.revokeDevice(other)
+        XCTAssertEqual(mobile.message, .retry)
+        XCTAssertEqual(mobile.devices, [current, other])
+        await relay.overrideDevices([current])
+        await relay.failNextRevocation("not_found")
+        await mobile.revokeDevice(other)
+        XCTAssertEqual(mobile.message, .deviceNoLongerListed)
+        XCTAssertEqual(mobile.devices, [current])
+        XCTAssertEqual(try credentials.load()?.identity, account)
+        // Another tap on the stale row must not send a second DELETE.
+        await mobile.revokeDevice(other)
+        XCTAssertEqual(mobile.message, .deviceNoLongerListed)
+        await relay.overrideDevices(nil)
+        await mobile.loadDevices()
+        XCTAssertEqual(mobile.devices, [current, other])
         await mobile.revokeDevice(other)
         XCTAssertEqual(mobile.devices?.map(\.id), [current.id])
         XCTAssertEqual(mobile.identity, account)
@@ -2668,6 +2688,8 @@ private actor MockMobileCloud {
     private let deviceID = UUID().uuidString.lowercased()
     private var deviceOverride: [SeaReaderCloudDevice]?
     func overrideDevices(_ rows: [SeaReaderCloudDevice]?) { deviceOverride = rows }
+    private var nextRevocationError: String?
+    func failNextRevocation(_ code: String) { nextRevocationError = code }
     private var otherDeviceID: String? = UUID().uuidString.lowercased()
     private var accountID = UUID().uuidString.lowercased()
     private let token = String(repeating: "b", count: 64)
@@ -2862,6 +2884,10 @@ private actor MockMobileCloud {
             return try encoded(Devices(devices: deviceOverride ?? devices), request)
         case let path where path == otherDeviceID.map({ "/api/v1/devices/\($0)" }):
             XCTAssertEqual(request.httpMethod, "DELETE")
+            if let code = nextRevocationError {
+                nextRevocationError = nil
+                return try reply(["error": code], request, status: 404)
+            }
             otherDeviceID = nil
             return try reply([:], request)
         case "/api/v1/sync/snapshot":

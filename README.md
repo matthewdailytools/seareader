@@ -134,7 +134,7 @@ Android 15 双浏览器回归用 `python3 -Bu native/tests/verify_android_multil
 
 用 `python3 -B native/tests/verify_apple_workos.py --session-recovery` 从 iPhone SE 和 iPad 原生账户页复测冷启动恢复失败。回环服务分别模拟持续不可用和重试后恢复。两端退出并重启，核对请求次数、登录入口和原书字节。Android 的 `--cloud-offline-sign-out-only` 还覆盖同步日志损坏、会话被拒绝、清除凭据失败和切换账户后保护新会话。这些故障测试无需提供线上账号。
 
-iOS 和 Android 的已登录设备列表始终显示上次活动、登录时间和会话编号。即使设备同名、登录时间相同，也可以对照目标设备上标为本机的编号，再在确认框中核对。撤销另一台同名设备后，刷新列表仍能看到原来的编号。每次重新登录都会得到新的编号。上述 iPad 和 Android 用例共用一对同名设备 ID，检查列表、无障碍信息和确认框里的编号，以及取消后服务端实际收到的撤销目标。Android 还会在重新打开列表时调换两行的位置。
+iOS 和 Android 的已登录设备列表始终显示上次活动、登录时间和会话编号。即使设备同名、登录时间相同，也可以对照目标设备上标为本机的编号，再在确认框中核对。撤销另一台同名设备后，刷新列表仍能看到原来的编号。每次重新登录都会得到新的编号。上述 iPad 和 Android 用例共用一对同名设备 ID，检查列表、无障碍信息和确认框里的编号，以及取消后服务端实际收到的撤销目标。Android 还会在重新打开列表时调换两行的位置。撤销请求返回 `404 not_found` 时，两端重新查询列表。仅确认目标会话不存在时提示该会话已不在列表中，不自动重发撤销请求。
 
 用 `python3 -B native/tests/verify_apple_workos.py --session-recovery --replace-from-ref 2c67cef0` 验证 Apple 端升级后保留登录。可将提交号换成支持同一隔离钥匙串测试的旧版本。脚本在临时目录构建两版 Debug 模拟器应用，先核对空钥匙串下的登录入口，仅在旧版写入模拟会话。覆盖安装后校验新旧可执行文件，检查离线重试、恢复、退出和再次冷启动。测试只访问回环服务。六语书库升级另用 `verify_apple_multilingual.py` 的 Release 流程验收。
 

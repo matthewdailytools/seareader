@@ -58,6 +58,7 @@
 "撤销登录" = "Revoke Access";
 "撤销 %@ 的登录" = "Revoke Access for %@";
 "撤销后，%@ 需要重新登录。" = "After access is revoked, %@ will need to sign in again.";
+"该会话已不在登录设备列表中。" = "This session is no longer listed on your account.";
 "已撤销设备登录。" = "Device access revoked.";
 "书签冲突" = "Bookmark Conflicts";
 "本机书签" = "On This Device";
