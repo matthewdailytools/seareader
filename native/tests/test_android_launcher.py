@@ -126,60 +126,38 @@ class TemporaryUserdataTests(unittest.TestCase):
         self.assertTrue(self.target.is_symlink())
         self.assertFalse(template.exists())
 
-    def factory_image(self, key):
-        image = self.sdk.joinpath(*qa.system_image_package(key).split(";"))
+    @patch.object(qa, "run")
+    def test_factory_template_is_not_an_empty_disk_marker(self, run):
+        image = self.sdk.joinpath(*qa.system_image_package("tablet").split(";"))
         (image / "data/misc").mkdir(parents=True)
         (image / "data/local.prop").write_bytes(b"factory")
-        (image / "userdata.img").write_bytes(bytes(1024**2))
-        return image
-
-    def test_tablet_preserves_factory_seed_and_formats_only_once(self):
-        image = self.factory_image("tablet")
+        template = image / "userdata.img"
+        template.write_bytes(bytes(1024**2))
         tool = self.sdk / "platform-tools/mke2fs"
         tool.parent.mkdir()
         tool.touch(mode=0o700)
-        config = tool.with_suffix(".conf")
-        config.touch()
+        tool.with_suffix(".conf").touch()
+        qa.prepare_temporary_userdata(self.sdk, "tablet", self.avd)
+        (image / "data/empty_data_disk").touch()
+        qa.prepare_temporary_userdata(self.sdk, "tablet", self.avd)
+        self.assertEqual(template.read_bytes(), bytes(1024**2))
+        self.marker.unlink()
+        self.marker.symlink_to(template)
+        self.prepare()
+        run.assert_not_called()
+        self.assertEqual(list(self.avd.iterdir()), [])
 
-        def format_disk(*args, env):
-            self.assertEqual(args[:5], (str(tool), "-t", "ext4", "-d", str(image / "data")))
-            self.assertEqual(env["MKE2FS_CONFIG"], str(config))
-            disk = Path(args[-2])
-            self.assertEqual(disk.parent.parent, self.avd)
-            with disk.open("xb") as stream:
+    def test_marked_empty_disk_without_template_is_created_once(self):
+        def format_disk(*args):
+            with Path(args[-2]).open("xb") as stream:
                 stream.truncate(2 * 1024**3)
 
         with patch.object(qa, "run", side_effect=format_disk) as run:
-            for _ in range(2):
-                qa.prepare_temporary_userdata(self.sdk, "tablet", self.avd)
+            self.prepare()
+            self.prepare()
             run.assert_called_once()
         self.assertEqual(list(self.avd.iterdir()), [self.target])
-        self.assertEqual((image / "data/local.prop").read_bytes(), b"factory")
-        self.assertEqual((image / "userdata.img").read_bytes(), bytes(1024**2))
-
-    @patch.object(qa, "run")
-    def test_ambiguous_factory_data_is_left_to_emulator(self, run):
-        image = self.factory_image("tablet")
-        tool = self.sdk / "platform-tools/mke2fs"
-        tool.parent.mkdir()
-        tool.touch(mode=0o700)
-        qa.prepare_temporary_userdata(self.sdk, "tablet", self.avd)
-        tool.with_suffix(".conf").touch()
-        self.factory_image("tablet35")
-        qa.prepare_temporary_userdata(self.sdk, "tablet35", self.avd)
-        link = image / "data/misc/link"
-        link.symlink_to(self.sdk / "missing")
-        qa.prepare_temporary_userdata(self.sdk, "tablet", self.avd)
-        link.unlink()
-        template = image / "userdata.img"
-        for payload in (bytes(1024**2 - 1) + b"x", bytes(1024), None):
-            if payload is None:
-                template.unlink()
-            else:
-                template.write_bytes(payload)
-            qa.prepare_temporary_userdata(self.sdk, "tablet", self.avd)
-        run.assert_not_called()
-        self.assertEqual(list(self.avd.iterdir()), [])
+        self.assertEqual(self.target.stat().st_size, 2 * 1024**3)
 
     def test_invalid_format_and_race_leave_no_partial_image(self):
         def format_disk(*args):

@@ -191,25 +191,13 @@ def prepare_temporary_userdata(sdk, key, avd):
     data = image / "data"
     if template.is_symlink() or data.is_symlink():
         return
-    options = {}
-    if (data / "empty_data_disk").is_file() and not template.exists():
-        command = [str(sdk / "emulator/bin64/mkfs.ext4")]
-    elif (key == "tablet" and template.is_file() and template.stat().st_size == 1024**2
-          and template.read_bytes() == bytes(1024**2) and (data / "local.prop").is_file()
-          and (data / "misc").is_dir() and not any(path.is_symlink() for path in data.rglob("*"))):
-        # API 34 default uses a zero placeholder and a populated factory data tree.
-        config = sdk / "platform-tools/mke2fs.conf"
-        if not config.is_file():
-            return
-        command = [str(sdk / "platform-tools/mke2fs"), "-t", "ext4", "-d", str(data)]
-        options["env"] = dict(os.environ, MKE2FS_CONFIG=str(config))
-    else:
-        return
-    if not os.access(command[0], os.X_OK):
+    marker = data / "empty_data_disk"
+    formatter = sdk / "emulator/bin64/mkfs.ext4"
+    if template.exists() or marker.is_symlink() or not marker.is_file() or not os.access(formatter, os.X_OK):
         return
     with tempfile.TemporaryDirectory(dir=avd) as temp:
         disk = Path(temp) / "data.img"
-        run(*command, "-q", "-F", "-b", "4096", "-L", "data", str(disk), "524288", **options)
+        run(str(formatter), "-q", "-F", "-b", "4096", "-L", "data", str(disk), "524288")
         if disk.stat().st_size != 2 * 1024**3:
             raise RuntimeError("Unexpected temporary userdata size")
         os.link(disk, target)
