@@ -4,6 +4,10 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 冻结候选的 Apple 会话覆盖升级
+
+`python3 -Bu native/tests/verify_apple_workos.py --session-recovery --replace-from-ref 3c58e9c1` 退出 0。旧版写入隔离钥匙串后安装新版，应用源码为 `7f419e8f`，测试为 `fa6a66c5`。iPhone SE 持续不可用、iPad 与另一台 iPhone SE 重试恢复共 3/3 通过，覆盖日文同名设备确认、撤销和失效刷新、退出重启及原书摘要。三次 Debug 模拟器主程序 SHA-256 均从 `e21a2bdacac373696e9d42ed617fb1c5a3dcbf037529be0c79eadd529c17d9e3` 变为 `0ba1b01ba1069340f2acafcb89a3a0b4dfef4b2c4cb0f8ac8b44dad30f8cee41`。未覆盖签名真机和线上登录。
+
 ## 2026-12-21 iPhone SE 同名设备撤销与离线退出
 
 `python3 -Bu native/tests/verify_apple_workos.py --session-recovery` 三组通过。iOS 18.1 两台独立 iPhone SE 分测持续离线和重试恢复，iPad Pro 11 英寸复测恢复。两组恢复用例在日文界面核对三条同名会话的不同编号、前两条撤销按钮高度至少 44 pt、取消和确认、两次 404 后的列表及提示、实际请求目标。三组均核对退出、重启和原书摘要。辅助脚本单测 26/26。使用回环服务，未接入生产账号。
