@@ -735,6 +735,21 @@ final class MobileCloudAccountTests: XCTestCase {
             XCTAssertEqual(peers.count, 2)
             XCTAssertEqual(peers.firstMatch.value as? String, details[0])
             XCTAssertEqual(peers.element(boundBy: 1).value as? String, details[2])
+            // The same DELETE error must not hide a session still present after refresh.
+            for (attempt, message) in ["接続できませんでした。しばらくしてからお試しください。",
+                                       "このセッションはログイン中の端末一覧にありません。"].enumerated() {
+                let stale = peers.element(boundBy: 1)
+                XCTAssertEqual(stale.value as? String, details[2])
+                stale.tap()
+                let prompt = app.alerts.firstMatch
+                XCTAssertTrue(prompt.waitForExistence(timeout: 10))
+                XCTAssertTrue(prompt.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "D5E7-8C96-3C3F")).firstMatch.exists)
+                prompt.buttons["アクセスを取り消す"].tap()
+                XCTAssertTrue(prompt.waitForNonExistence(timeout: 10))
+                XCTAssertTrue(app.staticTexts[message].waitForExistence(timeout: 10))
+                XCTAssertEqual(peers.count, attempt == 0 ? 2 : 1)
+                XCTAssertEqual(peers.firstMatch.value as? String, details[0])
+            }
             app.buttons["端末一覧を更新"].tap()
             XCTAssertTrue(peers.element(boundBy: 1).waitForNonExistence(timeout: 10))
             XCTAssertEqual(peers.count, 1)

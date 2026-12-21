@@ -251,6 +251,7 @@ def verify_session_recovery(device, key, app, plan, sample, work, *, previous=No
     qa.prepare_shelf_fixtures(device, key, previous[0] if previous else app, [sample])
     identity = dict(accountId=str(uuid.uuid4()), deviceId="simulator", email="reader@example.test")
     peer = "22222222-2222-4222-8222-000000000001"
+    stale = "33333333-3333-4333-8333-000000000001"
     online = key == "ipad"
     outcome = "restored" if online else "unavailable"
     requests = []
@@ -280,12 +281,14 @@ def verify_session_recovery(device, key, app, plan, sample, work, *, previous=No
                     dict(id="11111111-1111-4111-8111-000000000001", name="Remote QA", isCurrent=False,
                          createdAt=1660000000001, lastSeenAt=1690000000000),
                     dict(id=peer, name="Remote QA", isCurrent=False, createdAt=1660000000000, lastSeenAt=1690000000000),
-                    dict(id="33333333-3333-4333-8333-000000000001", name="Remote QA", isCurrent=False,
+                    dict(id=stale, name="Remote QA", isCurrent=False,
                          createdAt=1670000000000, lastSeenAt=1680000000000),
                 ]
-                # A third peer independently signed out before the user refreshed.
                 if ("DELETE", f"/api/v1/devices/{peer}", 200) in requests:
-                    rows = rows[:2]
+                    rows = [row for row in rows if row["id"] != peer]
+                # The first 404 is a route failure. Only the second coincides with sign-out.
+                if requests.count(("DELETE", f"/api/v1/devices/{stale}", 404)) == 2:
+                    rows = [row for row in rows if row["id"] != stale]
                 self.reply(200, {"devices": rows})
             elif self.path == "/api/v1/me" and (seeding or (online and requests)):
                 self.reply(200, identity)
@@ -293,7 +296,10 @@ def verify_session_recovery(device, key, app, plan, sample, work, *, previous=No
                 self.reply(503, {"error": "service_unavailable"})
 
         def do_DELETE(self):
-            self.reply(200 if online and self.path == f"/api/v1/devices/{peer}" else 404, {})
+            if online and self.path == f"/api/v1/devices/{stale}":
+                self.reply(404, {"error": "not_found"})
+            else:
+                self.reply(200 if online and self.path == f"/api/v1/devices/{peer}" else 404, {})
 
         def do_POST(self):
             self.reply(200 if online else 503, {} if online else {"error": "service_unavailable"})
@@ -321,8 +327,9 @@ def verify_session_recovery(device, key, app, plan, sample, work, *, previous=No
     final = 200 if online else 503
     expected = [("GET", "/api/v1/me", 503), ("GET", "/api/v1/me", final)]
     if online:
-        expected.extend([("GET", "/api/v1/devices", 200), ("DELETE", f"/api/v1/devices/{peer}", 200),
-                         ("GET", "/api/v1/devices", 200)])
+        expected.extend([("GET", "/api/v1/devices", 200), ("DELETE", f"/api/v1/devices/{peer}", 200)])
+        expected.extend([("DELETE", f"/api/v1/devices/{stale}", 404), ("GET", "/api/v1/devices", 200)] * 2)
+        expected.append(("GET", "/api/v1/devices", 200))
     expected.append(("POST", "/api/v1/auth/logout", final))
     if requests != expected or f"APPLE_CLOUD_RECOVERY_PASS {outcome}" not in log.read_text():
         raise RuntimeError(f"{key} unexpected session recovery: {requests}")
