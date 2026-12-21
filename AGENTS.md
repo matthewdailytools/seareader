@@ -15,3 +15,10 @@
 - Use `python -B scripts/with-scratch.py --cleanup` to preview standalone cleanup and add `--apply` to perform it without rebuilding. Extend this entry point through the owning publisher when introducing a new rolling output layout. Keep its cleanup serialized with publishing, verify the current and rollback outputs before deletion, and pin a candidate with `.keep` when its exact package must remain available for acceptance or upgrade testing.
 - When publication needs temporary files on the destination volume, use `with-scratch.py --publish-in <output-directory> <command>` (or the shell wrapper). Build and stage under `SEAREADER_SCRATCH`, then move verified deliverables to their final paths. Register default output directories in the standalone cleanup so it can find abandoned leased runs on macOS/Linux.
 - When acceptance screenshots are byte-identical, keep one file and link it from each labelled test step. Keep separate test results and device details.
+
+## GitHub 阶段备份默认规则
+
+- 在 Git 仓库中，每次形成具有独立价值、已经过对应验证的阶段性代码、文档、设计、测试或发布交付成果后，默认立即将本任务相关文件作为清晰的阶段提交，并正常推送到该工作分支的 GitHub 上游。持续任务可以有多个阶段提交，不等待整项任务结束。
+- 提交前核对 Git 状态、当前分支、远程目标及提交内容。只提交当前阶段所属文件，保护用户及其他并行任务的未完成改动；仅保留必要成果，遵守仓库中的临时文件、隐私和凭据保护约定。
+- 使用现有工作分支与上游。首次无上游时，在已经配置且确认属于项目的 GitHub 远程建立相应工作分支。禁止自动强推、覆盖远端历史或擅自合并其他分支；正常推送因远端更新、权限或其他冲突失败时，先作非破坏性检查，报告仍未备份的提交和具体原因。
+- 推送后核对远端分支提交，阶段汇报注明提交 SHA 与推送结果。用户明确指定某阶段不提交、不推送或有不同发布方式时，以当次要求为准。
