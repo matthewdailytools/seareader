@@ -4,11 +4,17 @@
 
 先读[跨端迁移指南](SeaReader-跨端迁移指南.md)安排实现，再按本清单验收。[当前设计](SeaReader-发布版设计.md)与[四端原型](SeaReader-四端原型.html)用于理解页面归属和平台操作。听书、应用内朗读及其语音包入口已移出范围。系统读屏辅助仍属于 SYS-01。
 
+## 2026-12-21 设备会话状态提示的移动端发布包复核
+
+- 从 `7f419e8f` 运行 `bash native/ios/build-ios.sh` 和 `python3 -Bu native/android/check.py --package-release`。更新[真机交接表](#真机验收所用的本地候选包)。Apple 两份归档的 20 个文件逐一匹配，Android Release lint、分享入口及两个包中各四个原生库的 16 KB ELF 对齐通过。交接脚本复验四份归档及两份真机样书通过。
+- “已撤销”与“会话已不在列表中”分别检查中文、英文和日文。IPA 和应用 ZIP 核对主程序中文回退文本及 MobileCloud 英日资源，APK 读取 aapt2 资源，AAB 读取 bundletool 1.17.2 资源，各 6/6。将内存中 APK 资源转储的英文失效提示替换为撤销成功提示，校验拒绝。此项检查打包内容，未逐语言操作界面。
+- `python3 -Bu native/tests/verify_android_multilingual.py --device tablet35 --cloud-offline-sign-out-only --apk release/android/baac503accd1-298d5d98b164/SeaReader-Android-unsigned.apk` 退出 0。Android 15 Pixel Tablet 模拟器使用临时签名及隔离响应，核对同名设备重排、取消确认、普通 404 与失效会话、本机登录保护及离线退出。未验证生产登录和签名真机。
+
 ## 2026-12-21 移动端撤销已失效的设备会话
 
 - 设备在确认期间已退出和接口不存在都可能收到 `404 not_found`。原生两端重新读取设备列表，按会话 ID 核对。目标已消失时显示中、英、日三语对应提示，目标仍在或其他 404 沿用失败处理。不会自动重复撤销。
 - iPhone 16 Pro iOS 18.1 模拟器运行 `native/ios/check.sh` 的 `SeaReaderTests/MobileCloudSyncTests`，43/43 通过。模拟服务核对列表状态、本机身份、失效行重复操作和正常撤销。Android 运行 `python3 -Bu native/tests/verify_android_multilingual.py --device both --cloud-offline-sign-out-only`，Android 15 手机和 Android 14 平板通过，原生界面核对取消确认、同名重排、错误提示、请求次数和本机会话。使用隔离响应，未测试生产登录。
-- Android 脚本测试 33/33。按 `3c58e9c1` 的规则，有 userdata.img 模板时交由模拟器初始化，取代之前 Android 14 全零模板的预格式化做法。当前交接表仍对应之前的未签名包。
+- Android 脚本测试 33/33。按 `3c58e9c1` 的规则，有 userdata.img 模板时交由模拟器初始化，取代之前 Android 14 全零模板的预格式化做法。随后重新构建了两端未签名包。
 
 ## 2026-12-21 四会话接力及撤销后的进度重试
 
@@ -2712,14 +2718,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-20 两端归档已包含设备列表一致性检查，以及同名设备减少后仍显示登录时间和编号的修复（`ab50f035`）。Apple 归档还包含查找跳转后的键盘前进与后退修复。Android 归档包含 Alt 松键顺序修复（`afd39860`）和查找框中断按键修复（`e4f573b2`），并新增授权期间的系统浏览器选择入口，回退包为 `3471dfeeca86-0d6be366b27c`。旧版升级及跨端接力记录仅对应各自的测试版本。
 
-2026-12-21 Apple 归档已包含 TXT 章节标题去重（`e4e0f2fd`），Android 已包含竖排末列冷启动恢复（`e83a9971`），回退候选为 `cc718948f47d-4a8b15715521`。交接前运行 `scripts/with-scratch.sh python3 -B native/tests/verify_mobile_handoff.py` 核对本表及下方两份样书。
+2026-12-21 Apple 归档已包含 TXT 章节标题去重（`e4e0f2fd`），Android 已包含竖排末列冷启动恢复（`e83a9971`）。两端均包含设备撤销后重新查询列表的修复（`7f419e8f`），Android 回退候选为 `644ee466823e-f46610d79fd9`。交接前运行 `scripts/with-scratch.sh python3 -B native/tests/verify_mobile_handoff.py` 核对本表及下方两份样书。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `49932b97766043765a32bb42f672cf2d85c1529440df3bdeeccdc0bcf3b9aac6` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `259e0e9b523fa939c8efe1f7ffa6cc1bf1ed4f6cc5cb83d8696f7ac68219cfac` |
-| Android 直接安装候选 | `release/android/644ee466823e-f46610d79fd9/SeaReader-Android-unsigned.apk` | `644ee466823eb132a9bda19a6741bdd2742b24c2a9d12005b54cfb5c41fb8543` |
-| Android 分发候选 | `release/android/644ee466823e-f46610d79fd9/SeaReader-Android-unsigned.aab` | `f46610d79fd90e8ac7934a673ef150a8a71ee35478b6e873ddb2662b33263720` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `cf20fb938c407c57ef2441e0ffefcd7f78a5f27e4b9f49751a7a721d60736c24` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9fbb9866bd6754be65fc855e5dea4e2cfdf701faeaab9375991c289d79a70a0e` |
+| Android 直接安装候选 | `release/android/baac503accd1-298d5d98b164/SeaReader-Android-unsigned.apk` | `baac503accd10f7e55c4840a348156ce1414b889f20783c68b8f7e053c0f6fb2` |
+| Android 分发候选 | `release/android/baac503accd1-298d5d98b164/SeaReader-Android-unsigned.aab` | `298d5d98b16452a8f67cd1ad52f42379c2d7da29dc13c3a147295df9a63bc5f6` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
