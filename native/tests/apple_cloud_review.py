@@ -252,7 +252,7 @@ def verify_session_recovery(device, key, app, plan, sample, work, *, previous=No
     identity = dict(accountId=str(uuid.uuid4()), deviceId="simulator", email="reader@example.test")
     peer = "22222222-2222-4222-8222-000000000001"
     stale = "33333333-3333-4333-8333-000000000001"
-    online = key == "ipad"
+    online = key in ("ipad", "iphone-se-restored")
     outcome = "restored" if online else "unavailable"
     requests = []
     seeding = previous is not None

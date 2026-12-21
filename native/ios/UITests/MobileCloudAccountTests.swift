@@ -718,7 +718,9 @@ final class MobileCloudAccountTests: XCTestCase {
             }
             XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "608C-5951-CA67")).firstMatch.exists)
             for (index, action) in ["キャンセル", "アクセスを取り消す"].enumerated() {
-                peers.element(boundBy: index).tap()
+                let peer = peers.element(boundBy: index)
+                XCTAssertGreaterThanOrEqual(peer.frame.height, 44)
+                peer.tap()
                 let alert = app.alerts.firstMatch
                 XCTAssertTrue(alert.waitForExistence(timeout: 10))
                 // VoiceOver values and alert labels can use different separators between the two timestamps.

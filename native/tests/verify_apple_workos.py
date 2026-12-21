@@ -190,6 +190,10 @@ def main():
             label, device_type = qa.DEVICES[key]
             with qa.booted_simulator(f"SeaReader Cloud Review {label}", device_type, args.runtime) as device:
                 verify(device, key, app, plan, sample, work)
+        if args.session_recovery:
+            label, device_type = qa.DEVICES["iphone-se"]
+            with qa.booted_simulator(f"SeaReader Cloud Review {label} restored", device_type, args.runtime) as device:
+                verify(device, "iphone-se-restored", app, plan, sample, work)
         return
     results = []
     for stage, key in (("publish", "iphone"), ("retrieve", "ipad")):
