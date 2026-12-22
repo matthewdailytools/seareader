@@ -4,11 +4,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class ReaderApplicationDelegate: NSObject, NSApplicationDelegate {
-    #if DEBUG
-    let library = LibraryStore(directory: URL.applicationSupportDirectory.appendingPathComponent("SeaReader Debug"))
-    #else
     let library = LibraryStore()
-    #endif
     lazy var sources = SourceLibrary(library: library)
     lazy var cloudSync = MacCloudSync(store: library)
     let narration = ReadingNarration()
