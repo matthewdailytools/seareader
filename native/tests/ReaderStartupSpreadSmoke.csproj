@@ -23,6 +23,7 @@
     <Compile Include="LibraryReaderReturnSmoke.cs" />
     <Compile Include="LibraryTransferPageSmoke.cs" />
     <Compile Include="LibraryReadingDataSmoke.cs" />
+    <Compile Include="WindowsNativeRoundtripSmoke.cs" />
     <Compile Include="LibraryCloudAccountSmoke.cs" />
     <Compile Include="WindowsCloudWorkerSmoke.cs" />
     <Compile Include="WindowsCloudHostedStartSmoke.cs" />

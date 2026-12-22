@@ -46,6 +46,7 @@ internal static partial class ReaderStartupSpreadSmoke
             "library-recent-focus" => "reader-library-recent-focus.log",
             "library-transfer" => "library-transfer.log",
             "library-reading-data" => "library-reading-data.log",
+            "native-roundtrip-export" => "native-roundtrip-export.log",
             "library-cloud-account" => "library-cloud-account.log",
             "windows-cloud-worker" => "windows-cloud-worker.log",
             "windows-cloud-hosted-start" => "windows-cloud-hosted-start.log",
@@ -105,6 +106,11 @@ internal static partial class ReaderStartupSpreadSmoke
     private static async Task Verify(string package, string scratch, string mode)
     {
         var assembly = typeof(MainWindow).Assembly;
+        if (mode == "native-roundtrip-export")
+        {
+            await VerifyNativeRoundtripExport(scratch);
+            return;
+        }
         Require(string.Equals(assembly.Location, Path.Combine(package, "SeaReader.dll"), StringComparison.OrdinalIgnoreCase),
             "Managed smoke loads SeaReader.dll from the exact extracted portable package.");
         using (var dll = File.OpenRead(assembly.Location))
