@@ -56,8 +56,8 @@ try {
             Tee-Object -FilePath $buildLog
         if ($LASTEXITCODE -ne 0) { throw 'The Windows application build failed.' }
     }
-    $probe = Join-Path $work 'probe'
-    & $sdk build (Join-Path $PSScriptRoot 'ReaderStartupSpreadSmoke.csproj') -c Release -o $probe `
+    $probeDirectory = Join-Path $work 'probe'
+    & $sdk build (Join-Path $PSScriptRoot 'ReaderStartupSpreadSmoke.csproj') -c Release -o $probeDirectory `
         "-p:SeaReaderPackage=$package" --artifacts-path (Join-Path $work 'probe-artifacts') `
         --disable-build-servers -p:UseSharedCompilation=false 2>&1 | Tee-Object -FilePath $buildLog -Append
     if ($LASTEXITCODE -ne 0) { throw 'The Windows probe build failed.' }
@@ -74,7 +74,7 @@ try {
         $scratch = Join-Path $work $mode
         New-Item -ItemType Directory -Path $scratch | Out-Null
         $run = {
-            $code = [SeaReaderPackageSmoke]::RunManagedProbe($sdk, (Join-Path $probe 'ReaderStartupSpreadSmoke.dll'),
+            $code = [SeaReaderPackageSmoke]::RunManagedProbe($sdk, (Join-Path $probeDirectory 'ReaderStartupSpreadSmoke.dll'),
                 [string[]]@($package, $scratch, $mode))
             if ($code -ne 0) { throw "Windows mode $mode failed with exit code $code." }
         }

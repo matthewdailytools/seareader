@@ -67,8 +67,8 @@ public static class SeaReaderPackageSmoke
             var mode = arguments.Length == 3 ? arguments[2] : null;
             bool hostedSync = mode == "windows-cloud-hosted-sync";
             bool cloudProbe = hostedSync || mode == "windows-cloud-worker" || mode == "windows-cloud-hosted-start";
-            // Login uses ShellExecute. Own its browser descendants before the probe begins.
-            if (cloudProbe) job = CreateProbeJob();
+            // Own browsers and WebView2 descendants before the probe begins.
+            job = CreateProbeJob();
             var process = StartOnDesktop(executable, name, job, new[] { probe }.Concat(arguments).ToArray());
             try
             {
@@ -119,16 +119,20 @@ public static class SeaReaderPackageSmoke
         return StillRunning;
     }
 
-    public static string Run(string executable, string data, string epub, string pdf)
+    public static string Run(string executable, string data, string epub, string pdf) => Run(executable, data, epub, pdf, null);
+
+    public static string Run(string executable, string data, string epub, string pdf, string expectedEpubTitle)
     {
         var desktop = OpenPrivateDesktop(out var desktopName);
+        var job = IntPtr.Zero;
         var processes = new List<ProcessInfo>();
         var results = new List<string>();
         var previousProfile = Environment.GetEnvironmentVariable("SEAREADER_DATA_DIR");
         Environment.SetEnvironmentVariable("SEAREADER_DATA_DIR", data);
         try
         {
-            var epubTitle = Path.GetFileNameWithoutExtension(epub);
+            job = CreateProbeJob();
+            var epubTitle = expectedEpubTitle ?? Path.GetFileNameWithoutExtension(epub);
             var pdfTitle = Path.GetFileNameWithoutExtension(pdf);
             var main = Launch(epub);
             WaitFor(() => Find(main, epubTitle) != IntPtr.Zero && Library(main) != IntPtr.Zero,
@@ -188,13 +192,17 @@ public static class SeaReaderPackageSmoke
         finally
         {
             Environment.SetEnvironmentVariable("SEAREADER_DATA_DIR", previousProfile);
-            foreach (var process in processes) CloseProcess(process);
-            CloseDesktop(desktop);
+            try { foreach (var process in processes) CloseProcess(process); }
+            finally
+            {
+                try { if (job != IntPtr.Zero) CloseProbeJob(job); }
+                finally { CloseDesktop(desktop); }
+            }
         }
 
         ProcessInfo Launch(params string[] files)
         {
-            var process = StartOnDesktop(executable, desktopName, files);
+            var process = StartOnDesktop(executable, desktopName, job, files);
             processes.Add(process);
             return process;
         }
@@ -247,7 +255,11 @@ public static class SeaReaderPackageSmoke
 
         void Check(bool condition, string status)
         {
-            if (!condition) throw new InvalidOperationException(status);
+            if (!condition)
+            {
+                var observed = processes.SelectMany(p => Windows(p).Select(w => p.Id + " " + w.Value));
+                throw new InvalidOperationException(status + " Windows: " + string.Join(" | ", observed));
+            }
             results.Add("PASS " + status);
         }
 
@@ -316,7 +328,7 @@ public static class SeaReaderPackageSmoke
                     Marshal.SizeOf<JobAccounting>(), IntPtr.Zero)) throw new Win32Exception();
                 if (state.ActiveProcesses == 0)
                 {
-                    Console.WriteLine($"PASS Disposable cloud probe released its {state.TotalProcesses} job processes.");
+                    Console.WriteLine($"PASS Disposable probe released its {state.TotalProcesses} job processes.");
                     return;
                 }
                 Thread.Sleep(25);

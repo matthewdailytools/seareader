@@ -9,7 +9,8 @@ function Invoke-WindowsCloudWorkerProbe([string]$Scratch, [scriptblock]$Probe) {
     $npmLogs = Join-Path $fixture 'npm-logs'
     Push-Location -LiteralPath $site
     try {
-        npm ci --include=dev --no-audit --no-fund --registry=https://registry.npmjs.org/ --replace-registry-host=always "--logs-dir=$npmLogs"
+        npm ci --include=dev --no-audit --no-fund --prefer-offline --fetch-timeout=60000 --fetch-retries=1 `
+            --registry=https://registry.npmjs.org/ --replace-registry-host=always "--logs-dir=$npmLogs"
     } finally { Pop-Location }
 
     $certFile = Join-Path $fixture 'fixture-cert.pem'

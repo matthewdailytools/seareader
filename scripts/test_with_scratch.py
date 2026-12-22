@@ -20,6 +20,43 @@ android = importlib.util.module_from_spec(android_spec)
 android_spec.loader.exec_module(android)
 
 
+@unittest.skipUnless(os.name == "nt", "Windows file sharing locks")
+class ScratchWindowsCleanupTests(unittest.TestCase):
+    def test_cleanup_waits_for_an_exiting_process_to_release_its_artifact(self):
+        holder = None
+        temporary = scratch.ScratchDirectory()
+        root = Path(temporary.name)
+        artifact = root / "probe.dll"
+        artifact.write_bytes(b"temporary probe")
+        program = r"""
+import ctypes, ctypes.wintypes as wt, sys, time
+kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+kernel.CreateFileW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, wt.LPVOID, wt.DWORD, wt.DWORD, wt.HANDLE]
+kernel.CreateFileW.restype = wt.HANDLE
+kernel.CloseHandle.argtypes = [wt.HANDLE]
+handle = kernel.CreateFileW(sys.argv[1], 0x80000000, 0, None, 3, 0x80, None)
+if handle == ctypes.c_void_p(-1).value:
+    raise ctypes.WinError(ctypes.get_last_error())
+print('locked', flush=True)
+time.sleep(0.8)
+kernel.CloseHandle(handle)
+"""
+        try:
+            holder = subprocess.Popen([sys.executable, "-B", "-c", program, str(artifact)],
+                                      stdout=subprocess.PIPE, text=True)
+            self.assertEqual(holder.stdout.readline().strip(), "locked")
+            temporary.cleanup()
+            self.assertFalse(root.exists())
+            self.assertEqual(holder.wait(timeout=5), 0)
+        finally:
+            if holder is not None:
+                if holder.poll() is None:
+                    holder.kill()
+                holder.wait()
+                holder.stdout.close()
+            temporary.cleanup()
+
+
 @unittest.skipUnless(os.name == "posix", "POSIX process groups")
 class ScratchProcessTests(unittest.TestCase):
     def test_preview_children_stop_before_removal_and_preserve_exit_status(self):

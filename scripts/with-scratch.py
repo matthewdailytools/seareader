@@ -18,6 +18,20 @@ from shutil import rmtree
 REMOVING = b"seareader-scratch-removing-v1\n"
 
 
+class ScratchDirectory(tempfile.TemporaryDirectory):
+    """Allow Windows scanners and exiting processes to release this run's files."""
+
+    def cleanup(self):
+        for attempt in range(12):
+            try:
+                super().cleanup()
+                return
+            except PermissionError:
+                if os.name != "nt" or attempt == 11:
+                    raise
+                time.sleep(0.2 * (attempt + 1))
+
+
 def scratch_roots(checkout, temp_root, publish_root):
     """Return the standard locations for disposable runs of this checkout."""
     roots = {temp_root.resolve(), publish_root.resolve()}
@@ -189,7 +203,7 @@ def main(command):
         else:
             for location in scratch_roots(checkout, temp_root, parent):
                 reap_abandoned_runs(location, prefix)
-    with tempfile.TemporaryDirectory(prefix=prefix, dir=parent) as scratch:
+    with ScratchDirectory(prefix=prefix, dir=parent) as scratch:
         env = dict(os.environ, SEAREADER_SCRATCH=scratch, TMPDIR=scratch,
                    TEMP=scratch, TMP=scratch, PYTHONDONTWRITEBYTECODE="1")
         with run_lease(Path(scratch)) as options:
