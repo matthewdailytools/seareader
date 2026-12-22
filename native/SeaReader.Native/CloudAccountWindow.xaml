@@ -20,6 +20,8 @@
                        AutomationProperties.AutomationId="CloudStatus"/>
             <WrapPanel Margin="0,9,0,8">
                 <Button x:Name="SignIn" Click="OnSignIn" Content="{DynamicResource Ui.CloudSignIn}" Margin="0,0,8,6" Padding="12,6"/>
+                <Button x:Name="RetryRecovery" Click="OnRetryRecovery" Content="{DynamicResource Ui.CloudRetryRecovery}"
+                        Visibility="Collapsed" Margin="0,0,8,6" Padding="12,6"/>
                 <Button x:Name="Stop" Click="OnStop" Content="{DynamicResource Ui.Cancel}" Visibility="Collapsed" Padding="12,6"/>
                 <Button x:Name="Sync" Click="OnSync" Content="{DynamicResource Ui.CloudSyncNow}" Margin="0,0,8,6" Padding="12,6"/>
                 <Button x:Name="SignOut" Click="OnSignOut" Content="{DynamicResource Ui.CloudSignOut}" Padding="12,6"/>

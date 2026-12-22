@@ -75,6 +75,12 @@ internal static partial class ReaderStartupSpreadSmoke
                 await VerifyCloudSignOut(library, store, profile, reopened, Read<string>(identity, "DeviceId"), token, offline);
             }
 
+            foreach (bool locked in new[] { false, true })
+            {
+                credentialsType.GetMethod("Save", Members)!.Invoke(credentials, [session]);
+                await VerifyCloudSessionRecovery(library, store, profile, Read<string>(identity, "DeviceId"), token, locked);
+            }
+
             var anchors = assembly.GetType("SeaReader.Native.CloudReaderState", throwOnError: true)!;
             var fromLocal = anchors.GetMethod("FromLocal", Members | System.Reflection.BindingFlags.Static)!;
             var toLocal = anchors.GetMethod("ToLocal", Members | System.Reflection.BindingFlags.Static)!;
@@ -92,6 +98,51 @@ internal static partial class ReaderStartupSpreadSmoke
             await VerifyCloudAccountSwitch(store, anchors, session, scratch);
         }
         finally { library.Close(); }
+    }
+
+    private static async Task VerifyCloudSessionRecovery(MainWindow library, LibraryStore store, string profile,
+        string deviceId, string token, bool locked)
+    {
+        var path = Path.Combine(profile, "cloud-session.dpapi");
+        var before = await File.ReadAllBytesAsync(path);
+        using var transport = new CloudSignOutTransport(deviceId, token) { FailSnapshot = !locked };
+        var clientType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.CloudApiClient", throwOnError: true)!;
+        using var client = (IDisposable)Activator.CreateInstance(clientType, Members, null,
+            [new Uri("https://seareader.test/"), transport], null)!;
+        var account = (CloudAccountWindow)Activator.CreateInstance(typeof(CloudAccountWindow), Members, null,
+            [library, store, client], null)!;
+        FileStream? held = locked ? new(path, FileMode.Open, FileAccess.Read, FileShare.None) : null;
+        try
+        {
+            account.Show();
+            var retry = Named<Button>(account, "RetryRecovery");
+            var status = Named<TextBlock>(account, "StatusLabel");
+            await Wait(() => retry.IsVisible && retry.IsEnabled && status.Text == "在线账号服务暂时不可用。",
+                "A recoverable failure exposes the native session recovery action.", 5);
+            Require(!Named<Button>(account, "SignIn").IsVisible && !Named<Button>(account, "Sync").IsVisible &&
+                !Named<ScrollViewer>(account, "Records").IsVisible,
+                "Recovery does not offer a new login or expose a partial cloud snapshot.");
+            status.Text = "";
+            Invoke(retry);
+            await Wait(() => retry.IsEnabled && status.Text == "在线账号服务暂时不可用。",
+                "A second failure keeps recovery available in the same window.", 5);
+            Require(transport.SnapshotRequests == (locked ? 0 : 2),
+                "Locked credentials never reach the service, and each network retry reads one snapshot.");
+            held?.Dispose();
+            held = null;
+            transport.FailSnapshot = false;
+            Invoke(retry);
+            await Wait(() => !retry.IsVisible && Named<Button>(account, "Sync") is { IsVisible: true, IsEnabled: true } &&
+                Named<ListBox>(account, "Books").Items.Count == 1 && Named<ListBox>(account, "Devices").Items.Count == 3,
+                "Retry restores the same account without closing its window.", 5);
+            Require((await File.ReadAllBytesAsync(path)).SequenceEqual(before) && transport.LogoutAttempts == 0 &&
+                transport.SnapshotRequests == (locked ? 1 : 3),
+                "Recovery preserves the original credential and only reads the service.");
+            Console.WriteLine(locked
+                ? "PASS Native recovery retries a locked credential without replacing it or opening a new sign-in."
+                : "PASS Native recovery retries repeated network failures and restores the same account without uploading.");
+        }
+        finally { held?.Dispose(); account.Close(); }
     }
 
     private static async Task VerifyCloudSignOut(MainWindow library, LibraryStore store, string profile, object credentials,
@@ -128,6 +179,25 @@ internal static partial class ReaderStartupSpreadSmoke
                     "Same-name phones display their distinct cross-platform session references.");
             }
             Console.WriteLine("PASS Windows distinguishes same-name mobile sessions and protects the current device.");
+
+            if (!offline)
+            {
+                devices.SelectedIndex = 2;
+                var selected = devices.SelectedItem;
+                var ownerHandle = new System.Windows.Interop.WindowInteropHelper(account).Handle;
+                var title = account.Title;
+                var detail = Read<string>(selected!, "Text");
+                var confirmation = Task.Run(() => DriveDialog(ownerHandle, title, 6, null,
+                    ["结束这台设备的登录会话？", detail]));
+                Invoke(remove);
+                await confirmation;
+                await Wait(() => status.Text == "已结束这台设备的登录会话。" && devices.Items.Count == 2,
+                    "Confirmed revocation removes the selected row and announces success.", 5);
+                Require(transport.RevokedDevice == "22222222-2222-4222-8222-000000000001" &&
+                    devices.Items.Cast<object>().All(row => !ReferenceEquals(row, selected)),
+                    "Revocation uses the selected full device ID and preserves the other same-name device.");
+                Console.WriteLine("PASS Native device revocation confirms the exact session and reports success without a second list request.");
+            }
 
             Invoke(signOut);
             await Wait(() => transport.LogoutAttempts > 0, "The sign-out button requests remote revocation.", 5);
@@ -210,6 +280,9 @@ internal static partial class ReaderStartupSpreadSmoke
     private sealed class CloudSignOutTransport(string deviceId, string token) : HttpMessageHandler
     {
         public HttpStatusCode? RejectDeviceList { get; init; }
+        public bool FailSnapshot { get; set; }
+        public int SnapshotRequests { get; private set; }
+        public string? RevokedDevice { get; private set; }
         public TaskCompletionSource<HttpResponseMessage> Logout { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int LogoutAttempts { get; private set; }
 
@@ -219,6 +292,11 @@ internal static partial class ReaderStartupSpreadSmoke
                 request.Headers.GetValues("X-SeaReader-Device").Single() == deviceId,
                 "The request uses the fixture account and device.");
             var path = request.RequestUri?.AbsolutePath;
+            if (request.Method == HttpMethod.Delete && path?.StartsWith("/api/v1/devices/", StringComparison.Ordinal) == true)
+            {
+                RevokedDevice = path["/api/v1/devices/".Length..];
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            }
             if (path == "/api/v1/auth/logout")
             {
                 Require(request.Method == HttpMethod.Post, "The client posts to the logout endpoint.");
@@ -227,6 +305,11 @@ internal static partial class ReaderStartupSpreadSmoke
             }
 
             Require(request.Method == HttpMethod.Get, "Restoring the account only reads cloud records.");
+            if (path == "/api/v1/sync/snapshot")
+            {
+                SnapshotRequests++;
+                if (FailSnapshot) return Task.FromException<HttpResponseMessage>(new HttpRequestException("Fixture network unavailable."));
+            }
             if (path == "/api/v1/devices" && RejectDeviceList is { } rejection)
             {
                 var code = rejection == HttpStatusCode.Conflict ? "session_changed" : "unauthorized";

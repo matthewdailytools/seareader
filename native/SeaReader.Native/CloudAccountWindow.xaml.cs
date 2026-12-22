@@ -18,6 +18,7 @@ public partial class CloudAccountWindow : Window
     private CancellationTokenSource? operation;
     private CloudSession? session;
     private bool pendingCredentialRemoval;
+    private bool pendingSessionRecovery;
     private CloudSnapshot? snapshot;
     private bool signingIn;
     private bool closed;
@@ -50,12 +51,21 @@ public partial class CloudAccountWindow : Window
     private async void OnLoaded(object sender, RoutedEventArgs args)
     {
         Loaded -= OnLoaded;
+        await RestoreSessionAsync();
+    }
+
+    private async void OnRetryRecovery(object sender, RoutedEventArgs args) => await RestoreSessionAsync();
+
+    private async Task RestoreSessionAsync()
+    {
         await RunAsync(async token =>
         {
-            session = credentials.Load();
+            pendingSessionRecovery = true;
+            session ??= credentials.Load();
             if (session is { } account) await LoadAccountAsync(account, token);
+            pendingSessionRecovery = false;
         });
-        if (!closed) (pendingCredentialRemoval ? SignOut : session is null ? SignIn : Sync).Focus();
+        if (!closed) (pendingCredentialRemoval ? SignOut : pendingSessionRecovery ? RetryRecovery : session is null ? SignIn : Sync).Focus();
     }
 
     private async void OnSignIn(object sender, RoutedEventArgs args)
@@ -178,10 +188,12 @@ public partial class CloudAccountWindow : Window
     {
         if (session is not { } account || Devices.SelectedItem is not DeviceItem { Value: { IsCurrent: false } device } selected ||
             device.Id == account.Identity.DeviceId || !Confirm("结束这台设备的登录会话？", selected.Text)) return;
+        if (!ReferenceEquals(session, account) || !Devices.Items.OfType<DeviceItem>().Contains(selected)) return;
         await RunAsync(async token =>
         {
             await client.RevokeDeviceAsync(account, device.Id, token);
-            await LoadDevicesAsync(account, token);
+            Devices.ItemsSource = Devices.Items.OfType<DeviceItem>().Where(row => row.Value.Id != device.Id).ToArray();
+            StatusLabel.Text = Label("已结束这台设备的登录会话。");
         });
     }
 
@@ -316,6 +328,7 @@ public partial class CloudAccountWindow : Window
             if (!pendingCredentialRemoval) return false;
         }
         session = null;
+        pendingSessionRecovery = false;
         snapshot = null;
         Books.ItemsSource = Conflicts.ItemsSource = BookmarkReviews.ItemsSource = Devices.ItemsSource = null;
         return !pendingCredentialRemoval;
@@ -331,13 +344,14 @@ public partial class CloudAccountWindow : Window
         bool active = session is not null;
         bool ready = operation is null;
         IdentityLabel.Text = session?.Identity.Email ?? Label("注册或登录后，可以在不同设备同步书目、阅读进度和书签。");
-        Records.Visibility = Sync.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        Records.Visibility = Sync.Visibility = active && !pendingSessionRecovery ? Visibility.Visible : Visibility.Collapsed;
         SignOut.Visibility = active || pendingCredentialRemoval ? Visibility.Visible : Visibility.Collapsed;
-        SignIn.Visibility = active || signingIn || pendingCredentialRemoval ? Visibility.Collapsed : Visibility.Visible;
+        SignIn.Visibility = active || signingIn || pendingCredentialRemoval || pendingSessionRecovery ? Visibility.Collapsed : Visibility.Visible;
+        RetryRecovery.Visibility = pendingSessionRecovery && !pendingCredentialRemoval ? Visibility.Visible : Visibility.Collapsed;
         Stop.Visibility = signingIn && !ready ? Visibility.Visible : Visibility.Collapsed;
         ConflictSection.Visibility = snapshot?.Conflicts.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         BookmarkReviewSection.Visibility = BookmarkReviews.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        SignIn.IsEnabled = Sync.IsEnabled = SignOut.IsEnabled = ready;
+        SignIn.IsEnabled = Sync.IsEnabled = SignOut.IsEnabled = RetryRecovery.IsEnabled = ready;
         RemoveDevice.IsEnabled = ready && Devices.SelectedItem is DeviceItem { Value.IsCurrent: false };
         Upload.IsEnabled = ready && Books.SelectedItem is BookItem;
         Download.IsEnabled = ready && Books.SelectedItem is BookItem { Value.HasOriginal: true };

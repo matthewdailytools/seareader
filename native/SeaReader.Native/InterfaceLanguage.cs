@@ -25,6 +25,8 @@ internal static class InterfaceLanguage
         ("Ui.LibrarySettings", "书库设置", "Library settings", "ライブラリ設定"),
         ("Ui.CloudAccount", "账号与同步", "Account & Sync", "アカウントと同期"),
         ("Ui.CloudSignIn", "注册或登录", "Sign up or sign in", "登録またはサインイン"),
+        ("Ui.CloudRetryRecovery", "重试恢复登录", "Retry restoring sign-in", "サインインの復元を再試行"),
+        ("Ui.CloudDeviceRevoked", "已结束这台设备的登录会话。", "The device's sign-in session has ended.", "この端末のサインインセッションを終了しました。"),
         ("Ui.CloudSignOut", "退出登录", "Sign out", "サインアウト"),
         ("Ui.CloudSyncNow", "立即同步", "Sync now", "今すぐ同期"),
         ("Ui.CloudDevices", "已登录的设备", "Signed-in devices", "サインイン中の端末"),
