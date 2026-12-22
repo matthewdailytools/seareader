@@ -1,10 +1,6 @@
 name: Windows R1 native reverse readback
 
 on:
-  push:
-    branches: [codex/mobile-native-acceptance]
-    paths:
-      - '.github/workflows/windows-native-roundtrip.yml'
   workflow_dispatch:
 
 permissions:
@@ -15,14 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  pause-development-acceptance:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "Native acceptance paused until Windows development is complete."
-
   windows-export:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
