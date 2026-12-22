@@ -761,9 +761,17 @@ internal object ReadingExchange {
         }
         if (doc is Epub) {
             if (doc.fixedSheets.isNotEmpty()) {
-                raw.toIntOrNull()?.let { page ->
-                    return if (page in 1..doc.fixedSheets.size) PageMark(page - 1, "") else null
-                }
+                val page = if (raw.startsWith("native-page-view:")) {
+                    val anchor = runCatching { validateJson(raw.removePrefix("native-page-view:"));
+                        JSONObject(raw.removePrefix("native-page-view:")) }.getOrNull() ?: return null
+                    if (anchor.keys().asSequence().any { it !in setOf("page", "x", "y") }) return null
+                    for (key in listOf("x", "y")) if (anchor.has(key)) {
+                        val coordinate = (anchor.opt(key) as? Number)?.toDouble() ?: return null
+                        if (!coordinate.isFinite() || coordinate !in 0.0..1.0) return null
+                    }
+                    number(anchor.opt("page"))?.takeIf { it in 1..doc.fixedSheets.size.toLong() }?.toInt()
+                } else raw.toIntOrNull()
+                return page?.takeIf { it in 1..doc.fixedSheets.size }?.let { PageMark(it - 1, "") }
             }
             return resolveEpub(doc, raw)
         }

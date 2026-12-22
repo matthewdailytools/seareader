@@ -128,17 +128,6 @@ struct SeaReaderApp: App {
     }
 }
 
-private struct OpenReaderLibraryKey: EnvironmentKey {
-    static let defaultValue: @MainActor (UUID) -> Void = { _ in }
-}
-
-extension EnvironmentValues {
-    var openReaderLibrary: @MainActor (UUID) -> Void {
-        get { self[OpenReaderLibraryKey.self] }
-        set { self[OpenReaderLibraryKey.self] = newValue }
-    }
-}
-
 struct BookWindow: View {
     let book: LibraryBook
     let store: LibraryStore

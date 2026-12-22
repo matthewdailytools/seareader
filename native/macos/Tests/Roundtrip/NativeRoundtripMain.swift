@@ -22,6 +22,20 @@ struct NativeRoundtripMain {
             }
             let reopened = LibraryStore(directory: directory)
             guard reopened.hasProgress(for: book.id) else { throw Failure.progress }
+            let saved = reopened.progress(for: book.id)
+            let document = try await reopened.document(for: book)
+            if key == "fixed" {
+                for raw in ["0", "999", "native-page-view:{\"page\":1.5}",
+                            "native-page-view:{\"page\":2,\"x\":-1}",
+                            "native-page-view:{\"page\":true}",
+                            "native-page-view:{\"page\":2,\"y\":2}"] {
+                    guard WindowsExchangeAnchor.resolve(raw, document: document, pdf: nil) == nil else { throw Failure.mapping }
+                }
+            }
+            let chapter = key == "txt" ? 0 : 1
+            let offset = key == "txt" ? 8 : key == "epub" ?
+                (document.chapters[chapter].text as NSString).range(of: "The lantern chapter begins here.").location : 0
+            guard offset != NSNotFound, saved.chapter == chapter, saved.offset == offset else { throw Failure.progress }
             let output = work.appendingPathComponent(key + "-macos.json")
             _ = try await reopened.exportWindowsReadingData(to: output)
             let echo = try WindowsReadingData.read(output)

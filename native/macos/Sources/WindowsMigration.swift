@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 import PDFKit
 #if os(macOS)
 import AppKit
@@ -291,6 +292,31 @@ enum WindowsExchangeAnchor {
     }
 
     static func resolve(_ source: String, document: ReaderDocument, pdf: PDFDocument?, quote: String = "") -> Target? {
+        if document.format == .epub, document.fixedLayout, quote.isEmpty {
+            let page: Int
+            if source.hasPrefix("native-page-view:") {
+                let raw = String(source.dropFirst("native-page-view:".count))
+                guard let fields = WindowsReadingData.preferenceObject(raw),
+                      fields.keys.allSatisfy({ ["page", "x", "y"].contains($0) }),
+                      let number = fields["page"] as? NSNumber,
+                      CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite,
+                      number.doubleValue.rounded() == number.doubleValue,
+                      number.doubleValue >= 1, number.doubleValue <= Double(document.fixedPages.count) else { return nil }
+                for key in ["x", "y"] {
+                    if let value = fields[key] {
+                        guard let coordinate = value as? NSNumber, CFGetTypeID(coordinate) != CFBooleanGetTypeID(),
+                              coordinate.doubleValue.isFinite, (0...1).contains(coordinate.doubleValue) else { return nil }
+                    }
+                }
+                page = number.intValue
+            } else {
+                guard source.utf8.allSatisfy({ (48...57).contains($0) }), let value = Int(source) else { return nil }
+                page = value
+            }
+            guard page > 0, document.fixedPages.indices.contains(page - 1) else { return nil }
+            // A device-specific viewport becomes the same physical source sheet.
+            return Target(position: ReadingPosition(chapter: page - 1), bounds: nil)
+        }
         if document.format == .epub, quote.isEmpty {
             guard document.epubSharesDesktopChapterOrder,
                   let anchor = WindowsReadingData.epubChapterAnchor(source),

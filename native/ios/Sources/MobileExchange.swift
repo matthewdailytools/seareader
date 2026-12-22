@@ -447,11 +447,6 @@ enum MobileExchange {
             let fixedEPUB = document.format == .epub && document.fixedLayout
             change.usesFixedEPUBPageBookmarks = fixedEPUB
             func resolve(_ raw: String) -> ReadingPosition? {
-                if fixedEPUB {
-                    guard raw.utf8.allSatisfy({ (48...57).contains($0) }), let page = Int(raw), page > 0,
-                          document.fixedPages.indices.contains(page - 1) else { return nil }
-                    return ReadingPosition(chapter: page - 1)
-                }
                 guard let target = WindowsExchangeAnchor.resolve(raw, document: document, pdf: pdf),
                       target.bounds == nil else { return nil }
                 return target.position

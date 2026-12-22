@@ -29,6 +29,21 @@ final class WindowsNativeRoundtripTests: XCTestCase {
                 try plan.apply(to: library)
             }
             let reopened = MobileLibrary(directory: directory)
+            let saved = try XCTUnwrap(reopened.books.first)
+            let document = try DocumentLoader.load(url: directory.appendingPathComponent(saved.filename))
+            if key == "fixed" {
+                for raw in ["0", "999", "native-page-view:{\"page\":1.5}",
+                            "native-page-view:{\"page\":2,\"x\":-1}",
+                            "native-page-view:{\"page\":true}",
+                            "native-page-view:{\"page\":2,\"y\":2}"] {
+                    XCTAssertNil(WindowsExchangeAnchor.resolve(raw, document: document, pdf: nil))
+                }
+            }
+            let chapter = key == "txt" ? 0 : 1
+            let offset = key == "txt" ? 8 : key == "epub" ?
+                (document.chapters[chapter].text as NSString).range(of: "The lantern chapter begins here.").location : 0
+            XCTAssertNotEqual(offset, NSNotFound)
+            XCTAssertEqual(saved.sourcePosition, ReadingPosition(chapter: chapter, offset: offset))
             let echo = try WindowsReadingData.decode(MobileExchange.makeExport(books: reopened.books, directory: directory).data)
             XCTAssertEqual(echo.books.count, 1)
             XCTAssertEqual(echo.bookmarks.count, expected.bookmarks.count)

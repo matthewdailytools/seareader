@@ -25,6 +25,29 @@ internal object WindowsNativeRoundtripAcceptance {
                     }
                 }
                 Library(targetContext, name, folder).use { reopened ->
+                    val saved = reopened.books().single()
+                    NativeDocument.open(reopened.file(saved), saved).use { document ->
+                        when (key) {
+                            "txt" -> check(saved.page == 0 && saved.sourceOffset == 8)
+                            "epub" -> {
+                                check(document is Epub)
+                                val point = checkNotNull(document.resolveResumeAnchor(1, "The lantern chapter begins here."))
+                                check(saved.page == point.page && saved.sourceOffset == point.sourceOffset)
+                            }
+                            else -> check(saved.page == 1)
+                        }
+                    }
+                    if (key == "fixed") {
+                        for (raw in listOf("0", "999", "native-page-view:{\"page\":1.5}",
+                            "native-page-view:{\"page\":2,\"x\":-1}", "native-page-view:{\"page\":true}",
+                            "native-page-view:{\"page\":2,\"y\":2}")) {
+                            val invalid = JSONObject(expected.toString())
+                            invalid.getJSONArray("nativeEpubPositions").getJSONObject(0).put("position", raw)
+                            invalid.getJSONArray("bookmarks").getJSONObject(0).put("position", raw)
+                            val rejected = invalid.toString().byteInputStream().use { ReadingExchange.prepare(it, reopened) }
+                            check(rejected.unmapped >= 2) { "Accepted invalid fixed anchor: $raw" }
+                        }
+                    }
                     val echo = JSONObject(ReadingExchange.export(reopened).bytes.toString(Charsets.UTF_8))
                     check(echo.getJSONArray("books").length() == 1)
                     check(echo.getJSONArray("bookmarks").length() == expected.getJSONArray("bookmarks").length())

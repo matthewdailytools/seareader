@@ -2594,7 +2594,7 @@ struct ReaderView: View {
         if reflow && !continuous && !reduceMotion && ["paper", "fade"].contains(pageTransition) {
             turnAnimation?.cancel()
             pageOpacity = pageTransition == "paper" ? 0.77 : 0.39
-            pageNudge = pageTransition == "paper" ? CGFloat(readsRightToLeft ? -direction : direction) * 13 : 0
+            pageNudge = pageTransition == "paper" ? Double(readsRightToLeft ? -direction : direction) * 13 : 0
             turnAnimation = Task {
                 do { try await Task.sleep(for: .milliseconds(15)) }
                 catch { return }
