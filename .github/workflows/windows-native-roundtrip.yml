@@ -1,0 +1,124 @@
+name: Windows R1 native reverse readback
+
+on:
+  push:
+    branches: [codex/mobile-native-acceptance]
+    paths:
+      - '.github/workflows/windows-native-roundtrip.yml'
+      - 'native/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r1-native-roundtrip-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-export:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.404'
+      - name: Export from the current Windows native library
+        shell: pwsh
+        run: |
+          $env:SEAREADER_NATIVE_ROUNDTRIP_OUT = Join-Path $env:RUNNER_TEMP 'windows-native-input'
+          ./native/tests/Check-Windows.ps1 -Modes native-roundtrip-export -EvidenceDirectory (Join-Path $env:RUNNER_TEMP 'windows-native-logs')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-native-input
+          path: ${{ runner.temp }}/windows-native-input
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: windows-native-export-logs
+          path: ${{ runner.temp }}/windows-native-logs
+          retention-days: 7
+
+  apple-readback:
+    needs: windows-export
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: windows-native-input
+          path: ${{ runner.temp }}/windows-native-input
+      - name: macOS native import, reopen, duplicate import and export
+        run: |
+          set -euo pipefail
+          bash native/macos/Tests/native-roundtrip.sh "$RUNNER_TEMP/windows-native-input" | tee "$RUNNER_TEMP/macos-native-roundtrip.log"
+          for key in txt epub pdf fixed; do grep -q "MACOS_WINDOWS_NATIVE_ROUNDTRIP_PASS $key" "$RUNNER_TEMP/macos-native-roundtrip.log"; done
+      - name: Install XcodeGen
+        run: command -v xcodegen >/dev/null || brew install xcodegen
+      - name: iOS native import, reopen, duplicate import and export
+        env:
+          SEAREADER_WINDOWS_ROUNDTRIP_INPUT: ${{ runner.temp }}/windows-native-input
+        run: |
+          set -euo pipefail
+          runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x.get("isAvailable") and x["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-") and int(x["version"].split(".")[0])>=18]; print(sorted(r,key=lambda x:tuple(map(int,x["version"].split("."))))[-1]["identifier"])')
+          device=$(xcrun simctl create "SeaReader-R1-$GITHUB_RUN_ID" com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro "$runtime")
+          trap 'xcrun simctl delete "$device"' EXIT
+          native/ios/check.sh -destination "platform=iOS Simulator,id=$device" -only-testing:SeaReaderTests/WindowsNativeRoundtripTests | tee "$RUNNER_TEMP/ios-native-roundtrip.log"
+          for key in txt epub pdf fixed; do grep -q "IOS_WINDOWS_NATIVE_ROUNDTRIP_PASS $key" "$RUNNER_TEMP/ios-native-roundtrip.log"; done
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: apple-native-readback-logs
+          path: ${{ runner.temp }}/*-native-roundtrip.log
+          retention-days: 7
+
+  android-readback:
+    needs: windows-export
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: windows-native-input
+          path: ${{ runner.temp }}/windows-native-input
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Enable KVM for this runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SEAREADER_WINDOWS_ROUNDTRIP_INPUT: ${{ runner.temp }}/windows-native-input
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: |
+            python3 -B native/android/check.py :app:installDebug :app:installDebugAndroidTest
+            adb shell am instrument -w -e windows_native_roundtrip_only true com.matthewdailytools.seareader.test/com.matthewdailytools.seareader.LibraryTestRunner | tee "$RUNNER_TEMP/android-native-roundtrip.log"
+            for key in txt epub pdf fixed; do grep -q "ANDROID_WINDOWS_NATIVE_ROUNDTRIP_PASS $key" "$RUNNER_TEMP/android-native-roundtrip.log" || exit 1; done
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: android-native-readback-logs
+          path: ${{ runner.temp }}/android-native-roundtrip.log
+          retention-days: 7

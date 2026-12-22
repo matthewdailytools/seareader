@@ -20,6 +20,7 @@ if (!$env:SEAREADER_SCRATCH) {
 $logs = @{
     'library-cloud-account' = 'library-cloud-account.log'
     'library-reading-data' = 'library-reading-data.log'
+    'native-roundtrip-export' = 'native-roundtrip-export.log'
     'multilingual-reader' = 'reader-multilingual.log'
     'windows-cloud-worker' = 'windows-cloud-worker.log'
     'pdf-search' = 'reader-pdf-search-history.log'

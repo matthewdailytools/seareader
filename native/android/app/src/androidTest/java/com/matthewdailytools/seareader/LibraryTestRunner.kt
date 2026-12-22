@@ -76,6 +76,7 @@ import java.util.zip.ZipOutputStream
 import kotlin.math.roundToInt
 
 class LibraryTestRunner : Instrumentation() {
+    private var windowsNativeRoundtripOnly = false
     private var readingDisplayOnly = false
     private var epubDefaultOnly = false
     private var resumeAccessibilityOnly = false
@@ -127,6 +128,7 @@ class LibraryTestRunner : Instrumentation() {
     private var verifyVerticalJapaneseOcr = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        windowsNativeRoundtripOnly = arguments?.getString("windows_native_roundtrip_only") == "true"
         resumeAccessibilityOnly = arguments?.getString("resume_accessibility_only") == "true"
         homeResumeCardsOnly = arguments?.getString("home_resume_cards_only") == "true"
         libraryFormatOnly = arguments?.getString("library_format_only") == "true"
@@ -183,6 +185,13 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     override fun onStart() {
+        if (windowsNativeRoundtripOnly) {
+            val result = runCatching { WindowsNativeRoundtripAcceptance.run(context, targetContext) }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + result.fold({ it }, Throwable::stackTraceToString))
+            })
+            return
+        }
         if (translationOnly) {
             val result = runCatching {
                 val mode = checkNotNull(translationFixture)
