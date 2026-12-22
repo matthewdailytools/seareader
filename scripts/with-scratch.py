@@ -22,6 +22,12 @@ class ScratchDirectory(tempfile.TemporaryDirectory):
     """Allow Windows scanners and exiting processes to release this run's files."""
 
     def cleanup(self):
+        # The Print Replica probe deliberately creates paths beyond MAX_PATH.
+        # Keep normal paths in child environments and use extended paths only for cleanup.
+        if os.name == "nt":
+            path = os.path.abspath(self.name)
+            if not path.startswith("\\\\?\\"):
+                self.name = "\\\\?\\UNC\\" + path[2:] if path.startswith("\\\\") else "\\\\?\\" + path
         for attempt in range(12):
             try:
                 super().cleanup()
