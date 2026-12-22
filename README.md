@@ -321,6 +321,16 @@ dotnet run --project native/SeaReader.Native
 ./native/package-win.ps1
 ```
 
+本轮 Windows 候选默认使用 `%APPDATA%\SeaReader-Windows` 的独立书库，不自动读取或迁移旧 `%APPDATA%\seareader`。`SEAREADER_DATA_DIR` 仍可显式指定书库。候选兼容其他端当前的阅读数据交换与云同步格式，首发范围见 [Windows 对齐计划](Windows-macOS-alignment-plan.md)。
+
+运行当前 Windows 原生账户、阅读数据交换和六语阅读回归：
+
+```powershell
+pwsh -NoProfile -File native/tests/Check-Windows.ps1
+```
+
+入口自动通过 scratch 包装器构建和测试；WPF 源码、编译结果、样书与隔离书库随运行清理。可用 `-Dotnet <SDK中的dotnet.exe>` 指定 SDK，或用 `-PackageDirectory <已解压便携包>` 检查指定包。`-Modes` 接受逗号分隔的专项名称，例如 `library-cloud-account,library-reading-data,pdf-search`；`windows-cloud-worker` 使用本机临时 HTTPS 服务。需要留存验收日志时显式传入 `-EvidenceDirectory <目录>`，该目录由调用者管理，默认不保留日志。
+
 ## macOS 原生版
 
 SwiftUI／AppKit 项目位于 [native/macos](native/macos)。最低部署版本为 macOS 14，内测包同时包含 Apple Silicon 和 Intel 架构。在本地使用 Xcode 构建，也可运行以下命令：

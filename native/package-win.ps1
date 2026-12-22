@@ -60,14 +60,20 @@ Write-Output "Using Visual C++ x64 redistributable files from $VcRuntimeDirector
 $publishArguments = @(
     'publish', $project, '-c', 'Release', '-r', 'win-x64', '--no-self-contained',
     '-o', $OutputDirectory, '-p:AppHostDotNetSearch=AppRelative', '-p:AppHostRelativeDotNet=runtime',
-    '-p:DebugType=None', '-p:DebugSymbols=false'
+    '-p:DebugType=None', '-p:DebugSymbols=false', '--disable-build-servers', '-p:UseSharedCompilation=false'
 )
 if ($RestoreSource) { $publishArguments += "-p:RestoreSources=$RestoreSource" }
 
 $artifacts = Join-Path ([IO.Path]::GetTempPath()) "seareader-publish-$([Guid]::NewGuid())"
 New-Item -ItemType Directory -Path $artifacts | Out-Null
 try {
-    & $dotnetPath @publishArguments --artifacts-path $artifacts
+    $source = Join-Path $artifacts 'source'
+    New-Item -ItemType Directory -Path $source | Out-Null
+    Get-ChildItem -LiteralPath (Split-Path $project) |
+        Where-Object { $_.Name -notin @('bin', 'obj') -and $_.Name -notlike '*_wpftmp.csproj' } |
+        Copy-Item -Destination $source -Recurse
+    $publishArguments[1] = Join-Path $source 'SeaReader.Native.csproj'
+    & $dotnetPath @publishArguments --artifacts-path (Join-Path $artifacts 'build')
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
     Remove-Item -LiteralPath $artifacts -Recurse -Force

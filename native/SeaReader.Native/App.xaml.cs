@@ -23,7 +23,7 @@ public partial class App : Application
         try
         {
             string data = Path.GetFullPath(Environment.GetEnvironmentVariable("SEAREADER_DATA_DIR")
-                ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "seareader"));
+                ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SeaReader-Windows"));
             string identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(data.ToUpperInvariant())))[..20];
             string channel = "SeaReader-" + identity;
             instance = new Mutex(true, @"Local\" + channel, out ownsInstance);

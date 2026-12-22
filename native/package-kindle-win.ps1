@@ -56,8 +56,13 @@ if (!(Test-Path -LiteralPath $archive) -or (Get-FileHash -LiteralPath $archive).
 }
 
 $tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path.TrimEnd([char[]]@(92, 47))
-$work = Join-Path $tempRoot ('seareader-libmobi-' + [Guid]::NewGuid().ToString('N'))
+$ownedScratch = $env:SEAREADER_SCRATCH -and
+    (Resolve-Path -LiteralPath $env:SEAREADER_SCRATCH).Path.TrimEnd([char[]]@(92, 47)) -eq $tempRoot
+# MSVC tracking files exceed MAX_PATH when two generated directory names are nested.
+$work = Join-Path $tempRoot $(if ($ownedScratch) { 'kindle-build' } else { 'seareader-libmobi-' + [Guid]::NewGuid().ToString('N') })
 New-Item -ItemType Directory -Path $work | Out-Null
+$previousNodeReuse = [Environment]::GetEnvironmentVariable('MSBUILDDISABLENODEREUSE', 'Process')
+[Environment]::SetEnvironmentVariable('MSBUILDDISABLENODEREUSE', '1', 'Process')
 try {
     & tar.exe -xf $archive -C $work
     if ($LASTEXITCODE -ne 0) { throw 'Could not extract libmobi source.' }
@@ -71,7 +76,7 @@ try {
         -DUSE_ZLIB=OFF -DUSE_MINIZ=ON -DUSE_XMLWRITER=ON -DBUILD_SHARED_LIBS=ON `
         -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL
     if ($LASTEXITCODE -ne 0) { throw 'Could not configure the x64 Kindle reader.' }
-    & $toolchain.Path --build $build --config Release --target mobitool --parallel
+    & $toolchain.Path --build $build --config Release --target mobitool --parallel -- /nodeReuse:false
     if ($LASTEXITCODE -ne 0) { throw 'Could not build the x64 Kindle reader.' }
 
     $reader = Join-Path $OutputDirectory 'kindle'
@@ -89,8 +94,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'The bundled Kindle reader cannot start.' }
 }
 finally {
+    [Environment]::SetEnvironmentVariable('MSBUILDDISABLENODEREUSE', $previousNodeReuse, 'Process')
     $resolved = (Resolve-Path -LiteralPath $work).Path
-    if ((Split-Path -Parent $resolved) -eq $tempRoot -and (Split-Path -Leaf $resolved) -match '^seareader-libmobi-[0-9a-f]{32}$') {
+    if ((Split-Path -Parent $resolved) -eq $tempRoot -and
+        ((Split-Path -Leaf $resolved) -match '^seareader-libmobi-[0-9a-f]{32}$' -or
+         ($ownedScratch -and (Split-Path -Leaf $resolved) -eq 'kindle-build'))) {
         Remove-Item -LiteralPath $resolved -Recurse -Force
     }
 }
