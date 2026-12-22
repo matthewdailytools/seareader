@@ -52,9 +52,11 @@ public partial class OcrWindow : Window
         try
         {
             string? text = await store.GetRecognizedPageAsync(bookId, pageNumber);
-            if (closed || loading.IsCancellationRequested) return;
+            loading.Token.ThrowIfCancellationRequested();
+            if (closed) return;
             if (text != null) Result.Text = text;
         }
+        catch (OperationCanceledException) { SetStatus("已取消。"); }
         catch (Exception error) { ReportError(error, "无法读取已保存的识别文字。"); }
         finally
         {
@@ -90,6 +92,7 @@ public partial class OcrWindow : Window
         try
         {
             var photo = await OcrEngine.LoadImageAsync(picker.FileName, request.Token);
+            request.Token.ThrowIfCancellationRequested();
             if (!closed) SetImage(photo, false);
         }
         catch (OperationCanceledException) { SetStatus("已取消。"); }
@@ -120,7 +123,8 @@ public partial class OcrWindow : Window
         try
         {
             string text = await OcrEngine.RecognizeAsync(image, choice, request.Token);
-            if (closed || request.IsCancellationRequested) return;
+            request.Token.ThrowIfCancellationRequested();
+            if (closed) return;
             Result.Text = text;
             if (text.Length == 0) SetStatus("未识别到文字。");
             else SetStatus("已识别 {0} 个字符。", text.Length);
@@ -190,8 +194,13 @@ public partial class OcrWindow : Window
     {
         string text = Result.Text.Trim();
         if (translate == null || text.Length == 0) return;
+        var owner = Owner;
         Close();
-        Dispatcher.InvokeAsync(() => translate(text));
+        if (!Dispatcher.HasShutdownStarted)
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!Dispatcher.HasShutdownStarted && (owner == null || owner.IsVisible)) translate(text);
+            });
     }
 
     private void ReportError(Exception error, string fallback)

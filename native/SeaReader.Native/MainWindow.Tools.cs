@@ -192,6 +192,7 @@ public partial class MainWindow
 
     private void ShowTranslation(Window owner, string selection)
     {
+        if (IsClosingWindow || !owner.IsVisible) return;
         new TranslationWindow(store, selection) { Owner = owner }.ShowDialog();
     }
 

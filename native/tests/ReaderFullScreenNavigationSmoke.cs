@@ -234,6 +234,38 @@ internal static partial class ReaderStartupSpreadSmoke
                 applyLanguage.Invoke(null, ["zh-CN"]);
             }
 
+            var settingsType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReadingToolSettingsWindow")!;
+            var settings = (Window)Activator.CreateInstance(settingsType, Members, null, [store], null)!;
+            settings.Owner = reader;
+            settings.Show();
+            try
+            {
+                var panel = (StackPanel)((ScrollViewer)settings.Content).Content;
+                await Wait(() => panel.IsEnabled, "Reading tool settings load", 5);
+                var choices = panel.Children.OfType<ComboBox>().ToArray();
+                choices[0].SelectedValue = "jpn";
+                choices[1].SelectedValue = "en";
+                choices[2].SelectedValue = "en";
+                var save = panel.Children.OfType<Button>().Single();
+                Invoke(save);
+                await Wait(() => panel.Children.OfType<TextBlock>().Single().Text.Length > 0 && settings.IsVisible,
+                    "Equal translation languages keep the settings form open", 4);
+                choices[2].SelectedValue = "ja";
+                Invoke(save);
+                await Wait(() => !settings.IsVisible, "Reading tool settings save", 5);
+            }
+            finally { if (settings.IsVisible) settings.Close(); }
+
+            var ocr = new OcrWindow(store) { Owner = reader };
+            ocr.Show();
+            try
+            {
+                var recognition = Named<ComboBox>(ocr, "RecognitionLanguage");
+                await Wait(() => recognition.IsEnabled && Equals(recognition.SelectedValue, "jpn"),
+                    "OCR opens with the saved Japanese model", 5);
+            }
+            finally { ocr.Close(); }
+
             var translation = new TranslationWindow(store, "Original passage") { Owner = reader };
             translation.Show();
             try
@@ -241,6 +273,8 @@ internal static partial class ReaderStartupSpreadSmoke
                 var source = Named<ComboBox>(translation, "SourceLanguage");
                 var target = Named<ComboBox>(translation, "TargetLanguage");
                 var status = Named<TextBlock>(translation, "StatusText");
+                await Wait(() => source.IsEnabled && Equals(source.SelectedValue, "en") && Equals(target.SelectedValue, "ja"),
+                    "Translation opens with the saved language pair", 5);
                 source.SelectedValue = target.SelectedValue = "ja";
                 Invoke(Named<Button>(translation, "TranslateButton"));
                 await Wait(() => status.Text == "原文和目标语言不能相同。", "The translation form shows an in-place validation status", 4);
@@ -421,6 +455,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 var picker = Named<ComboBox>(window, "RecognitionLanguage");
                 var result = Named<TextBox>(window, "Result");
                 var status = Named<TextBlock>(window, "Status");
+                await Wait(() => picker.IsEnabled, "OCR defaults are loaded before selecting a model", 5);
                 var selectedLanguage = picker.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, model));
                 picker.SelectedItem = selectedLanguage;
                 var recognize = Named<Button>(window, "RecognizeButton");

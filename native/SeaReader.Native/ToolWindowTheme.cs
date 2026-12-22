@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Input;
+using System.Windows.Controls;
 
 namespace SeaReader.Native;
 
@@ -34,7 +36,27 @@ internal static class ToolWindowTheme
         }
         Changed += OnChanged;
         window.Closed += (_, _) => { Changed -= OnChanged; closed = true; watch?.Dispose(); };
-        window.SourceInitialized += (_, _) => Refresh();
+        var minWidth = window.MinWidth;
+        var minHeight = window.MinHeight;
+        void FitToMonitor()
+        {
+            if (closed) return;
+            var work = ReaderWindowGeometry.ReadWorkAreaSize(window);
+            if (work.Width <= 0 || work.Height <= 0) return;
+            window.MinWidth = Math.Min(minWidth, work.Width);
+            window.MinHeight = Math.Min(minHeight, work.Height);
+            window.MaxWidth = work.Width;
+            window.MaxHeight = work.Height;
+        }
+        window.SourceInitialized += (_, _) => { FitToMonitor(); Refresh(); };
+        window.DpiChanged += (_, _) => window.Dispatcher.InvokeAsync(FitToMonitor);
+        window.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || Keyboard.Modifiers != ModifierKeys.None ||
+                e.OriginalSource is ComboBox { IsDropDownOpen: true }) return;
+            e.Handled = true;
+            window.Close();
+        };
         try
         {
             var saved = await store.GetPreferenceAsync("library-theme");

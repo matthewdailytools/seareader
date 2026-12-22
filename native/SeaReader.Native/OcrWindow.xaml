@@ -38,7 +38,7 @@
             </Grid>
         </Border>
 
-        <Label Grid.Row="2" Content="{DynamicResource Ui.Label107}" Target="{Binding ElementName=Result}" Padding="0" Margin="0,13,0,5"/>
+        <Label Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}" Grid.Row="2" Content="{DynamicResource Ui.Label107}" Target="{Binding ElementName=Result}" Padding="0" Margin="0,13,0,5"/>
         <TextBox x:Name="Result" Grid.Row="3" AcceptsReturn="True" TextWrapping="Wrap"
                  VerticalScrollBarVisibility="Auto" Padding="7" MaxLength="250000"
                  AutomationProperties.Name="{DynamicResource Ui.Label107}" TextChanged="OnResultChanged"/>

@@ -54,6 +54,7 @@ public partial class DownloadPreviewPage : UserControl, IDisposable
             {
                 pdf = format == "azw4" ? await KindleDocument.LoadPrintReplicaPreviewAsync(path, token) :
                     await BookFormats.OpenPageBookAsync(path, format, token);
+                token.ThrowIfCancellationRequested();
                 InterfaceLanguage.BindText(PreviousButton, ContentControl.ContentProperty, "上一页");
                 InterfaceLanguage.BindText(NextButton, ContentControl.ContentProperty, "下一页");
             }
@@ -128,6 +129,8 @@ public partial class DownloadPreviewPage : UserControl, IDisposable
             int end = Math.Min(text.Lines.Count, first + RowsPerScreen);
             int startOffset = text.Lines[first].Offset;
             int endOffset = end == text.Lines.Count ? text.Text.Length : text.Lines[end].Offset;
+            PreviewText.FlowDirection = text.IsParagraphRightToLeft(startOffset)
+                ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             PreviewText.Text = text.Text[startOffset..endOffset];
             PreviewText.Visibility = Visibility.Visible;
             PreviewText.ScrollToHome();
@@ -144,7 +147,8 @@ public partial class DownloadPreviewPage : UserControl, IDisposable
 
     private async Task ReadAsync(Func<CancellationToken, Task> read)
     {
-        if (closed || reading) return;
+        if (closed || reading || importing) return;
+        var previous = (page, chapter, text);
         reading = true;
         UpdateControls();
         InterfaceLanguage.SetText(Status, "正在加载…");
@@ -156,6 +160,7 @@ public partial class DownloadPreviewPage : UserControl, IDisposable
         catch (OperationCanceledException) when (closed) { }
         catch (Exception ex)
         {
+            (page, chapter, text) = previous;
             Trace.TraceWarning($"Could not load the download preview: {ex}");
             if (!closed) InterfaceLanguage.SetText(Status, "无法读取预览。");
         }
@@ -169,7 +174,7 @@ public partial class DownloadPreviewPage : UserControl, IDisposable
 
     private async void OnImport(object sender, RoutedEventArgs e)
     {
-        if (closed || importing || imported) return;
+        if (closed || reading || importing || imported) return;
         importing = true;
         UpdateControls();
         try
@@ -194,8 +199,8 @@ public partial class DownloadPreviewPage : UserControl, IDisposable
     private void UpdateControls()
     {
         int count = pdf?.PageCount ?? TextPageCount;
-        PreviousButton.IsEnabled = !reading && (page > 0 || chapter > 0);
-        NextButton.IsEnabled = !reading && (page + 1 < count || (chapterBook is not null && chapter + 1 < chapterBook.Chapters.Count));
+        PreviousButton.IsEnabled = !reading && !importing && (page > 0 || chapter > 0);
+        NextButton.IsEnabled = !reading && !importing && (page + 1 < count || (chapterBook is not null && chapter + 1 < chapterBook.Chapters.Count));
         ImportButton.IsEnabled = !reading && !importing && !imported && count > 0;
     }
 }
