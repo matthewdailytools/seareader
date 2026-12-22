@@ -41,7 +41,7 @@ internal static partial class ReaderStartupSpreadSmoke
     {
         var (package, scratch) = (args[0], args[1]);
         var mode = args.Length > 2 ? args[2] : "";
-        if (mode == "ocr-language") AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", package);
+        if (mode is "ocr-language" or "translation-recovery") AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", package);
         var logName = mode switch
         {
             "multilingual-reader" => "reader-multilingual.log",
@@ -65,6 +65,7 @@ internal static partial class ReaderStartupSpreadSmoke
             "home-reading-goals" => "reader-home-reading-goals.log",
             "mixed-flow" => "reader-mixed-flow.log",
             "fullscreen-navigation" => "reader-fullscreen-navigation.log",
+            "translation-recovery" => "reader-translation-recovery.log",
             "ocr-language" => "reader-ocr-language.log",
             "language-startup" => "reader-language-startup.log",
             "vertical-language-startup" => "reader-vertical-language-startup.log",
@@ -135,6 +136,11 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "multilingual-reader")
         {
             await VerifyMultilingualReader(scratch);
+            return;
+        }
+        if (mode == "translation-recovery")
+        {
+            await VerifyTranslationRecovery(scratch);
             return;
         }
         if (mode == "ocr-language")
@@ -395,32 +401,41 @@ internal static partial class ReaderStartupSpreadSmoke
                         System.Windows.Automation.AutomationElement.NameProperty, expectedName);
                     foreach (var handle in StartupWindows(process))
                     {
-                        var root = System.Windows.Automation.AutomationElement.FromHandle(handle);
-                        var element = root.FindFirst(System.Windows.Automation.TreeScope.Descendants, name);
-                        if (element == null)
+                        try
                         {
-                            observed = $"Window: {root.Current.Name}. Expected element: {expectedName}.";
+                            var root = System.Windows.Automation.AutomationElement.FromHandle(handle);
+                            var element = root.FindFirst(System.Windows.Automation.TreeScope.Descendants, name);
+                            if (element == null)
+                            {
+                                observed = $"Window: {root.Current.Name}. Expected element: {expectedName}.";
+                                continue;
+                            }
+                            if (expectedText == null)
+                            {
+                                if (vertical && (element.Current.BoundingRectangle.IsEmpty ||
+                                    !Directory.Exists(Path.Combine(profile, "vertical-epub-renderer")) ||
+                                    !HasEnabledPageEdge(root, language))) continue;
+                                matchedWindow = handle;
+                                return true;
+                            }
+                            if (!element.TryGetCurrentPattern(System.Windows.Automation.TextPattern.Pattern, out var pattern))
+                            {
+                                observed = $"Element {expectedName} does not expose text.";
+                                continue;
+                            }
+                            var pageText = ((System.Windows.Automation.TextPattern)pattern).DocumentRange.GetText(10_000);
+                            observed = $"Window: {root.Current.Name}. Page text starts with: {pageText[..Math.Min(pageText.Length, 100)]}";
+                            if (pageText.Contains(expectedText, StringComparison.Ordinal))
+                            {
+                                matchedWindow = handle;
+                                return true;
+                            }
+                        }
+                        catch (System.Windows.Automation.ElementNotAvailableException)
+                        {
+                            // A startup window can disappear as the reader hands off to the library.
+                            // Enumerate fresh handles on the next poll within the original deadline.
                             continue;
-                        }
-                        if (expectedText == null)
-                        {
-                            if (vertical && (element.Current.BoundingRectangle.IsEmpty ||
-                                !Directory.Exists(Path.Combine(profile, "vertical-epub-renderer")) ||
-                                !HasEnabledPageEdge(root, language))) continue;
-                            matchedWindow = handle;
-                            return true;
-                        }
-                        if (!element.TryGetCurrentPattern(System.Windows.Automation.TextPattern.Pattern, out var pattern))
-                        {
-                            observed = $"Element {expectedName} does not expose text.";
-                            continue;
-                        }
-                        var pageText = ((System.Windows.Automation.TextPattern)pattern).DocumentRange.GetText(10_000);
-                        observed = $"Window: {root.Current.Name}. Page text starts with: {pageText[..Math.Min(pageText.Length, 100)]}";
-                        if (pageText.Contains(expectedText, StringComparison.Ordinal))
-                        {
-                            matchedWindow = handle;
-                            return true;
                         }
                     }
                     return false;

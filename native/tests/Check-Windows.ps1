@@ -18,6 +18,30 @@ if (!$env:SEAREADER_SCRATCH) {
 }
 
 $logs = @{
+    'startup-spread' = 'reader-startup-spread.log'
+    'novel-contents' = 'reader-novel-contents.log'
+    'reader-navigator-dock' = 'reader-navigator-dock.log'
+    'search-continuation' = 'reader-search-continuation.log'
+    'printed-page-selection' = 'reader-printed-page-selection.log'
+    'vertical-reflow' = 'reader-vertical-reflow.log'
+    'vertical-blank-page' = 'reader-vertical-blank-page.log'
+    'library-recent-focus' = 'reader-library-recent-focus.log'
+    'library-transfer' = 'library-transfer.log'
+    'home-reading-goals' = 'reader-home-reading-goals.log'
+    'translation-recovery' = 'reader-translation-recovery.log'
+    'ocr-language' = 'reader-ocr-language.log'
+    'language-startup' = 'reader-language-startup.log'
+    'vertical-language-startup' = 'reader-vertical-language-startup.log'
+    'horizontal-spread-language' = 'reader-horizontal-spread-language.log'
+    'large-txt' = 'reader-large-txt.log'
+    'deep-txt-resume' = 'reader-deep-txt-resume.log'
+    'animated-turn' = 'reader-animated-turn.log'
+    'spread-resize' = 'reader-spread-resize.log'
+    'display-awake' = 'reader-display-awake.log'
+    'epub-series' = 'reader-epub-series.log'
+    'library-series' = 'library-series.log'
+    'kindle-formats' = 'reader-kindle-formats.log'
+    'print-replica' = 'reader-print-replica.log'
     'library-cloud-account' = 'library-cloud-account.log'
     'library-reading-data' = 'library-reading-data.log'
     'native-roundtrip-export' = 'native-roundtrip-export.log'
@@ -71,6 +95,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Could not generate the multilingual fixtures.' }
     }
     Add-Type -Path (Join-Path $PSScriptRoot 'PortableSmokeDesktop.cs')
+    $failures = @()
     foreach ($mode in $selected) {
         $scratch = Join-Path $work $mode
         New-Item -ItemType Directory -Path $scratch | Out-Null
@@ -80,6 +105,10 @@ try {
             if ($code -ne 0) { throw "Windows mode $mode failed with exit code $code." }
         }
         try {
+            if ($mode -eq 'kindle-formats') {
+                . (Join-Path $PSScriptRoot 'WindowsKindleFixtures.ps1')
+                Initialize-KindleFixtures $scratch
+            }
             if ($mode -eq 'windows-cloud-worker') {
                 . (Join-Path $PSScriptRoot 'WindowsCloudWorker.ps1')
                 Invoke-WindowsCloudWorkerProbe $scratch $run
@@ -87,12 +116,13 @@ try {
             "PASS $mode" | Tee-Object -FilePath $summary -Append
         } catch {
             "FAIL $mode" | Tee-Object -FilePath $summary -Append
-            throw
+            $failures += "$mode - $($_.Exception.Message)"
         } finally {
             $log = Join-Path $scratch $logs[$mode]
             if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
         }
     }
+    if ($failures.Count) { throw ($failures -join [Environment]::NewLine) }
     $status = 0
 } finally {
     "Exit code: $status" | Add-Content -LiteralPath $summary

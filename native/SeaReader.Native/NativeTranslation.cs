@@ -65,7 +65,7 @@ internal sealed class NativeTranslation(string dataDirectory)
                     var workerError = failure.GetString();
                     var message = workerError switch
                     {
-                        "Offline model file missing or corrupt in cache" => "离线翻译模型缺失或损坏，请安装模型后重试。",
+                        "该语言方向的离线模型尚未安装" or "Offline model file missing or corrupt in cache" => "离线翻译模型缺失或损坏，请安装模型后重试。",
                         "Model file checksum mismatch" => "离线翻译模型校验失败，请重新安装模型。",
                         _ when workerError?.StartsWith("Model download HTTP ", StringComparison.Ordinal) == true =>
                             "无法下载离线翻译模型，请检查网络后重试。",

@@ -428,6 +428,38 @@ internal static partial class ReaderStartupSpreadSmoke
         finally { applyLanguage.Invoke(null, ["zh-CN"]); }
     }
 
+    private static async Task VerifyTranslationRecovery(string scratch)
+    {
+        var store = new LibraryStore(Path.Combine(scratch, "empty-translation-library"));
+        await store.InitializeAsync();
+        var window = new TranslationWindow(store, "A book");
+        window.Show();
+        try
+        {
+            var run = Named<Button>(window, "TranslateButton");
+            var status = Named<TextBlock>(window, "StatusText");
+            await Wait(() => run.IsEnabled, "Translation loads its default language pair", 5);
+            Invoke(run);
+            await Wait(() => status.Text.Length > 0 && run.IsEnabled, "Offline worker reports a missing model", 30);
+            Require(status.Text == "离线翻译模型缺失或损坏，请安装模型后重试。" &&
+                Named<Button>(window, "InstallButton").IsEnabled,
+                $"A missing model offers installation. Actual status: {status.Text}");
+            // UI Automation queues Invoke. Start synchronously for the cancel/close races.
+            run.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var cancel = Named<Button>(window, "CancelButton");
+            Require(cancel.IsEnabled, "The worker can be cancelled while running.");
+            cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Wait(() => run.IsEnabled && status.Text == "任务已取消。", "Cancellation restores translation actions", 10);
+            run.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(cancel.IsEnabled, "A second request is active before closing.");
+            window.Close();
+            var atClose = status.Text;
+            await Wait(() => Read<object?>(window, "active") == null, "Closing releases the worker", 10);
+            Require(status.Text == atClose, "The worker cannot overwrite status after close.");
+        }
+        finally { if (window.IsVisible) window.Close(); }
+    }
+
     private static async Task VerifyOcrLanguage(string scratch)
     {
         await CheckOcrLanguage("HARBOR READING TEST", "Arial", "en", "eng", "English", "英語");
