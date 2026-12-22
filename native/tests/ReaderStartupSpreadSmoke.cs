@@ -44,6 +44,7 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode is "ocr-language" or "translation-recovery") AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", package);
         var logName = mode switch
         {
+            "four-platform" => "four-platform.log",
             "multilingual-reader" => "reader-multilingual.log",
             "novel-contents" => "reader-novel-contents.log",
             "reader-navigator-dock" => "reader-navigator-dock.log",
@@ -128,6 +129,11 @@ internal static partial class ReaderStartupSpreadSmoke
         using (var dll = File.OpenRead(assembly.Location))
             Console.WriteLine("SeaReader.dll SHA-256 " + Convert.ToHexString(SHA256.HashData(dll)));
 
+        if (mode == "four-platform")
+        {
+            await VerifyFourPlatforms(scratch);
+            return;
+        }
         if (mode is "language-startup" or "vertical-language-startup")
         {
             await VerifyLanguageStartup(package, scratch, mode == "vertical-language-startup");

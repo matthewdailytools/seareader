@@ -18,6 +18,7 @@ if (!$env:SEAREADER_SCRATCH) {
 }
 
 $logs = @{
+    'four-platform' = 'four-platform.log'
     'startup-spread' = 'reader-startup-spread.log'
     'novel-contents' = 'reader-novel-contents.log'
     'reader-navigator-dock' = 'reader-navigator-dock.log'
