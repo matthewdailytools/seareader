@@ -1,6 +1,6 @@
 # Windows R1 实施与验收
 
-本轮按[已批准方案](Windows-macOS-alignment-plan.md)交付 Windows 11 x64 核心阅读与数据可靠性候选。使用独立新书库，兼容其他端当前格式，不承担旧 Windows 数据迁移；听书在后续迭代补齐。
+本轮按[已批准方案](Windows-macOS-alignment-plan.md)交付 Windows 11 x64 核心阅读与数据可靠性候选。使用独立新书库，兼容其他端当前格式，不承担旧 Windows 数据迁移；听书冻结。
 
 ## 实施基线
 
@@ -92,4 +92,4 @@ MSBuild 节点复用参数的含义见 [Microsoft 命令行参考](https://learn
 
 原生回读增强为重开后检查实际续读位置：TXT 原文偏移 8、EPUB 第二章唯一原文、PDF／固定 EPUB 第二页。Android 已通过重复导入、实际续读位置与书签／标注再导出；Apple 未完成。见[该轮流水线](https://github.com/matthewdailytools/seareader/actions/runs/50997867314)及[Android 摘录](release/windows-r1-evidence/android-native-roundtrip.log)。
 
-用户随后要求先完成 Windows 全面对齐开发（包含听书及 R2／R3）再统一测试。针对 Xcode 选择的后续运行 `51000523979` 已取消，专用流水线改为手动触发；不再继续本轮 Apple 验收。平台信息、实际样本、未验收项和重跑方式见[下次 Mac 开发测试交接](Windows-Mac-回读开发测试交接.md)。原 R1 便携候选保持不变，不代表新扩展范围已完成或通过。
+用户随后要求先完成 Windows 全面对齐开发（包含 R2／R3，听书冻结）再统一测试。针对 Xcode 选择的后续运行 `51000523979` 已取消，专用流水线改为手动触发；不再继续本轮 Apple 验收。平台信息、实际样本、未验收项和重跑方式见[下次 Mac 开发测试交接](Windows-Mac-回读开发测试交接.md)。原 R1 便携候选保持不变，不代表新扩展范围已完成或通过。

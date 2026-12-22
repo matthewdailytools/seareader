@@ -30,6 +30,7 @@ public partial class MainWindow
             PlaceLibraryMenuInWindow(menu, button, alignRight: true);
             AddAction("账号与同步", OnAccountSync);
             AddAction("图片文字识别…", OnOcr);
+            AddAction("阅读工具设置…", OnToolDefaults);
             AddAction("导出阅读数据", OnExportLibraryReadingData, "Ui.Copy013");
             AddAction("恢复阅读数据", OnRestoreLibraryReadingData, "Ui.Copy006");
             AddLibraryOptionGroup(menu, "界面语言", InterfaceLanguage.Current, value =>

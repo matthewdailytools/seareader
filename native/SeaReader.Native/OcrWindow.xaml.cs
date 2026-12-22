@@ -31,6 +31,8 @@ public partial class OcrWindow : Window
         this.currentPage = currentPage;
         this.translate = translate;
         InitializeComponent();
+        _ = ToolWindowTheme.AttachAsync(this, store);
+        _ = LoadDefaultsAsync(store);
         UsePageButton.Visibility = currentPage == null ? Visibility.Collapsed : Visibility.Visible;
         SavePageButton.Visibility = currentPage == null || bookId == null || page is null
             ? Visibility.Collapsed : Visibility.Visible;
@@ -110,7 +112,7 @@ public partial class OcrWindow : Window
 
     private async void OnRecognize(object sender, RoutedEventArgs e)
     {
-        if (image == null || operation != null || RecognitionLanguage.SelectedItem is not ComboBoxItem { Tag: string choice }) return;
+        if (!defaultsReady || image == null || operation != null || RecognitionLanguage.SelectedItem is not ComboBoxItem { Tag: string choice }) return;
         using var request = new CancellationTokenSource();
         operation = request;
         SetStatus("正在本机识别…");
@@ -205,14 +207,26 @@ public partial class OcrWindow : Window
         UIElementAutomationPeer.FromElement(Status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
+    private bool defaultsReady;
+
+    private async Task LoadDefaultsAsync(LibraryStore library)
+    {
+        var defaults = await ReadingToolDefaults.LoadAsync(library);
+        if (closed) return;
+        RecognitionLanguage.SelectedValuePath = "Tag";
+        RecognitionLanguage.SelectedValue = defaults.Ocr;
+        defaultsReady = true;
+        UpdateButtons();
+    }
+
     private void UpdateButtons()
     {
         bool busy = operation != null || savingPage;
         bool hasText = !string.IsNullOrWhiteSpace(Result.Text);
         ChooseImageButton.IsEnabled = !busy;
         UsePageButton.IsEnabled = !busy && !pageImageSelected;
-        RecognitionLanguage.IsEnabled = !busy;
-        RecognizeButton.IsEnabled = !busy && image != null;
+        RecognitionLanguage.IsEnabled = defaultsReady && !busy;
+        RecognizeButton.IsEnabled = defaultsReady && !busy && image != null;
         CancelButton.Visibility = operation == null ? Visibility.Collapsed : Visibility.Visible;
         CancelButton.IsEnabled = operation is { IsCancellationRequested: false };
         Result.IsReadOnly = busy;

@@ -2144,6 +2144,7 @@
                                                   Click="OnShowBookGlossary"/>
                                         <MenuItem Header="{DynamicResource Ui.TranslateDialog}" Click="OnTranslate"/>
                                         <MenuItem Header="OCR…" Click="OnOcr"/>
+                                        <MenuItem Header="{DynamicResource Ui.ToolDefaults}" Click="OnToolDefaults"/>
                                         <MenuItem x:Name="EncodingMenu" Header="{DynamicResource Ui.TextEncoding}" Tag="Encoding" Click="OnPanelButton"/>
                                         <Separator/>
                                         <MenuItem x:Name="ReaderFullScreenMenu" Header="{DynamicResource Ui.FullScreen}" InputGestureText="F11"

@@ -4,6 +4,7 @@ namespace SeaReader.Native;
 
 public partial class TranslationWindow : Window
 {
+    private bool closed, ready;
     private readonly NativeTranslation translator;
     private CancellationTokenSource? active;
 
@@ -18,9 +19,21 @@ public partial class TranslationWindow : Window
             InterfaceLanguage.SetText(StatusText, "选区较长，已载入前 6000 字符以内的内容。");
         }
         InputText.Text = selectedText;
-        var detected = NativeTranslation.DetectLanguage(selectedText);
-        TargetLanguage.SelectedValue = detected == "zh" ? "en" : "zh";
-        Closed += (_, _) => active?.Cancel();
+        Closed += (_, _) => { closed = true; active?.Cancel(); };
+        _ = ToolWindowTheme.AttachAsync(this, store);
+        _ = LoadDefaultsAsync(store);
+    }
+
+    private async Task LoadDefaultsAsync(LibraryStore store)
+    {
+        TranslateButton.IsEnabled = InstallButton.IsEnabled = SourceLanguage.IsEnabled = TargetLanguage.IsEnabled = false;
+        var defaults = await ReadingToolDefaults.LoadAsync(store);
+        if (closed) return;
+        SourceLanguage.SelectedValue = defaults.Source;
+        var source = defaults.Source == "auto" ? NativeTranslation.DetectLanguage(InputText.Text) : defaults.Source;
+        TargetLanguage.SelectedValue = defaults.Target == "auto" ? (source == "zh" ? "en" : "zh") : defaults.Target;
+        ready = true;
+        TranslateButton.IsEnabled = InstallButton.IsEnabled = SourceLanguage.IsEnabled = TargetLanguage.IsEnabled = true;
     }
 
     private async void OnTranslate(object sender, RoutedEventArgs e) => await RunAsync(false);
@@ -35,7 +48,7 @@ public partial class TranslationWindow : Window
 
     private async Task RunAsync(bool install)
     {
-        if (active != null) return;
+        if (!ready || closed || active != null) return;
         var input = InputText.Text.Trim();
         var source = (string)SourceLanguage.SelectedValue;
         var target = (string)TargetLanguage.SelectedValue;
@@ -61,12 +74,15 @@ public partial class TranslationWindow : Window
         try
         {
             var translation = await translator.RunAsync(source, target, install ? "" : input, install, request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            if (closed) return;
             if (!install) OutputText.Text = translation;
             InterfaceLanguage.SetText(StatusText, install ? "模型已安装，可以离线翻译。" : "翻译完成。");
         }
-        catch (OperationCanceledException) { InterfaceLanguage.SetText(StatusText, "任务已取消。"); }
+        catch (OperationCanceledException) { if (!closed) InterfaceLanguage.SetText(StatusText, "任务已取消。"); }
         catch (Exception error)
         {
+            if (closed) return;
             System.Diagnostics.Trace.TraceWarning($"Offline translation operation failed: {error.GetType().Name}");
             var fallback = install ? "无法安装离线翻译模型。" : "离线翻译失败。";
             InterfaceLanguage.SetText(StatusText, InterfaceLanguage.KnownMessage(error.Message, fallback));
@@ -74,6 +90,11 @@ public partial class TranslationWindow : Window
         finally
         {
             active = null;
+            if (!closed) ResetControls();
+        }
+
+        void ResetControls()
+        {
             InputText.IsReadOnly = false;
             TranslateButton.IsEnabled = InstallButton.IsEnabled = SourceLanguage.IsEnabled = TargetLanguage.IsEnabled = true;
             CopyButton.IsEnabled = OutputText.Text.Length > 0;

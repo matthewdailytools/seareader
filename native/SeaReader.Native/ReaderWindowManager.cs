@@ -23,6 +23,7 @@ internal sealed partial class ReaderWindowManager(LibraryStore store)
     internal void ShareLibraryTheme(string theme)
     {
         CurrentLibraryTheme = theme;
+        ToolWindowTheme.Notify(store, theme);
         foreach (var registration in readers.Values)
         {
             if (!registration.Window.IsClosingWindow) registration.Window.FollowLibraryTheme(theme);

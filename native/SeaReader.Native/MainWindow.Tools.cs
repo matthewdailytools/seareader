@@ -185,6 +185,9 @@ public partial class MainWindow
         ReaderToolsButton.Focus();
     }
 
+    private void OnToolDefaults(object sender, RoutedEventArgs e) =>
+        new ReadingToolSettingsWindow(store) { Owner = this }.ShowDialog();
+
     private void OnTranslate(object sender, RoutedEventArgs e) => ShowTranslation(this, SelectedReaderText());
 
     private void ShowTranslation(Window owner, string selection)
