@@ -28,7 +28,7 @@
 | 六语阅读 | 通过六语 TXT／EPUB、Big5、RTL、竖排、末页恢复和竖横混排检查。 | [六语日志](release/windows-r1-evidence/core/reader-multilingual.log) |
 | PDF 搜索与返回 | 通过原文定位、搜索取消与页内视口恢复等专项。 | [PDF 日志](release/windows-r1-evidence/core/reader-pdf-search-history.log) |
 | 竖排、原书页码、混排、全屏和扩展格式 | 五项均在隔离探针关闭输入法的条件下通过；没有关闭应用的输入法。 | [版式结果](release/windows-r1-evidence/layout/results.log) |
-| 隔离探针开启输入法 | 两次竖排搜索都完成断言、记录 dispatcher 退出 0，随后进程返回 `-1073740791`（`0xC0000409`），仍判失败；未取得原生栈，不能确定根因。 | [首次结果](release/windows-r1-evidence/core/results.log)、[独立复验](release/windows-r1-evidence/vertical-ime/results.log) |
+| 隔离探针开启输入法 | 两次竖排搜索都完成断言、记录 dispatcher 退出 0，随后进程返回 `-1073740791`（`0xC0000409`），仍判失败；原始失败保留；后续原生栈与修复复验见下节。 | [首次结果](release/windows-r1-evidence/core/results.log)、[独立复验](release/windows-r1-evidence/vertical-ime/results.log) |
 | 真实应用竖排生命周期 | 不设置关闭输入法标志，直接启动便携包；通过开书、重复文件转发、最小化恢复、分窗关闭及重启，应用进程正常退出。 | [应用生命周期](release/windows-r1-evidence/vertical-app-lifecycle.log) |
 | 包与窗口 | x64、OCR 模型、打包运行时、Node／ONNX 加载、双实例转发和标题栏专项通过；组合脚本的云服务安装被中断，不将整次运行记通过。 | [便携包记录](release/windows-r1-evidence/portable-package.log) |
 | Windows 与本地云服务 | 独立复验通过两套原生会话的授权回调、D1／R2、原书传输、进度与书签双向同步、冲突处理和退出；不使用线上账号。 | [云服务结果](release/windows-r1-evidence/worker/results.log)、[完整日志](release/windows-r1-evidence/worker/windows-cloud-worker.log) |
@@ -68,8 +68,21 @@ MSBuild 节点复用参数的含义见 [Microsoft 命令行参考](https://learn
 
 当前 Windows 单机测试不能替代其他端实际导入 Windows 导出文件的原生回读，也不能替代实体触控板、多屏 DPI 和真实托管账号登录。对应证据须分别登记，未执行的场景保持待验收。
 
-输入法开启的隔离探针退出异常仍未解决，不能仅以关闭输入法后的通过结果将该项关闭。真实应用生命周期已通过，但交互式输入法与竖排查找组合仍需单列验证。原始失败日志保留用于定位，后续可据原生栈区分探针环境与产品问题。
+输入法开启的隔离探针退出异常已通过独立 STA 线程清理修复，证据见下节。真实应用生命周期此前已通过；实体设备上的输入法候选窗、触控板和多屏 DPI 仍属于单独的设备验证。
 
 首轮打包曾遇到 MSVC 路径过长及编译服务占用 scratch；已调整构建流程。自动审批拒绝删除最早失败运行的目录，理由仅为 `blocked by policy`：`release/seareader-scratch-b530817f19d826b5.5n2orv8b`。其内容为编译器临时加载缓存，不属于交付包，尚需清理；没有删除共享 SDK 或依赖缓存。
 
 早期诊断还曾在 `%TEMP%` 下留下 `seareader-scratch-b530817f19d826b5.v7iyi7jh` 的 MSBuild 临时目录、`seareader-scratch-b530817f19d826b5.kjexgszd` 的 WebView2 临时数据，以及 `seareader-scratch-b530817f19d826b5._r6hgist` 的被占用探针 DLL。后续已关闭本轮创建的复用编译节点，给探针增加子进程归属，并增加 Windows 清理重试；这些早期残留不属于交付内容，需后续按确切路径复核清理。
+
+## R1 收尾：输入法退出与原生反向回读
+
+原始 `0xC0000409` 转储显示 `FAST_FAIL_FATAL_APP_EXIT`，栈经过 `wetype_tip`（本机微信输入法 3.0.3.11）、`msctf!TF_CanUninitialize`、WebView2 和 `LdrShutdownProcess`。这将失败定位到进程卸载阶段的输入法／WebView2 清理链路，不能仅凭此栈认定某个组件存在独立缺陷。[原生栈](release/windows-r1-evidence/ime-diagnostic/native-stack.log)保留供复现。
+
+探针改为在独立 STA 线程创建并运行 WPF，等待该线程结束后再退出宿主进程，让线程清理发生在进程 DLL 卸载前。探针采用 Windows GUI 输出类型；应用包代码和输入法设置未更改。可选 ProcDump 诊断入口始终报告非验收结果，不能借调试器将失败记成通过。`AnalyzeWindowsDump.cpp` 使用 Windows SDK 与系统 DbgEng 只读查看转储。
+
+输入法开启、未设置 `SEAREADER_VERIFY_WITHOUT_IME` 的验证：
+
+- 竖排搜索连续三个冷进程均通过，进程退出码为 0：[第 1 次](release/windows-r1-evidence/ime-owned-sta-1/results.log)、[第 2 次](release/windows-r1-evidence/ime-owned-sta-2/results.log)、[第 3 次](release/windows-r1-evidence/ime-owned-sta-3/results.log)。
+- 原书页码搜索、PDF 搜索与全屏导航均通过，顶层 scratch 包装器退出 0：[结果](release/windows-r1-evidence/ime-regression/results.log)。
+
+其他端原生反向回读已加入专用 CI：Windows 原生库生成 TXT、流式 EPUB、PDF、固定 EPUB 的原书与 JSON；macOS、iOS、Android 分别通过实际库执行导入、重复导入、重开与再次导出，检查原书身份、位置映射、书签及多语言标注。Windows 导出已通过，其他端尚在执行，不能提前记为验收通过。用例入口提交为 `f2bd51b3` 与 `2a103b24`。

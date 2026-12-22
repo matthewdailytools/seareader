@@ -25,8 +25,19 @@ internal static partial class ReaderStartupSpreadSmoke
     private sealed record Frame(Rect PrimaryPaper, Rect? FacingPaper, Leaf Primary, Leaf? Facing, object? Source,
         object? Painted, bool Indexed);
 
-    [STAThread]
     private static int Main(string[] args)
+    {
+        // Let the UI thread finish its COM/TSF cleanup while WebView2 is still
+        // loaded, rather than doing that work from process DLL detach.
+        var code = 1;
+        var ui = new Thread(() => code = RunProbe(args)) { Name = "SeaReader native probe STA" };
+        ui.SetApartmentState(ApartmentState.STA);
+        ui.Start();
+        ui.Join();
+        return code;
+    }
+
+    private static int RunProbe(string[] args)
     {
         var (package, scratch) = (args[0], args[1]);
         var mode = args.Length > 2 ? args[2] : "";

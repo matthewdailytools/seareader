@@ -69,7 +69,16 @@ public static class SeaReaderPackageSmoke
             bool cloudProbe = hostedSync || mode == "windows-cloud-worker" || mode == "windows-cloud-hosted-start";
             // Own browsers and WebView2 descendants before the probe begins.
             job = CreateProbeJob();
-            var process = StartOnDesktop(executable, name, job, new[] { probe }.Concat(arguments).ToArray());
+            var launch = new[] { probe }.Concat(arguments).ToArray();
+            var debugger = Environment.GetEnvironmentVariable("SEAREADER_PROBE_PROCDUMP");
+            if (!string.IsNullOrEmpty(debugger))
+            {
+                var dumps = Path.Combine(arguments[1], "dumps");
+                Directory.CreateDirectory(dumps);
+                launch = new[] { "-accepteula", "-g", "-e", "-mm", "-x", dumps, executable }.Concat(launch).ToArray();
+                executable = debugger;
+            }
+            var process = StartOnDesktop(executable, name, job, launch);
             try
             {
                 // The combined run opens multiple windows and exercises the whole library return path.
@@ -84,6 +93,8 @@ public static class SeaReaderPackageSmoke
                 if (result != 0)
                     throw new TimeoutException($"The managed reader probe did not exit within {seconds} seconds.");
                 if (!GetExitCodeProcess(process.Handle, out var code)) throw new Win32Exception();
+                if (!string.IsNullOrEmpty(debugger))
+                    throw new InvalidOperationException("Diagnostic debugger run completed; this is not an acceptance result.");
                 return unchecked((int)code);
             }
             finally { CloseProcess(process); }
