@@ -1,6 +1,12 @@
 name: Windows R1 native reverse readback
 
 on:
+  push:
+    branches:
+      - codex/mobile-native-acceptance
+    paths:
+      - '.github/workflows/windows-native-roundtrip.yml'
+      - 'native/**'
   workflow_dispatch:
 
 permissions:

@@ -1,11 +1,6 @@
 import AppKit
 import SwiftUI
 
-// The smoke executable supplies its own entry point, so app-window commands are not linked.
-extension EnvironmentValues {
-    var openReaderLibrary: (UUID) -> Void { { _ in } }
-}
-
 private struct ReaderCheckFailed: Error {
     let name: String
 }

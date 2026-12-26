@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - codex/windows-native-ci
+      - codex/mobile-native-acceptance
       - 'codex/windows-native-preview.*'
     paths:
       - '.gitattributes'
@@ -34,7 +35,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 90
     env:
       DOTNET_VERSION: '10.0.404'
       NODE_VERSION: '26.13.1'
@@ -205,6 +206,29 @@ jobs:
             ${{ runner.temp }}/seareader-windows-multilingual.txt
             ${{ runner.temp }}/seareader-windows-epub-exchange.json
             ${{ runner.temp }}/seareader-multilingual/en.epub
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Run release candidate regression against the packaged application
+        if: github.ref_name == 'codex/mobile-native-acceptance'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
+          $evidence = Join-Path $env:RUNNER_TEMP 'windows-release-evidence'
+          $package = Join-Path $env:RUNNER_TEMP 'windows-release-package'
+          try {
+            [IO.Compression.ZipFile]::ExtractToDirectory($archive, $package)
+            $env:PATH = "$package;$env:PATH"
+            ./native/tests/Check-Windows.ps1 -PackageDirectory $package -EvidenceDirectory $evidence -Modes 'fullscreen-navigation,ocr-language,library-transfer,library-recent-focus,home-reading-goals,epub-series,library-series,reader-navigator-dock,novel-contents,search-continuation,printed-page-selection,vertical-reflow,vertical-blank-page,vertical-printed-search,vertical-search,mixed-flow,pdf-search,extra-formats,kindle-formats,print-replica,deep-txt-resume,horizontal-spread-language,display-awake,animated-turn,spread-resize,library-cloud-account,library-reading-data,multilingual-reader,windows-cloud-worker,large-txt,language-startup,vertical-language-startup,startup-spread,translation-recovery,four-platform,reader-special,installed-resume'
+          } finally {
+            if (Test-Path -LiteralPath $package) { Remove-Item -LiteralPath $package -Recurse -Force }
+          }
+      - uses: actions/upload-artifact@v6
+        if: ${{ always() && github.ref_name == 'codex/mobile-native-acceptance' }}
+        with:
+          name: Windows-release-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/windows-release-evidence
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v6
