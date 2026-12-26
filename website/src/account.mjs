@@ -9,7 +9,7 @@ const copy = {
   signedOut: ['已退出登录。', 'You are signed out.', 'ログアウトしました。'],
   sessionChanged: ['已切换到当前浏览器中的账号。', 'Switched to the account signed in on this browser.', 'このブラウザーでログイン中のアカウントに切り替えました。'],
   authTitle: ['注册或登录', 'Create an account or sign in', 'アカウントを作成・ログイン'],
-  authIntro: ['云书架目前面向已获邀请的邮箱。输入邮箱和收到的一次性验证码，首次验证后会创建账号。', 'The cloud library is open to invited email addresses. Enter your address and the one-time code we send you. Your first verification creates an account.', 'クラウド本棚は招待を受けたメールアドレスで利用できます。メールアドレスと届いたワンタイムコードを入力してください。初回の確認でアカウントが作成されます。'],
+  authIntro: ['云书架开放注册。输入邮箱和收到的一次性验证码，首次验证后会创建账号。', 'The cloud library is open for registration. Enter your address and the one-time code we send you. Your first verification creates an account.', 'クラウド本棚はどなたでも登録できます。メールアドレスと届いたワンタイムコードを入力してください。初回の確認でアカウントが作成されます。'],
   registrationClosed: ['账号注册和登录暂未开放。', 'Registration and sign-in are currently closed.', '現在、アカウントの作成とログインの受付を停止しています。'],
   workosSignIn: ['使用 WorkOS 登录', 'Sign in with WorkOS', 'WorkOS でログイン'],
   workosFailed: ['WorkOS 登录未完成，请重试。', 'WorkOS sign-in did not complete. Try again.', 'WorkOS でログインできませんでした。もう一度お試しください。'],

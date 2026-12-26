@@ -84,7 +84,7 @@ export function nativeWorkosResult(locale, outcome, status = 200) {
   } });
 }
 
-export async function redeemNativeWorkos(request, db, newDeviceSession, allowed) {
+export async function redeemNativeWorkos(request, db, newDeviceSession) {
   const body = await readJson(request, 4096);
   const { flowId, codeVerifier } = body ?? {};
   if (typeof flowId !== "string" || !flowToken.test(flowId) || typeof codeVerifier !== "string" || !flowToken.test(codeVerifier)) {
@@ -95,7 +95,7 @@ export async function redeemNativeWorkos(request, db, newDeviceSession, allowed)
   const flow = await db.prepare(`SELECT f.account_id AS accountId, f.rejected, a.email, f.device_name AS deviceName
     FROM native_workos_flows f LEFT JOIN accounts a ON a.id = f.account_id AND a.state = 'active'
     WHERE f.id = ? AND f.challenge = ? AND f.expires_at > ?`).bind(flowId, challenge, now).first();
-  if (!flow || flow.rejected || (flow.accountId && !allowed(flow.email))) throw error(410, "native_flow_expired");
+  if (!flow || flow.rejected || (flow.accountId && !flow.email)) throw error(410, "native_flow_expired");
   if (!flow.accountId) return json({ status: "pending" }, 202);
 
   const device = await newDeviceSession(now);

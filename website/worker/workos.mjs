@@ -23,7 +23,7 @@ export function workosSettings(request, env) {
     clientId: env.WORKOS_CLIENT_ID,
     apiKey: env.WORKOS_API_KEY,
     redirectUri: redirect.href,
-    localWithoutAllowlist: loopback && env.WORKOS_API_KEY.startsWith("sk_test_") && env.ALLOWED_EMAILS === undefined,
+    localDiagnostics: loopback && env.WORKOS_API_KEY.startsWith("sk_test_"),
   };
 }
 
@@ -81,7 +81,7 @@ export async function completeWorkos(request, settings) {
   // Only the loopback test preview needs diagnostics. Never print the callback,
   // exception text, headers, or response body: all can contain credentials.
   function failed(reason) {
-    if (settings.localWithoutAllowlist) console.warn(`WorkOS exchange failed: ${reason}`);
+    if (settings.localDiagnostics) console.warn(`WorkOS exchange failed: ${reason}`);
     return identity;
   }
   let phase = "network";

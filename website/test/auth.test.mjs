@@ -26,7 +26,6 @@ async function fixture(t) {
     DB,
     AUTH_SECRET: "local-auth-test-secret-for-synthetic-accounts",
     AUTH_FROM: "noreply@example.test",
-    ALLOWED_EMAILS: `${firstEmail.toUpperCase()}, ${secondEmail}`,
     EMAIL: { async send(message) { mail.push(message); } },
   };
 
@@ -59,21 +58,15 @@ function latestCode(mail) {
   return code;
 }
 
-test("registration availability describes whether a verified invitation can be configured", async (t) => {
+test("registration availability describes whether email verification is configured", async (t) => {
   const { env } = await fixture(t);
   const request = new Request(`${origin}/api/v1/auth/availability`);
   assert.deepEqual(await (await handleAuth(request, env)).json(), { registrationOpen: true });
-  assert.deepEqual(await (await handleAuth(request, { ...env, ALLOWED_EMAILS: "" })).json(), { registrationOpen: false });
   assert.deepEqual(await (await handleAuth(request, { ...env, EMAIL: undefined })).json(), { registrationOpen: false });
 });
 
-test("an invitation produces one localized email and one device under concurrent requests", async (t) => {
+test("open registration produces one localized email and one device under concurrent requests", async (t) => {
   const { DB, mail, env, call, post } = await fixture(t);
-  const response = await post("/auth/start", { email: "uninvited@example.test" });
-  assert.equal(response.status, 202);
-  assert.deepEqual(await response.json(), { ok: true });
-  assert.equal(mail.length, 0);
-
   const body = { email: ` ${firstEmail.toUpperCase()} `, locale: "ja" };
   const starts = await Promise.all([post("/auth/start", body), post("/auth/start", body)]);
   for (const start of starts) {

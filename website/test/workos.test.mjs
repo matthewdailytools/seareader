@@ -31,7 +31,6 @@ async function fixture(t, siteOrigin = origin) {
     modules: ["index.mjs", ...modules].map((file) => ({ type: "ESModule", path: join(source, file) })),
     compatibilityDate: config.compatibility_date,
     compatibilityFlags: config.compatibility_flags,
-    bindings: { ALLOWED_EMAILS: email },
     r2Buckets: { ORIGINALS: "seareader-workos-originals" },
     d1Databases: { DB: "seareader-workos-test" },
   }));
@@ -44,7 +43,6 @@ async function fixture(t, siteOrigin = origin) {
 
   const env = {
     DB,
-    ALLOWED_EMAILS: email,
     AUTH_SECRET: "synthetic-test-auth-signing-secret-for-seareader",
     WORKOS_API_KEY: "sk_test_syntheticSeaReaderWorkOSKey",
     WORKOS_CLIENT_ID: "client_01SeaReader",
@@ -178,7 +176,6 @@ async function fixture(t, siteOrigin = origin) {
 
 test("local exchange diagnostics stay anonymous and keep the pending device recoverable", async (t) => {
   const { native, env } = await fixture(t, "https://localhost:8787");
-  delete env.ALLOWED_EMAILS;
   const warnings = [];
   t.mock.method(console, "warn", (...args) => warnings.push(args));
   const app = await native();
@@ -206,7 +203,6 @@ test("local exchange diagnostics stay anonymous and keep the pending device reco
 
 test("reopening native sign-in restores a damaged device label without duplicate devices", async (t) => {
   const { native, env, DB } = await fixture(t, "https://localhost:8787");
-  delete env.ALLOWED_EMAILS;
   const warnings = [];
   t.mock.method(console, "warn", (...args) => warnings.push(args));
   const app = await native({ deviceName: "Hi 世界" });
@@ -229,22 +225,18 @@ test("reopening native sign-in restores a damaged device label without duplicate
   assert.deepEqual(warnings, []);
 });
 
-for (const [label, site, allowlist, testKey] of [
-  ["remote origin", origin, false, true],
-  ["configured allowlist", "https://localhost:8787", true, true],
-  ["non-test key", "https://localhost:8787", false, false],
+for (const [label, site, testKey] of [
+  ["remote origin", origin, true],
+  ["non-test key", "https://localhost:8787", false],
 ]) {
   test(`exchange diagnostics stay silent with a ${label}`, async (t) => {
-    // Exercise the exchange directly. Without an allowlist, the outer router
-    // would stop remote and non-test configurations before any provider call.
     const callback = new URL("/auth/callback", site);
     const settings = workosSettings(new Request(callback), {
       WORKOS_REDIRECT_URI: callback.href,
       WORKOS_CLIENT_ID: "client_synthetic",
       WORKOS_API_KEY: testKey ? "sk_test_synthetic" : "sk_synthetic",
-      ALLOWED_EMAILS: allowlist ? email : undefined,
     });
-    assert.equal(settings.localWithoutAllowlist, false);
+    assert.equal(settings.localDiagnostics, false);
     const flow = await workosAuthorization(settings, { locale: "en", deviceName: "QA" });
     callback.search = new URLSearchParams({ state: flow.state, code: "test-code" });
     const warnings = [];
@@ -622,7 +614,7 @@ test("WorkOS availability respects the configured origin and preserves the email
   const mismatch = { ...emailConfig, WORKOS_REDIRECT_URI: "https://another.test/auth/callback" };
   assert.deepEqual(await (await call(availability, { config: mismatch })).json(), { registrationOpen: true });
   assert.deepEqual(await (await call(availability, { config: { ...env, ALLOWED_EMAILS: undefined } })).json(),
-    { registrationOpen: false });
+    { registrationOpen: true, workosAvailable: true, emailCodeAvailable: false });
   const body = { locale: "en", deviceName: "Browser" };
   assert.equal((await call(start, { body, requestOrigin: "https://another.test" })).status, 403);
 });
@@ -700,7 +692,7 @@ test("the Workers runtime exchanges WorkOS codes without forwarding a provider r
   assert.equal(providerCalls, 2);
 });
 
-test("WorkOS allows verified invitees to keep their SeaReader account and rejects identity conflicts", async (t) => {
+test("WorkOS allows verified users to keep their SeaReader account and rejects identity conflicts", async (t) => {
   const { DB, authorize, identity } = await fixture(t);
   const existingAccount = "existing-seareader-account";
   await DB.prepare("INSERT INTO accounts (id, email, created_at) VALUES (?, ?, ?)")
@@ -708,7 +700,6 @@ test("WorkOS allows verified invitees to keep their SeaReader account and reject
 
   for (const user of [
     { ...oauthUser, email_verified: false },
-    { ...oauthUser, email: "uninvited@example.test" },
   ]) {
     const { callback } = await authorize({ user });
     const failure = await callback();
@@ -725,19 +716,22 @@ test("WorkOS allows verified invitees to keep their SeaReader account and reject
   assert.equal(secondIdentity.accountId, existingAccount);
   assert.notEqual(firstIdentity.deviceId, secondIdentity.deviceId);
 
+  const newcomer = await authorize({ user: { ...oauthUser, id: "user_NewReader", email: "new@example.test" } });
+  const newcomerIdentity = await identity(await newcomer.callback());
+  assert.notEqual(newcomerIdentity.accountId, existingAccount);
+  assert.equal(newcomerIdentity.email, "new@example.test");
   const conflict = await authorize({ user: { ...oauthUser, id: "user_02SeaReader" } });
   const failure = await conflict.callback();
   assert.equal(failure.headers.get("Location"), "/en/account/?workos=failed");
   assert.equal(cookie(failure, sessionCookieName), undefined);
-  assert.equal(await DB.prepare("SELECT COUNT(*) AS count FROM devices").first("count"), 2);
+  assert.equal(await DB.prepare("SELECT COUNT(*) AS count FROM devices").first("count"), 3);
 });
 
-test("loopback preview can use a WorkOS test key without an invitation list", async (t) => {
+test("loopback preview can use a WorkOS test key", async (t) => {
   const { env, authorize, call, identity } = await fixture(t, "https://localhost:8787");
-  delete env.ALLOWED_EMAILS;
   const availability = "/api/v1/auth/availability";
   assert.deepEqual(await (await call(availability, { config: { ...env, WORKOS_API_KEY: "sk_live_syntheticKey" } })).json(),
-    { registrationOpen: false });
+    { registrationOpen: true, workosAvailable: true, emailCodeAvailable: false });
   const { callback } = await authorize({ locale: "zh-Hans" });
   const success = await callback();
   assert.equal(success.headers.get("Location"), "/account/?workos=success");

@@ -69,16 +69,16 @@ test('explains the current JSON exchange and the need for the original book', ()
   assert.match(html, /原书|原文件|original book/i);
 });
 
-test('shows invited native sync and the localized account link in every language', () => {
+test('shows open native sync and the localized account link in every language', () => {
   const languages = [
-    ['zh-Hans', /受邀用户/, '/account/'],
-    ['en', /Invited testers/, '/en/account/'],
-    ['ja', /招待を受けた方/, '/ja/account/'],
+    ['zh-Hans', /所有用户/, '/account/'],
+    ['en', /All users/, '/en/account/'],
+    ['ja', /すべてのユーザー/, '/ja/account/'],
   ];
-  for (const [locale, invitation, accountPath] of languages) {
+  for (const [locale, registration, accountPath] of languages) {
     const sync = renderSync(locale);
     for (const html of [renderHome(locale), sync]) {
-      assert.match(html, invitation);
+      assert.match(html, registration);
       assert.match(html, /Windows.*macOS.*iOS.*iPadOS.*Android/);
     }
     assert.match(sync, /WorkOS/);

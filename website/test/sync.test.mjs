@@ -66,7 +66,6 @@ async function fixture(t) {
     compatibilityDate: "2026-12-10",
     d1Databases: { DB: "seareader-sync-test" },
     r2Buckets: { ORIGINALS: "seareader-originals-test" },
-    bindings: { ALLOWED_EMAILS: "reader@example.test,other@example.test" },
   }));
   t.after(() => worker.dispose());
   const DB = await worker.getD1Database("DB");

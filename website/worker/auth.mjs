@@ -92,15 +92,6 @@ function normalizeEmail(input) {
   return email.length <= 254 && /^[^\s@<>\x00-\x1f\x7f]+@[^\s@<>\x00-\x1f\x7f]+\.[^\s@<>\x00-\x1f\x7f]+$/.test(email) ? email : null;
 }
 
-function isAllowed(email, env) {
-  return typeof env.ALLOWED_EMAILS === "string" &&
-    env.ALLOWED_EMAILS.split(",").some((address) => normalizeEmail(address) === email);
-}
-
-function hasAllowlist(env) {
-  return typeof env.ALLOWED_EMAILS === "string" && env.ALLOWED_EMAILS.split(",").some(normalizeEmail);
-}
-
 function normalizeDeviceName(input) {
   const name = typeof input === "string" ? input.trim() : "";
   return name && name.length <= 100 && !/[\x00-\x1f\x7f]/.test(name) ? name : null;
@@ -153,7 +144,7 @@ export async function authenticate(request, env) {
     FROM devices d JOIN accounts a ON a.id = d.account_id
     WHERE d.session_hash = ? AND d.revoked_at IS NULL AND d.expires_at > ? AND a.state = 'active'
   `).bind(await sessionHash(token), now).first();
-  if (!device || (!isAllowed(device.email, env) && !workosSettings(request, env)?.localWithoutAllowlist)) return null;
+  if (!device) return null;
 
   const { accountId, deviceId, email, reauthAt, lastSeenAt } = device;
   const expectedDevice = request.headers.get("X-SeaReader-Device");
@@ -170,7 +161,6 @@ export async function authenticate(request, env) {
 async function startCode(env, email, scope, locale) {
   const from = normalizeEmail(env.AUTH_FROM);
   if (!hasSecret(env) || !from || typeof env.EMAIL?.send !== "function") return error("service_unavailable", 503);
-  if (!isAllowed(email, env)) return json({ ok: true }, 202);
 
   const now = Date.now();
   const code = generateCode();
@@ -218,7 +208,6 @@ async function signIn(env, body) {
     return error("invalid_request", 400);
   }
   if (!hasSecret(env)) return error("service_unavailable", 503);
-  if (!isAllowed(email, env)) return error("invalid_code", 401);
 
   const now = Date.now();
   const attemptId = crypto.randomUUID();
@@ -251,7 +240,7 @@ async function signInWithWorkos(request, env, settings) {
   const userId = user?.id;
   const name = normalizeDeviceName(deviceName);
   const verified = settings && email && name && user?.email_verified === true && typeof userId === "string" &&
-    /^user_[A-Za-z0-9]{1,123}$/.test(userId) && (isAllowed(email, env) || settings.localWithoutAllowlist);
+    /^user_[A-Za-z0-9]{1,123}$/.test(userId);
   const now = Date.now();
   const pendingFlow = "id = ? AND browser_state = ? AND expires_at > ? AND account_id IS NULL AND rejected = 0";
   if (!verified) {
@@ -345,8 +334,7 @@ export async function handleAuth(request, env) {
   if (request.method !== method) return error("method_not_allowed", 405, { Allow: method });
   if (!checkOrigin(request)) return error("forbidden_origin", 403);
   const workos = workosSettings(request, env);
-  const allowlist = hasAllowlist(env);
-  const workosAvailable = Boolean(env.DB && workos && (allowlist || workos.localWithoutAllowlist));
+  const workosAvailable = Boolean(env.DB && workos);
   if (path === "/auth/native/result") {
     return nativeWorkosResult(url.searchParams.get("locale"), url.searchParams.get("status"));
   }
@@ -355,7 +343,7 @@ export async function handleAuth(request, env) {
     if (path === "/api/v1/auth/availability") {
       if (workosAvailable) return json({ registrationOpen: true, workosAvailable: true, emailCodeAvailable: false });
       const emailCodeAvailable = Boolean(env.DB && hasSecret(env) && normalizeEmail(env.AUTH_FROM) &&
-        typeof env.EMAIL?.send === "function" && allowlist);
+        typeof env.EMAIL?.send === "function");
       return json({ registrationOpen: emailCodeAvailable });
     }
     if (path === "/auth/callback") return signInWithWorkos(request, env, workosAvailable ? workos : null);
@@ -363,8 +351,7 @@ export async function handleAuth(request, env) {
     if (path === "/auth/native") return openNativeWorkos(request, env.DB, workos);
     if (path === "/api/v1/auth/native/start") return startNativeWorkos(request, env.DB, normalizeDeviceName);
     if (path === "/api/v1/auth/native/redeem") {
-      return redeemNativeWorkos(request, env.DB, newDeviceSession,
-        (email) => Boolean(email) && (isAllowed(email, env) || workos.localWithoutAllowlist));
+      return redeemNativeWorkos(request, env.DB, newDeviceSession);
     }
     const body = await readJson(request);
     const deviceName = normalizeDeviceName(body?.deviceName);

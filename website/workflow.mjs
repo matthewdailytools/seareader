@@ -114,7 +114,7 @@ try {
   if (mode === "deploy-staging") {
     const {
       CLOUDFLARE_ACCOUNT_ID: accountId, SEAREADER_STAGING_DB_ID: databaseId,
-      SEAREADER_STAGING_AUTH_SECRET: secret, SEAREADER_STAGING_EMAILS: emails,
+      SEAREADER_STAGING_AUTH_SECRET: secret,
       SEAREADER_STAGING_WORKOS_API_KEY: workosKey, SEAREADER_STAGING_WORKOS_CLIENT_ID: workosClientId,
     } = process.env;
     if (!/^[a-f0-9]{32}$/i.test(accountId ?? "") || !/^[a-f0-9-]{36}$/i.test(databaseId ?? "")) {
@@ -140,19 +140,17 @@ try {
       const { stdout } = await promisify(execFile)(process.execPath,
         [wrangler, "secret", "list", "--env", "staging", "--format", "json"], { cwd: work, env });
       const present = new Set(JSON.parse(stdout).map((binding) => binding.name));
-      if (!present.has("AUTH_SECRET") || !present.has("ALLOWED_EMAILS")) {
-        throw new Error("Existing staging authentication bindings are missing. Configure the secret and allowlist for the first deployment.");
+      if (!present.has("AUTH_SECRET")) {
+        throw new Error("Existing staging authentication bindings are missing. Configure the secret for the first deployment.");
       }
       if (!suppliesWorkos && present.has("WORKOS_API_KEY") !== present.has("WORKOS_CLIENT_ID")) {
         throw new Error("Existing staging WorkOS bindings are incomplete. Configure both credentials together.");
       }
     } else {
-      if (!secret || secret.length < 32 || typeof emails !== "string" ||
-          (emails.trim() && !emails.split(",").every((email) => /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(email.trim())))) {
-        throw new Error("Configure the staging authentication secret and email allowlist.");
+      if (!secret || secret.length < 32) {
+        throw new Error("Configure the staging authentication secret.");
       }
       secrets.AUTH_SECRET = secret;
-      secrets.ALLOWED_EMAILS = emails.trim() || " ";
     }
     if (Object.keys(secrets).length) {
       const secretsFile = join(scratch, "staging-secrets.json");

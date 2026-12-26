@@ -13,7 +13,7 @@ const copy = {
     platforms: "选择你的设备",
     transfer: "换设备，带上阅读记录",
     transferDescription: "用阅读数据交换，把可恢复的进度与书签迁移到已导入同一原书的新设备。",
-    status: "受邀用户可用支持云同步的内测版，在 Windows、macOS、iOS／iPadOS 和 Android 上同步书架与阅读记录。",
+    status: "所有用户可用支持云同步的内测版，在 Windows、macOS、iOS／iPadOS 和 Android 上同步书架与阅读记录。",
     guide: "查看同步与迁移指南",
   },
   en: {
@@ -27,7 +27,7 @@ const copy = {
     platforms: "Choose your device",
     transfer: "Take your reading data to a new device",
     transferDescription: "Transfer supported reading positions and bookmarks to a device with the same book files.",
-    status: "Invited testers can sync their library and reading data on Windows, macOS, iOS, iPadOS, and Android with a beta build that supports cloud sync.",
+    status: "All users can sync their library and reading data on Windows, macOS, iOS, iPadOS, and Android with a beta build that supports cloud sync.",
     guide: "Read the sync and transfer guide",
   },
   ja: {
@@ -41,7 +41,7 @@ const copy = {
     platforms: "お使いの端末を選ぶ",
     transfer: "新しい端末に読書データを移す",
     transferDescription: "同じ電子書籍を取り込んだ端末に、対応する読書位置としおりを移せます。",
-    status: "招待を受けた方は、クラウド同期対応のベータ版で、Windows、macOS、iOS、iPadOS、Android 間の本棚と読書データを同期できます。",
+    status: "すべてのユーザーは、クラウド同期対応のベータ版で、Windows、macOS、iOS、iPadOS、Android 間の本棚と読書データを同期できます。",
     guide: "同期と移行のガイドを見る",
   },
 };

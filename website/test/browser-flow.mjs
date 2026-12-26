@@ -71,7 +71,7 @@ const worker = new Miniflare(convertV4MiniflareOptions({
   https: true,
   d1Databases: { DB: 'seareader-browser-test' },
   r2Buckets: { ORIGINALS: 'seareader-browser-originals-test' },
-  bindings: { ALLOWED_EMAILS: `${email},${otherEmail}`, AUTH_FROM: 'test@example.test', AUTH_SECRET: 'local-browser-check-auth-secret-not-for-production' },
+  bindings: { AUTH_FROM: 'test@example.test', AUTH_SECRET: 'local-browser-check-auth-secret-not-for-production' },
   serviceBindings: {
     async CAPTURE_MAIL() {
       emailRequests++

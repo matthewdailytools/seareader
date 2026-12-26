@@ -57,7 +57,7 @@ https://seareader-staging.onlinefreetools.org/auth/callback
 - 自助注册和候补名单符合当前内测策略；
 - Worker 使用的 Client ID 与 WorkOS 应用一致；
 - WorkOS API Key 与 Client ID 成对注入；
-- 内测邮箱已经验证，并加入 Worker 白名单。
+- WorkOS 登录邮箱必须完成验证，注册向所有用户开放。
 
 ## 4. 部署所需环境变量
 
@@ -67,12 +67,11 @@ https://seareader-staging.onlinefreetools.org/auth/callback
 $env:CLOUDFLARE_ACCOUNT_ID = "<cloudflare-account-id>"
 $env:SEAREADER_STAGING_DB_ID = "<d1-database-id>"
 $env:SEAREADER_STAGING_AUTH_SECRET = "<random-secret-at-least-32-characters>"
-$env:SEAREADER_STAGING_EMAILS = "reader1@example.com,reader2@example.com"
 $env:SEAREADER_STAGING_WORKOS_CLIENT_ID = "<workos-client-id>"
 $env:SEAREADER_STAGING_WORKOS_API_KEY = "<workos-api-key>"
 ```
 
-如果暂不开放邮箱账号登录，可将白名单设为空字符串；WorkOS 登录仍应只允许明确授权的内测账号。
+已配置 WorkOS 时，新用户通过邮箱验证后即可注册。
 
 ## 5. 运行部署前检查
 
@@ -196,7 +195,7 @@ python -B scripts/with-scratch.py node website/workflow.mjs check
 - 检查 WorkOS 项目是否为 SeaReader/Staging；
 - 检查回调 URL 是否完全匹配；
 - 检查 Client ID 和 API Key 是否成对；
-- 检查邮箱是否已验证并在白名单中；
+- 检查邮箱是否已验证；
 - 原生端区分回调 `303` 与设备兑换 `200`，仅回调成功不代表登录完成。
 
 ### 同步失败

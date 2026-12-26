@@ -33,7 +33,6 @@ const runtime = new Miniflare(convertV4MiniflareOptions({
   d1Databases: { DB: "windows-cloud-test" },
   r2Buckets: { ORIGINALS: "windows-cloud-test" },
   bindings: {
-    ALLOWED_EMAILS: user.email,
     AUTH_SECRET: randomBytes(32).toString("hex"),
     WORKOS_API_KEY: apiKey,
     WORKOS_CLIENT_ID: clientId,
