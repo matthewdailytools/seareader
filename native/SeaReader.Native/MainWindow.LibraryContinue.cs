@@ -211,7 +211,7 @@ public partial class MainWindow
 
     private Button? FindContinueCardButton(LibraryResumeCard card, string name = "ContinueBookOpenButton") =>
         LibraryContinueList.ItemContainerGenerator.ContainerFromItem(card) is ContentPresenter container
-            ? container.ContentTemplate?.FindName(name, container) as Button : null;
+            ? Descendant<Button>(container, button => button.Name == name && ReferenceEquals(button.DataContext, card)) : null;
 
     private async Task LoadLibraryResumeCardsAsync(LibraryResumeCard[] cards, IReadOnlyList<BookEntry> snapshot)
     {

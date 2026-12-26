@@ -708,13 +708,13 @@ public partial class MainWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private static T? Descendant<T>(DependencyObject root) where T : class
+    private static T? Descendant<T>(DependencyObject root, Predicate<T>? matches = null) where T : class
     {
         for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
         {
             var child = VisualTreeHelper.GetChild(root, index);
-            if (child is T match) return match;
-            var nested = Descendant<T>(child);
+            if (child is T match && (matches == null || matches(match))) return match;
+            var nested = Descendant<T>(child, matches);
             if (nested != null) return nested;
         }
         return null;

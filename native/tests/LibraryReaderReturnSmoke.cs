@@ -1057,7 +1057,9 @@ internal static partial class ReaderStartupSpreadSmoke
         Call(manager, "NotifyReaderPositionSaved");
         await Wait(() => list.Items.Cast<object>().Select(card => Read<BookEntry>(card, "Book").Id)
                 .SequenceEqual(featured.Reverse().Select(book => book.Id)) && compactGoal.IsVisible &&
-                Descendants(list).OfType<UniformGrid>().Any(panel => panel.Columns == 1),
+                Descendants(list).OfType<UniformGrid>().Any(panel => panel.Columns == 1) &&
+                ContinueProgress(library, featured[^1].Id) is { } firstCard && firstCard.Open.IsVisible &&
+                ContinueProgress(library, featured[^2].Id) is { } secondCard && secondCard.Open.IsVisible,
             "Narrow Home stacks the three most recent books and shows the compact goal", 6);
 
         var first = ContinueProgress(library, featured[^1].Id)!.Value.Open;
@@ -1070,8 +1072,12 @@ internal static partial class ReaderStartupSpreadSmoke
         await Wait(() => second.IsKeyboardFocused, "Down focuses the second stacked card", 4);
 
         await ArrangeWideHome(library, list, () => wideGoal.IsVisible && !compactGoal.IsVisible &&
-                Descendants(list).OfType<UniformGrid>().Any(panel => panel.Columns == 3),
+                Descendants(list).OfType<UniformGrid>().Any(panel => panel.Columns == 3) &&
+                ContinueProgress(library, featured[^1].Id) is { } firstCard && firstCard.Open.IsVisible &&
+                ContinueProgress(library, featured[^2].Id) is { } secondCard && secondCard.Open.IsVisible,
             "Wide Home lays out all three books alongside the annual goal");
+        first = ContinueProgress(library, featured[^1].Id)!.Value.Open;
+        second = ContinueProgress(library, featured[^2].Id)!.Value.Open;
         Require(Math.Abs(second.TranslatePoint(default, list).Y - first.TranslatePoint(default, list).Y) < 1 &&
             second.TranslatePoint(default, list).X >= first.TranslatePoint(default, list).X + first.ActualWidth,
             "The first and second cards occupy the same row without overlap.");
@@ -1182,9 +1188,9 @@ internal static partial class ReaderStartupSpreadSmoke
     {
         var list = Named<ItemsControl>(library, "LibraryContinueList");
         var card = list.Items.Cast<object>().FirstOrDefault(item => Read<BookEntry>(item, "Book").Id == id);
-        if (card == null || list.ItemContainerGenerator.ContainerFromItem(card) is not ContentPresenter { ContentTemplate: { } template } presenter ||
-            template.FindName("ContinueBookOpenButton", presenter) is not Button open ||
-            template.FindName("ContinueBookProgress", presenter) is not ProgressBar meter) return null;
+        if (card == null || list.ItemContainerGenerator.ContainerFromItem(card) is not ContentPresenter presenter ||
+            Descendants(presenter).OfType<Button>().FirstOrDefault(button => button.Name == "ContinueBookOpenButton" && ReferenceEquals(button.DataContext, card)) is not { } open ||
+            Descendants(presenter).OfType<ProgressBar>().FirstOrDefault(progress => progress.Name == "ContinueBookProgress" && ReferenceEquals(progress.DataContext, card)) is not { } meter) return null;
         return (open, meter);
     }
 
