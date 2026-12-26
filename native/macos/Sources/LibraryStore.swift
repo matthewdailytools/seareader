@@ -21,6 +21,7 @@ struct LibraryBook: Identifiable, Codable, Hashable {
     var hiddenFromContinue = false
     var epubSeries: EPUBSeriesMetadata?
     var cloudOriginalAccount: String?
+    var cloudEvictedAccount: String?
 
     var newImportExpiration: Date { imported.addingTimeInterval(24 * 60 * 60) }
 
@@ -293,6 +294,7 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var readingTargets: [String: Int] = [:]
     @Published private(set) var rereadResetTokens: [UUID: UUID] = [:]
     @Published private(set) var readingRevision = 0
+    @Published private(set) var cloudLocalRevision = 0
     @Published var errorMessage: String?
 
     private var database: SQLiteLibrary?
@@ -397,8 +399,32 @@ final class LibraryStore: ObservableObject {
                 throw error
             }
         }.value
-        if let existing = books.first(where: { $0.digest == digest }) {
-            try? FileManager.default.removeItem(at: copy)
+        if let index = books.firstIndex(where: { $0.digest == digest }) {
+            var existing = books[index]
+            if let cloudAccount, !existing.visibleToCloudAccount(cloudAccount) ||
+                (existing.cloudEvictedAccount != nil && existing.cloudEvictedAccount != cloudAccount) {
+                try? FileManager.default.removeItem(at: copy)
+                return existing
+            }
+            let existingURL = self.url(for: existing)
+            if existing.cloudEvictedAccount != nil || !FileManager.default.fileExists(atPath: existingURL.path) {
+                do {
+                    if FileManager.default.fileExists(atPath: existingURL.path) {
+                        _ = try FileManager.default.replaceItemAt(existingURL, withItemAt: copy)
+                    } else {
+                        try FileManager.default.moveItem(at: copy, to: existingURL)
+                    }
+                    existing.cloudEvictedAccount = nil
+                    try database.write(existing, namespace: "books", key: existing.id.uuidString)
+                    books[index] = existing
+                    if cloudAccount == nil { cloudLocalRevision += 1 }
+                } catch {
+                    try? FileManager.default.removeItem(at: copy)
+                    throw error
+                }
+            } else {
+                try? FileManager.default.removeItem(at: copy)
+            }
             if existing.epubSeries == nil, let metadata = document.epubSeries {
                 cacheSeriesMetadata([(existing.id, metadata)])
             }
@@ -420,6 +446,7 @@ final class LibraryStore: ObservableObject {
             try? image.write(to: coverDirectory.appendingPathComponent(id.uuidString), options: .atomic)
         }
         books.append(book)
+        if cloudAccount == nil { cloudLocalRevision += 1 }
         if document.epubSeries?.memberships.isEmpty == false { rebuildSeriesGroups() }
         return book
     }
@@ -532,6 +559,33 @@ final class LibraryStore: ObservableObject {
         }
     }
 
+    func hasLocalOriginal(_ book: LibraryBook) -> Bool {
+        book.cloudEvictedAccount == nil &&
+            (try? url(for: book).resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+    }
+
+    func evictCloudOriginal(_ id: UUID, account: String) throws {
+        guard let index = books.firstIndex(where: { $0.id == id }),
+              !hasOpenCloudReader(for: id), books[index].visibleToCloudAccount(account),
+              hasLocalOriginal(books[index]) else { throw LibraryError.missingBook }
+        let previous = books[index]
+        var evicted = previous
+        evicted.cloudEvictedAccount = account
+        let database = try connection()
+        try database.write(evicted, namespace: "books", key: id.uuidString)
+        do {
+            // A confirmed cloud eviction is reversible by downloading the verified
+            // original. Retain the full local reading record and book identity.
+            try FileManager.default.removeItem(at: url(for: previous))
+        } catch {
+            try database.write(previous, namespace: "books", key: id.uuidString)
+            throw error
+        }
+        cachedDocuments.removeValue(forKey: id)
+        positionMetrics.removeValue(forKey: id)
+        books[index] = evicted
+    }
+
     func url(for book: LibraryBook) -> URL { bookDirectory.appendingPathComponent(book.filename) }
 
     func cover(for book: LibraryBook) async -> NSImage? {
@@ -548,6 +602,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func document(for book: LibraryBook, textEncoding: ReaderTextEncoding = .automatic) async throws -> ReaderDocument {
+        guard books.first(where: { $0.id == book.id })?.cloudEvictedAccount == nil else { throw LibraryError.missingBook }
         if textEncoding == .automatic, let document = cachedDocuments[book.id] {
             positionMetrics[book.id] = PositionMetrics(document: document)
             promoteFixedEPUBAnnotations(for: book, document: document)
@@ -558,6 +613,7 @@ final class LibraryStore: ObservableObject {
         let document = try await Task.detached(priority: .userInitiated) {
             try DocumentLoader.load(url: url, textEncoding: textEncoding)
         }.value
+        guard books.first(where: { $0.id == book.id })?.cloudEvictedAccount == nil else { throw LibraryError.missingBook }
         if textEncoding == .automatic {
             if cachedDocuments.count >= 3, let old = cachedDocuments.keys.first {
                 cachedDocuments.removeValue(forKey: old)
@@ -703,10 +759,14 @@ final class LibraryStore: ObservableObject {
     func updateBook(_ id: UUID, _ change: (inout LibraryBook) -> Void) {
         guard let index = books.firstIndex(where: { $0.id == id }) else { return }
         var book = books[index]
+        let previous = book
         change(&book)
         do {
             try connection().write(book, namespace: "books", key: id.uuidString)
             books[index] = book
+            if previous.title != book.title || previous.author != book.author {
+                cloudLocalRevision += 1
+            }
         } catch { errorMessage = error.localizedDescription }
     }
 
@@ -726,17 +786,24 @@ final class LibraryStore: ObservableObject {
     func updateReading(_ id: UUID, _ change: (inout BookReadingData) -> Void) {
         guard books.contains(where: { $0.id == id }) else { return }
         var data = readingData(id)
+        let previous = data
         change(&data)
         do {
             try connection().write(data, namespace: "reading", key: id.uuidString)
             records[id] = data
             readingRevision += 1
+            if previous.position != data.position ||
+                previous.marks.filter({ $0.kind == .bookmark }) != data.marks.filter({ $0.kind == .bookmark }) {
+                cloudLocalRevision += 1
+            }
         } catch { errorMessage = error.localizedDescription }
     }
 
     func setCloudReaderOpen(_ open: Bool, for id: UUID) {
-        let count = max(0, (openReaderCounts[id] ?? 0) + (open ? 1 : -1))
+        let previous = openReaderCounts[id] ?? 0
+        let count = max(0, previous + (open ? 1 : -1))
         openReaderCounts[id] = count == 0 ? nil : count
+        if previous > 0 && count == 0 { cloudLocalRevision += 1 }
     }
 
     func hasOpenCloudReader(for id: UUID) -> Bool { openReaderCounts[id] != nil }
@@ -1337,6 +1404,7 @@ extension LibraryStore {
         readingTargets = targetsByDay
         rebuildSeriesGroups()
         readingRevision += 1
+        cloudLocalRevision += 1
         replayWindowsDefaults()
         return WindowsReadingImportReport(matched: matched.count, missing: data.books.count - matched.count,
                                           unmappedLocations: unmapped, unsupportedPreferences: unsupported)

@@ -477,3 +477,87 @@
 "已取消原书下载。" = "Original download cancelled.";
 
 "原书下载失败，请重试。" = "Original download failed. Please try again.";
+
+"正在登录" = "Signing in";
+
+"离线 · 待同步" = "Offline · Pending";
+
+"原书传输中" = "Transferring original";
+
+"正在同步" = "Syncing";
+
+"同步需要重试" = "Sync needs retry";
+
+"待处理" = "Needs attention";
+
+"已同步" = "Synced";
+
+"本机可读" = "Available on this Mac";
+
+"仅云端" = "Cloud only";
+
+"传输中" = "Transferring";
+
+"云同步筛选" = "Cloud sync filter";
+
+"登录后可同步书架和阅读记录" = "Sign in to sync your library and reading data";
+
+"%lld 项待处理" = "%lld need attention";
+
+"仅本机 · 暂不支持同步" = "On this Mac · Sync unsupported";
+
+"仅本机" = "On this Mac only";
+
+"待处理同步冲突" = "Sync conflict needs attention";
+
+"阅读记录需要处理" = "Reading data needs attention";
+
+"阅读记录待同步" = "Reading data pending";
+
+"阅读记录待核对" = "Reading data needs verification";
+
+"阅读记录已同步" = "Reading data synced";
+
+"仅本机原书" = "Original on this Mac only";
+
+"云端原书" = "Cloud original";
+
+"仅云端记录" = "Cloud record only";
+
+"云端阅读记录" = "Cloud reading data";
+
+"%lld 个书签" = "%lld bookmarks";
+
+"处理同步冲突" = "Resolve sync conflict";
+
+"下载并继续阅读" = "Download and Continue Reading";
+
+"重试下载" = "Retry Download";
+
+"重试上传" = "Retry Upload";
+
+"本机已有其他账号的原书。" = "An original from another account is already on this Mac.";
+
+"请在拥有原书的设备上上传文件。" = "Upload the original on the device that has it.";
+
+"移除本机下载" = "Remove Download";
+
+"移除本机下载？" = "Remove Download?";
+
+"将移除《%@》的本机文件。云端原书及阅读记录会保留，可再次下载。" = "Remove the local file for “%@”. The cloud original and reading data remain available for another download.";
+
+"本机下载已移除，云端原书和阅读记录已保留。" = "Download removed. Cloud original and reading data retained.";
+
+"正在上传原书" = "Uploading original";
+
+"正在保存原书" = "Saving original";
+
+"云端阅读进度" = "Cloud Reading Position";
+
+"暂无书签" = "No bookmarks";
+
+"自动同步阅读数据" = "Automatically sync reading data";
+
+"书目、进度和书签可自动同步，原书由你单独上传。" = "Book entries, reading progress, and bookmarks can sync automatically. Upload originals individually.";
+
+"原书" = "Original";

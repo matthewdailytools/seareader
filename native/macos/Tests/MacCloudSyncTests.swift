@@ -7,6 +7,9 @@ enum MacCloudSyncTests {
     static func run(in directory: URL, server: URL) async throws {
         try await verifyOriginalDownloadStream(in: directory, server: server)
         try await verifyOriginalDownloadCancellation(in: directory.appendingPathComponent("original-cancel"))
+        try await verifyMergedCloudShelf(in: directory.appendingPathComponent("merged-cloud-shelf"))
+        try await verifyAutomaticLibrarySync(in: directory.appendingPathComponent("automatic-cloud"))
+        try await verifyUploadEvictAndRestore(in: directory.appendingPathComponent("cloud-eviction"))
         try verifyCloudExcerptIdentity()
         try await verifyDeviceManagement(in: directory.appendingPathComponent("devices"))
         try await preserveFixedEPUBReading(in: directory.appendingPathComponent("fixed-epub-cloud"))
@@ -70,6 +73,7 @@ enum MacCloudSyncTests {
         }
         let model = MacCloudSync(store: store, client: client)
         await model.prepare()
+        await model.refreshShelf()
         model.startOriginalDownload(book)
         try await waitForSignOutTest { await probe.count == 1 && model.downloadingOriginal }
         model.cancelOriginalDownload()
@@ -82,6 +86,153 @@ enum MacCloudSyncTests {
         try check("cancelled original can be retried and imported with the expected digest",
                   model.message == .originalDownloaded && imported?.digest == digest &&
                   imported?.cloudOriginalAccount == identity.accountId)
+    }
+
+    private static func verifyMergedCloudShelf(in directory: URL) async throws {
+        let fixture = try await MacBookmarkFixture(directory: directory)
+        let model = fixture.model()
+        await model.prepare()
+        await model.synchronize()
+        let original = try await fixture.server.currentBook()
+        try check("matching format and digest merges local and cloud book", model.localBook(for: original)?.id == fixture.book.id &&
+                  model.remoteOnlyBooks.isEmpty && model.cloudReadingLabel(for: fixture.book) == "阅读记录已同步")
+        let otherBytes = Data("Harbor, a distinct edition.\nSecond paragraph.".utf8)
+        let other = await fixture.server.addRemoteOnly(title: fixture.book.title, bytes: otherBytes, hasOriginal: true)
+        let metadata = await fixture.server.addRemoteOnly(title: "Metadata only", bytes: Data("metadata".utf8), hasOriginal: false)
+        await model.refreshShelf()
+        try check("same-title different file and metadata-only remain distinct cloud shelf entries",
+                  Set(model.remoteOnlyBooks.map(\.id)) == Set([other.id, metadata.id]) &&
+                  model.matches(.remote(other), filter: .cloud) && !model.matches(.remote(other), filter: .local) &&
+                  model.matches(.local(fixture.book), filter: .local))
+        let foreign = directory.appendingPathComponent("foreign.txt")
+        let foreignBytes = Data("A private foreign-account original.".utf8)
+        try foreignBytes.write(to: foreign)
+        _ = try await fixture.store.importBook(foreign, cloudAccount: UUID().uuidString)
+        let blocked = await fixture.server.addRemoteOnly(title: "Foreign", bytes: foreignBytes, hasOriginal: true)
+        await model.refreshShelf()
+        try check("another account's existing original cannot be reused by cloud download",
+                  model.downloadBlocked(blocked) && model.localBook(for: blocked) == nil)
+        let bookmark = fixture.mark(3, "Local pending")
+        fixture.store.saveMark(bookmark, for: fixture.book.id)
+        try check("local bookmark change is reflected in the pending filter immediately",
+                  model.cloudReadingLabel(for: fixture.book) == "阅读记录待同步" &&
+                  model.matches(.local(fixture.book), filter: .attention))
+        await model.signOut()
+        try check("sign-out removes account-bound cloud entries and matching state",
+                  model.remoteOnlyBooks.isEmpty && model.cloudBook(for: fixture.book) == nil && model.lastSyncedAt == nil)
+    }
+
+    private static func verifyAutomaticLibrarySync(in directory: URL) async throws {
+        let fixture = try await MacBookmarkFixture(directory: directory)
+        let suite = "SeaReaderTest.automatic." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = MacCloudSync(store: fixture.store, client: fixture.client,
+                                 automaticDelay: .milliseconds(25), defaults: defaults)
+        model.startLibrarySync(observeNetwork: false)
+        try await waitForSignOutTest { model.lastSyncedAt != nil && !model.busy }
+        try check("automatic activation syncs metadata without ever uploading an original",
+                  model.cloudBook(for: fixture.book) != nil && model.cloudBook(for: fixture.book)?.hasOriginal == false)
+        let first = fixture.mark(4, "Automatic bookmark")
+        fixture.store.saveMark(first, for: fixture.book.id)
+        fixture.store.saveProgress(ReadingPosition(offset: 6), for: fixture.book.id)
+        try await waitForSignOutTest {
+            let marks = await fixture.server.bookmarks
+            let progress = await fixture.server.currentProgress
+            return marks[fixture.bookmarkID(first)] != nil && progress?.anchor == .txt(offset: 6, encoding: "utf-8") &&
+                !model.busy
+        }
+        let stable = await fixture.server.pushCount
+        try await Task.sleep(for: .milliseconds(120))
+        let afterIdle = await fixture.server.pushCount
+        try check("cloud apply does not start an automatic synchronization loop", stable == afterIdle)
+        model.setAutomaticSyncEnabled(false)
+        let later = fixture.mark(9, "Held while automatic sync disabled")
+        fixture.store.saveMark(later, for: fixture.book.id)
+        try await Task.sleep(for: .milliseconds(150))
+        let held = await fixture.server.bookmarks
+        try check("disabled automatic sync preserves local bookmark without uploading", held[fixture.bookmarkID(later)] == nil)
+        try await fixture.server.setProgress(.txt(offset: 12, encoding: "utf-8"))
+        await model.refreshShelf()
+        try check("read-only shelf refresh does not advance the reconciliation baseline or change local progress",
+                  fixture.store.progress(for: fixture.book.id).offset == 6 &&
+                  model.cloudReadingLabel(for: fixture.book) == "阅读记录待同步")
+        model.setAutomaticSyncEnabled(true)
+        try await waitForSignOutTest {
+            await fixture.server.bookmarks[fixture.bookmarkID(later)] != nil && !model.busy &&
+                fixture.store.progress(for: fixture.book.id).offset == 12
+        }
+        fixture.store.setCloudReaderOpen(true, for: fixture.book.id)
+        try await fixture.server.setProgress(.txt(offset: 15, encoding: "utf-8"))
+        model.requestLibraryRefresh()
+        try await waitForSignOutTest { model.deferredReaders > 0 && !model.busy }
+        try check("automatic refresh does not move an open reader", fixture.store.progress(for: fixture.book.id).offset == 12)
+        fixture.store.setCloudReaderOpen(false, for: fixture.book.id)
+        try await waitForSignOutTest { !model.busy && fixture.store.progress(for: fixture.book.id).offset == 15 }
+        try check("closing the reader applies the pending remote reading position", model.deferredReaders == 0)
+        await fixture.server.disconnectNextPush()
+        let offline = fixture.mark(19, "Offline queued")
+        fixture.store.saveMark(offline, for: fixture.book.id)
+        try await waitForSignOutTest { model.readingSyncFailed && !model.busy }
+        let beforeRetry = await fixture.server.bookmarks
+        try check("automatic failure retains pending reading data", beforeRetry[fixture.bookmarkID(offline)] == nil &&
+                  model.matches(.local(fixture.book), filter: .attention))
+        model.requestLibraryRefresh()
+        try await waitForSignOutTest { await fixture.server.bookmarks[fixture.bookmarkID(offline)] != nil && !model.busy }
+        try check("automatic retry replays pending reading data successfully", !model.readingSyncFailed)
+        await model.signOut()
+        try check("automatic synchronization remains signed out after local changes", model.identity == nil)
+    }
+
+    private static func verifyUploadEvictAndRestore(in directory: URL) async throws {
+        let fixture = try await MacBookmarkFixture(directory: directory)
+        let model = fixture.model()
+        let book = fixture.book
+        let account = fixture.server.identity.accountId
+        let original = try Data(contentsOf: fixture.store.url(for: book))
+        let note = ReadingMark(position: ReadingPosition(offset: 3), quote: "", note: "Private annotation", kind: .note)
+        fixture.store.saveMark(note, for: book.id)
+        await model.prepare()
+        await model.uploadOriginal(for: book, confirmedAccount: account)
+        try check("explicit upload synchronizes missing metadata and uploads the validated original",
+                  model.message == .originalUploaded && model.cloudBook(for: book)?.hasOriginal == true)
+        let uploaded = await fixture.server.originals[book.cloudID!]
+        try check("cloud server received exact bytes", uploaded == original)
+        _ = try await fixture.store.document(for: book)
+        fixture.store.setCloudReaderOpen(true, for: book.id)
+        await model.removeLocalDownload(book, confirmedAccount: account)
+        try check("original cannot be evicted while a reader holds it open", fixture.store.hasLocalOriginal(book))
+        fixture.store.setCloudReaderOpen(false, for: book.id)
+        await model.removeLocalDownload(book, confirmedAccount: account)
+        guard let evicted = fixture.store.books.first(where: { $0.id == book.id }) else {
+            throw MacBookmarkFixtureError.missingBook
+        }
+        try check("eviction retains cloud original, local identity and private annotations",
+                  model.message == .localDownloadRemoved && !fixture.store.hasLocalOriginal(evicted) &&
+                  evicted.cloudEvictedAccount == account && model.remoteOnlyBooks.first?.id == book.cloudID &&
+                  fixture.store.marks(for: book.id).contains(where: { $0.id == note.id }))
+        var staleDocumentRejected = false
+        do { _ = try await fixture.store.document(for: book) }
+        catch LibraryError.missingBook { staleDocumentRejected = true }
+        try check("eviction prevents opening a previously cached original", staleDocumentRejected)
+        let reopened = LibraryStore(directory: fixture.store.directory)
+        let persisted = reopened.books.first(where: { $0.id == book.id })
+        try check("eviction and private reading data survive a cold library reopen",
+                  persisted?.cloudEvictedAccount == account &&
+                  reopened.marks(for: book.id).contains(where: { $0.id == note.id }))
+        guard let remote = model.remoteOnlyBooks.first else { throw MacBookmarkFixtureError.missingBook }
+        var opened: UUID?
+        model.startOriginalDownload(remote) { opened = $0.id }
+        try await waitForSignOutTest { opened != nil && !model.busy }
+        let restored = fixture.store.books.first(where: { $0.id == book.id })
+        try check("download and continue restores the same local identity and reading data",
+                  opened == book.id && restored.map(fixture.store.hasLocalOriginal) == true &&
+                  fixture.store.marks(for: book.id).contains(where: { $0.id == note.id }) && model.remoteOnlyBooks.isEmpty)
+        let restoredBytes = try Data(contentsOf: fixture.store.url(for: book))
+        try check("restored original bytes match", restoredBytes == original)
+        await model.removeOriginal(remote, confirmedAccount: account)
+        try check("removing cloud original retains restored local original",
+                  model.cloudBook(for: book)?.hasOriginal == false && fixture.store.hasLocalOriginal(restored!))
     }
 
     private static func verifyCloudExcerptIdentity() throws {
@@ -749,6 +900,10 @@ private actor MacBookmarkServer {
     func rejectSession(_ status: Int) { rejectionStatus = status }
     private var book: SeaReaderCloudBook?
     private var progress: SeaReaderCloudProgress?
+    private var extraBooks: [SeaReaderCloudBook] = []
+    private(set) var originals: [String: Data] = [:]
+    private(set) var pushCount = 0
+    var currentProgress: SeaReaderCloudProgress? { progress }
     private(set) var bookmarks: [String: SeaReaderCloudBookmark] = [:]
     private(set) var bookmarkPushes: [SeaReaderCloudOperation] = []
     private var events: [SeaReaderCloudPull.Change] = []
@@ -763,6 +918,17 @@ private actor MacBookmarkServer {
     func currentBook() throws -> SeaReaderCloudBook {
         guard let book else { throw MacBookmarkFixtureError.missingBook }
         return book
+    }
+
+    func addRemoteOnly(title: String, bytes: Data, hasOriginal: Bool) -> SeaReaderCloudBook {
+        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let id = "txt:" + digest
+        let added = SeaReaderCloudBook(id: id, bookId: id, rev: 1, format: .txt, sha256: digest, title: title,
+                                       author: "", hasOriginal: hasOriginal, restoredAtRev: nil)
+        extraBooks.append(added)
+        if hasOriginal { originals[id] = bytes }
+        events.append(.init(kind: .book, id: id, entity: .book(added)))
+        return added
     }
 
     func setProgress(_ anchor: SeaReaderCloudAnchor) throws {
@@ -857,13 +1023,36 @@ private actor MacBookmarkServer {
                 device: ["id": replacementIdentity.deviceId]))
             headers["Set-Cookie"] = "__Host-seareader=" + String(repeating: "b", count: 64) + "; Secure; HttpOnly; Path=/; Max-Age=300"
         case "/api/v1/sync/snapshot":
-            data = try encoder.encode(SeaReaderCloudSnapshot(books: book.map { [$0] } ?? [], progress: progress.map { [$0] } ?? [],
+            data = try encoder.encode(SeaReaderCloudSnapshot(books: (book.map { [$0] } ?? []) + extraBooks, progress: progress.map { [$0] } ?? [],
                                                             bookmarks: Array(bookmarks.values), conflicts: [], cursor: cursor))
         case "/api/v1/sync/pull":
             guard let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value,
                   let after = Int(value), (0...events.count).contains(after) else { throw MacBookmarkFixtureError.invalidRequest }
             data = try encoder.encode(SeaReaderCloudPull(changes: Array(events.dropFirst(after)), cursor: cursor, hasMore: false))
+        case let path where path.hasPrefix("/api/v1/books/") && path.hasSuffix("/original"):
+            let id = url.deletingLastPathComponent().lastPathComponent
+            if request.httpMethod == "GET" {
+                guard let bytes = originals[id] else { throw MacBookmarkFixtureError.invalidRequest }
+                data = bytes
+                headers["X-Content-SHA256"] = String(id.split(separator: ":").last ?? "")
+                headers["Content-Length"] = String(bytes.count)
+            } else {
+                let existing = try currentBook()
+                guard existing.id == id else { throw MacBookmarkFixtureError.invalidRequest }
+                if request.httpMethod == "PUT" {
+                    guard let bytes = request.httpBody else { throw MacBookmarkFixtureError.invalidRequest }
+                    originals[id] = bytes
+                } else if request.httpMethod == "DELETE" { originals.removeValue(forKey: id) }
+                else { throw MacBookmarkFixtureError.invalidRequest }
+                let updated = SeaReaderCloudBook(id: id, bookId: id, rev: existing.rev + 1,
+                    format: existing.format, sha256: existing.sha256, title: existing.title, author: existing.author,
+                    hasOriginal: originals[id] != nil, restoredAtRev: existing.restoredAtRev)
+                book = updated
+                events.append(.init(kind: .book, id: id, entity: .book(updated)))
+                data = try encoder.encode(["book": updated])
+            }
         case "/api/v1/sync/push":
+            pushCount += 1
             guard let payload = request.httpBody else { throw MacBookmarkFixtureError.invalidRequest }
             let batch = try JSONDecoder().decode(Batch.self, from: payload).operations
             bookmarkPushes += batch.filter { $0.type.entityKind == .bookmark }
@@ -898,6 +1087,16 @@ private actor MacBookmarkServer {
             return receipt(.applied, nil, inserted.rev, .book(inserted))
         }
         let book = try currentBook()
+        if operation.type == .progressSet {
+            guard let anchor = value?.anchor, value?.bookId == book.id else {
+                throw MacBookmarkFixtureError.invalidRequest
+            }
+            let updated = SeaReaderCloudProgress(id: book.id, bookId: book.id, rev: (progress?.rev ?? 0) + 1,
+                                               anchor: anchor, percent: value?.percent)
+            progress = updated
+            events.append(.init(kind: .progress, id: book.id, entity: .progress(updated)))
+            return receipt(.applied, nil, updated.rev, .progress(updated))
+        }
         let old = bookmarks[id]
         if book.restoredAtRev != operation.restoredAtRev { return receipt(.rejected, "book_replaced", old?.rev ?? 0) }
         if let rev = deleted[id] {

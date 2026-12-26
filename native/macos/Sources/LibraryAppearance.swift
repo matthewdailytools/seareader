@@ -100,6 +100,26 @@ private enum FallbackCovers {
     }
 }
 
+struct FallbackShelfArtwork: View {
+    let title: String
+    let digest: String
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .bottomLeading) {
+                Color(red: 0.14, green: 0.28, blue: 0.24)
+                if let art = FallbackCovers.image(for: digest) {
+                    Image(nsImage: art).resizable().scaledToFill()
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                }
+                LinearGradient(colors: [.clear, .black.opacity(0.84)], startPoint: .center, endPoint: .bottom)
+                Text(title).font(.system(size: max(11, proxy.size.width * 0.12), weight: .semibold, design: .serif))
+                    .foregroundStyle(.white).lineLimit(3).padding(proxy.size.width * 0.08)
+            }.clipped()
+        }
+    }
+}
+
 struct ShelfArtwork: View {
     let book: LibraryBook
     let store: LibraryStore
@@ -111,18 +131,7 @@ struct ShelfArtwork: View {
                 if let cover {
                     Image(nsImage: cover).resizable().scaledToFit()
                 } else {
-                    GeometryReader { proxy in
-                        ZStack(alignment: .bottomLeading) {
-                            Color(red: 0.14, green: 0.28, blue: 0.24)
-                            if let art = FallbackCovers.image(for: book.digest) {
-                                Image(nsImage: art).resizable().scaledToFill()
-                                    .frame(width: proxy.size.width, height: proxy.size.height)
-                            }
-                            LinearGradient(colors: [.clear, .black.opacity(0.84)], startPoint: .center, endPoint: .bottom)
-                            Text(book.title).font(.system(size: max(11, proxy.size.width * 0.12), weight: .semibold, design: .serif))
-                                .foregroundStyle(.white).lineLimit(3).padding(proxy.size.width * 0.08)
-                        }.clipped()
-                    }
+                    FallbackShelfArtwork(title: book.title, digest: book.digest)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 2))
@@ -133,6 +142,23 @@ struct ShelfArtwork: View {
                 let artwork = await store.cover(for: book)
                 if !Task.isCancelled { cover = artwork }
             }
+    }
+}
+
+struct CloudShelfArtwork: View {
+    let book: SeaReaderCloudBook
+
+    var body: some View {
+        Color.clear.aspectRatio(2 / 3, contentMode: .fit)
+            .overlay { FallbackShelfArtwork(title: book.title, digest: book.sha256) }
+            .clipShape(RoundedRectangle(cornerRadius: 2))
+            .shadow(color: .black.opacity(0.20), radius: 3, y: 3)
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: book.hasOriginal ? "icloud.and.arrow.down" : "icloud")
+                    .font(.caption.weight(.semibold))
+                    .padding(5).background(.regularMaterial, in: Capsule()).padding(4)
+            }
+            .accessibilityHidden(true)
     }
 }
 

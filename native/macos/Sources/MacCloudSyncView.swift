@@ -17,6 +17,7 @@ struct MacCloudSyncView: View {
     private struct OriginalTransfer: Identifiable {
         let book: SeaReaderCloudBook
         let removing: Bool
+        let account: String
         var id: String { book.id }
     }
 
@@ -106,8 +107,11 @@ struct MacCloudSyncView: View {
                         : "仅同一账号的设备可以下载《%@》。",
                     locale: locale, transfer.book.title)),
                   primaryButton: transfer.removing
-                    ? .destructive(Text(t("移除云端原书"))) { Task { await model.removeOriginal(transfer.book) } }
-                    : .default(Text(t("上传原书"))) { Task { await model.upload(transfer.book) } },
+                    ? .destructive(Text(t("移除云端原书"))) { Task { await model.removeOriginal(transfer.book, confirmedAccount: transfer.account) } }
+                    : .default(Text(t("上传原书"))) { Task {
+                            guard let local = model.localBook(for: transfer.book) else { return }
+                            await model.uploadOriginal(for: local, confirmedAccount: transfer.account)
+                        } },
                   secondaryButton: .cancel(Text(t("取消"))))
         }
     }
@@ -148,7 +152,10 @@ struct MacCloudSyncView: View {
     private var dashboard: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text(t("“立即同步”会同步这台 Mac 的书目、阅读进度和书签。原书由你单独上传。"))
+                Toggle("自动同步阅读数据", isOn: Binding(get: { model.automaticSyncEnabled },
+                                                        set: { model.setAutomaticSyncEnabled($0) }))
+                    .accessibilityIdentifier("cloud-automatic-sync")
+                Text(t("书目、进度和书签可自动同步，原书由你单独上传。"))
                     .foregroundStyle(.secondary)
                 Button {
                     showingDevices = true
@@ -299,21 +306,22 @@ struct MacCloudSyncView: View {
                             Spacer(minLength: 8)
                             if let local {
                                 Button(t("打开书籍")) { openWindow(id: "reader", value: local.id) }
-                            } else if book.hasOriginal {
-                                Button(t("下载原书")) { model.startOriginalDownload(book) }
+                            } else if let account = model.identity?.accountId, book.hasOriginal {
+                                Button(t("下载原书")) { model.startOriginalDownload(book, confirmedAccount: account) }
+                                    .disabled(model.downloadBlocked(book) || model.networkReachable == false)
                             } else {
                                 Text(t("本机没有原书")).font(.caption).foregroundStyle(.secondary)
                             }
                             if book.hasOriginal {
                                 Menu {
                                     Button(t("移除云端原书"), role: .destructive) {
-                                        originalTransfer = OriginalTransfer(book: book, removing: true)
+                                        if let account = model.identity?.accountId { originalTransfer = OriginalTransfer(book: book, removing: true, account: account) }
                                     }
                                 } label: {
                                     Label(t("私有原书"), systemImage: "icloud").labelStyle(.iconOnly)
                                 }.menuStyle(.borderlessButton)
                             } else if local != nil {
-                                Button(t("上传原书")) { originalTransfer = OriginalTransfer(book: book, removing: false) }
+                                Button(t("上传原书")) { if let account = model.identity?.accountId { originalTransfer = OriginalTransfer(book: book, removing: false, account: account) } }
                             }
                         }
                         if let progress = model.shelfProgress[book.id] {
@@ -339,18 +347,7 @@ struct MacCloudSyncView: View {
     private func t(_ key: String) -> String { InterfaceText.value(key, locale: locale) }
 
     private func location(_ value: SeaReaderCloudAnchor, percent: Double? = nil) -> String {
-        let location: String
-        switch value {
-        case .txt(let offset, _):
-            location = InterfaceText.format("正文位置 %lld", locale: locale, Int64(offset))
-        case .epub(let chapter, let offset, _):
-            location = InterfaceText.format("第 %lld 章，章内位置 %lld", locale: locale, Int64(chapter) + 1, Int64(offset))
-        case .pdf(let page):
-            location = InterfaceText.format("第 %lld 页", locale: locale, Int64(page))
-        }
-        guard let percent, percent.isFinite, (0...100).contains(percent) else { return location }
-        let fraction = (percent / 100).formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
-        return location + " · " + fraction
+        macCloudLocation(value, percent: percent, locale: locale)
     }
 }
 
@@ -423,4 +420,204 @@ private struct MacCloudDevicesView: View {
     }
 
     private func t(_ key: String) -> String { InterfaceText.value(key, locale: locale) }
+}
+
+// Confirmation carries the account displayed at the time of the user's choice.
+// Every operation revalidates the target against the current account.
+enum MacLibraryCloudAction: Identifiable {
+    case upload(LibraryBook, String)
+    case removeLocal(LibraryBook, String)
+    case removeCloud(SeaReaderCloudBook, String)
+
+    var id: String {
+        switch self {
+        case .upload(let book, let account): "upload-\(account)-\(book.id)"
+        case .removeLocal(let book, let account): "local-\(account)-\(book.id)"
+        case .removeCloud(let book, let account): "cloud-\(account)-\(book.id)"
+        }
+    }
+
+    @MainActor func alert(locale: Locale, model: MacCloudSync) -> Alert {
+        func t(_ key: String) -> String { InterfaceText.value(key, locale: locale) }
+        switch self {
+        case .upload(let book, let account):
+            return Alert(title: Text(t("上传私有原书？")),
+                         message: Text(InterfaceText.format("仅同一账号的设备可以下载《%@》。", locale: locale, book.title)),
+                         primaryButton: .default(Text(t("上传原书"))) {
+                            Task { await model.uploadOriginal(for: book, confirmedAccount: account) }
+                         }, secondaryButton: .cancel(Text(t("取消"))))
+        case .removeLocal(let book, let account):
+            return Alert(title: Text(t("移除本机下载？")),
+                         message: Text(InterfaceText.format("将移除《%@》的本机文件。云端原书及阅读记录会保留，可再次下载。", locale: locale, book.title)),
+                         primaryButton: .destructive(Text(t("移除本机下载"))) {
+                            Task { await model.removeLocalDownload(book, confirmedAccount: account) }
+                         }, secondaryButton: .cancel(Text(t("取消"))))
+        case .removeCloud(let book, let account):
+            return Alert(title: Text(t("移除云端原书？")),
+                         message: Text(InterfaceText.format("将移除《%@》的云端文件。已下载的副本和阅读记录会保留。", locale: locale, book.title)),
+                         primaryButton: .destructive(Text(t("移除云端原书"))) {
+                            Task { await model.removeOriginal(book, confirmedAccount: account) }
+                         }, secondaryButton: .cancel(Text(t("取消"))))
+        }
+    }
+}
+
+func macCloudLocation(_ value: SeaReaderCloudAnchor, percent: Double? = nil, locale: Locale) -> String {
+    let location: String
+    switch value {
+    case .txt(let offset, _):
+        location = InterfaceText.format("正文位置 %lld", locale: locale, Int64(offset))
+    case .epub(let chapter, let offset, _):
+        location = InterfaceText.format("第 %lld 章，章内位置 %lld", locale: locale, Int64(chapter) + 1, Int64(offset))
+    case .pdf(let page):
+        location = InterfaceText.format("第 %lld 页", locale: locale, Int64(page))
+    }
+    guard let percent, percent.isFinite, (0...100).contains(percent) else { return location }
+    return location + " · " + (percent / 100).formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
+}
+
+struct MacCloudTransferRow: View {
+    @ObservedObject var model: MacCloudSync
+    let bookID: String
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        if model.transferBookID == bookID {
+            VStack(alignment: .leading, spacing: 4) {
+                if model.downloadingOriginal {
+                    if let expected = model.originalBytesExpected, expected > 0 {
+                        ProgressView(value: Double(model.originalBytesReceived), total: Double(expected))
+                        Text("\(ByteCountFormatter.string(fromByteCount: Int64(model.originalBytesReceived), countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: Int64(expected), countStyle: .file))")
+                            .font(.caption2).monospacedDigit()
+                    } else {
+                        ProgressView().controlSize(.small)
+                        Text(ByteCountFormatter.string(fromByteCount: Int64(model.originalBytesReceived), countStyle: .file))
+                            .font(.caption2)
+                    }
+                    Button("取消下载") { model.cancelOriginalDownload() }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("library-cloud-cancel")
+                } else {
+                    HStack(spacing: 4) {
+                        ProgressView().controlSize(.small)
+                        Text(model.uploadingOriginal ? "正在上传原书" : "正在保存原书")
+                            .font(.caption2)
+                    }
+                }
+            }
+            .accessibilityIdentifier("library-cloud-transfer")
+        } else if let failure = model.transferFailures[bookID] {
+            Text(InterfaceText.value(failure.title, locale: locale))
+                .font(.caption2).foregroundStyle(.red).lineLimit(2)
+                .accessibilityIdentifier("library-cloud-transfer-error")
+        }
+    }
+}
+
+struct MacRemoteBookDetails: View {
+    let book: SeaReaderCloudBook
+    @ObservedObject var model: MacCloudSync
+    let onDownload: (SeaReaderCloudBook, String) -> Void
+    let close: () -> Void
+    @Environment(\.locale) private var locale
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        let current = model.shelf.first(where: { $0.id == book.id })
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 16) {
+                    CloudShelfArtwork(book: current ?? book).frame(width: 88, height: 132)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(book.title).font(.title2.bold())
+                        if !book.author.isEmpty { Text(book.author).foregroundStyle(.secondary) }
+                        Text(book.format.rawValue.uppercased()).font(.caption)
+                        Text(current?.hasOriginal == true ? "云端原书" : "仅云端记录").font(.callout)
+                    }
+                }
+                if let current, let account = model.identity?.accountId {
+                    if let progress = model.shelfProgress[current.id] {
+                        LabeledContent("阅读进度", value: macCloudLocation(progress.anchor, percent: progress.percent, locale: locale))
+                    }
+                    let bookmarks = model.shelfBookmarks[current.id] ?? []
+                    Text("书签").font(.headline)
+                    if bookmarks.isEmpty { Text("暂无书签").foregroundStyle(.secondary) }
+                    ForEach(bookmarks) { mark in
+                        LabeledContent(mark.label.isEmpty ? macCloudLocation(mark.anchor, locale: locale) : mark.label,
+                                       value: macCloudLocation(mark.anchor, locale: locale))
+                            .font(.caption)
+                    }
+                    if model.conflicts.contains(where: { $0.bookId == current.id }) {
+                        Button("处理同步冲突") { close(); openWindow(id: "cloud-sync") }
+                    }
+                    MacCloudTransferRow(model: model, bookID: current.id)
+                    if model.downloadBlocked(current) {
+                        Text("本机已有其他账号的原书。").foregroundStyle(.secondary)
+                    } else if current.hasOriginal {
+                        Button("下载并继续阅读") { onDownload(current, account) }
+                            .buttonStyle(.borderedProminent).disabled(model.busy || model.networkReachable == false)
+                            .accessibilityIdentifier("library-cloud-download-resume")
+                    } else {
+                        Text("请在拥有原书的设备上上传文件。").foregroundStyle(.secondary)
+                    }
+                }
+                HStack { Spacer(); Button("关闭", action: close).keyboardShortcut(.cancelAction) }
+            }.padding(24)
+        }.frame(minWidth: 390, idealWidth: 470, minHeight: 320, maxHeight: 620)
+    }
+}
+
+struct MacLocalBookCloudSection: View {
+    let book: LibraryBook
+    @ObservedObject var model: MacCloudSync
+    let canRemoveLocal: Bool
+    @Environment(\.locale) private var locale
+    @Environment(\.openWindow) private var openWindow
+    @State private var action: MacLibraryCloudAction?
+
+    var body: some View {
+        if let account = model.identity?.accountId, book.visibleToCloudAccount(account), book.cloudID != nil {
+            Divider()
+            Text("账户与同步").font(.headline)
+            let remote = model.cloudBook(for: book)
+            LabeledContent("原书", value: InterfaceText.value(remote?.hasOriginal == true ? "已下载" : "仅本机原书", locale: locale))
+            if let status = model.cloudReadingLabel(for: book) {
+                Text(InterfaceText.value(status, locale: locale)).foregroundStyle(.secondary)
+            }
+            if let remote, let progress = model.shelfProgress[remote.id] {
+                LabeledContent("云端阅读进度", value: macCloudLocation(progress.anchor, percent: progress.percent, locale: locale))
+            }
+            if let remote {
+                let marks = model.shelfBookmarks[remote.id] ?? []
+                if !marks.isEmpty {
+                    DisclosureGroup("书签") {
+                        ForEach(marks) { mark in
+                            Text(mark.label.isEmpty ? macCloudLocation(mark.anchor, locale: locale) : mark.label)
+                                .font(.caption)
+                        }
+                    }
+                }
+            }
+            if let id = book.cloudID { MacCloudTransferRow(model: model, bookID: id) }
+            HStack {
+                if let remote, remote.hasOriginal {
+                    if canRemoveLocal {
+                        Button("移除本机下载") { action = .removeLocal(book, account) }
+                            .disabled(model.busy || model.networkReachable == false)
+                    }
+                    Button("移除云端原书") { action = .removeCloud(remote, account) }
+                        .disabled(model.busy || model.networkReachable == false)
+                } else {
+                    Button("上传原书") { action = .upload(book, account) }
+                        .disabled(model.busy || model.networkReachable == false)
+                }
+                Button("账户与同步") { openWindow(id: "cloud-sync") }.buttonStyle(.link)
+            }
+        } else if book.cloudID != nil {
+            Button("账户与同步") { openWindow(id: "cloud-sync") }.buttonStyle(.link)
+        }
+        // A sheet in the library and the reader share the same confirmation path.
+        Color.clear.frame(height: 0)
+            .alert(item: $action) { $0.alert(locale: locale, model: model) }
+    }
 }
