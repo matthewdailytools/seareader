@@ -1,0 +1,43 @@
+# Windows 专项验收与四端回读
+
+[Windows R2／R3 候选](release/SeaReader-Windows-R23.zip) 的应用代码和 ZIP 未改动。SHA-256 复核为 `7F14686A58BA2F81E8FBB5FC193532C0DC5911A2058EA60600B8CD2CC14DD0C2`。听书保持冻结。本次增量包含验收工具、测试与记录。
+
+## 四端回读
+
+[一个入口](native/tests/Check-Windows.ps1)运行 [four-platform](native/tests/FourPlatformSmoke.cs)。在 Windows 11 x64 的 PowerShell 7 中，从仓库根目录执行。要求 .NET 10 Windows 桌面 SDK。入口会自动创建和清理临时工作区，无需真实用户书库或其他端设备。
+
+```powershell
+pwsh -NoProfile -File native/tests/Check-Windows.ps1 -Modes four-platform
+```
+
+同时核对脚注、插图、输入及辅助信息时可用下列命令。默认从源码构建。已有解压后的候选目录可通过 `-PackageDirectory` 指定，SDK 未加入 PATH 时传入 `-Dotnet`。
+
+```powershell
+& ./native/tests/Check-Windows.ps1 -Modes four-platform,reader-special
+```
+
+| 目标 | 核查方式及边界 |
+| --- | --- |
+| Windows | 调用真实 LibraryStore、JSON 写入器与恢复器。每组新库导入同一原书、恢复两次、重建 Store 读取记录并再导出。 |
+| macOS | 依据 WindowsReadingData.swift、WindowsMigration.swift、LibraryStore.swift 校验本组涉及的 v1 字段、位置和保留原始锚点的回传形式。没有 macOS 新导出样本，没有启动 Swift。 |
+| iOS | 按 MobileExchange.swift 模拟流式 EPUB 上下文和固定 EPUB 物理页回传。另用已有 from-ios.json 实测 Windows 导入。 |
+| Android | 按 ReadingExchange.kt 模拟上下文、页号回传，使用相同原书的已录制 Android 选区。另用 from-android.json、from-android-annotation.json 实测 Windows 导入。 |
+
+[候选包日志](release/windows-r23-evidence/supplement/four-platform.log)和[源码复验](release/windows-r23-evidence/from-source/results.log)均通过。TXT、流式 EPUB、PDF、固定 EPUB 对应四套口径，16 组 Windows 恢复及再导出均通过。另有 3 份[移动端样本](native/tests/FormatFeed/epub-exchange)通过重复导入，工具拒绝 6 个错误物理页锚点。没有运行 macOS、iOS、Android 客户端。相同表示会复用 Windows 导出，本轮计数不能解释成 16 次独立原生互操作。
+
+- 用 SHA-256 匹配原书。TXT 恢复到偏移 8。流式 EPUB 第二章按唯一原文定位，Android 记录的 UTF-16 区间 23..55 恢复为 Windows 24..56，逐字比对选区。
+- PDF 和固定 EPUB 核对原书存在第二页、页号有效。固定版移动端回传第二页，不要求复原跨设备视口比例。
+- 重开后检查书签及多语笔记唯一、引用与下划线保留。非法页号、布尔页码、小数页码及越界坐标由工具校验。范围限固定样书和这些字段，未覆盖所有 v1 扩展字段或每个解析器的异常处理。
+- Apple 原生复验已留在[下次 Mac 交接](Windows-Mac-回读开发测试交接.md)，不触发 Apple 工作流。
+
+## Windows 专项
+
+| 项目 | 结果与证据 |
+| --- | --- |
+| 脚注和插图 | [通过](release/windows-r23-evidence/supplement/reader-special.log)。普通链接与脚注分离，阿拉伯语方向、粗体、斜体及返回链接过滤正确。核对插图替代文本、缩放按钮无障碍名称和快捷键。 |
+| 输入与显示 | 高分辨率 Ctrl 滚轮、水平平移、模拟 WPF 双触点缩放、兼容事件去重、释放捕获、192 DPI 下缩小窗口并恢复适配均通过。设备有 HID 触摸板，只有一块活动屏幕。尚未完成实体手势、跨屏 DPI、讲述人实际播报。 |
+| 翻译 | [首轮](release/windows-r23-evidence/translation-directions.log)通过中英双向、日译中、英译日和中译日，日译英首次模型安装失败。[空目录重试](release/windows-r23-evidence/translation-retry.log)安装和推理均通过，返回 “This is a book.”。六方向均在安装后以 install=false 调用包内组件。未确定首次失败原因，单句结果不代表翻译质量评测。 |
+| 真实登录页 | [Windows CI #262](https://github.com/matthewdailytools/seareader/actions/runs/51884702152/job/160412041274) 在临时 Windows Server 2025 上从 b9383956 构建并验证。真实 WPF 入口发起授权，兑换等待返回 HTTP 202，Edge 渲染 WorkOS 测试租户登录表单，取消后无账户、无凭据、同步不可用。 |
+| 登录后同步 | CI 的授权完成、指定 TXT 下载及服务器撤销步骤跳过。需 GitHub 手动调度、指定测试 Worker 版本、预置 TXT 的标题、摘要、续读和书签位置，以及测试账户持有人完成授权。此前[本地 Worker 记录](release/windows-r23-evidence/unified/windows-cloud-worker.log)单独保留。 |
+
+四端工具 31e095b7、阅读专项 b9383956、真实原文和页数断言 28000bfa、多模式参数修复 d2afaaa0。PowerShell 直接传多个模式曾被转换为空格拼接的字符串，修复后以数组接收并在转发前统一合并，原失败命令复验通过。候选包和本地日志保留在 release，源码与报告在工作分支备份。

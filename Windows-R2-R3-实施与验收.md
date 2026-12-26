@@ -2,6 +2,8 @@
 
 本轮按 [对齐计划](Windows-macOS-alignment-plan.md) 的 Windows 11 x64 范围执行。只使用当前格式与新书库。听书冻结，无新增入口、语音组件、状态或交换字段。Apple 原生回读仍按 [Mac 交接记录](Windows-Mac-回读开发测试交接.md) 执行，本轮没有启动 Apple 测试。
 
+最新补充结果见[四端回读与 Windows 专项验收](Windows-四端回读与专项验收.md)。
+
 ## 最终统一测试
 
 2026-12-22 在 Windows 11 x64 上完成开发与修复后，从最终 ZIP 重新解压并串行执行 **34 项，34 项通过**。[统一汇总](release/windows-r23-evidence/unified/results.log) 与 [测试探针构建记录](release/windows-r23-evidence/unified/build.log) 保留在本机。逐份确认 34 个独立日志均加载同一个候选 DLL，调度器退出码全部为 0，总流程退出码 0，本次 scratch 已清除。下方分轮失败记录用于保留修复过程。
@@ -28,7 +30,7 @@ fullscreen-navigation,ocr-language,library-transfer,library-recent-focus,home-re
 - [首轮汇总](release/windows-r23-evidence/suite/results.log) 使用源码构建及 R1 包内组件，32 项中 29 项直接通过。Kindle 缺少输入文件，两项启动测试在窗口切换时读取了已失效的 UI 自动化元素。已复用便携包校验过的固定版本样书下载流程，窗口失效时在原超时内重新枚举。
 - [中间候选](release/windows-r23-evidence/portable/results.log) 通过 Kindle、OCR、全屏和完整启动双页测试。订阅用例一次在回环 RSS 的回车订阅步骤超时，保留失败日志。此后实测空模型目录发现翻译组件返回中文错误，已补齐 Windows 映射及真实进程的取消、关闭专项。
 - 使用临时目录生成和解压。首轮长路径 Print Replica 文件导致清理失败，自动审批拒绝手动递归清理，残留目录为系统临时目录下的 `seareader-scratch-b530817f19d826b5.fje089w3`。清理修复 `02b173f3` 已用超过 260 字符路径验证，子进程返回 0、7 时均保留正确退出码并清除新目录。
-- Windows 11 家庭中文版，.NET SDK 10.0.404。没有关闭输入法。构建仍有 `LibraryStore.cs:173` 的 CS8604 警告。自动化手势不能确认实体触控板体验，跨屏 DPI、真实读屏、线上授权与其余翻译方向仍需专项验收。
+- Windows 11 家庭中文版，.NET SDK 10.0.404。没有关闭输入法。构建仍有 `LibraryStore.cs:173` 的 CS8604 警告。自动化手势不能确认实体触控板体验，跨屏 DPI、真实读屏、完整线上授权仍需专项验收。其余翻译方向已在补充测试中覆盖。
 
 ## 最终候选
 
