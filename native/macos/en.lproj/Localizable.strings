@@ -561,3 +561,6 @@
 "书目、进度和书签可自动同步，原书由你单独上传。" = "Book entries, reading progress, and bookmarks can sync automatically. Upload originals individually.";
 
 "原书" = "Original";
+
+"等待当前同步完成" = "Waiting for current sync to finish";
+"另一项原书操作正在等待，请稍后重试。" = "Another original-file action is waiting. Please try again shortly.";

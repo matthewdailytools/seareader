@@ -837,6 +837,15 @@ final class LibraryStore: ObservableObject {
         }
     }
 
+    /// A newly downloaded cloud original can already have reading progress.
+    /// Keep explicit local reading states and opening dates independent.
+    func markCloudDownloadReading(_ id: UUID, account: String) {
+        guard let book = books.first(where: { $0.id == id }), book.cloudOriginalAccount == account,
+              book.opened == nil, book.status == .unread,
+              readingData(id).cloudProgressAccount == account, hasProgress(for: id) else { return }
+        updateBook(id) { $0.status = .reading }
+    }
+
     func hasProgress(for id: UUID) -> Bool { readingData(id).position != nil }
     func progress(for id: UUID) -> ReadingPosition { readingData(id).position ?? ReadingPosition() }
     func progressFraction(for id: UUID) -> Double? { readingData(id).progressFraction }

@@ -10,6 +10,8 @@ enum MacCloudSyncTests {
         try await verifyMergedCloudShelf(in: directory.appendingPathComponent("merged-cloud-shelf"))
         try await verifyAutomaticLibrarySync(in: directory.appendingPathComponent("automatic-cloud"))
         try await verifyUploadEvictAndRestore(in: directory.appendingPathComponent("cloud-eviction"))
+        try await verifyConfirmedOriginalWaitsForSync(in: directory.appendingPathComponent("cloud-confirmation-race"))
+        try await verifyCloudDownloadReadingState(in: directory.appendingPathComponent("cloud-download-reading-state"))
         try verifyCloudExcerptIdentity()
         try await verifyDeviceManagement(in: directory.appendingPathComponent("devices"))
         try await preserveFixedEPUBReading(in: directory.appendingPathComponent("fixed-epub-cloud"))
@@ -233,6 +235,70 @@ enum MacCloudSyncTests {
         await model.removeOriginal(remote, confirmedAccount: account)
         try check("removing cloud original retains restored local original",
                   model.cloudBook(for: book)?.hasOriginal == false && fixture.store.hasLocalOriginal(restored!))
+    }
+
+    private static func verifyConfirmedOriginalWaitsForSync(in directory: URL) async throws {
+        let fixture = try await MacBookmarkFixture(directory: directory)
+        let model = fixture.model()
+        let account = fixture.server.identity.accountId
+        await model.prepare()
+        await model.synchronize()
+        await fixture.server.holdNextPull()
+        let sync = Task { await model.synchronize() }
+        try await waitForSignOutTest { await fixture.server.pullPaused }
+        let upload = Task { await model.uploadOriginal(for: fixture.book, confirmedAccount: account) }
+        try await waitForSignOutTest { model.waitingOriginalBookID == fixture.book.cloudID }
+        let before = await fixture.server.originals
+        try check("confirmed upload waits visibly for an in-flight metadata sync without sending bytes",
+                  before.isEmpty && model.matches(.local(fixture.book), filter: .transferring))
+        await model.uploadOriginal(for: fixture.book, confirmedAccount: account)
+        try check("a second confirmation cannot occupy the same reserved transfer slot",
+                  model.transferFailures[fixture.book.cloudID!] == .originalActionBusy)
+        await fixture.server.releasePull()
+        await sync.value
+        await upload.value
+        let original = try Data(contentsOf: fixture.store.url(for: fixture.book))
+        let uploaded = await fixture.server.originals[fixture.book.cloudID!]
+        try check("confirmed upload runs after metadata sync without another confirmation",
+                  uploaded == original && model.message == .originalUploaded && model.waitingOriginalBookID == nil)
+
+        guard let cloud = model.cloudBook(for: fixture.book) else { throw MacBookmarkFixtureError.missingBook }
+        await model.removeOriginal(cloud, confirmedAccount: account)
+        await fixture.server.holdNextPull()
+        let expiringSync = Task { await model.synchronize() }
+        try await waitForSignOutTest { await fixture.server.pullPaused }
+        let staleUpload = Task { await model.uploadOriginal(for: fixture.book, confirmedAccount: account) }
+        try await waitForSignOutTest { model.waitingOriginalBookID == fixture.book.cloudID }
+        await fixture.server.rejectSession(401)
+        await fixture.server.releasePull()
+        await expiringSync.value
+        await staleUpload.value
+        let after = await fixture.server.originals
+        try check("a queued confirmation cannot upload after its account expires",
+                  after.isEmpty && model.identity == nil && model.waitingOriginalBookID == nil)
+    }
+
+    private static func verifyCloudDownloadReadingState(in directory: URL) async throws {
+        let fixture = try await MacBookmarkFixture(directory: directory)
+        let model = fixture.model()
+        await model.prepare()
+        await model.synchronize()
+        let started = await fixture.server.addRemoteOnly(title: "Already reading", bytes: Data("A reading position in a remote book.".utf8),
+                                                         hasOriginal: true, progressOffset: 5)
+        let unread = await fixture.server.addRemoteOnly(title: "Unread original", bytes: Data("A book without cloud progress.".utf8),
+                                                        hasOriginal: true)
+        await model.refreshShelf()
+        await model.download(started)
+        guard let downloaded = model.localBook(for: started) else { throw MacBookmarkFixtureError.missingBook }
+        try check("a fresh cloud download with progress is reading without an invented local open date",
+                  downloaded.status == .reading && downloaded.opened == nil &&
+                  fixture.store.progress(for: downloaded.id).offset == 5)
+        await model.download(unread)
+        try check("cloud download without a cloud position stays unread", model.localBook(for: unread)?.status == .unread)
+        fixture.store.setStatus(.wantToRead, for: downloaded.id)
+        fixture.store.markCloudDownloadReading(downloaded.id, account: fixture.server.identity.accountId)
+        try check("an explicit local reading state is not overwritten by download progress",
+                  model.localBook(for: started)?.status == .wantToRead)
     }
 
     private static func verifyCloudExcerptIdentity() throws {
@@ -901,6 +967,16 @@ private actor MacBookmarkServer {
     private var book: SeaReaderCloudBook?
     private var progress: SeaReaderCloudProgress?
     private var extraBooks: [SeaReaderCloudBook] = []
+    private var extraProgress: [SeaReaderCloudProgress] = []
+    private var holdPull = false
+    private var pullWaiter: CheckedContinuation<Void, Never>?
+    var pullPaused: Bool { pullWaiter != nil }
+    func holdNextPull() { holdPull = true }
+    func releasePull() {
+        let waiter = pullWaiter
+        pullWaiter = nil
+        waiter?.resume()
+    }
     private(set) var originals: [String: Data] = [:]
     private(set) var pushCount = 0
     var currentProgress: SeaReaderCloudProgress? { progress }
@@ -920,7 +996,7 @@ private actor MacBookmarkServer {
         return book
     }
 
-    func addRemoteOnly(title: String, bytes: Data, hasOriginal: Bool) -> SeaReaderCloudBook {
+    func addRemoteOnly(title: String, bytes: Data, hasOriginal: Bool, progressOffset: Int? = nil) -> SeaReaderCloudBook {
         let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
         let id = "txt:" + digest
         let added = SeaReaderCloudBook(id: id, bookId: id, rev: 1, format: .txt, sha256: digest, title: title,
@@ -928,6 +1004,12 @@ private actor MacBookmarkServer {
         extraBooks.append(added)
         if hasOriginal { originals[id] = bytes }
         events.append(.init(kind: .book, id: id, entity: .book(added)))
+        if let progressOffset {
+            let reading = SeaReaderCloudProgress(id: id, bookId: id, rev: 1,
+                anchor: .txt(offset: progressOffset, encoding: "utf-8"), percent: nil)
+            extraProgress.append(reading)
+            events.append(.init(kind: .progress, id: id, entity: .progress(reading)))
+        }
         return added
     }
 
@@ -980,6 +1062,10 @@ private actor MacBookmarkServer {
             let device: [String: String]
         }
         guard let url = request.url else { throw MacBookmarkFixtureError.invalidRequest }
+        if url.path == "/api/v1/sync/pull", holdPull {
+            holdPull = false
+            await withCheckedContinuation { pullWaiter = $0 }
+        }
         if let rejectionStatus {
             rejectedRequests += 1
             let code = rejectionStatus == 401 ? "unauthenticated" : "session_changed"
@@ -1023,7 +1109,7 @@ private actor MacBookmarkServer {
                 device: ["id": replacementIdentity.deviceId]))
             headers["Set-Cookie"] = "__Host-seareader=" + String(repeating: "b", count: 64) + "; Secure; HttpOnly; Path=/; Max-Age=300"
         case "/api/v1/sync/snapshot":
-            data = try encoder.encode(SeaReaderCloudSnapshot(books: (book.map { [$0] } ?? []) + extraBooks, progress: progress.map { [$0] } ?? [],
+            data = try encoder.encode(SeaReaderCloudSnapshot(books: (book.map { [$0] } ?? []) + extraBooks, progress: (progress.map { [$0] } ?? []) + extraProgress,
                                                             bookmarks: Array(bookmarks.values), conflicts: [], cursor: cursor))
         case "/api/v1/sync/pull":
             guard let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value,

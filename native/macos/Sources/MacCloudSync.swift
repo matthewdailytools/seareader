@@ -287,7 +287,7 @@ enum MacLibraryCloudFilter: String, CaseIterable, Identifiable {
 final class MacCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired, browserUnavailable
-        case originalUploaded, originalDownloaded, originalDownloadCancelled, originalDownloadFailed, originalRemoved, localDownloadRemoved, originalTooLarge, originalMismatch, storage
+        case originalUploaded, originalDownloaded, originalDownloadCancelled, originalDownloadFailed, originalRemoved, localDownloadRemoved, originalTooLarge, originalMismatch, originalActionBusy, storage
         case signOutUnconfirmed, signOutStorageFailed, bookmarkChanged, deviceRevoked, deviceRequestFailed
         var title: String {
             switch self {
@@ -313,6 +313,7 @@ final class MacCloudSync: ObservableObject {
             case .localDownloadRemoved: "本机下载已移除，云端原书和阅读记录已保留。"
             case .originalTooLarge: "原书超过 25 MB，无法上传。"
             case .originalMismatch: "原书校验失败，文件未导入或上传。"
+            case .originalActionBusy: "另一项原书操作正在等待，请稍后重试。"
             case .storage: "无法保存同步状态，请检查书库位置和磁盘空间。"
             }
         }
@@ -368,6 +369,8 @@ final class MacCloudSync: ObservableObject {
     @Published private(set) var transferBookID: String?
     @Published private(set) var uploadingOriginal = false
     @Published private(set) var transferFailures: [String: Message] = [:]
+    @Published private(set) var waitingOriginalBookID: String?
+    private var confirmedOriginalAction: UUID?
     @Published private(set) var lastSyncedAt: Date?
     @Published private(set) var automaticSyncEnabled = true
     @Published private(set) var readingSyncFailed = false
@@ -476,13 +479,13 @@ final class MacCloudSync: ObservableObject {
     }
 
     private func scheduleLibraryRefresh() {
-        guard refreshRequested, identity != nil, !busy, networkReachable != false else { return }
+        guard refreshRequested, identity != nil, !busy, confirmedOriginalAction == nil, networkReachable != false else { return }
         automaticTask?.cancel()
         automaticTask = Task { [weak self] in
             guard let self else { return }
             do { try await Task.sleep(for: self.automaticDelay) } catch { return }
             self.automaticTask = nil
-            guard !self.busy, self.identity != nil, self.networkReachable != false else { return }
+            guard !self.busy, self.confirmedOriginalAction == nil, self.identity != nil, self.networkReachable != false else { return }
             self.refreshRequested = false
             if self.automaticSyncEnabled { await self.synchronize() }
             else { await self.refreshShelf() }
@@ -491,7 +494,7 @@ final class MacCloudSync: ObservableObject {
 
     /// A shelf refresh never advances the persisted reconciliation baseline.
     func refreshShelf() async {
-        guard let account = identity?.accountId else { return }
+        guard let account = identity?.accountId, confirmedOriginalAction == nil else { return }
         await perform {
             let ledger = try readLedger(account)
             let remote = try await refresh(ledger)
@@ -637,6 +640,8 @@ final class MacCloudSync: ObservableObject {
         lastSyncedAt = nil
         readingSyncFailed = false
         transferFailures = [:]
+        waitingOriginalBookID = nil
+        confirmedOriginalAction = nil
         transferBookID = nil
         show(nil)
     }
@@ -717,7 +722,7 @@ final class MacCloudSync: ObservableObject {
         case .all: return true
         case .local: return entry.local.map(store.hasLocalOriginal) == true
         case .cloud: return entry.local == nil
-        case .transferring: return entry.cloudID != nil && entry.cloudID == transferBookID
+        case .transferring: return entry.cloudID != nil && (entry.cloudID == transferBookID || entry.cloudID == waitingOriginalBookID)
         case .attention:
             guard let id = entry.cloudID else { return false }
             if transferFailures[id] != nil || conflicts.contains(where: { $0.bookId == id }) ||
@@ -749,7 +754,7 @@ final class MacCloudSync: ObservableObject {
 
     func synchronize(resolving resolution: Resolution? = nil) async {
         guard let account = identity?.accountId else { return }
-        guard !busy else { return }
+        guard !busy, confirmedOriginalAction == nil else { return }
         automaticTask?.cancel()
         automaticTask = nil
         refreshRequested = false
@@ -779,7 +784,44 @@ final class MacCloudSync: ObservableObject {
         await uploadOriginal(for: local, confirmedAccount: account)
     }
 
+    /// A confirmation can remain on screen while an automatic metadata
+    /// synchronization starts. Reserve the confirmed action before waiting,
+    /// and revalidate the account and target once the current work finishes.
+    private func withConfirmedOriginal(_ id: String, account: String, action: () async -> Void) async {
+        guard identity?.accountId == account else { return }
+        guard confirmedOriginalAction == nil, transferBookID == nil else {
+            transferFailures[id] = .originalActionBusy
+            return
+        }
+        let reservation = UUID()
+        confirmedOriginalAction = reservation
+        automaticTask?.cancel()
+        automaticTask = nil
+        if busy { waitingOriginalBookID = id }
+        defer {
+            if confirmedOriginalAction == reservation {
+                confirmedOriginalAction = nil
+                waitingOriginalBookID = nil
+                scheduleLibraryRefresh()
+            }
+        }
+        while busy {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+            guard identity?.accountId == account, confirmedOriginalAction == reservation else { return }
+        }
+        guard identity?.accountId == account, confirmedOriginalAction == reservation, !Task.isCancelled else { return }
+        waitingOriginalBookID = nil
+        await action()
+    }
+
     func uploadOriginal(for local: LibraryBook, confirmedAccount account: String) async {
+        guard let id = local.cloudID else { return }
+        await withConfirmedOriginal(id, account: account) {
+            await performOriginalUpload(for: local, account: account)
+        }
+    }
+
+    private func performOriginalUpload(for local: LibraryBook, account: String) async {
         guard let id = local.cloudID, identity?.accountId == account, !busy,
               let current = store.books.first(where: { $0.id == local.id && $0.cloudID == id }),
               current.visibleToCloudAccount(account), store.hasLocalOriginal(current) else { return }
@@ -823,7 +865,7 @@ final class MacCloudSync: ObservableObject {
         guard let account = identity?.accountId, confirmedAccount == nil || confirmedAccount == account,
               let current = shelfByID[book.id], current.hasOriginal,
               current.sha256 == book.sha256, !downloadBlocked(current),
-              !busy, originalDownloadTask == nil else { return }
+              !busy, confirmedOriginalAction == nil, originalDownloadTask == nil else { return }
         originalDownloadTask = Task {
             defer { originalDownloadTask = nil }
             guard identity?.accountId == account else { return }
@@ -888,6 +930,9 @@ final class MacCloudSync: ObservableObject {
                 let capture = try await capture(imported, id: book.id, account: account, remote: remote)
                 let applied = try await apply(remote, to: imported, id: book.id, account: account,
                                               capture: capture, declinedBookmarks: &ledger.declinedBookmarks)
+                if !restoringLocalRecord, imported.cloudOriginalAccount == account, store.hasProgress(for: imported.id) {
+                    store.markCloudDownloadReading(imported.id, account: account)
+                }
                 if remote.books[book.id] != nil {
                     ledger.observed[book.id] = applied.observed
                     try save(ledger, account: account)
@@ -914,16 +959,27 @@ final class MacCloudSync: ObservableObject {
     func removeOriginal(_ book: SeaReaderCloudBook, confirmedAccount: String? = nil) async {
         guard let account = identity?.accountId, confirmedAccount == nil || confirmedAccount == account,
               shelf.contains(where: { $0.id == book.id && $0.hasOriginal }) else { return }
-        await perform {
-            let updated = try await client.deleteOriginal(for: book.id)
-            try rememberOriginal(updated, account: account)
-            message = .originalRemoved
+        await withConfirmedOriginal(book.id, account: account) {
+            guard shelfByID[book.id]?.hasOriginal == true else { return }
+            await perform {
+                let updated = try await client.deleteOriginal(for: book.id)
+                try rememberOriginal(updated, account: account)
+                message = .originalRemoved
+            }
         }
     }
 
     func removeLocalDownload(_ local: LibraryBook, confirmedAccount account: String) async {
-        guard identity?.accountId == account, !busy, !store.hasOpenCloudReader(for: local.id),
+        guard identity?.accountId == account, !store.hasOpenCloudReader(for: local.id),
               let current = cloudBook(for: local), current.hasOriginal else { return }
+        await withConfirmedOriginal(current.id, account: account) {
+            await performLocalDownloadRemoval(local, account: account)
+        }
+    }
+
+    private func performLocalDownloadRemoval(_ local: LibraryBook, account: String) async {
+        guard identity?.accountId == account, !store.hasOpenCloudReader(for: local.id),
+              cloudBook(for: local)?.hasOriginal == true else { return }
         await perform {
             // Commit the latest reading records before a local copy disappears.
             try await synchronize(account)

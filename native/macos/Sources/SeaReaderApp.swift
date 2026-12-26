@@ -1134,7 +1134,7 @@ struct LibraryView: View {
     @ViewBuilder private func localCloudAction(_ book: LibraryBook) -> some View {
         if let account = cloudSync.identity?.accountId, book.visibleToCloudAccount(account), let id = book.cloudID {
             MacCloudTransferRow(model: cloudSync, bookID: id)
-            if cloudSync.transferBookID != id && cloudSync.cloudBook(for: book)?.hasOriginal != true {
+            if cloudSync.transferBookID != id && cloudSync.waitingOriginalBookID != id && cloudSync.cloudBook(for: book)?.hasOriginal != true {
                 Button {
                     pendingCloudAction = .upload(book, account)
                 } label: {

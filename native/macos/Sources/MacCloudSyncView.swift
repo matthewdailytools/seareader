@@ -482,7 +482,11 @@ struct MacCloudTransferRow: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        if model.transferBookID == bookID {
+        if model.waitingOriginalBookID == bookID {
+            Label("等待当前同步完成", systemImage: "clock")
+                .font(.caption2)
+                .accessibilityIdentifier("library-cloud-transfer")
+        } else if model.transferBookID == bookID {
             VStack(alignment: .leading, spacing: 4) {
                 if model.downloadingOriginal {
                     if let expected = model.originalBytesExpected, expected > 0 {
