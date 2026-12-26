@@ -147,6 +147,46 @@ test("devices share a snapshot and ordered deltas without sharing data across ac
   assert.equal((await laptop.snapshot()).books[0].title, "Harbor Notes");
 });
 
+test("offline updates for same-title editions stay isolated across file digests and accounts", async (t) => {
+  const { laptop, tablet, other } = await fixture(t);
+  const secondDigest = sha256("A different edition of Harbor Notes.\n");
+  const secondId = `txt:${secondDigest}`;
+  const secondBook = operation("book.upsert", secondId, "add-edition", 0,
+    { format: "txt", sha256: secondDigest, title: "Harbor Notes" });
+  await laptop.push(book("first-edition"), secondBook);
+  await other.push(secondBook);
+
+  // Queue independently edited positions while both sessions are offline.
+  const firstEdit = progress("queued-first", 0, 8);
+  const secondEdit = operation("progress.set", secondId, "queued-second", 0,
+    { bookId: secondId, anchor: anchor(16) });
+  const firstMark = operation("bookmark.upsert", "first-mark", "queued-mark", 0,
+    { bookId, anchor: anchor(8), label: "First edition" });
+  const secondMark = operation("bookmark.upsert", "second-mark", "queued-other-mark", 0,
+    { bookId: secondId, anchor: anchor(16), label: "Second edition" });
+
+  const before = await other.snapshot();
+  const rejected = await other.push(firstEdit, firstMark);
+  assert.deepEqual(rejected.map(({ status, code }) => [status, code]),
+    [["rejected", "book_missing"], ["rejected", "book_missing"]]);
+  assert.deepEqual(await other.snapshot(), before);
+
+  const otherReceipts = await other.push(secondEdit, secondMark);
+  const firstReceipts = await laptop.push(firstEdit, firstMark);
+  assert.ok([...otherReceipts, ...firstReceipts].every(({ status }) => status === "applied"));
+  assert.deepEqual(await laptop.push(firstEdit, firstMark), firstReceipts);
+  assert.deepEqual(await other.push(secondEdit, secondMark), otherReceipts);
+
+  const original = await tablet.snapshot();
+  const replacement = await other.snapshot();
+  assert.deepEqual(original.books.map(({ id }) => id).sort(), [bookId, secondId].sort());
+  assert.deepEqual(original.progress, [firstReceipts[0].entity]);
+  assert.deepEqual(original.bookmarks, [firstReceipts[1].entity]);
+  assert.deepEqual(replacement.books.map(({ id }) => id), [secondId]);
+  assert.deepEqual(replacement.progress, [otherReceipts[0].entity]);
+  assert.deepEqual(replacement.bookmarks, [otherReceipts[1].entity]);
+});
+
 test("vertical EPUB bookmarks with 239 shared UTF-16 units stay distinct through import, sync and deletion", async (t) => {
   const { laptop, tablet } = await fixture(t);
   // Match cloud-vertical.epub from native/tests/FormatFeed/mobile_fixtures.py.
