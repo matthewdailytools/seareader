@@ -102,7 +102,7 @@ def verify_fixed_resume(device, key, app, plan, sample, work):
     print(f"{key} PDF and fixed EPUB cold resume cards and readers on page 2 of 2", flush=True)
 
 
-def verify_original_download(device, key, app, plan, sample, work, *, browse=False):
+def verify_original_download(device, key, app, plan, sample, work, *, browse=False, integrated=False):
     qa.sim("install", device, str(app))
     identity = dict(accountId=str(uuid.uuid4()), deviceId="simulator", email="reader@example.test")
     original = sample.read_bytes()
@@ -113,7 +113,7 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
     path = f"/api/v1/books/txt:{selected}/original"
     failures = ["quota_exceeded", "upload_in_progress"] if browse else []
     pending_failures = iter(failures)
-    if not browse:
+    if not browse and not integrated:
         # Put the same-titled editions in the middle even after localized sorting.
         for prefix in ("Archive", "Zephyr"):
             for index in range(12):
@@ -202,13 +202,27 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
             self.wfile.write(payload)
 
     try:
-        log = run_account_test(device, key, plan, work, Fixture, identity, "testConfirmOriginalDownload", {
-            "SEAREADER_DOWNLOAD_SHA256": selected, "SEAREADER_DOWNLOAD_CANCEL_SHA256": cancelled,
-            "SEAREADER_BROWSE_FIRST": "1" if browse else "0",
-        })
+        log = run_account_test(device, key, plan, work, Fixture, identity,
+            "testIntegratedCloudShelf" if integrated else "testConfirmOriginalDownload", {
+                "SEAREADER_DOWNLOAD_SHA256": selected, "SEAREADER_DOWNLOAD_CANCEL_SHA256": cancelled,
+                "SEAREADER_BROWSE_FIRST": "1" if browse else "0",
+                **({"SEAREADER_INTEGRATED_SHA256": selected} if integrated else {}),
+            })
     except RuntimeError:
         print(f"{key} original requests: {requests}", flush=True)
         raise
+    if integrated:
+        transfer_requests = [(method, route, code) for method, route, code in requests if "/original" in route]
+        if transfer_requests != [("GET", path, 200)] or "APPLE_INTEGRATED_CLOUD_SHELF_PASS" not in log.read_text():
+            raise RuntimeError(f"{key} integrated shelf did not transfer precisely the confirmed edition: {requests}")
+        if any(method != "GET" for method, _, _ in requests):
+            raise RuntimeError(f"{key} read-only shelf sent unexpected writes")
+        shelf = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        book, = json.loads((shelf / "library.json").read_text())["books"]
+        if book["id"] != selected or (shelf / book["filename"]).read_bytes() != original:
+            raise RuntimeError(f"{key} integrated shelf original did not match")
+        print(f"{key} integrated library verified both editions and exactly one download {selected}", flush=True)
+        return
     expected = [("GET", route, 200) for route in ("/api/v1/me", "/api/v1/sync/snapshot", "/api/v1/sync/pull", path)]
     if browse:
         expected.insert(1, ("GET", "/api/v1/sync/snapshot", 200))

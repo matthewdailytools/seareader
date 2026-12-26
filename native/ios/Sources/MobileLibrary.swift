@@ -253,6 +253,7 @@ struct MobileBook: Codable, Identifiable, Hashable {
     var pdfReadingViewport: MobilePDFViewport?
     var comicReadingProgress: MobileComicProgress?
     var textScrollProgress: MobileTextScrollProgress?
+    var cloudEvictedAccount: String?
 
     var arrivalExpires: Date { imported.addingTimeInterval(86_400) }
 
@@ -415,6 +416,22 @@ final class MobileLibrary: ObservableObject {
     }
 
     func url(for book: MobileBook) -> URL { directory.appendingPathComponent(book.filename) }
+
+    func evictCloudOriginal(_ book: MobileBook, account: String) throws {
+        guard let index = books.firstIndex(where: { $0.id == book.id }), isOriginalAvailable(books[index]) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let previous = books
+        var updated = previous
+        updated[index].cloudEvictedAccount = account
+        try save(updated)
+        do {
+            try FileManager.default.removeItem(at: url(for: book))
+        } catch {
+            try save(previous)
+            throw error
+        }
+    }
 
     func isOriginalAvailable(_ book: MobileBook) -> Bool {
         (try? url(for: book).resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
@@ -778,6 +795,12 @@ final class MobileLibrary: ObservableObject {
         }
         if !FileManager.default.fileExists(atPath: destination.path) {
             try FileManager.default.moveItem(at: source, to: destination)
+            if book.cloudEvictedAccount != nil, let index = books.firstIndex(where: { $0.id == id }) {
+                var updated = books
+                updated[index].cloudEvictedAccount = nil
+                try save(updated)
+                return updated[index]
+            }
             return book
         }
         let intact = try await Task.detached(priority: .userInitiated) {
@@ -797,6 +820,12 @@ final class MobileLibrary: ObservableObject {
             guard Darwin.rename(source.path, destination.path) == 0 else {
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             }
+        }
+        if current.cloudEvictedAccount != nil, let index = books.firstIndex(where: { $0.id == id }) {
+            var updated = books
+            updated[index].cloudEvictedAccount = nil
+            try save(updated)
+            return updated[index]
         }
         return current
     }

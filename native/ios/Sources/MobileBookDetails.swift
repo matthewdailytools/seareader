@@ -26,6 +26,14 @@ extension MobileSeries {
 
 struct MobileBookDetails<Cover: View>: View {
     @EnvironmentObject private var library: MobileLibrary
+    @EnvironmentObject private var cloud: MobileCloudSync
+    @State private var cloudAction: OriginalAction?
+    private struct OriginalAction: Identifiable {
+        let book: SeaReaderCloudBook
+        let account: SeaReaderCloudIdentity
+        let evict: Bool
+        var id: String { book.id }
+    }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorSchemeContrast) private var contrast
@@ -60,9 +68,43 @@ struct MobileBookDetails<Cover: View>: View {
                     }
                     .accessibilityIdentifier("book-details-open-\(current.id)")
                 }
+                if let account = cloud.identity, current.cloudID != nil {
+                    Section {
+                        Label(LocalizedStringKey(library.isOriginalAvailable(current) ? "本机可读" : "仅云端"), systemImage: "icloud")
+                        if let remote = cloud.shelf.first(where: { $0.id == current.cloudID }),
+                           cloud.isLocalOriginal(current, for: remote) {
+                            if let progress = cloud.shelfProgress[remote.id] {
+                                if let device = progress.lastReadingDevice { Text(device).font(.caption) }
+                                if let date = progress.readingDate { Text(date, style: .relative).font(.caption) }
+                            }
+                            Button {
+                                cloudAction = OriginalAction(book: remote, account: account, evict: remote.hasOriginal)
+                            } label: {
+                                if remote.hasOriginal { Text("移除本机原书") }
+                                else { Text("上传原书", tableName: "MobileCloud") }
+                            }
+                            .disabled(cloud.busy)
+                        }
+                    } header: { Text(MobileCloudAccountView.title) }
+                }
                 ForEach(groups) { group in
                     seriesSection(group, current: current)
                 }
+            }
+            .alert(item: $cloudAction) { action in
+                Alert(title: action.evict ? Text("移除本机原书") : Text("上传原书", tableName: "MobileCloud"),
+                      message: Text(verbatim: action.book.title + " · " + action.account.email),
+                      primaryButton: .default(Text("确认")) {
+                          Task {
+                              guard cloud.identity == action.account else { return }
+                              if action.evict {
+                                  await cloud.evictLocalOriginal(action.book, confirmedBy: action.account)
+                                  if !library.isOriginalAvailable(current) { dismiss() }
+                              } else {
+                                  await cloud.upload(action.book, accountID: action.account.accountId)
+                              }
+                          }
+                      }, secondaryButton: .cancel())
             }
             .scrollContentBackground(.hidden)
             .background(palette.background)

@@ -139,6 +139,7 @@ final class MobileCloudAccountTests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
         app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        app.launchEnvironment["SEAREADER_MANUAL_CLOUD_QA"] = "1"
         app.launchEnvironment["SEAREADER_WORKOS_DEFAULT_STAGING"] =
             ProcessInfo.processInfo.environment["SEAREADER_WORKOS_DEFAULT_STAGING"]
         let accountTitle = "Account and Cloud Sync"
@@ -310,6 +311,7 @@ final class MobileCloudAccountTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        app.launchEnvironment["SEAREADER_MANUAL_CLOUD_QA"] = "1"
         for key in ["SEAREADER_REVIEW_FIXTURE_ACCOUNT", "SEAREADER_REVIEW_FIXTURE_PORT"] {
             app.launchEnvironment[key] = try XCTUnwrap(env[key])
         }
@@ -360,6 +362,49 @@ final class MobileCloudAccountTests: XCTestCase {
         }
     }
 
+    func testIntegratedCloudShelf() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let selected = env["SEAREADER_INTEGRATED_SHA256"],
+              let other = env["SEAREADER_DOWNLOAD_CANCEL_SHA256"] else {
+            throw XCTSkip("Run verify_apple_workos.py --integrated-shelf")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO",
+                               "-cloudAutomaticReadingSync", "NO"]
+        app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        for key in ["SEAREADER_REVIEW_FIXTURE_ACCOUNT", "SEAREADER_REVIEW_FIXTURE_PORT"] {
+            app.launchEnvironment[key] = try XCTUnwrap(env[key])
+        }
+        defer { app.terminate() }
+        app.launch()
+        XCTAssertTrue(app.buttons["shelf-cloud-account"].firstMatch.waitForExistence(timeout: 30))
+        let library = app.buttons["Library"].firstMatch
+        XCTAssertTrue(library.waitForExistence(timeout: 20), app.debugDescription)
+        library.tap()
+        let target = app.descendants(matching: .any)["shelf-cloud-" + selected].firstMatch
+        let second = app.descendants(matching: .any)["shelf-cloud-" + other].firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(second.exists)
+        let download = app.buttons.matching(NSPredicate(format: "identifier IN %@ AND label == %@",
+            ["shelf-download-" + selected, "shelf-cloud-" + selected], "Download Original")).firstMatch
+        if !download.isHittable { app.swipeUp() }
+        XCTAssertTrue(download.isHittable, app.debugDescription)
+        download.tap()
+        let cancel = app.alerts.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        cancel.tap()
+        XCTAssertTrue(target.exists && second.exists)
+        download.tap()
+        let confirm = app.alerts.buttons["Confirm"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
+        XCTAssertTrue(target.waitForNonExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(second.exists)
+        XCTAssertTrue(app.staticTexts["Available on this device"].firstMatch.waitForExistence(timeout: 10))
+        print("APPLE_INTEGRATED_CLOUD_SHELF_PASS")
+    }
+
     func testConfirmOriginalDownload() throws {
         let env = ProcessInfo.processInfo.environment
         guard let selected = env["SEAREADER_DOWNLOAD_SHA256"] else {
@@ -373,6 +418,7 @@ final class MobileCloudAccountTests: XCTestCase {
             app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
         }
         app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        app.launchEnvironment["SEAREADER_MANUAL_CLOUD_QA"] = "1"
         for key in ["SEAREADER_REVIEW_FIXTURE_ACCOUNT", "SEAREADER_REVIEW_FIXTURE_PORT"] {
             app.launchEnvironment[key] = try XCTUnwrap(env[key])
         }
@@ -652,6 +698,7 @@ final class MobileCloudAccountTests: XCTestCase {
         let online = outcome == "restored"
         let app = XCUIApplication()
         app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        app.launchEnvironment["SEAREADER_MANUAL_CLOUD_QA"] = "1"
         app.launchEnvironment["SEAREADER_REVIEW_FIXTURE_PORT"] = try XCTUnwrap(env["SEAREADER_REVIEW_FIXTURE_PORT"])
         if upgrading || outcome == "seed" {
             // The replacement and the initial empty-store check must never create a test login.
@@ -798,6 +845,7 @@ final class MobileCloudAccountTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        app.launchEnvironment["SEAREADER_MANUAL_CLOUD_QA"] = "1"
         for key in ["SEAREADER_REVIEW_FIXTURE_ACCOUNT", "SEAREADER_REVIEW_FIXTURE_PORT"] {
             app.launchEnvironment[key] = try XCTUnwrap(environment[key])
         }
@@ -887,6 +935,7 @@ final class MobileCloudAccountTests: XCTestCase {
         let app = XCUIApplication()
         let keep = environment["SEAREADER_REVIEW_KEEP_CURRENT"] == "1"
         app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        app.launchEnvironment["SEAREADER_MANUAL_CLOUD_QA"] = "1"
         for key in ["SEAREADER_REVIEW_FIXTURE_ACCOUNT", "SEAREADER_REVIEW_FIXTURE_PORT"] {
             app.launchEnvironment[key] = try XCTUnwrap(environment[key])
         }

@@ -2,6 +2,8 @@ import Foundation
 import SwiftUI
 import CryptoKit
 import UIKit
+import Combine
+import Network
 
 #if DEBUG && targetEnvironment(simulator) && SEAREADER_LIVE_WORKOS_QA
 extension MobileCloudSync {
@@ -331,6 +333,10 @@ final class MobileCloudSync: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var signingIn = false
     @Published private(set) var refreshingShelf = false
+    @Published private(set) var automaticSyncEnabled = UserDefaults.standard.object(forKey: "cloudAutomaticReadingSync") as? Bool ?? true
+    @Published private(set) var originalTransferID: String?
+    @Published private(set) var originalReceivedBytes = 0
+    @Published private(set) var originalExpectedBytes: Int?
     private enum BrowserState: Equatable {
         case idle, redeeming, reopenQueued, opening(UUID)
     }
@@ -367,6 +373,87 @@ final class MobileCloudSync: ObservableObject {
     private var signInTask: Task<Void, Never>?
     private var lastLocalSignOut: UUID?
     private var openBooks: [UUID: String] = [:]
+    private var libraryObservation: AnyCancellable?
+    private var automaticSync: Task<Void, Never>?
+    private var periodicSync: Task<Void, Never>?
+    private var networkMonitor: NWPathMonitor?
+    private var networkReachable: Bool?
+    private var automaticEnabled = false
+
+    private struct SyncBookState: Equatable {
+        let id: String
+        let title: String
+        let author: String
+        let source: ReadingPosition?
+        let page: Int?
+        let marks: [String]
+
+        init(_ book: MobileBook) {
+            id = book.id
+            title = book.title
+            author = book.author
+            source = book.sourcePosition
+            page = book.location
+            marks = (book.marks ?? []).filter(\.isBookmarked).map {
+                "\($0.id):\($0.chapter):\($0.offset):\($0.cloudLabel)"
+            }
+        }
+    }
+
+    func startLibrarySync() {
+        guard !automaticEnabled else { return }
+        automaticEnabled = true
+        libraryObservation = library.$books.map { books in
+            books.filter { $0.cloudID != nil }.map(SyncBookState.init)
+        }.removeDuplicates().dropFirst().sink { [weak self] _ in
+            guard let self, !self.busy, self.automaticSyncEnabled else { return }
+            self.requestLibrarySync()
+        }
+        let monitor = NWPathMonitor()
+        networkMonitor = monitor
+        monitor.pathUpdateHandler = { [weak self] path in
+            let reachable = path.status == .satisfied
+            Task { @MainActor in
+                guard let self else { return }
+                let recovered = self.networkReachable == false && reachable
+                self.networkReachable = reachable
+                if recovered { self.requestLibrarySync() }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "SeaReader.mobile.cloud.network"))
+        periodicSync = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                guard let self else { return }
+                if UIApplication.shared.applicationState == .active { self.requestLibrarySync() }
+            }
+        }
+        requestLibrarySync()
+    }
+
+    func setAutomaticSyncEnabled(_ enabled: Bool) {
+        automaticSyncEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "cloudAutomaticReadingSync")
+        requestLibrarySync()
+    }
+
+    func requestLibrarySync() {
+        guard automaticEnabled, networkReachable != false, let account = identity?.accountId else { return }
+        guard automaticSync == nil else { return }
+        automaticSync = Task { [weak self] in
+            guard let self else { return }
+            defer { self.automaticSync = nil }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard self.identity?.accountId == account else { return }
+            while self.busy || !self.openBooks.isEmpty {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                guard self.identity?.accountId == account else { return }
+            }
+            // An automatic run synchronizes metadata only. Originals require confirmation.
+            if self.automaticSyncEnabled { await self.synchronize() }
+            else { await self.refreshShelf() }
+        }
+    }
 
     init(library: MobileLibrary, client: SeaReaderCloudClient = SeaReaderCloudClient(),
          openBrowser: @escaping (URL) async -> Bool = { await UIApplication.shared.open($0) },
@@ -467,6 +554,7 @@ final class MobileCloudSync: ObservableObject {
 
     func setOpenBook(_ bookID: String?, in window: UUID) {
         openBooks[window] = bookID
+        if bookID == nil { requestLibrarySync() }
     }
 
     func discardQueuedReopen() {
@@ -502,6 +590,7 @@ final class MobileCloudSync: ObservableObject {
         identity = account
         show(ledger.remote)
         bookmarkReviews = reviews(ledger.declinedBookmarks, remote: ledger.remote, local: ledger.observed)
+        requestLibrarySync()
     }
 
     func signOut() async {
@@ -686,6 +775,28 @@ final class MobileCloudSync: ObservableObject {
         }.value
     }
 
+    func evictLocalOriginal(_ book: SeaReaderCloudBook, confirmedBy account: SeaReaderCloudIdentity) async {
+        guard identity == account, book.hasOriginal, let local = localBook(for: book),
+              !openBooks.values.contains(local.id), !isReading(local.id) else { return }
+        await perform {
+            let ledger = try files.ledger(account: account.accountId)
+            guard try await currentOriginal(book, ledger: ledger) != nil,
+                  await verifyLocalOriginal(local, for: book), !openBooks.values.contains(local.id),
+                  !isReading(local.id) else { return }
+            let previous = ownership
+            var owners = previous
+            owners.originals[local.id] = account.accountId
+            try saveOwnership(owners)
+            do {
+                try library.evictCloudOriginal(local, account: account.accountId)
+            } catch {
+                try saveOwnership(previous)
+                throw error
+            }
+            originalChecks.removeValue(forKey: local.id)
+        }
+    }
+
     func removeOriginal(_ book: SeaReaderCloudBook, confirmedBy account: SeaReaderCloudIdentity) async {
         guard identity == account, book.hasOriginal, let index = shelf.firstIndex(of: book),
               !originalBelongsToAnotherAccount(book), let local = localBook(for: book) else { return }
@@ -760,7 +871,13 @@ final class MobileCloudSync: ObservableObject {
             }
             var ledger = try files.ledger(account: account)
             guard let remote = try await currentOriginal(book, ledger: ledger) else { return }
-            let bytes = try await client.downloadOriginal(for: book.id)
+            originalTransferID = book.id
+            originalReceivedBytes = 0
+            originalExpectedBytes = nil
+            defer { originalTransferID = nil }
+            let bytes = try await client.downloadOriginal(for: book.id) { [weak self] received, expected in
+                await self?.updateTransferBytes(received, expected: expected)
+            }
             try Task.checkCancellation()
             guard identity?.accountId == account, shelf.contains(book), !originalBelongsToAnotherAccount(book) else { return }
             if localBook(for: book) != nil { return }
@@ -817,7 +934,14 @@ final class MobileCloudSync: ObservableObject {
         }
     }
 
+    private func updateTransferBytes(_ received: Int, expected: Int?) {
+        originalReceivedBytes = received
+        originalExpectedBytes = expected
+    }
+
     private func clearAccount() {
+        automaticSync?.cancel()
+        automaticSync = nil
         identity = nil
         devices = nil
         bookmarkReviews = []
@@ -1135,7 +1259,7 @@ final class MobileCloudSync: ObservableObject {
         var captures: [String: Capture] = [:]
         var books: [String: MobileBook] = [:]
         var unavailableIDs = Set<String>()
-        for book in library.books where ownership.contains(book, account: account) {
+        for book in library.books where ownership.contains(book, account: account) && book.cloudEvictedAccount == nil {
             guard let id = book.cloudID, !remote.removedBooks.contains(id),
                   !ledger.deletedBooks.contains(id) || remote.books[id] != nil else { continue }
             let capture = try await capture(book, id: id, account: account, remote: remote, old: ledger.observed[id],

@@ -364,6 +364,68 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(confirmed.map { $0.value?.candidateCount }, [2])
     }
 
+    func testAutomaticLibraryReadingSyncKeepsOriginalsExplicit() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let key = "cloudAutomaticReadingSync"
+        let prior = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let prior { UserDefaults.standard.set(prior, forKey: key) }
+            else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        let source = directory.appendingPathComponent("Automatic.txt")
+        try Data("Automatic reading position and bookmark sample.".utf8).write(to: source)
+        let library = MobileLibrary(directory: directory.appendingPathComponent("library"))
+        let book = try await library.importFile(source)
+        let id = try XCTUnwrap(book.cloudID)
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        mobile.setAutomaticSyncEnabled(true)
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        mobile.startLibrarySync()
+        func waitUntil(_ condition: () async -> Bool) async throws {
+            for _ in 0..<100 {
+                if await condition() { return }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            XCTFail("Automatic reading sync timed out")
+        }
+        try await waitUntil { await relay.snapshot.books.contains { $0.id == id } }
+        try await waitUntil { !mobile.busy }
+        library.update(book.id) {
+            $0.sourcePosition = ReadingPosition(offset: 11)
+            $0.location = 0
+            $0.opened = .now
+            $0.marks = [MobileMark(chapter: 0, offset: 19, note: "Synced bookmark")]
+        }
+        try await waitUntil {
+            let remote = await relay.snapshot
+            return remote.progress.first?.anchor == .txt(offset: 11, encoding: "utf-8") &&
+                remote.bookmarks.first?.label == "Synced bookmark"
+        }
+        try await waitUntil { !mobile.busy }
+        mobile.setAutomaticSyncEnabled(false)
+        library.update(book.id) { $0.sourcePosition = ReadingPosition(offset: 23) }
+        try await Task.sleep(for: .seconds(3))
+        let preview = await relay.snapshot
+        XCTAssertEqual(preview.progress.first?.anchor, .txt(offset: 11, encoding: "utf-8"))
+        XCTAssertFalse(try XCTUnwrap(preview.books.first).hasOriginal)
+        let uploads = await relay.originalUploads
+        XCTAssertEqual(uploads, 0)
+        let downloads = await relay.originalDownloads
+        XCTAssertEqual(downloads, 0)
+        try await waitUntil { !mobile.busy }
+        await mobile.signOut()
+    }
+
     func testSameOriginalRemainsAssociatedWithItsDownloadingAccount() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -399,12 +461,20 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: library.url(for: downloaded)), bytes)
 
         let bookmark = MobileMark(chapter: 0, offset: 8, note: "Original bookmark")
+        let privateNote = MobileMark(chapter: 0, offset: 11, note: "Private unsent note", noteOnly: true)
         library.update(downloaded.id) {
             $0.location = 0
             $0.sourcePosition = ReadingPosition(offset: 5)
-            $0.marks = [bookmark]
+            $0.marks = [bookmark, privateNote]
         }
-        try FileManager.default.removeItem(at: library.url(for: downloaded))
+        let readerWindow = UUID()
+        mobile.setOpenBook(downloaded.id, in: readerWindow)
+        await mobile.evictLocalOriginal(original, confirmedBy: firstAccount)
+        XCTAssertTrue(library.isOriginalAvailable(downloaded))
+        mobile.setOpenBook(nil, in: readerWindow)
+        await mobile.evictLocalOriginal(original, confirmedBy: firstAccount)
+        XCTAssertEqual(library.books.first?.cloudEvictedAccount, firstAccount.accountId)
+        XCTAssertFalse(library.isOriginalAvailable(downloaded))
         XCTAssertNil(mobile.localBook(for: original))
         XCTAssertFalse(mobile.isLocalOriginal(downloaded, for: original))
         XCTAssertFalse(mobile.originalBelongsToAnotherAccount(original))
@@ -415,7 +485,9 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(restored.imported, downloaded.imported)
         XCTAssertFalse(restored.isNewArrival(at: downloaded.arrivalExpires))
         XCTAssertEqual(restored.sourcePosition, ReadingPosition(offset: 5))
-        XCTAssertEqual(restored.marks?.map(\.id), [bookmark.id])
+        XCTAssertNil(restored.cloudEvictedAccount)
+        XCTAssertEqual(restored.marks?.map(\.id), [bookmark.id, privateNote.id])
+        XCTAssertEqual(restored.marks?.last?.note, privateNote.note)
         XCTAssertEqual(try Data(contentsOf: library.url(for: restored)), bytes)
         let url = library.url(for: restored)
         try Data(repeating: 65, count: bytes.count).write(to: url)

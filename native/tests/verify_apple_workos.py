@@ -145,17 +145,23 @@ def main():
                         help="Browse and transfer a cloud original without the first sync on iPhone SE and iPad")
     target.add_argument("--fixed-resume", action="store_true",
                         help="Download a PDF and a fixed EPUB, check cold home cards and open the physical page")
+    target.add_argument("--integrated-shelf", action="store_true",
+                        help="Verify installed integrated shelf, same-title versions and confirmed original download")
     target.add_argument("--original-download", action="store_true",
                         help="Cancel and confirm downloads of same-title editions on isolated iPhone SE and iPad using loopback")
+    parser.add_argument("--integrated-device", choices=("both", "iphone-se", "ipad"), default="both",
+                        help="Limit a retry of the integrated shelf to one simulator")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
     parser.add_argument("--preflight", action="store_true",
                         help="Open and cancel the hosted sign-in form without supplying an identity")
     parser.add_argument("--stage", choices=("both", "publish", "retrieve"), default="both",
                         help="Rerun only the selected stage against the same environment")
     args = parser.parse_args()
+    if args.integrated_device != "both" and not args.integrated_shelf:
+        parser.error("--integrated-device requires --integrated-shelf")
     if args.replace_from_ref is not None and (not args.session_recovery or not args.replace_from_ref.strip()):
         parser.error("--replace-from-ref requires --session-recovery and a non-empty revision")
-    local = args.progress_review or args.bookmark_review or args.session_recovery or args.original_download or args.browse_original or args.fixed_resume
+    local = args.progress_review or args.bookmark_review or args.session_recovery or args.original_download or args.browse_original or args.fixed_resume or args.integrated_shelf
     if local and (args.preflight or args.stage != "both"):
         parser.error("Local account tests are independent of WorkOS preflight and handoff stages")
     certificate = args.root_certificate.resolve(strict=True) if args.root_certificate else None
@@ -180,13 +186,14 @@ def main():
         elif args.fixed_resume:
             from apple_cloud_review import verify_fixed_resume
             verify = verify_fixed_resume
-        elif args.original_download or args.browse_original:
-            verify = partial(verify_original_download, browse=args.browse_original)
+        elif args.original_download or args.browse_original or args.integrated_shelf:
+            verify = partial(verify_original_download, browse=args.browse_original, integrated=args.integrated_shelf)
         elif args.session_recovery:
             verify = partial(verify_session_recovery, previous=previous)
         else:
             verify = verify_bookmark_review
-        for key in ("iphone-se", "ipad"):
+        devices = ("iphone-se", "ipad") if args.integrated_device == "both" else (args.integrated_device,)
+        for key in devices:
             label, device_type = qa.DEVICES[key]
             with qa.booted_simulator(f"SeaReader Cloud Review {label}", device_type, args.runtime) as device:
                 verify(device, key, app, plan, sample, work)

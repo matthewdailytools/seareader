@@ -513,3 +513,13 @@
 "已添加书签" = "Bookmark added";
 "已移除书签" = "Bookmark removed";
 "书签与标注" = "Bookmarks and Annotations";
+
+"本机可读" = "Available on this device";
+"仅云端" = "Cloud only";
+"待处理" = "Pending";
+"确认" = "Confirm";
+"下载并阅读" = "Download and Read";
+"移除本机原书" = "Remove Local Original";
+"自动同步阅读数据" = "Automatically sync reading data";
+"云端已有原书" = "Original in cloud";
+"待上传原书" = "Original upload pending";

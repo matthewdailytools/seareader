@@ -178,6 +178,10 @@ struct MobileCloudAccountView: View {
 
             if cloud.identity != nil {
                 Section {
+                    Toggle("自动同步阅读数据", isOn: Binding(get: { cloud.automaticSyncEnabled },
+                                                         set: cloud.setAutomaticSyncEnabled))
+                        .accessibilityIdentifier("cloud-automatic-sync")
+                        .disabled(cloud.busy)
                     Button {
                         Task { await cloud.synchronize() }
                     } label: {
