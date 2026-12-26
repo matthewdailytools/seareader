@@ -1,16 +1,17 @@
 param(
     [string]$Dotnet = 'dotnet',
-    [string]$Modes = 'library-cloud-account,library-reading-data,multilingual-reader',
+    [string[]]$Modes = 'library-cloud-account,library-reading-data,multilingual-reader',
     [string]$PackageDirectory,
     [string]$EvidenceDirectory
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+$modeList = $Modes -join ','
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 if (!$env:SEAREADER_SCRATCH) {
     $forward = @('-B', (Join-Path $root 'scripts/with-scratch.py'), 'pwsh', '-NoProfile', '-File',
-        $PSCommandPath, '-Dotnet', $Dotnet, '-Modes', $Modes)
+        $PSCommandPath, '-Dotnet', $Dotnet, '-Modes', $modeList)
     if ($PackageDirectory) { $forward += @('-PackageDirectory', $PackageDirectory) }
     if ($EvidenceDirectory) { $forward += @('-EvidenceDirectory', $EvidenceDirectory) }
     & python @forward
@@ -56,7 +57,7 @@ $logs = @{
     'fullscreen-navigation' = 'reader-fullscreen-navigation.log'
     'extra-formats' = 'reader-extra-formats.log'
 }
-$selected = @($Modes.Split(',', [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim() })
+$selected = @($modeList.Split(',', [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim() })
 if (!$selected.Count -or @($selected | Where-Object { !$logs.ContainsKey($_) }).Count) {
     throw "Choose comma-separated modes from: $($logs.Keys -join ', ')"
 }
