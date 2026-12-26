@@ -41,3 +41,11 @@ pwsh -NoProfile -File native/tests/Check-Windows.ps1 -Modes four-platform
 | 登录后同步 | CI 的授权完成、指定 TXT 下载及服务器撤销步骤跳过。需 GitHub 手动调度、指定测试 Worker 版本、预置 TXT 的标题、摘要、续读和书签位置，以及测试账户持有人完成授权。此前[本地 Worker 记录](release/windows-r23-evidence/unified/windows-cloud-worker.log)单独保留。 |
 
 四端工具 31e095b7、阅读专项 b9383956、真实原文和页数断言 28000bfa、多模式参数修复 d2afaaa0。PowerShell 直接传多个模式曾被转换为空格拼接的字符串，修复后以数组接收并在转发前统一合并，原失败命令复验通过。候选包和本地日志保留在 release，源码与报告在工作分支备份。
+
+## Windows 辅助功能和输入复验
+
+翻译窗口为源语言和目标语言下拉框显式提供本地化的 UI Automation 名称。翻译恢复探针加载与应用启动相同的界面语言资源，通过 WPF 自动化提供程序核对两个控件的确切名称和错误状态的礼貌级别实时区域。首次探针把标签和选中项合在一个断言中，且未加载界面语言资源。该次失败无法独立定位到应用标签。
+
+应用修订为 `c5e4e35f`。从源码发布应用并覆盖临时解压的候选副本，翻译恢复、脚注和插图、PDF 搜索和触控板缩放、全屏导航四项通过。[复验汇总](release/windows-r23-evidence/accessibility-fixed/results.log) · [辅助功能日志](release/windows-r23-evidence/accessibility-fixed/reader-translation-recovery.log)
+
+已验证软件输入链路与单屏 192 DPI。实体触控板、跨屏 DPI、讲述人播报仍需相应设备或人工操作。线上同步仍需测试账号授权及预置样书。此轮修复随源码交付，已有 R23 ZIP 仍为此前验收版本。听书继续冻结。
