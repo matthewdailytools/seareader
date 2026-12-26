@@ -11162,3 +11162,14 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 
 - 按四端上文范围补齐 Windows。首页和书库工具栏增加直接账户入口，原生首页显示云端续读、书架及原书可用状态，全部书籍、格式筛选、续读和搜索包含仅云端书目。逐本菜单及详情增加上传、下载、下载后阅读、移除本机及云端原书，确认时显示书名和当前账户。传输核对远端书目版本和原书 SHA-256，下载展示实际字节并可取消；移除本机原书保留数据库阅读记录，恢复时维持书目身份和未同步编辑。自动同步默认启用并支持关闭，前台和本地书库刷新触发，已有阅读窗口打开时延后 metadata-only 同步。会话切换清除云书架缓存。
 - 使用官方 .NET SDK 10.0.404，下载包按微软发布清单 SHA-512 验证；SDK 作为可复用依赖缓存保留在 `~/Library/Caches/SeaReaderBuild/dotnet-10.0.404`，下载归档和交叉编译产物随 scratch 清理。在 macOS 对 `SeaReader.Native.csproj` 与 `ReaderStartupSpreadSmoke.csproj` 的 Release Windows 目标执行 `dotnet build -p:EnableWindowsTargeting=true -p:NuGetAudit=false --disable-build-servers -p:UseSharedCompilation=false`，最终两者均为零警告、零错误。新增 Windows 原生书架自动化用例覆盖同名摘要、取消、单本下载和原件校验；另补齐既有 Worker 原书确认及本机原书移除恢复测试。交叉编译不等于 Windows 运行，实际便携包与原生 UI 结果由 GitHub Windows 构建任务另行记录。
+
+#### Android 真实 WorkOS 页面和 Windows 构建交接
+
+- 同一 `aa0715646ce8-c89771d01ada` APK 的测试签名安装副本分别在 Android 15 手机和 Android 15 平板配置运行 `--cloud-browser-only --device phone` 及 `--cloud-browser-only --device tablet35`，两轮均退出 0，均有 `HOSTED WORKOS BROWSER PASS: unavailable, opened in com.android.chrome, reopened and cancelled`。核对真实托管域、登录及注册入口，覆盖浏览器不可用、恢复、两次重开和取消。两轮只查看真实授权页面，账号登录与云数据实际写入仍须测试身份确认。
+- iOS/iPadOS 阶段 `4e16f60a`、Android 及四客户端临时账号接力与设备包交接阶段 `177bc312`、Windows 原生书架及交叉编译阶段 `4c0042ef` 均已推送并核对远端 `codex/mobile-native-acceptance`。Windows 原生打包和运行验收：[GitHub Windows 构建任务](https://github.com/matthewdailytools/seareader/actions/runs/51991969411)。本机没有连接 Windows 实体机，Windows 便携包及 UI 结果以该任务完成后的证据为准。
+- 本机模拟器已退出，ADB 无连接设备，无可清除的遗留 scratch 或超期冗余 Android 候选。当前 Apple IPA/ZIP、Android APK/AAB、Android 最近回退版、原有真机样书、最新 macOS DMG 和验收记录保留。
+
+#### 旧入口兼容与 Windows 首轮完整回归
+
+- `python3 -Bu native/tests/verify_apple_workos.py --browse-original` 最终退出 0，iPhone SE 与 iPad 分别完成旧设置入口访问、空书架到云书架、取消另一个同名版本、下载选定原件、云端移除、本机可读、重新上传与第二章续读，保持只读浏览游标为零及选定版本的稳定摘要。测试修正旧设置导航按钮与新增工具栏同名导致的 XCTest 选择歧义，应用包未变更。
+- Windows 首轮 [完整回归](https://github.com/matthewdailytools/seareader/actions/runs/51991969411) 通过 Windows x64 便携包构建、私有桌面实际启动和除 `windows-cloud-worker` 外全部回归模式（包括新增书架 UI）。Worker 模式实际完成两设备授权、元数据同步、上传及远端书架读取，下载确认自动化在后台线程读取 WPF Window.Title 时抛出线程访问异常。已调整为 UI 线程读取标题后将字符串传给自动化线程，保持原验证断言；需以新一轮完整 Windows 运行结果为准。

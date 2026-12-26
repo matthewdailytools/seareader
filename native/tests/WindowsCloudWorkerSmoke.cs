@@ -85,7 +85,8 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require((await second.ListAsync()).Count == 0, "The cloud shelf does not import the original automatically.");
                 SelectBook(receiving);
                 var downloadOwner = new WindowInteropHelper(receiving).Handle;
-                var confirmDownload = Task.Run(() => DriveDialog(downloadOwner, receiving.Title, 6, null,
+                string downloadConfirmationTitle = receiving.Title;
+                var confirmDownload = Task.Run(() => DriveDialog(downloadOwner, downloadConfirmationTitle, 6, null,
                     ["Confirm this original file operation?", title]));
                 Invoke(Named<Button>(receiving, "Download"));
                 await confirmDownload;

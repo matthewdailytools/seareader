@@ -1,6 +1,12 @@
 import XCTest
 
 final class MobileCloudAccountTests: XCTestCase {
+    private func settingsAccountLink(_ app: XCUIApplication, _ label: String) -> XCUIElement {
+        // The main toolbar has the same localized name. Select the Settings navigation link
+        // even when XCTest still exposes the underlying toolbar during a sheet presentation.
+        app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", label, "shelf-cloud-account")).firstMatch
+    }
+
     private static func isHostedAddress(_ value: String) -> Bool {
         let host = "perceptive-pine-45-staging.authkit.app"
         return value == host || value == "https://" + host || value.hasPrefix("https://" + host + "/")
@@ -87,7 +93,7 @@ final class MobileCloudAccountTests: XCTestCase {
         let settings = app.buttons["Settings"].firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: 15))
         settings.tap()
-        let account = app.buttons["Account and Cloud Sync"].firstMatch
+        let account = settingsAccountLink(app, "Account and Cloud Sync")
         reveal(account)
         account.tap()
 
@@ -327,7 +333,7 @@ final class MobileCloudAccountTests: XCTestCase {
         for (format, digest) in [("PDF", pdf), ("EPUB", epub)] {
             app.launch()
             tap(app.buttons[japanese ? "設定" : "Settings"].firstMatch)
-            tap(app.buttons[japanese ? "アカウントとクラウド同期" : "Account and Cloud Sync"].firstMatch)
+            tap(settingsAccountLink(app, japanese ? "アカウントとクラウド同期" : "Account and Cloud Sync"))
             XCTAssertTrue(app.staticTexts["reader@example.test"].firstMatch.waitForExistence(timeout: 20))
             tap(app.buttons["cloud-refresh-shelf"].firstMatch)
             let refreshed = japanese ? "クラウドライブラリを更新しました。" : "Cloud library refreshed."
@@ -431,7 +437,7 @@ final class MobileCloudAccountTests: XCTestCase {
         }
         app.launch()
         tap(app.buttons[japanese ? "設定" : "Settings"].firstMatch)
-        tap(app.buttons[japanese ? "アカウントとクラウド同期" : "Account and Cloud Sync"].firstMatch)
+        tap(settingsAccountLink(app, japanese ? "アカウントとクラウド同期" : "Account and Cloud Sync"))
         let email = "reader@example.test"
         XCTAssertTrue(app.staticTexts[email].firstMatch.waitForExistence(timeout: 20))
         let browsing = env["SEAREADER_BROWSE_FIRST"] == "1"
@@ -711,7 +717,7 @@ final class MobileCloudAccountTests: XCTestCase {
             let settings = app.buttons[online ? "設定" : "Settings"].firstMatch
             XCTAssertTrue(settings.waitForExistence(timeout: 25))
             settings.tap()
-            let account = app.buttons[online ? "アカウントとクラウド同期" : "Account and Cloud Sync"].firstMatch
+            let account = settingsAccountLink(app, online ? "アカウントとクラウド同期" : "Account and Cloud Sync")
             XCTAssertTrue(account.waitForExistence(timeout: 15))
             account.tap()
         }
@@ -868,7 +874,7 @@ final class MobileCloudAccountTests: XCTestCase {
             let settings = button("Settings")
             XCTAssertTrue(settings.waitForExistence(timeout: 25))
             settings.tap()
-            let account = button("Account and Cloud Sync")
+            let account = settingsAccountLink(app, "Account and Cloud Sync")
             reveal(account)
             account.tap()
             XCTAssertTrue(app.navigationBars["Account and Cloud Sync"].firstMatch.waitForExistence(timeout: 15))
@@ -959,7 +965,7 @@ final class MobileCloudAccountTests: XCTestCase {
             let settings = button("Settings")
             XCTAssertTrue(settings.waitForExistence(timeout: 25))
             settings.tap()
-            let account = button("Account and Cloud Sync")
+            let account = settingsAccountLink(app, "Account and Cloud Sync")
             reveal(account)
             account.tap()
             XCTAssertTrue(app.navigationBars["Account and Cloud Sync"].firstMatch.waitForExistence(timeout: 15))
@@ -1104,7 +1110,7 @@ final class MobileCloudAccountTests: XCTestCase {
                 let settings = app.buttons[locale.settings].firstMatch
                 XCTAssertTrue(settings.waitForExistence(timeout: 15), app.debugDescription)
                 settings.tap()
-                let account = app.buttons[locale.account].firstMatch
+                let account = settingsAccountLink(app, locale.account)
                 XCTAssertTrue(app.navigationBars[locale.settings].firstMatch.waitForExistence(timeout: 15))
                 for _ in 0..<6 where !account.isHittable { app.swipeUp() }
                 XCTAssertTrue(account.isHittable, app.debugDescription)
