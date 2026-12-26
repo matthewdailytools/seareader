@@ -70,6 +70,8 @@ scripts/with-scratch.sh node website/workflow.mjs deploy-staging
 
 2026-12-11 已用上述模式把 WorkOS 接入现有线上内测 Worker。默认部署版本为 `d9dcd102-73fb-4dea-ac44-003818fb1fd7`，可回退的前一版本为 `dd7bdf10-4c48-4229-b75f-cb7ce5cfb591`。原有认证密钥、内测邮箱白名单、D1 与 R2 绑定继续使用。远端迁移 `0001` 至 `0004` 均已核对。线上能力接口返回 WorkOS 可用，三个语言的账户页均返回 HTTP 200。验收范围见[跨端功能验收](../SeaReader-跨端功能验收.md#workos-hosted-staging-deployment)。
 
+2026-12-26 开放注册版本 `352e21cf-a8c6-44ee-ab58-59079555d8f1` 已部署至默认 Staging，回退版本为 `d9dcd102-73fb-4dea-ac44-003818fb1fd7`。认证、同步、网站回归和 Worker dry-run 通过，远端四条迁移已核对。线上能力接口返回注册开启、WorkOS 可用、旧验证码入口关闭，未登录账号查询返回 HTTP 401。旧邮箱名单绑定只为历史版本回退保留，当前版本代码无名单判断。实际安装应用的真实账号授权及双向同步验收需单独留证。
+
 线上验收用两台设备或两个独立浏览器会话登录同一内测账号。A 端导入阅读数据并选择上传原书，B 端应自动出现相同书架、进度和书签，且下载的原书与本地 SHA-256 一致。B 端更新位置后，核对 A 端收到更新。再验证另一个账号的隔离、撤销设备和删除账号。使用合成测试书和指定测试邮箱，及时清除测试账号。
 
 数据库结构由 `migrations/` 管理。发布前保留当前 Worker 版本的可回退路径，发生问题时按相应部署版本回退代码。D1 历史备份可能保留过期前的快照，内测恢复老快照需要先在隔离库核对账号删除记录。 [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)
