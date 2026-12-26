@@ -106,7 +106,8 @@ internal static partial class ReaderStartupSpreadSmoke
         async Task Choose(string action, string picker, string? path = null, int? confirm = null, params string[] previewText)
         {
             bool saving = action == export && path != null;
-            if (saving && !string.Equals(Path.GetDirectoryName(Path.GetFullPath(path!)), scratch, StringComparison.OrdinalIgnoreCase))
+            if (saving && !string.Equals(Path.GetDirectoryName(Path.GetFullPath(path!)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(scratch)), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("The Windows Save destination must be in test scratch.");
             var button = Named<Button>(library, "LibraryWorkflowButton");
             if (!button.IsVisible) button = Named<Button>(library, "LibraryMoreToolsButton");
