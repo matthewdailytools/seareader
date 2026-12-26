@@ -16,7 +16,7 @@ struct SmokeTests {
     @MainActor
     static func main() async throws {
         let fixtures = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-        try await MacCloudSyncTests.run(in: fixtures)
+        try await MacCloudSyncTests.run(in: fixtures, server: URL(string: CommandLine.arguments[2])!)
         let library = LibraryStore(directory: fixtures.appendingPathComponent("mac-library"))
         var imported: [LibraryBook] = []
         for sample in RSSFixtureTests.samples {

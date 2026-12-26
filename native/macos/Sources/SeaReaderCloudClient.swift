@@ -903,6 +903,13 @@ actor SeaReaderCloudClient {
         return (data, result)
     }
 
+    #if SEAREADER_FORMAT_TEST
+    static func testDownloadStream(_ request: URLRequest, progress: DownloadProgress) async throws -> Data {
+        let (data, _) = try await secureDownload(request, progress)
+        return data
+    }
+    #endif
+
     private static let secureDownload: DownloadTransport = { request, progress in
         let (stream, rawResponse) = try await secureSession.bytes(for: request)
         guard let response = rawResponse as? HTTPURLResponse, response.url == request.url else {

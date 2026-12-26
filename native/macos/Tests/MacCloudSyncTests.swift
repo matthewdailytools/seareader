@@ -4,7 +4,8 @@ import SQLite3
 
 @MainActor
 enum MacCloudSyncTests {
-    static func run(in directory: URL) async throws {
+    static func run(in directory: URL, server: URL) async throws {
+        try await verifyOriginalDownloadStream(in: directory, server: server)
         try await verifyOriginalDownloadCancellation(in: directory.appendingPathComponent("original-cancel"))
         try verifyCloudExcerptIdentity()
         try await verifyDeviceManagement(in: directory.appendingPathComponent("devices"))
@@ -20,6 +21,22 @@ enum MacCloudSyncTests {
         try await verifyOfflineColdStartSignOut(in: directory.appendingPathComponent("sign-out-cold"))
         try await verifyRejectedSessionCleanup(in: directory.appendingPathComponent("revoked"))
         try await verifySignInAfterStorageRecovery(in: directory.appendingPathComponent("sign-in-storage"))
+    }
+
+    private static func verifyOriginalDownloadStream(in directory: URL, server: URL) async throws {
+        let name = "cloud-original-progress.bin"
+        let bytes = Data(repeating: 65, count: 150_000)
+        try bytes.write(to: directory.appendingPathComponent(name))
+        let progress = OriginalStreamProgress()
+        let downloaded = try await SeaReaderCloudClient.testDownloadStream(
+            URLRequest(url: server.appendingPathComponent(name))
+        ) { received, expected in
+            await progress.record(received, expected)
+        }
+        let samples = await progress.samples
+        try check("actual URLSession original stream reports intermediate bytes and exact length",
+                  downloaded == bytes && samples.map { $0.0 } == [0, 65_536, 131_072, bytes.count] &&
+                  samples.allSatisfy { $0.1 == bytes.count })
     }
 
     private static func verifyOriginalDownloadCancellation(in directory: URL) async throws {
@@ -951,5 +968,13 @@ private actor OriginalDownloadProbe {
     func next() -> Int {
         count += 1
         return count
+    }
+}
+
+
+private actor OriginalStreamProgress {
+    private(set) var samples: [(Int, Int?)] = []
+    func record(_ received: Int, _ expected: Int?) {
+        samples.append((received, expected))
     }
 }
