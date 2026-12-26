@@ -14,14 +14,14 @@
         </Grid.RowDefinitions>
         <WrapPanel Margin="0,0,0,12">
             <Label Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}" Target="{Binding ElementName=SourceLanguage}" Content="{DynamicResource Ui.Copy431}"/>
-            <ComboBox x:Name="SourceLanguage" MinWidth="96" Margin="0,0,10,0" SelectedValuePath="Tag" SelectedIndex="0">
+            <ComboBox x:Name="SourceLanguage" AutomationProperties.Name="{DynamicResource Ui.Copy431}" MinWidth="96" Margin="0,0,10,0" SelectedValuePath="Tag" SelectedIndex="0">
                 <ComboBoxItem Tag="auto" Content="{DynamicResource Ui.Copy432}"/>
                 <ComboBoxItem Tag="zh" Content="{DynamicResource Ui.Label109}"/>
                 <ComboBoxItem Tag="en" Content="{DynamicResource Ui.Label110}"/>
                 <ComboBoxItem Tag="ja" Content="{DynamicResource Ui.Label111}"/>
             </ComboBox>
             <Label Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}" Target="{Binding ElementName=TargetLanguage}" Content="{DynamicResource Ui.Copy433}"/>
-            <ComboBox x:Name="TargetLanguage" Width="96" SelectedValuePath="Tag" SelectedIndex="1">
+            <ComboBox x:Name="TargetLanguage" AutomationProperties.Name="{DynamicResource Ui.Copy433}" Width="96" SelectedValuePath="Tag" SelectedIndex="1">
                 <ComboBoxItem Tag="zh" Content="{DynamicResource Ui.Label109}"/>
                 <ComboBoxItem Tag="en" Content="{DynamicResource Ui.Label110}"/>
                 <ComboBoxItem Tag="ja" Content="{DynamicResource Ui.Label111}"/>

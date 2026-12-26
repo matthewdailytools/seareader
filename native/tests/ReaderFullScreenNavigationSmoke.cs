@@ -432,6 +432,9 @@ internal static partial class ReaderStartupSpreadSmoke
     {
         var store = new LibraryStore(Path.Combine(scratch, "empty-translation-library"));
         await store.InitializeAsync();
+        typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+            .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(null, ["zh-CN"]);
         var window = new TranslationWindow(store, "A book");
         window.Show();
         try
@@ -444,6 +447,15 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(status.Text == "离线翻译模型缺失或损坏，请安装模型后重试。" &&
                 Named<Button>(window, "InstallButton").IsEnabled,
                 $"A missing model offers installation. Actual status: {status.Text}");
+            var statusPeer = new System.Windows.Automation.Peers.TextBlockAutomationPeer(status);
+            Require(statusPeer.GetName() == status.Text &&
+                statusPeer.GetLiveSetting() == System.Windows.Automation.AutomationLiveSetting.Polite,
+                "UI Automation exposes the translated status as a polite live region.");
+            foreach (var (control, label) in new[] { ("SourceLanguage", "原文语言"), ("TargetLanguage", "目标语言") })
+            {
+                var peer = new System.Windows.Automation.Peers.ComboBoxAutomationPeer(Named<ComboBox>(window, control));
+                Require(peer.GetName() == label, $"UI Automation announces {label}. Actual name: {peer.GetName()}");
+            }
             // UI Automation queues Invoke. Start synchronously for the cancel/close races.
             run.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var cancel = Named<Button>(window, "CancelButton");
