@@ -2710,7 +2710,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 <a id="mobile-sync-packages-dec14"></a>
 ### 真机验收所用的本地候选包
 
-2026-12-13 核对当时的四份候选归档及两份真机样书包。下表的 SHA-256 已于 2026-12-21 更新。Android APK 再次通过 16 KB ZIP 对齐。Apple 包包含[窄屏辅助字号工具图标修订](#apple-compact-shelf-tools)和[系列筛选位置修订](#apple-series-filtered-viewport-fix)，Android 包包含[重新打开 WorkOS 登录页的修订](#android-workos-reopen)。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
+2026-12-13 核对当时的四份候选归档及两份真机样书包。下表的 SHA-256 已于 2026-12-26 更新。Android APK 再次通过 16 KB ZIP 对齐。Apple 包包含[窄屏辅助字号工具图标修订](#apple-compact-shelf-tools)和[系列筛选位置修订](#apple-series-filtered-viewport-fix)，Android 包包含[重新打开 WorkOS 登录页的修订](#android-workos-reopen)。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
@@ -2740,12 +2740,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-21 Apple 归档已包含 TXT 章节标题去重（`e4e0f2fd`），Android 已包含竖排末列冷启动恢复（`e83a9971`）。两端均包含设备撤销后重新查询列表的修复（`7f419e8f`），Android 回退候选为 `644ee466823e-f46610d79fd9`。交接前运行 `scripts/with-scratch.sh python3 -B native/tests/verify_mobile_handoff.py` 核对本表及下方两份样书。
 
+2026-12-26 两端重新从当前应用源码构建（包含 `b466e0bc` 的 Windows 固定 EPUB 物理页映射修复）。Apple 通用设备 Release 构建和归档校验通过；Android Release lint、16 KB ZIP 对齐、两个归档各四个原生库的 ELF 校验通过。Android 回退候选为 `baac503accd1-298d5d98b164`。本次归档仍未正式签名，最新原生运行回归与签名真机验收分别记录。
+
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `cf20fb938c407c57ef2441e0ffefcd7f78a5f27e4b9f49751a7a721d60736c24` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9fbb9866bd6754be65fc855e5dea4e2cfdf701faeaab9375991c289d79a70a0e` |
-| Android 直接安装候选 | `release/android/baac503accd1-298d5d98b164/SeaReader-Android-unsigned.apk` | `baac503accd10f7e55c4840a348156ce1414b889f20783c68b8f7e053c0f6fb2` |
-| Android 分发候选 | `release/android/baac503accd1-298d5d98b164/SeaReader-Android-unsigned.aab` | `298d5d98b16452a8f67cd1ad52f42379c2d7da29dc13c3a147295df9a63bc5f6` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `5e17d1ad6a304ec5485eed8b71296a95d275b9e7481f155cf260e94666485520` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9846a9d8f097d5d60221f7a5128f4012bd9cd47f30a0f35eaf55df957253a6ad` |
+| Android 直接安装候选 | `release/android/ba9eb9da93c3-7b11dce6b22b/SeaReader-Android-unsigned.apk` | `ba9eb9da93c32155edff5a04aae13693b6015e2725e95e42efb551c1349c555a` |
+| Android 分发候选 | `release/android/ba9eb9da93c3-7b11dce6b22b/SeaReader-Android-unsigned.aab` | `7b11dce6b22bc8096493658c1324fe7540e28797b828244829da07cf1c92e6ff` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
