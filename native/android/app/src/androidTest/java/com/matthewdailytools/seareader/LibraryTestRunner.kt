@@ -18385,6 +18385,8 @@ class LibraryTestRunner : Instrumentation() {
                     color = android.graphics.Color.BLACK
                     textSize = 35f
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    if (index == 3) textLocale = java.util.Locale.SIMPLIFIED_CHINESE
+                    if (index == 4 || index == 5) textLocale = java.util.Locale.JAPANESE
                 }
                 if (index == 5) {
                     listOf("灯台の記録", "潮風の便り").forEachIndexed { column, line ->
@@ -18393,6 +18395,9 @@ class LibraryTestRunner : Instrumentation() {
                         }
                     }
                 } else {
+                    if (index == 3 || index == 4) {
+                        check(text.all { paint.hasGlyph(it.toString()) }) { "Missing glyph in OCR fixture: $text" }
+                    }
                     scan.drawText(text, 32f, 245f, paint)
                 }
                 val page = pdf.startPage(PdfDocument.PageInfo.Builder(600, 780, index + 1).create())
