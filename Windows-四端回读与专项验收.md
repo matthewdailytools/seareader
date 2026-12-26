@@ -69,3 +69,7 @@ pwsh -NoProfile -File native/tests/Check-Windows.ps1 -Modes four-platform
 使用当前用户本地应用目录中的 R23 可执行文件，启动独立书库的真实进程。通过命令行打开 TXT，验证首次导入、首屏显示、Page Down 翻至 MARKER-00008、关闭到进程退出码 0。重启并再次打开原书后，可见正文与退出前一致，书库只保存一本原书。正常打开的用户实例仍在运行。
 
 首次探针在阅读窗口就绪前发起导航，并读取整个自动化文档范围。复验在启动时为翻页留出有限重试时间，并直接读取 UI Automation 可见范围。安装版续读、阅读专项、PDF 搜索与模拟触控板、翻译窗口中英日读屏接口共四项通过。本轮增加验收工具，未发现应用代码故障。实体触控板手势与讲述人实际播报仍待人工验证。[结果](release/windows-r23-evidence/installed-final/results.log) · [续读日志](release/windows-r23-evidence/installed-final/installed-resume.log)
+
+## 实体触控板与讲述人实机验收
+
+使用已安装的 Windows R23，在独立测试书库打开 `R23 input acceptance`。用户亲手操作实体触控板，对双指滚动与捏合提示反馈「正常反应」。用户对讲述人实机播报反馈「正常」。本次按用户反馈通过，未采集录音，也未记录逐字播报内容。未报告需修复的问题。听书维持冻结，Apple 原生回读留到下次 Mac 开发。跨显示器 DPI 和真实账号授权后的线上同步待验收。
