@@ -114,7 +114,7 @@ class MainActivity : Activity() {
         val progressTrack: Int = selected,
     )
     private lateinit var library: Library
-    private val cloudAccountPanel = lazy { CloudAccountPanel(this, library, openBook = ::openFromCloud, libraryChanged = ::refreshTransferredBooks) }
+    private val cloudAccountPanel = lazy { CloudAccountPanel(this, library, openBook = ::openFromCloud, integratedEnabled = integratedCloudLifecycle, libraryChanged = ::refreshTransferredBooks) }
     private val worker = Executors.newSingleThreadExecutor()
     private val measuredTextWorker = Executors.newSingleThreadExecutor()
     private val measuredFolios by lazy { getSharedPreferences("measured_folios", MODE_PRIVATE) }
@@ -949,7 +949,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (cloudAccountPanel.isInitialized()) cloudAccountPanel.value.resume()
+        cloudAccountPanel.value.resume()
+        cloudAccountPanel.value.refreshIntegratedShelf(syncMetadata = document == null && !opening)
         val clockChanges = IntentFilter(Intent.ACTION_TIME_CHANGED).apply {
             addAction(Intent.ACTION_DATE_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
@@ -973,6 +974,8 @@ class MainActivity : Activity() {
         renewReadingDisplay()
         readingHandler.removeCallbacks(readingTick)
         readingHandler.post(readingTick)
+        readingHandler.removeCallbacks(periodicCloudRefresh)
+        readingHandler.postDelayed(periodicCloudRefresh, 60_000)
         refreshShelfArrivals()
         resumeDownloadMonitor = true
         scheduleDownloadCheck()
@@ -991,6 +994,7 @@ class MainActivity : Activity() {
         saveDownloadReaderCheckpoint()
         sampleReading()
         readingHandler.removeCallbacks(readingTick)
+        readingHandler.removeCallbacks(periodicCloudRefresh)
         readingHandler.removeCallbacks(shelfExpiry)
         readingHandler.removeCallbacks(downloadPoll)
         super.onPause()
@@ -1088,6 +1092,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        readingHandler.removeCallbacks(automaticReadingSync)
         noteEditor?.dismiss()
         if (cloudAccountPanel.isInitialized()) cloudAccountPanel.value.close()
         readerOpenRequest?.cancelled = true
@@ -1443,11 +1448,34 @@ class MainActivity : Activity() {
         backRegistered = intercept
     }
 
-    private fun reload() { books = library.books() }
+    private val periodicCloudRefresh = object : Runnable {
+        override fun run() {
+            if (!foreground) return
+            if (document == null && !opening && cloudAccountPanel.isInitialized()) {
+                cloudAccountPanel.value.refreshIntegratedShelf(syncMetadata = true)
+            }
+            readingHandler.postDelayed(this, 60_000)
+        }
+    }
+
+    private val automaticReadingSync = Runnable {
+        if (foreground && document == null && !opening && cloudAccountPanel.isInitialized()) {
+            cloudAccountPanel.value.refreshIntegratedShelf(syncMetadata = true)
+        }
+    }
+
+    private fun reload(syncChanges: Boolean = true) {
+        val previous = books
+        books = library.books()
+        if (syncChanges && previous != books && cloudAccountPanel.isInitialized()) {
+            readingHandler.removeCallbacks(automaticReadingSync)
+            readingHandler.postDelayed(automaticReadingSync, 2000)
+        }
+    }
 
     internal fun refreshTransferredBooks() {
         // The import may finish after the user has left the download queue or account panel.
-        reload()
+        reload(syncChanges = false)
         if (document != null || opening || (tab == 2 && (sourceCatalog != null || !showingDownloads))) return
         showShelf(captureShelf(), sourceY = sourceScroll?.scrollY)
     }
@@ -1537,7 +1565,55 @@ class MainActivity : Activity() {
         editor.apply()
     }
 
+    private fun remoteShelfBooks(): List<CloudShelfBook> {
+        val snapshot = cloudAccountPanel.value.integratedShelf ?: return emptyList()
+        return snapshot.books.filter { it.book.id !in snapshot.originals.available }
+            .sortedWith(compareByDescending<CloudShelfBook> { it.lastReadingAt ?: 0L }.thenBy { it.book.title })
+    }
+
+    private fun remoteBookRow(item: CloudShelfBook, beforeAction: () -> Unit = {}): View = column().apply {
+        setPadding(0, dp(8), 0, dp(8))
+        val sameTitle = cloudAccountPanel.value.integratedShelf?.books.orEmpty()
+            .count { it.book.title == item.book.title } > 1
+        val title = if (sameTitle) item.book.title + " · " + item.book.id.substringAfter(':').take(8) else item.book.title
+        addView(label(title, 17, bold = true))
+        addView(label(listOfNotNull(item.book.author, item.book.id.substringBefore(':').uppercase(),
+            getString(if (item.book.original) R.string.cloud_only else R.string.cloud_shelf_waiting))
+            .filter(String::isNotBlank).joinToString(" · "), 14))
+        val device = item.lastReadingDevice
+        val time = item.lastReadingAt?.let { android.text.format.DateUtils.getRelativeTimeSpanString(it).toString() }
+        val reading = listOfNotNull(item.percent?.let { "${it.toInt()}%" }, device, time).joinToString(" · ")
+        if (reading.isNotEmpty()) addView(label(reading, 14))
+        val snapshot = cloudAccountPanel.value.integratedShelf
+        if (item.book.original && snapshot != null && item.book.id !in snapshot.originals.foreign) {
+            addView(button(getString(R.string.cloud_download_original)) {
+                beforeAction()
+                cloudAccountPanel.value.transferIntegratedOriginal(item)
+            }.apply { contentDescription = getString(R.string.cloud_download_original) + " · " + title })
+            addView(button(getString(R.string.cloud_download_and_read)) {
+                beforeAction()
+                val sourceTab = tab
+                cloudAccountPanel.value.transferIntegratedOriginal(item, onDownloaded = { book ->
+                    if (tab == sourceTab && document == null && !opening) open(book)
+                })
+            })
+        }
+    }
+
     private fun showContinuingBooks(continuing: List<Book>) {
+        val remote = remoteShelfBooks().filter { it.position != null }
+        if (remote.isNotEmpty()) {
+            val rows = column()
+            val dialog = AlertDialog.Builder(this).setTitle(R.string.all_in_progress)
+                .setView(ScrollView(this).apply { addView(rows) })
+                .setNegativeButton(R.string.close, null).create()
+            val entries = continuing.map { book ->
+                book.opened to { button(book.title) { dialog.dismiss(); open(book) } as View }
+            } + remote.map { item -> (item.lastReadingAt ?: 0L) to { remoteBookRow(item, dialog::dismiss) } }
+            entries.sortedByDescending { it.first }.forEach { rows.addView(it.second()) }
+            dialog.show()
+            return
+        }
         val adapter = object : ArrayAdapter<Book>(this, android.R.layout.select_dialog_item, continuing) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val row = convertView as? TextView ?: (layoutInflater.inflate(
@@ -1646,6 +1722,7 @@ class MainActivity : Activity() {
         if (tab == 1) {
             val actions = if (stackedActions) row() else header
             val controls = listOf(
+                Triple(R.string.cloud_sync, android.R.drawable.ic_menu_upload, { cloudAccountPanel.value.show() }),
                 Triple(R.string.search, android.R.drawable.ic_menu_search, ::search),
                 Triple(R.string.display, R.drawable.ic_reader_tools, ::libraryDisplay),
                 Triple(R.string.import_action, android.R.drawable.ic_input_add, ::pickFiles),
@@ -1796,7 +1873,7 @@ class MainActivity : Activity() {
         val showArrivals = tab == 0 || (!inSeries && shelf == null && !favorites && readingFilter == null)
         val currentSort = librarySort(shelfKey(shelf))
         val rows = tab != 0 && preferences.getBoolean(ShelfDisplaySettings.ROWS_KEY, false)
-        val visible = if (tab == 0) {
+        val localVisible = if (tab == 0) {
             ShelfArrivals.home(books, now)
         } else {
             val filtered = (series?.books ?: booksForShelf(shelf)).filter {
@@ -1808,6 +1885,10 @@ class MainActivity : Activity() {
                 else -> currentSort.apply(filtered)
             }
         }
+        val remoteIds = remoteShelfBooks().mapTo(mutableSetOf()) { it.book.id }
+        val visible = localVisible.filter {
+            (it.cloudId !in remoteIds && it.cloudOriginalOwner == null) || library.file(it).isFile
+        }
         shelfSelection?.let { selected ->
             selected.retainAll(visible.mapTo(mutableSetOf(), Book::id))
             shelfSelectionBar = ShelfSelectionBar(stackedActions).also { bar ->
@@ -1815,7 +1896,15 @@ class MainActivity : Activity() {
                 content.addView(bar)
             }
         }
-        if (visible.isEmpty()) {
+        val remote = if (tab == 0 || (!inSeries && shelf == null && !favorites && readingFilter == null && shelfSelection == null)) {
+            remoteShelfBooks().filter { item ->
+                (tab == 0 || libraryFormat == null || item.book.id.substringBefore(':').equals(libraryFormat, true)) &&
+                    (tab == 0 || query.isBlank() || item.book.title.contains(query, true) ||
+                        item.book.author.orEmpty().contains(query, true))
+            }
+        } else emptyList()
+        for (item in remote) list.addView(remoteBookRow(item))
+        if (visible.isEmpty() && remote.isEmpty()) {
             list.addView(label(getString(if (books.isEmpty()) R.string.library_empty else R.string.library_no_matches), 16))
             if (books.isEmpty()) list.addView(button(getString(R.string.import_files), ::pickFiles))
         }
@@ -2124,8 +2213,13 @@ class MainActivity : Activity() {
             facts.text = listOf(book.author, book.format, position?.let { getString(R.string.series_volume, it) }.orEmpty()).filter(String::isNotEmpty).joinToString(" · ")
             arrival.visibility = if (isArrival) View.VISIBLE else View.GONE
             val reread = rereadStatus(book)
-            status.text = reread
-            status.visibility = if (reread == null) View.GONE else View.VISIBLE
+            val cloud = cloudAccountPanel.value.integratedShelf
+            val id = book.cloudId
+            val cloudStatus = if (cloud != null && id != null && id !in cloud.originals.foreign && library.file(book).isFile)
+                getString(R.string.cloud_local_available) else null
+            val statusText = listOfNotNull(reread, cloudStatus).joinToString(" · ")
+            status.text = statusText
+            status.visibility = if (statusText.isEmpty()) View.GONE else View.VISIBLE
             contentDescription = if (isArrival) {
                 getString(R.string.arrival_book_description, book.title, book.format, arrival.text)
             } else "${book.title}，${book.format}"
@@ -2156,7 +2250,23 @@ class MainActivity : Activity() {
             listOfNotNull(books.firstOrNull { it.opened == 0L && it.showsInContinue && library.file(it).isFile })
         }
         val resumePanel = column()
-        if (suggestions.isNotEmpty()) {
+        val remote = remoteShelfBooks().filter { it.position != null }
+        if (remote.isNotEmpty()) {
+            resumePanel.addView(row().apply {
+                addView(label(getString(R.string.continue_reading), 18, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+                if (continuing.size + remote.size > 3) {
+                    addView(button(getString(R.string.all_in_progress)) { showContinuingBooks(continuing) })
+                }
+            })
+            val entries = continuing.map { book ->
+                book.opened to { row().apply {
+                    addView(homeResumeCard(book, false, resumeFocus, onAccessibilityTarget) {},
+                        LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(hideResumeButton(book, identifyBook = true), LinearLayout.LayoutParams(dp(48), dp(48)))
+                } as View }
+            } + remote.map { item -> (item.lastReadingAt ?: 0L) to { remoteBookRow(item) } }
+            entries.sortedByDescending { it.first }.take(3).forEach { resumePanel.addView(it.second()) }
+        } else if (suggestions.isNotEmpty()) {
             val first = suggestions.first()
             val title = getString(if (first.opened == 0L) R.string.recently_added else R.string.continue_reading)
             val configuration = resources.configuration
@@ -2219,17 +2329,17 @@ class MainActivity : Activity() {
         }
         if (!expanded) {
             return column().apply {
-                if (suggestions.isNotEmpty()) addView(resumePanel)
+                if (suggestions.isNotEmpty() || remote.isNotEmpty()) addView(resumePanel)
                 addView(goalPanel, LinearLayout.LayoutParams(-1, -2).apply {
-                    if (suggestions.isNotEmpty()) topMargin = dp(12)
+                    if (suggestions.isNotEmpty() || remote.isNotEmpty()) topMargin = dp(12)
                 })
             }
         }
         return row().apply {
             gravity = Gravity.TOP
-            if (suggestions.isNotEmpty()) addView(resumePanel, LinearLayout.LayoutParams(0, -2, 3f))
+            if (suggestions.isNotEmpty() || remote.isNotEmpty()) addView(resumePanel, LinearLayout.LayoutParams(0, -2, 3f))
             addView(goalPanel, LinearLayout.LayoutParams(0, -2, 2f).apply {
-                if (suggestions.isNotEmpty()) marginStart = dp(20)
+                if (suggestions.isNotEmpty() || remote.isNotEmpty()) marginStart = dp(20)
             })
         }
     }
@@ -2597,6 +2707,7 @@ class MainActivity : Activity() {
             Triple(R.string.import_action, R.drawable.ic_home_import, ::pickFiles),
             Triple(R.string.library_search, R.drawable.ic_reader_find, ::search),
             Triple(R.string.library_appearance, R.drawable.ic_home_appearance, ::appearance),
+            Triple(R.string.cloud_sync, android.R.drawable.ic_menu_upload, { cloudAccountPanel.value.show() }),
             Triple(R.string.settings, R.drawable.ic_home_settings, ::settings)
         )
         val unrestricted = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
@@ -3778,6 +3889,15 @@ class MainActivity : Activity() {
         }
         val dialog = AlertDialog.Builder(this).setTitle(R.string.book_details).setView(list)
             .setNegativeButton(R.string.close, null).setPositiveButton(read) { _, _ -> open(book) }.create()
+        val cloud = cloudAccountPanel.value.integratedShelf
+        val remote = cloud?.books?.firstOrNull { it.book.id == book.cloudId }
+        if (cloud != null && remote != null && remote.book.id in cloud.originals.available) {
+            fact(getString(R.string.cloud_local_available))
+            details.addView(button(getString(if (remote.book.original) R.string.cloud_evict_local else R.string.cloud_upload_original)) {
+                dialog.dismiss()
+                cloudAccountPanel.value.transferIntegratedOriginal(remote, evict = remote.book.original)
+            })
+        }
         list.setOnItemClickListener { _, _, index, _ ->
             val volume = (list.getItemAtPosition(index) as? VolumeRow)?.target ?: return@setOnItemClickListener
             dialog.dismiss()
@@ -3818,6 +3938,17 @@ class MainActivity : Activity() {
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         val details = getString(R.string.book_details) to { showBookDetails(book) }
         actions += details
+        val cloud = cloudAccountPanel.value.integratedShelf
+        val remote = cloud?.books?.firstOrNull { it.book.id == book.cloudId }
+        if (cloud != null && remote != null && remote.book.id in cloud.originals.available) {
+            if (remote.book.original) {
+                actions += getString(R.string.cloud_evict_local) to {
+                    cloudAccountPanel.value.transferIntegratedOriginal(remote, evict = true)
+                }
+            } else {
+                actions += getString(R.string.cloud_upload_original) to { cloudAccountPanel.value.transferIntegratedOriginal(remote) }
+            }
+        }
         actions += getString(R.string.edit_book_details) to { editBookDetails(book) }
         actions += getString(if (book.favorite) R.string.favorite_remove else R.string.favorite_add) to {
             library.setFavorite(book.id, !book.favorite)
@@ -4600,6 +4731,7 @@ class MainActivity : Activity() {
         downloadReturn = null
         readerReturn = null
         finishCloudReading()
+        cloudAccountPanel.value.refreshIntegratedShelf(syncMetadata = true)
     }
 
     private fun showReader(
@@ -10473,6 +10605,10 @@ class MainActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
 
     companion object {
+        // Protocol-only instrumentation uses a separate injected account panel.
+        // Keep its exact request assertions isolated from the application lifecycle.
+        internal var integratedCloudLifecycle = true
+
         // Imports and sync may outlive an Activity. Keep a single application-owned
         // SQLite helper across recreations so a running task can finish.
         private var appLibrary: Library? = null

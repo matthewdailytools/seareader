@@ -160,14 +160,12 @@ final class MobileCloudAccountTests: XCTestCase {
             XCTAssertTrue(body.waitForExistence(timeout: 20), "Missing reading passage \(text)")
         }
         func openAccount() {
-            let settings = app.buttons["Settings"].firstMatch
-            if !settings.isHittable { tap(app.buttons["Home"].firstMatch) }
-            tap(settings)
-            tap(app.buttons[accountTitle].firstMatch)
-            XCTAssertTrue(accountBar.waitForExistence(timeout: 15))
+            let entry = app.buttons["shelf-cloud-account"].firstMatch
+            if !entry.isHittable { tap(app.buttons["Home"].firstMatch) }
+            tap(entry)
+            XCTAssertTrue(accountBar.waitForExistence(timeout: 15), app.debugDescription)
         }
         func returnToLibrary() {
-            tap(app.navigationBars.buttons["Settings"].firstMatch)
             tap(app.buttons["Done"].firstMatch)
             tap(app.buttons["Library"].firstMatch)
         }

@@ -2710,7 +2710,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 <a id="mobile-sync-packages-dec14"></a>
 ### 真机验收所用的本地候选包
 
-2026-12-13 核对当时的四份候选归档及两份真机样书包。下表的 SHA-256 已于 2026-12-26 更新。Android APK 再次通过 16 KB ZIP 对齐。Apple 包包含[窄屏辅助字号工具图标修订](#apple-compact-shelf-tools)和[系列筛选位置修订](#apple-series-filtered-viewport-fix)，Android 包包含[重新打开 WorkOS 登录页的修订](#android-workos-reopen)。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
+2026-12-13 核对当时的四份候选归档及两份真机样书包。下表的 SHA-256 已于 2026-12-27 更新为[移动云书架对齐候选](#mobile-cloud-shelf-alignment-20261227)。Android APK 再次通过 16 KB ZIP 对齐。Apple 包包含[窄屏辅助字号工具图标修订](#apple-compact-shelf-tools)和[系列筛选位置修订](#apple-series-filtered-viewport-fix)，Android 包包含[重新打开 WorkOS 登录页的修订](#android-workos-reopen)。本机未枚举到 Apple 或 Android 实体设备，Apple 有效签名身份为零。
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
@@ -2744,10 +2744,10 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `5e17d1ad6a304ec5485eed8b71296a95d275b9e7481f155cf260e94666485520` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9846a9d8f097d5d60221f7a5128f4012bd9cd47f30a0f35eaf55df957253a6ad` |
-| Android 直接安装候选 | `release/android/ba9eb9da93c3-7b11dce6b22b/SeaReader-Android-unsigned.apk` | `ba9eb9da93c32155edff5a04aae13693b6015e2725e95e42efb551c1349c555a` |
-| Android 分发候选 | `release/android/ba9eb9da93c3-7b11dce6b22b/SeaReader-Android-unsigned.aab` | `7b11dce6b22bc8096493658c1324fe7540e28797b828244829da07cf1c92e6ff` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `735d6c66c0eee0ef170b7855b17718cd5dea2c57673bfc63c0f38be3baa1ed96` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `5faf986cde2ea3a8d6a611672144dacb7069c1bcf594e10479025e03f7842eb9` |
+| Android 直接安装候选 | `release/android/aa0715646ce8-c89771d01ada/SeaReader-Android-unsigned.apk` | `aa0715646ce8420cf942a6771553f3346b5f810ab8e89fc5f73ad2a4e23f63b1` |
+| Android 分发候选 | `release/android/aa0715646ce8-c89771d01ada/SeaReader-Android-unsigned.aab` | `c89771d01adab51d47f2c9ce291bbdfd7ba94a50da3e10c80ca3966058fc7c2c` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
@@ -11143,5 +11143,17 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 
 - 原生云书卡片区分格式和完整内容摘要；同名版本以摘要前八位帮助用户辨认。首页续读合并本地打开时间与已知云端阅读时间，下载显示实际接收字节和取消入口，书籍详情及书目操作提供逐本原书动作。移除本机原书时保留书目身份、未同步阅读记录和私有笔记，验证后重新下载恢复同一记录。
 - `python3 -B native/tests/verify_apple_workos.py --integrated-shelf` 的 iPhone SE（iOS 18.1）实际安装回归通过；iPad Pro 11-inch（M4，iPadOS 18.1）使用 `--integrated-device ipad` 复测通过。同名两个书目分别显示，确认取消返回书架，随后仅选定版本触发一次原书 GET。回环服务记录没有元数据写请求，书库中仅有选定文件且实际字节完全匹配 SHA-256 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`。两处首次失败分别由继承的无障碍标识和 iPad 顶部标签定位引起，修复后已复测；同步与原书协议使用隔离账号、回环模拟服务。
-- 修改原书恢复专项 XCTest 通过，覆盖阅读器打开时拒绝移除、移除后保留原书身份与私有笔记、重新下载原件、不同账户拒绝复用。完整更新后的云同步测试组（含新增自动同步开关）另行记录最终结果。
+- 修改原书恢复专项 XCTest 通过，覆盖阅读器打开时拒绝移除、移除后保留原书身份与私有笔记、重新下载原件、不同账户拒绝复用。最终 `native/ios/check.sh -destination platform=iOS\ Simulator,id=E792707F-36C2-464D-A037-32EBFD49E8EE -only-testing:SeaReaderTests/MobileCloudSyncTests -quiet` 退出 0，44 项云同步 XCTest 通过，覆盖默认自动书目／进度／书签同步、关闭自动同步后只读浏览、不自动传输任何原书，以及既有冲突、回执和账号隔离。
 - `bash native/ios/build-ios.sh` 退出 0，验证 arm64 iOS 18.0+、iPhone/iPad 设备族、主应用及系统分享扩展、10 种文件类型及三种语言。`release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` SHA-256 `5faf986cde2ea3a8d6a611672144dacb7069c1bcf594e10479025e03f7842eb9`；`release/ios/SeaReader-unsigned.ipa` SHA-256 `735d6c66c0eee0ef170b7855b17718cd5dea2c57673bfc63c0f38be3baa1ed96`。两份归档 20 个文件一致。模拟器安装使用同源码的临时签名测试应用，设备 IPA 正式签名和真机安装待验。
+
+#### Android 本地候选阶段
+
+- 首页、书库和书籍信息的同步入口接入原有账号界面。续读合并本机与云端已知阅读时间，云书目参加搜索及格式筛选。自动同步可关闭，断网时同一会话可以使用已保存的只读云书架，切换账号拒绝旧会话缓存。按书确认传输，实际接收或发送字节显示进度并支持取消；本机原书移除保留书籍身份和本机阅读记录，后续重新下载可恢复。
+- `python3 -B native/android/check.py --package-release` 退出 0，63 项 Gradle 任务成功，Release lint、APK 16 KB ZIP 对齐、APK/AAB 各四个原生库的 ELF 对齐及分享入口检查通过。最终目录 `release/android/aa0715646ce8-c89771d01ada/`，APK SHA-256 `aa0715646ce8420cf942a6771553f3346b5f810ab8e89fc5f73ad2a4e23f63b1`，AAB SHA-256 `c89771d01adab51d47f2c9ce291bbdfd7ba94a50da3e10c80ca3966058fc7c2c`。
+- `python3 -Bu native/tests/verify_android_multilingual.py --device both --cloud-account-switch-only --apk release/android/aa0715646ce8-c89771d01ada/SeaReader-Android-unsigned.apk` 退出 0。Pixel 6（Android 15）与 Pixel Tablet（Android 14）实际安装同一未签名候选的临时签名副本，分别得到 21 条 PASS 和 `INSTRUMENTATION_CODE: -1`，均无失败。验证原生主书架同名不同摘要版本、取消及确认下载、冷启动还原书架、旋转返回、逐本上传下载及云端移除、原书损坏修复与本地移除再下载、账号切换及过期确认、配额和正在传输失败重试、只读缓存不消费待发队列、TXT/EPUB/PDF 进度、书签冲突与私人笔记隔离、断线与丢失回执。使用隔离模拟会话和真实本地安装程序。
+
+#### 四个原生协议客户端共享临时账号及线上登录页复验
+
+- `PATH="/opt/homebrew/opt/dotnet@9/bin:$PATH" python3 -Bu native/tests/verify_mobile_bookmark_relay.py --apk release/android/aa0715646ce8-c89771d01ada/SeaReader-Android-unsigned.apk --desktop-peers` 退出 0，`MOBILE_BOOKMARK_RELAY_PASS`。iPhone 16 Pro（iOS 18.1 XCTest）及 Pixel 6（API 35 实际安装上述 Release APK 的测试签名副本）通过临时 HTTPS Worker、D1 和 R2 交换实际原书、阅读位置及书签；macOS Swift API 和 Windows .NET API 探针也使用同一临时 WorkOS 模拟账号的独立会话参加接力，出现 `MAC_PROGRESS_RELAY_PASS`、`WINDOWS_API_PROGRESS_RELAY_PASS`、`APPLE_DESKTOP_PROGRESS_PASS`、双向书签通过、Big5 原件修复、竖排 EPUB 相似段落、PDF 物理页、断线回执重放和四设备撤销测试通过标记。桌面探针仅验证原生 API 客户端，Windows 实装和线上正式账户双向同步仍需独立验收。
+- `python3 -B native/tests/verify_apple_workos.py --default-staging --preflight` 最终退出 0，iPhone 与 iPad 原生测试应用从新增云同步入口成功打开真实 WorkOS 托管登录页，检查表单后取消，均有 `APPLE_LIVE_WORKOS_PREFLIGHT_PASS` 标记（publish/retrieve）。首次失败为旧脚本在新增同名入口后仍按设置路径查找导航栏，改为直达入口后两端复验通过。此项只证明实际线上授权页面可达与取消，不提交真实账户授权。
+- `scripts/with-scratch.sh python3 -B native/tests/verify_mobile_handoff.py` 退出 0，当前四份归档与发布清单、20 个 Apple 应用文件及两份重新生成的真机样书清单完全匹配。随后执行拥有者清理入口 `python3 -B scripts/with-scratch.py --cleanup --apply`，清除四份不再使用的 Android 旧候选（约 849 MiB），保留最新 `aa0715646ce8-c89771d01ada` 与回退 `e10d2492ac7b-ed5e2852442a`，再次预览无符合条件的旧候选或遗留临时目录。

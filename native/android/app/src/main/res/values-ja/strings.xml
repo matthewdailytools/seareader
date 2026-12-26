@@ -602,4 +602,10 @@
     <string name="book_finished_on">読了日 · %1$s</string>
     <string name="series_current">この巻</string>
     <string name="series_next">次の巻 · %1$s</string>
+    <string name="cloud_automatic_reading_sync">読書データを自動同期</string>
+    <string name="cloud_only">クラウドのみ</string>
+    <string name="cloud_local_available">この端末で読める</string>
+    <string name="cloud_evict_local">端末の原本を削除</string>
+    <string name="cloud_evict_confirmation">%1$s の端末上の原本を削除しますか？%2$s のクラウド原本と端末の読書記録は保持されます。</string>
+    <string name="cloud_download_and_read">ダウンロードして読む</string>
 </resources>

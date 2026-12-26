@@ -609,4 +609,10 @@
     <string name="book_finished_on">Finished · %1$s</string>
     <string name="series_current">Current volume</string>
     <string name="series_next">Next volume · %1$s</string>
+    <string name="cloud_automatic_reading_sync">Automatically sync reading data</string>
+    <string name="cloud_only">Cloud only</string>
+    <string name="cloud_local_available">Available on this device</string>
+    <string name="cloud_evict_local">Remove local original</string>
+    <string name="cloud_evict_confirmation">Remove the local original of %1$s? The cloud original in %2$s and local reading records will be kept.</string>
+    <string name="cloud_download_and_read">Download and read</string>
 </resources>

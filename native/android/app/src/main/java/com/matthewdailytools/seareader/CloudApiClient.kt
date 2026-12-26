@@ -168,11 +168,14 @@ internal class CloudApiClient(
             limit = MAX_SYNC_REQUEST_BYTES).cloudArray("results")
     }
 
-    fun uploadOriginal(session: CloudSession, bookId: String, source: File): JSONObject {
+    fun uploadOriginal(session: CloudSession, bookId: String, source: File,
+                       progress: ((Long, Long) -> Unit)? = null): JSONObject {
         val path = originalPath(bookId)
         val size = verifyOriginal(bookId, source)
         return request("PUT", path, session, size, "application/octet-stream",
-            send = { output -> source.inputStream().use { it.copyOriginal(output) } }) { response ->
+            send = { output -> source.inputStream().use { input ->
+                input.copyOriginal(output, progress = { progress?.invoke(it, size) })
+            } }) { response ->
             response.readJson().optJSONObject("book") ?: throw CloudApiFailure("invalid_response")
         }
     }
@@ -192,7 +195,8 @@ internal class CloudApiClient(
         return size
     }
 
-    fun downloadOriginal(session: CloudSession, bookId: String, destination: File) {
+    fun downloadOriginal(session: CloudSession, bookId: String, destination: File,
+                         progress: ((Long, Long) -> Unit)? = null) {
         val path = originalPath(bookId)
         val expected = bookId.substringAfter(':')
         request("GET", path, session, original = true) { response ->
@@ -203,7 +207,9 @@ internal class CloudApiClient(
             val output = storage.startWrite()
             try {
                 val hash = MessageDigest.getInstance("SHA-256")
-                val count = response.inputStream.use { it.copyOriginal(output, hash) }
+                val count = response.inputStream.use { input ->
+                    input.copyOriginal(output, hash) { progress?.invoke(it, expectedLength) }
+                }
                 if (count != expectedLength || hash.hexDigest() != expected) throw CloudApiFailure("original_integrity")
                 storage.finishWrite(output)
             } catch (cause: Exception) {
@@ -319,10 +325,13 @@ private fun InputStream.readCloudBytes(limit: Int): ByteArray {
     }
 }
 
-private fun InputStream.copyOriginal(output: OutputStream?, hash: MessageDigest? = null): Long {
+private fun InputStream.copyOriginal(output: OutputStream?, hash: MessageDigest? = null,
+                                     progress: ((Long) -> Unit)? = null): Long {
     val buffer = ByteArray(64 * 1024)
     var size = 0L
     while (true) {
+        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+        progress?.invoke(size)
         val count = read(buffer)
         if (count < 0) return size
         if (count > MAX_ORIGINAL_BYTES - size) throw CloudApiFailure("file_too_large")

@@ -634,6 +634,41 @@ internal enum class CloudTransferCase { REMOVE, CANCEL_REMOVE, REMOVE_SESSION_CH
 internal data class CloudTransferStep(val title: String, val scenario: CloudTransferCase,
                                       val edition: String? = null, val beforeAction: () -> Unit = {})
 
+internal fun verifyIntegratedCloudShelf(context: Context,
+    exercise: (Context, Library, CloudApiClient, String, String) -> Unit): String {
+    val name = "cloud-integrated-" + UUID.randomUUID()
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val expires = System.currentTimeMillis() + 600_000
+    val owner = CloudSession(CloudIdentity("integrated", "phone", "a@example.test", null), "a".repeat(64), expires)
+    val other = CloudSession(CloudIdentity("other", "tablet", "b@example.test", null), "b".repeat(64), expires)
+    val server = SwitchServer(owner, other)
+    val selected = SwitchBook("Shared edition", "Selected original " + "reading sample ".repeat(50))
+    val cancelled = SwitchBook(selected.title, "Different edition " + "reading sample ".repeat(50))
+    val store = CloudSessionStore(scratch)
+    try {
+        store.save(owner)
+        server.accountA.seed(selected, original = true)
+        server.accountA.seed(cancelled, original = true)
+        Library(scratch, name, File(directory, "books")).use { library ->
+            exercise(scratch, library, CloudApiClient(server::connect), selected.sha256.take(8), cancelled.sha256.take(8))
+            val imported = library.books().single()
+            check(imported.id == selected.sha256 && library.file(imported).readBytes().contentEquals(selected.bytes))
+            check(server.accountA.originalRequests == listOf("GET" to selected.id))
+            check(server.accountA.writes.isEmpty() && server.accountB.requestCount == 0)
+        }
+        return "PASS: integrated native cloud shelf kept same-title editions separate and downloaded one confirmed original"
+    } finally {
+        store.clear(owner)
+        store.clear(other)
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
 internal fun verifyCloudShelfRecreation(context: Context, read: (CloudApiClient, String, () -> Unit) -> Unit): String {
     // Activity.recreate() reopens the application library and its Keystore session.
     val store = CloudSessionStore(context)
@@ -800,6 +835,10 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             importLocal(upload)
             importLocal(queued)
             check(sync.synchronize(session).sent == 0)
+            val cachedRequests = cloud.requestCount
+            check(sync.cachedShelf(session)?.map { it.book.id }?.toSet() ==
+                setOf(upload.id, queued.id, download.id, otherEdition.id))
+            check(cloud.requestCount == cachedRequests)
             library.saveMark(queued.sha256, 0, "Waiting", 7)
             cloud.retryBookmarks = true
             check(sync.synchronize(session).pending == 1)
@@ -836,6 +875,8 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             store.save(session)
             expectNoTransfer(CloudTransferCase.SESSION_CHANGED) { store.save(second) }
             check(store.load()?.token == second.token)
+            val staleCache = runCatching { sync.cachedShelf(session) }.exceptionOrNull()
+            check(staleCache is CloudApiFailure && staleCache.code == "session_changed")
             store.save(session)
             island(CloudTransferCase.DOWNLOAD)
             check(cloud.originalRequests == listOf("PUT" to upload.id, "GET" to download.id))
@@ -846,7 +887,9 @@ internal fun verifyScopedOriginalTransfers(context: Context,
             library.saveMark(download.sha256, 0, "Unsent", 58, slot = 1)
             val marks = library.marks(download.sha256)
             check(marks.map { it.sourceOffset } == listOf(35, 58))
-            check(library.file(local(download)).delete())
+            sync.evictLocalOriginal(session, sync.originals(session).single { it.id == download.id })
+            check(!library.file(local(download)).exists())
+            check(local(download).sourceOffset == 46 && library.marks(download.sha256) == marks)
             expectNoTransfer(CloudTransferCase.CANCEL_DOWNLOAD)
             check(!library.file(local(download)).exists())
             island(CloudTransferCase.DOWNLOAD)

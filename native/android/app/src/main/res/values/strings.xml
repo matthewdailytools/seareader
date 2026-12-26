@@ -608,4 +608,10 @@
     <string name="book_finished_on">完成日期 · %1$s</string>
     <string name="series_current">本卷</string>
     <string name="series_next">下一卷 · %1$s</string>
+    <string name="cloud_automatic_reading_sync">自动同步阅读数据</string>
+    <string name="cloud_only">仅云端</string>
+    <string name="cloud_local_available">本机可读</string>
+    <string name="cloud_evict_local">移除本机原书</string>
+    <string name="cloud_evict_confirmation">移除本机《%1$s》的原书？%2$s 的云端原书与本地阅读记录将保留。</string>
+    <string name="cloud_download_and_read">下载并阅读</string>
 </resources>

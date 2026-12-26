@@ -73,6 +73,7 @@ internal class CloudAccountPanel(
     private val storageContext: Context = activity.applicationContext,
     private val launchBrowser: (Intent) -> Unit = activity::startActivity,
     private val openBook: ((Book, CloudShelfReturn, (Boolean) -> Unit) -> Boolean)? = null,
+    private val integratedEnabled: Boolean = false,
     private val libraryChanged: () -> Unit,
 ) {
     private val sessionStore = CloudSessionStore(storageContext)
@@ -100,6 +101,151 @@ internal class CloudAccountPanel(
     private var waitingForBrowser = false
     private var generation = 0L
     private var status = R.string.cloud_loading
+
+    internal data class IntegratedShelf(val account: CloudSession, val books: List<CloudShelfBook>,
+                                        val originals: CloudLocalOriginals)
+
+    var integratedShelf: IntegratedShelf? = null
+        private set
+    private var shelfRequest = 0L
+    private var shelfLoading = false
+    private val syncPreferences = storageContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+    private var automaticSyncEnabled: Boolean
+        get() = syncPreferences.getBoolean("cloudAutomaticReadingSync", true)
+        set(value) { syncPreferences.edit().putBoolean("cloudAutomaticReadingSync", value).apply() }
+
+    fun refreshIntegratedShelf(syncMetadata: Boolean = false) {
+        if (!integratedEnabled || shelfLoading || worker.isShutdown || busy) return
+        val request = ++shelfRequest
+        val synchronize = syncMetadata && automaticSyncEnabled
+        shelfLoading = true
+        worker.execute {
+            val result = runCatching {
+                val saved = sessionStore.load()?.takeUnless(rejectedSessions::contains) ?: return@runCatching null
+                var received = 0
+                val rows = try {
+                    if (synchronize) {
+                        received = sync.synchronize(saved).received
+                        sync.cachedShelf(saved) ?: sync.shelf(saved)
+                    } else sync.shelf(saved)
+                } catch (failure: IOException) {
+                    if (failure is CloudApiFailure && (failure.status == 401 || failure.code == "session_changed")) throw failure
+                    sync.cachedShelf(saved) ?: throw failure
+                }
+                val originals = sync.localOriginals(saved, rows.mapTo(mutableSetOf()) { it.book.id })
+                if (sessionStore.load()?.token == saved.token) IntegratedShelf(saved, rows, originals) to received else null
+            }
+            handler.post {
+                if (request != shelfRequest || activity.isDestroyed || activity.isFinishing) return@post
+                shelfLoading = false
+                val next = result.getOrNull()?.first
+                val previous = integratedShelf
+                val changed = next?.account?.token != previous?.account?.token ||
+                    next?.books != previous?.books || next?.originals != previous?.originals
+                if (changed || (result.getOrNull()?.second ?: 0) > 0) {
+                    integratedShelf = next
+                    libraryChanged()
+                }
+            }
+        }
+    }
+
+    private fun clearIntegratedShelf() {
+        shelfRequest++
+        shelfLoading = false
+        if (integratedShelf != null) {
+            integratedShelf = null
+            libraryChanged()
+        }
+    }
+
+    fun transferIntegratedOriginal(item: CloudShelfBook, evict: Boolean = false,
+                                   onDownloaded: ((Book) -> Unit)? = null) {
+        val snapshot = integratedShelf ?: return
+        val current = snapshot.account
+        if (item !in snapshot.books || shelfLoading || busy) return
+        val action = originalAction(item.book, snapshot.originals) ?: return
+        if (evict != (action == OriginalAction.REMOVE)) return
+        val title = if (evict) R.string.cloud_evict_local else action.button
+        val prompt = if (evict) R.string.cloud_evict_confirmation else action.prompt
+        AlertDialog.Builder(activity).setTitle(title)
+            .setMessage(activity.getString(prompt, item.book.title, current.identity.email))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(title) { _, _ ->
+                if (integratedShelf != snapshot || shelfLoading) return@setPositiveButton
+                shelfLoading = true
+                val request = ++shelfRequest
+                val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+                val progress = android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    isIndeterminate = true
+                }
+                val feedback = text(activity.getString(R.string.cloud_transfer_running))
+                val progressDialog = AlertDialog.Builder(activity)
+                    .setTitle(title)
+                    .setView(LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        val pad = (24 * resources.displayMetrics.density).roundToInt()
+                        setPadding(pad, pad, pad, pad)
+                        addView(feedback)
+                        addView(progress)
+                    })
+                    .setCancelable(false)
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
+                progressDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                    cancelled.set(true)
+                    it.isEnabled = false
+                }
+                worker.execute {
+                    var lastPercent = -1
+                    val result = runCatching {
+                        if (sessionStore.load()?.token != current.token || rejectedSessions.contains(current)) {
+                            throw CloudApiFailure("session_changed")
+                        }
+                        if (evict) {
+                            if (cancelled.get()) throw java.io.InterruptedIOException()
+                            sync.evictLocalOriginal(current, item.book)
+                        } else {
+                            sync.transferOriginal(current, item.book) { received, expected ->
+                                if (cancelled.get()) throw java.io.InterruptedIOException()
+                                val percent = (received * 100 / expected.coerceAtLeast(1)).toInt()
+                                if (lastPercent != percent) {
+                                    lastPercent = percent
+                                    handler.post {
+                                        if (progressDialog.isShowing) {
+                                            progress.isIndeterminate = false
+                                            progress.progress = percent.coerceIn(0, 100)
+                                            feedback.text = android.text.format.Formatter.formatFileSize(activity, received)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    handler.post {
+                        progressDialog.dismissAttached()
+                        if (request != shelfRequest || activity.isDestroyed || activity.isFinishing) return@post
+                        shelfLoading = false
+                        if (result.isSuccess && integratedShelf == snapshot) {
+                            val available = if (evict) snapshot.originals.available - item.book.id
+                                else snapshot.originals.available + item.book.id
+                            integratedShelf = snapshot.copy(originals = snapshot.originals.copy(
+                                available = available, damaged = snapshot.originals.damaged - item.book.id))
+                        }
+                        android.widget.Toast.makeText(activity, if (result.isSuccess)
+                            R.string.cloud_transfer_complete else R.string.cloud_original_changed,
+                            android.widget.Toast.LENGTH_LONG).show()
+                        libraryChanged()
+                        refreshIntegratedShelf()
+                        if (result.isSuccess && !cancelled.get() && onDownloaded != null) {
+                            library.books().firstOrNull { it.cloudId == item.book.id && library.file(it).isFile }
+                                ?.let(onDownloaded)
+                        }
+                    }
+                }
+            }.show()
+    }
 
     fun show() = show(null)
 
@@ -177,9 +323,9 @@ internal class CloudAccountPanel(
     }
 
     fun close() {
+        worker.shutdown()
         dialog.dismissAttached()
         dismissPanel()
-        worker.shutdown()
     }
 
     private fun dismissPanel() {
@@ -197,6 +343,7 @@ internal class CloudAccountPanel(
         recoverySession = null
         lastSync = null
         reviews = CloudReviews()
+        refreshIntegratedShelf(syncMetadata = true)
     }
 
     private fun startWorkOs() {
@@ -391,6 +538,7 @@ internal class CloudAccountPanel(
 
     private fun showAccount(account: Pair<CloudSession?, CloudReviews>) {
         recoverySession = null
+        if (integratedShelf?.account?.token != account.first?.token) clearIntegratedShelf()
         session = account.first
         reviews = account.second
         status = 0
@@ -768,6 +916,7 @@ internal class CloudAccountPanel(
             }
         }
         busy = true
+        clearIntegratedShelf()
         setStatus(R.string.cloud_signing_out)
         // Closing the panel must not cancel the requested removal of device credentials.
         worker.execute {
@@ -963,6 +1112,7 @@ internal class CloudAccountPanel(
         val failure = error as? CloudApiFailure
         status = when {
             error is RecoveryRequired -> {
+                clearIntegratedShelf()
                 session = null
                 lastSync = null
                 reviews = CloudReviews()
@@ -970,6 +1120,7 @@ internal class CloudAccountPanel(
                 if (error.recovery.rejected) R.string.cloud_sign_out_local_failed else R.string.cloud_sync_storage_failed
             }
             failure?.status == 401 || failure?.code == "session_changed" -> {
+                clearIntegratedShelf()
                 session = null
                 recoverySession = null
                 lastSync = null
@@ -1035,6 +1186,12 @@ internal class CloudAccountPanel(
             content.addView(button(R.string.cloud_sign_in, !busy, ::startWorkOs))
             content.addView(text(activity.getString(R.string.cloud_sync_scope)))
         } else {
+            if (integratedEnabled) content.addView(android.widget.Switch(activity).apply {
+                text = activity.getString(R.string.cloud_automatic_reading_sync)
+                isChecked = automaticSyncEnabled
+                isEnabled = !busy
+                setOnCheckedChangeListener { _, checked -> automaticSyncEnabled = checked }
+            })
             content.addView(button(R.string.cloud_sync_now, !busy) { syncNow(current) })
             if (reviews.positions.isNotEmpty()) {
                 content.addView(button(R.string.cloud_conflicts, !busy) { showConflicts(current, reviews.positions) })

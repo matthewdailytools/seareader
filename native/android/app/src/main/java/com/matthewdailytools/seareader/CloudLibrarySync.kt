@@ -17,6 +17,8 @@ internal data class CloudOriginal(val id: String, val title: String, val origina
 internal data class CloudShelfBook(
     val book: CloudOriginal, val position: CloudReadingAnchor?, val percent: Double?,
     val bookmarks: List<CloudBookmarkVersion>,
+    val lastReadingDevice: String? = null,
+    val lastReadingAt: Long? = null,
 )
 
 internal data class CloudLocalOriginals(val available: Set<String>, val foreign: Set<String>,
@@ -214,6 +216,17 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     fun shelf(session: CloudSession): List<CloudShelfBook> {
         requireTransferSession(session)
         val remote = Remote.from(api.snapshot(session))
+        val rows = shelfRows(remote)
+        requireTransferSession(session)
+        return rows
+    }
+
+    fun cachedShelf(session: CloudSession): List<CloudShelfBook>? = synchronized(syncLock) {
+        requireTransferSession(session)
+        load(journalFile(session.accountKey)).remote?.let(::shelfRows)
+    }
+
+    private fun shelfRows(remote: Remote): List<CloudShelfBook> {
         val marks = remote.bookmarks.values.groupBy { it.getString("bookId") }
         val order = compareBy<CloudBookmarkVersion>(
             { (it.anchor as? CloudReadingAnchor.Chapter)?.chapter ?: 0 },
@@ -224,13 +237,12 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             } },
             { it.label },
         )
-        val rows = remote.books.map { (id, row) ->
+        return remote.books.map { (id, row) ->
             val reading = remote.progress[id]?.takeIf { it.optString("bookId") == id }
             val bookmarks = marks[id].orEmpty().mapNotNull { it.bookmarkVersion() }.sortedWith(order)
-            CloudShelfBook(row.original(), reading?.anchor(), reading?.percent(), bookmarks)
+            CloudShelfBook(row.original(), reading?.anchor(), reading?.percent(), bookmarks,
+                reading?.optString("lastReadingDevice")?.takeIf(String::isNotBlank), reading?.optLong("lastReadingAt", 0L)?.takeIf { it > 0L })
         }.sortedWith(compareBy({ it.book.title.lowercase() }, { it.book.id }))
-        requireTransferSession(session)
-        return rows
     }
 
     fun originals(session: CloudSession): List<CloudOriginal> {
@@ -262,7 +274,8 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     }
 
     // Transferring a file must never flush the outbox or consume another book's changes.
-    fun transferOriginal(session: CloudSession, selected: CloudOriginal): Int = synchronized(syncLock) {
+    fun transferOriginal(session: CloudSession, selected: CloudOriginal,
+                         progress: ((Long, Long) -> Unit)? = null): Int = synchronized(syncLock) {
         requireTransferSession(session)
         val account = session.accountKey
         val path = journalFile(account)
@@ -272,7 +285,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         val row = remote.books[id]
         if (row == null || row.original() != selected) throw CloudApiFailure("original_changed")
         if (!selected.original) {
-            val receipt = upload(session, id)
+            val receipt = upload(session, id, progress)
             if (receipt.optString("id") != id || !receipt.optBoolean("hasOriginal")) throw CloudApiFailure("invalid_response")
             return@synchronized 0
         }
@@ -283,7 +296,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         }
         if (existing != null && !existing.originalAvailableTo(account)) throw CloudApiFailure("book_missing")
         val repairing = existing != null
-        val imported = download(session, selected)
+        val imported = download(session, selected, progress)
         // Missing bytes can be restored without changing existing local edits or their sync baseline.
         if (repairing || imported.cloudOriginalOwner != account || imported.opened > 0 ||
             library.marks(imported.id).isNotEmpty()) return@synchronized 0
@@ -302,14 +315,15 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         unavailable
     }
 
-    fun upload(session: CloudSession, id: String) = synchronized(syncLock) {
+    fun upload(session: CloudSession, id: String, progress: ((Long, Long) -> Unit)? = null) = synchronized(syncLock) {
         val book = library.books().firstOrNull { it.cloudId == id && it.originalAvailableTo(session.accountKey) }
             ?: throw CloudApiFailure("book_missing")
         requireTransferSession(session)
-        api.uploadOriginal(session, id, library.file(book))
+        api.uploadOriginal(session, id, library.file(book), progress)
     }
 
-    fun download(session: CloudSession, original: CloudOriginal): Book = synchronized(syncLock) {
+    fun download(session: CloudSession, original: CloudOriginal,
+                 progress: ((Long, Long) -> Unit)? = null): Book = synchronized(syncLock) {
         val account = session.accountKey
         if (library.books().any { it.cloudId == original.id && !it.originalAvailableTo(account) }) {
             throw CloudApiFailure("book_missing")
@@ -317,7 +331,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         requireTransferSession(session)
         val stage = File.createTempFile("cloud-original-", ".partial", cache)
         try {
-            api.downloadOriginal(session, original.id, stage)
+            api.downloadOriginal(session, original.id, stage, progress)
             val format = original.id.substringBefore(':')
             NativeDocument.open(stage, initialTextPages = 1).use {
                 if (!it.format.equals(format, ignoreCase = true)) throw CloudApiFailure("original_integrity")
@@ -327,12 +341,23 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 if (library.verifiedOriginal(it)) throw CloudApiFailure("original_changed")
             }
             requireTransferSession(session)
+            progress?.invoke(stage.length(), stage.length())
             val book = stage.inputStream().use { library.importCloudBook(original, it, account) }
             if (book.cloudId != original.id) throw CloudApiFailure("original_integrity")
             book
         } finally {
             AtomicFile(stage).delete()
         }
+    }
+
+    fun evictLocalOriginal(session: CloudSession, selected: CloudOriginal) = synchronized(syncLock) {
+        requireTransferSession(session)
+        if (!selected.original || selected !in originals(session)) throw CloudApiFailure("original_changed")
+        val book = library.books().firstOrNull { it.cloudId == selected.id && it.originalAvailableTo(session.accountKey) }
+            ?: throw CloudApiFailure("book_missing")
+        api.verifyOriginal(selected.id, library.file(book))
+        requireTransferSession(session)
+        library.evictCloudOriginal(book, session.accountKey)
     }
 
     fun localShelfBook(session: CloudSession, id: String): Book {
@@ -1057,7 +1082,7 @@ private val formats = setOf("txt", "epub", "pdf")
 
 private val CloudSession.accountKey: String get() = sha256OfCloudString(identity.accountId)
 
-private val Book.cloudId: String? get() {
+internal val Book.cloudId: String? get() {
     val value = format.lowercase()
     return "${value}:$id".takeIf { value in formats && cloudHash.matches(id) }
 }

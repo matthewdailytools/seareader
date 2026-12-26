@@ -313,12 +313,15 @@ class LibraryTestRunner : Instrumentation() {
                     "reread-restart" -> verifyRereadRestart()
                     "cloud-bookmark-relay" -> verifyBookmarkRelay(targetContext, context.assets,
                         context.assets.open("bookmark-relay.json").bufferedReader().use { JSONObject(it.readText()) })
-                    "cloud-account-switch" -> listOf(
+                    "cloud-account-switch" -> {
+                        MainActivity.integratedCloudLifecycle = false
+                        try { listOf(
                         verifyOfflineBookmarkReplacement(targetContext),
                         verifyRecreatedBookmarks(targetContext),
                         verifyBookmarkLabelMerge(targetContext),
                         verifyMultilingualCloudAnchors(targetContext, context.assets),
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
+                        verifyIntegratedCloudShelf(targetContext, ::exerciseIntegratedShelf),
                         verifyCloudShelfRecreation(targetContext, ::exerciseCloudShelfRecreation),
                         verifyCloudShelfReader(targetContext, ::exerciseCloudShelfReader),
                         verifyCloudShelfTransfers(targetContext, ::exerciseCloudShelfTransfers),
@@ -329,7 +332,8 @@ class LibraryTestRunner : Instrumentation() {
                             ::exerciseProgressLocations),
                         verifyCloudShelfProgress(),
                         verifyCloudBookmarkConflicts(targetContext, ::exerciseBookmarkReviewPanel)
-                    ).joinToString("\n")
+                    ).joinToString("\n") } finally { MainActivity.integratedCloudLifecycle = true }
+                    }
                     "cloud-offline-sign-out" -> listOf(verifyCloudAccountRecovery(), verifyCloudOfflineSignOut(),
                         verifyCloudDeviceRevocation()).joinToString("\n")
                     "cloud-upgrade-seed" -> verifyCloudUpgradeSession(seed = true)
@@ -2585,6 +2589,42 @@ class LibraryTestRunner : Instrumentation() {
             val matches = arrayListOf<View>()
             view.findViewsWithText(matches, badge, View.FIND_VIEWS_WITH_TEXT)
             matches.firstOrNull { it is TextView && it.text == badge && it.isShown && it.getGlobalVisibleRect(Rect()) }
+        }
+    }
+
+    private fun exerciseIntegratedShelf(storage: Context, library: Library, api: CloudApiClient,
+                                        selected: String, cancelled: String) = withTransferShelf(library) { activity ->
+        val field = MainActivity::class.java.getDeclaredField("cloudAccountPanel").apply { isAccessible = true }
+        val panel = CloudAccountPanel(activity, library, api, storage, integratedEnabled = true,
+            libraryChanged = activity::refreshTransferredBooks)
+        val original = field.get(activity) as Lazy<*>
+        try {
+            runOnMainSync {
+                field.set(activity, lazyOf(panel))
+                panel.refreshIntegratedShelf()
+            }
+            val selectedTitle = "Shared edition · $selected"
+            val cancelledTitle = "Shared edition · $cancelled"
+            val action = activity.getString(R.string.cloud_download_original)
+            waitForAccessibilityNode(selectedTitle) { it.isVisibleToUser }
+            waitForAccessibilityNode(cancelledTitle) { it.isVisibleToUser }
+            fun download() = waitForAccessibilityNode("$action · $selectedTitle") {
+                it.isVisibleToUser && it.isClickable && it.isEnabled
+            }
+            check(download().performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            clickAccessibilityNode(activity.getString(R.string.cancel))
+            check(library.books().isEmpty())
+            check(download().performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            clickAccessibilityNode(action)
+            waitForReaderView(activity, "integrated original downloaded", attempts = 200) { view ->
+                view.takeIf { library.books().singleOrNull()?.id?.startsWith(selected) == true && activity.hasWindowFocus() }
+            }
+            waitForAccessibilityNode(cancelledTitle) { it.isVisibleToUser }
+        } finally {
+            runOnMainSync {
+                panel.close()
+                field.set(activity, original)
+            }
         }
     }
 

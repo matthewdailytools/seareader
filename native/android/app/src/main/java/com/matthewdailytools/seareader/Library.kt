@@ -584,6 +584,18 @@ class Library(
         return target
     }
 
+    @Synchronized
+    internal fun evictCloudOriginal(book: Book, account: String) {
+        bookTransaction {
+            val current = books().firstOrNull { it.id == book.id && it.originalAvailableTo(account) }
+                ?: throw CloudApiFailure("book_missing")
+            if (!verifiedOriginal(current)) throw CloudApiFailure("file_mismatch")
+            update("books", ContentValues().apply { put("cloud_original_owner", account) }, "id = ?", arrayOf(book.id))
+            if (!file(current).delete()) throw java.io.IOException("Could not remove local original")
+        }
+        verifiedOriginals.remove(book.id)
+    }
+
     fun file(book: Book) = File(files, book.id)
 
     internal fun originalSnapshot(book: Book): OriginalSnapshot? = try {
