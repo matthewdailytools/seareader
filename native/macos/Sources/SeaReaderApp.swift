@@ -704,7 +704,7 @@ struct LibraryView: View {
     private var featuredEntries: [MacLibraryShelfEntry] {
         let active = continuingBooks.map(MacLibraryShelfEntry.local) +
             cloudSync.remoteOnlyBooks.filter { cloudSync.shelfProgress[$0.id] != nil }.map(MacLibraryShelfEntry.remote)
-        if !active.isEmpty { return Array(active.prefix(3)) }
+        if !active.isEmpty { return Array(cloudSync.recentlyRead(active).prefix(3)) }
         if let local = HomeShelf.featured(localBooks, continuing: []).first { return [.local(local)] }
         return cloudSync.remoteOnlyBooks.first.map { [.remote($0)] } ?? []
     }
@@ -735,6 +735,9 @@ struct LibraryView: View {
         }.map(MacLibraryShelfEntry.remote)
         var merged = native + remote
         switch sort {
+        case "最近阅读":
+            merged = cloudSync.recentlyRead(merged, prioritizeNew: (shelf == .home || shelf == nil) && term.isEmpty,
+                                            useImportFallback: shelf != .continuing, now: date)
         case "书名", "作者", "格式":
             // Native ranks remain authoritative for equal local metadata.
             let existingOrder = Dictionary(uniqueKeysWithValues: merged.enumerated().map { ($0.element.id, $0.offset) })
@@ -1129,6 +1132,11 @@ struct LibraryView: View {
                 .lineLimit(2).padding(.trailing, 23)
                 .accessibilityIdentifier("library-book-cloud-reading-status")
         }
+        if let cloud = cloudSync.cloudBook(for: book),
+           let device = cloudSync.shelfProgress[cloud.id]?.lastReadingDevice {
+            Text(InterfaceText.format("最近阅读设备：%@", locale: locale, device))
+                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        }
     }
 
     @ViewBuilder private func localCloudAction(_ book: LibraryBook) -> some View {
@@ -1181,6 +1189,10 @@ struct LibraryView: View {
             if let progress = cloudSync.shelfProgress[book.id] {
                 Text(macCloudLocation(progress.anchor, percent: progress.percent, locale: locale))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                if let device = progress.lastReadingDevice {
+                    Text(InterfaceText.format("最近阅读设备：%@", locale: locale, device))
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             let count = cloudSync.shelfBookmarks[book.id]?.count ?? 0
             if count > 0 { Text("\(count) 个书签").font(.caption2).foregroundStyle(.secondary) }

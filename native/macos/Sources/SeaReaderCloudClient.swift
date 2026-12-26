@@ -146,6 +146,13 @@ struct SeaReaderCloudProgress: Codable, Equatable, Identifiable, Sendable {
     let rev: Int64
     let anchor: SeaReaderCloudAnchor
     let percent: Double?
+    var lastReadingDevice: String? = nil
+    var lastReadingAt: Int64? = nil
+
+    var readingDate: Date? {
+        guard let lastReadingAt, lastReadingAt > 0 else { return nil }
+        return Date(timeIntervalSince1970: Double(lastReadingAt) / 1000)
+    }
 }
 
 struct SeaReaderCloudBookmark: Codable, Equatable, Identifiable, Sendable {

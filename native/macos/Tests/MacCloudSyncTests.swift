@@ -8,6 +8,7 @@ enum MacCloudSyncTests {
         try await verifyOriginalDownloadStream(in: directory, server: server)
         try await verifyOriginalDownloadCancellation(in: directory.appendingPathComponent("original-cancel"))
         try await verifyMergedCloudShelf(in: directory.appendingPathComponent("merged-cloud-shelf"))
+        try await verifyRecentCloudReading(in: directory.appendingPathComponent("recent-cloud-reading"))
         try await verifyAutomaticLibrarySync(in: directory.appendingPathComponent("automatic-cloud"))
         try await verifyUploadEvictAndRestore(in: directory.appendingPathComponent("cloud-eviction"))
         try await verifyConfirmedOriginalWaitsForSync(in: directory.appendingPathComponent("cloud-confirmation-race"))
@@ -122,6 +123,36 @@ enum MacCloudSyncTests {
         await model.signOut()
         try check("sign-out removes account-bound cloud entries and matching state",
                   model.remoteOnlyBooks.isEmpty && model.cloudBook(for: fixture.book) == nil && model.lastSyncedAt == nil)
+    }
+
+    private static func verifyRecentCloudReading(in directory: URL) async throws {
+        let fixture = try await MacBookmarkFixture(directory: directory)
+        let model = fixture.model()
+        await model.prepare()
+        await model.synchronize()
+        let now = Date.now
+        fixture.store.updateBook(fixture.book.id) { $0.opened = now.addingTimeInterval(-100) }
+        let local = fixture.store.books.first { $0.id == fixture.book.id }!
+        let lastReadingAt = Int64(now.addingTimeInterval(-10).timeIntervalSince1970 * 1000)
+        let recent = await fixture.server.addRemoteOnly(title: "Latest remote book", bytes: Data("A new cross-device position.".utf8),
+            hasOriginal: true, progressOffset: 4, lastReadingDevice: "Other tablet", lastReadingAt: lastReadingAt)
+        let legacy = await fixture.server.addRemoteOnly(title: "Historical book", bytes: Data("A historical position.".utf8),
+            hasOriginal: false, progressOffset: 2)
+        await model.refreshShelf()
+        let nativeOrder: [MacLibraryShelfEntry] = [.local(local), .remote(legacy), .remote(recent)]
+        try check("recent cross-device reading moves to the leading resume position",
+                  model.recentlyRead(nativeOrder).map(\.id) == [.remote(recent.id), .local(local.id), .remote(legacy.id)])
+        try check("home shelf retains priority for newly imported local books",
+                  model.recentlyRead(nativeOrder, prioritizeNew: true, useImportFallback: true, now: now).first?.id == .local(local.id))
+        try check("historical progress has no invented reading origin",
+                  model.shelfProgress[legacy.id]?.readingDate == nil &&
+                  model.shelfProgress[legacy.id]?.lastReadingDevice == nil)
+        guard let reading = model.shelfProgress[recent.id] else { throw MacBookmarkFixtureError.missingBook }
+        let encoded = try JSONEncoder().encode(SeaReaderCloudEntity.progress(reading))
+        let decoded = try JSONDecoder().decode(SeaReaderCloudEntity.self, from: encoded)
+        try check("new optional origin keys decode as progress rather than conflict",
+                  decoded == .progress(reading) && reading.lastReadingDevice == "Other tablet" &&
+                  reading.lastReadingAt == lastReadingAt)
     }
 
     private static func verifyAutomaticLibrarySync(in directory: URL) async throws {
@@ -996,7 +1027,8 @@ private actor MacBookmarkServer {
         return book
     }
 
-    func addRemoteOnly(title: String, bytes: Data, hasOriginal: Bool, progressOffset: Int? = nil) -> SeaReaderCloudBook {
+    func addRemoteOnly(title: String, bytes: Data, hasOriginal: Bool, progressOffset: Int? = nil,
+                       lastReadingDevice: String? = nil, lastReadingAt: Int64? = nil) -> SeaReaderCloudBook {
         let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
         let id = "txt:" + digest
         let added = SeaReaderCloudBook(id: id, bookId: id, rev: 1, format: .txt, sha256: digest, title: title,
@@ -1006,7 +1038,8 @@ private actor MacBookmarkServer {
         events.append(.init(kind: .book, id: id, entity: .book(added)))
         if let progressOffset {
             let reading = SeaReaderCloudProgress(id: id, bookId: id, rev: 1,
-                anchor: .txt(offset: progressOffset, encoding: "utf-8"), percent: nil)
+                anchor: .txt(offset: progressOffset, encoding: "utf-8"), percent: nil,
+                lastReadingDevice: lastReadingDevice, lastReadingAt: lastReadingAt)
             extraProgress.append(reading)
             events.append(.init(kind: .progress, id: id, entity: .progress(reading)))
         }

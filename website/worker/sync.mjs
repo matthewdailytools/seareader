@@ -124,6 +124,18 @@ async function operationContext(db, who, op) {
     book: related[0]?.results[0], conflicts: related[1]?.results ?? [] };
 }
 
+function progressContent(payload) {
+  return { anchor: anchorFor(payload.anchor.type, payload.anchor) ?? payload.anchor,
+    ...(payload.percent === undefined ? {} : { percent: payload.percent }) };
+}
+
+function progressOrigin(device, timestamp) {
+  return {
+    ...(typeof device === "string" && device.trim() ? { lastReadingDevice: device } : {}),
+    ...(integer(timestamp, 1) ? { lastReadingAt: timestamp } : {}),
+  };
+}
+
 function planOperation(op, { row, book, deviceName, conflicts }) {
   const result = { opId: op.opId, status: "applied" };
   const current = entity(row);
@@ -146,7 +158,11 @@ function planOperation(op, { row, book, deviceName, conflicts }) {
     const restoredAtRev = op.action === "restore" ? rev + 1 : current?.restoredAtRev;
     payload = { ...payload, hasOriginal: current?.hasOriginal ?? false, ...(restoredAtRev ? { restoredAtRev } : {}) };
   }
-  if (op.action !== "resolve" && row && JSON.stringify(payload) === row.payload) return { result: done("unchanged") };
+  // Device and time are server-owned metadata. The same anchor and percent
+  // are still a no-op even when another client retries or reads the record.
+  const comparable = op.kind === "progress" && op.action === "set" && current
+    ? JSON.stringify(progressContent(current)) : row?.payload;
+  if (op.action !== "resolve" && row && JSON.stringify(payload) === comparable) return { result: done("unchanged") };
 
   if (rev !== op.baseRev) {
     if (op.kind !== "progress" || op.action !== "set" || !current || op.baseRev > rev) {
@@ -169,12 +185,17 @@ function planOperation(op, { row, book, deviceName, conflicts }) {
     if (payload.candidateCount !== undefined && conflicts.length !== payload.candidateCount) {
       return { result: done("conflict", "candidates_changed") };
     }
-    payload = selected ? JSON.parse(selected.payload) : JSON.parse(row.payload);
-    payload = { anchor: payload.anchor, ...(payload.percent === undefined ? {} : { percent: payload.percent }) };
+    const source = selected ? JSON.parse(selected.payload) : JSON.parse(row.payload);
+    payload = { ...progressContent(source), ...progressOrigin(
+      selected ? source.deviceName : source.lastReadingDevice,
+      selected ? source.createdAt : source.lastReadingAt) };
     writes = conflicts.map((candidate) => ({ kind: "conflict", id: candidate.id, bookId,
       rev: candidate.rev + 1, payload: {}, deleted: true }));
   }
 
+  if (op.kind === "progress" && op.action === "set") {
+    payload = { ...payload, ...progressOrigin(deviceName, Date.now()) };
+  }
   const deleted = op.action === "delete";
   writes.unshift({ kind: op.kind, id: op.id, bookId, rev: rev + 1, payload: deleted ? {} : payload, deleted });
   return { result: { ...result, rev: rev + 1,

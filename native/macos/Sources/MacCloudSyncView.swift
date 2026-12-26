@@ -476,6 +476,18 @@ func macCloudLocation(_ value: SeaReaderCloudAnchor, percent: Double? = nil, loc
     return location + " · " + (percent / 100).formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
 }
 
+private struct MacCloudReadingOrigin: View {
+    let progress: SeaReaderCloudProgress
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        LabeledContent("最近阅读设备", value: progress.lastReadingDevice ?? InterfaceText.value("未记录", locale: locale))
+        if let date = progress.readingDate {
+            LabeledContent("最近阅读时间", value: date.formatted(.dateTime.year().month().day().hour().minute().locale(locale)))
+        }
+    }
+}
+
 struct MacCloudTransferRow: View {
     @ObservedObject var model: MacCloudSync
     let bookID: String
@@ -542,6 +554,7 @@ struct MacRemoteBookDetails: View {
                 if let current, let account = model.identity?.accountId {
                     if let progress = model.shelfProgress[current.id] {
                         LabeledContent("阅读进度", value: macCloudLocation(progress.anchor, percent: progress.percent, locale: locale))
+                        MacCloudReadingOrigin(progress: progress)
                     }
                     let bookmarks = model.shelfBookmarks[current.id] ?? []
                     Text("书签").font(.headline)
@@ -590,6 +603,7 @@ struct MacLocalBookCloudSection: View {
             }
             if let remote, let progress = model.shelfProgress[remote.id] {
                 LabeledContent("云端阅读进度", value: macCloudLocation(progress.anchor, percent: progress.percent, locale: locale))
+                MacCloudReadingOrigin(progress: progress)
             }
             if let remote {
                 let marks = model.shelfBookmarks[remote.id] ?? []

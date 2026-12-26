@@ -282,6 +282,47 @@ test("a larger library syncs through bounded uploads and more than one delta pag
   assert.deepEqual(await tablet.pull(snapshot.cursor), { changes: [], cursor: snapshot.cursor, hasMore: false });
 });
 
+test("reading origin is server-owned, preserved by no-ops, and compatible with historical progress", async (t) => {
+  const { DB, laptop, tablet, other } = await fixture(t);
+  const first = progress("save-first", 0, 4);
+  first.value.lastReadingDevice = "forged client device";
+  first.value.lastReadingAt = 1;
+  const [, saved] = await laptop.push(book("add-book"), first);
+  assert.equal(saved.entity.lastReadingDevice, "Laptop");
+  assert.ok(saved.entity.lastReadingAt > 1);
+  const snapshot = await tablet.snapshot();
+  assert.deepEqual(snapshot.progress, [saved.entity]);
+  const [same] = await tablet.push(progress("same-position", 1, 4));
+  assert.equal(same.status, "unchanged");
+  assert.deepEqual(same.entity, saved.entity);
+  assert.deepEqual(await tablet.pull(snapshot.cursor), { changes: [], cursor: snapshot.cursor, hasMore: false });
+  assert.deepEqual((await other.snapshot()).progress, []);
+
+  // A historical row has no recoverable origin. A no-op must not invent one.
+  await DB.prepare("UPDATE sync_records SET payload = ? WHERE account_id = ? AND kind = 'progress' AND id = ?")
+    .bind(JSON.stringify({ anchor: anchor(4) }), laptop.accountId, bookId).run();
+  const [legacy] = await tablet.push(progress("legacy-noop", 1, 4));
+  assert.equal(legacy.status, "unchanged");
+  assert.equal(legacy.entity.lastReadingDevice, undefined);
+  assert.equal(legacy.entity.lastReadingAt, undefined);
+  const stale = progress("stale-position", 0, 7);
+  stale.value.deviceName = "forged conflict device";
+  stale.value.createdAt = 1;
+  const [conflicted] = await laptop.push(stale);
+  assert.equal(conflicted.status, "conflict");
+  const candidate = (await tablet.snapshot()).conflicts[0];
+  assert.equal(candidate.deviceName, "Laptop");
+  assert.ok(candidate.createdAt > 1);
+  const [kept] = await tablet.push(operation("progress.resolve", bookId, "keep-legacy", 1,
+    { candidateId: null, candidateCount: 1 }));
+  assert.equal(kept.entity.lastReadingDevice, undefined);
+  assert.equal(kept.entity.lastReadingAt, undefined);
+  const [next] = await tablet.push(progress("new-position", 2, 8));
+  assert.equal(next.entity.lastReadingDevice, "Tablet");
+  assert.ok(next.entity.lastReadingAt >= saved.entity.lastReadingAt);
+  assert.equal(next.entity.rev, 3);
+});
+
 test("one concurrent progress write wins and the other can be chosen by a different device", async (t) => {
   const { laptop, tablet } = await fixture(t);
   const seeded = await laptop.push(book("add-book"), progress("first-position", 0, 1));
@@ -308,6 +349,8 @@ test("one concurrent progress write wins and the other can be chosen by a differ
   const [resolved] = await resolver.push(operation("progress.resolve", bookId, "resolve-position", 2, { candidateId: candidate.id }));
   assert.equal(resolved.status, "applied");
   assert.deepEqual(resolved.entity.anchor, candidate.anchor);
+  assert.equal(resolved.entity.lastReadingDevice, candidate.deviceName);
+  assert.equal(resolved.entity.lastReadingAt, candidate.createdAt);
   assert.equal(resolved.rev, 3);
 
   const changed = await tablet.pull(snapshot.cursor);
@@ -346,7 +389,8 @@ test("four devices retain concurrent positions and converge after competing mobi
   const selected = before.conflicts[results.findIndex(row => row.status === "applied")];
   const final = await desktop.snapshot();
   assert.deepEqual(final.conflicts, []);
-  assert.deepEqual(final.progress, [{ ...before.progress[0], rev: 3, anchor: selected.anchor }]);
+  assert.deepEqual(final.progress, [{ ...before.progress[0], rev: 3, anchor: selected.anchor,
+    lastReadingDevice: selected.deviceName, lastReadingAt: selected.createdAt }]);
 
   // Lost responses can cause retries even after another client has resolved the conflict.
   assert.deepEqual(await send(), receipts);

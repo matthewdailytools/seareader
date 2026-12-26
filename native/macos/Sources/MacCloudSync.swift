@@ -717,6 +717,26 @@ final class MacCloudSync: ObservableObject {
                      position: position, encoding: documentEncoding(for: book).rawValue, marks: marks)
     }
 
+    /// Preserve the existing native order for ties and historical cloud rows
+    /// whose reading time is unknown. New remote positions can lead the shelf.
+    func recentlyRead(_ entries: [MacLibraryShelfEntry], prioritizeNew: Bool = false,
+                      useImportFallback: Bool = false, now: Date = .now) -> [MacLibraryShelfEntry] {
+        let ranked = entries.enumerated().map { index, entry in
+            let local = entry.local
+            let cloudID = local == nil ? entry.cloudID : local.flatMap { cloudBook(for: $0)?.id }
+            let cloudDate = cloudID.flatMap { shelfProgress[$0]?.readingDate }
+            let localDate = local?.opened ?? (useImportFallback ? local?.imported : nil)
+            let newImport = prioritizeNew && local?.isNewImport(at: now) == true
+            let date = newImport ? local?.imported : [cloudDate, localDate].compactMap { $0 }.max()
+            return (entry: entry, index: index, newImport: newImport, date: date ?? .distantPast)
+        }
+        return ranked.sorted {
+            if $0.newImport != $1.newImport { return $0.newImport }
+            if $0.date != $1.date { return $0.date > $1.date }
+            return $0.index < $1.index
+        }.map(\.entry)
+    }
+
     func matches(_ entry: MacLibraryShelfEntry, filter: MacLibraryCloudFilter) -> Bool {
         switch filter {
         case .all: return true
