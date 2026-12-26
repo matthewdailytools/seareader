@@ -81,7 +81,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - name: Prepare Android emulator and SDK
         run: |
           set -euo pipefail
@@ -93,7 +92,10 @@ jobs:
           else
             image='system-images;android-34;default;x86_64'
           fi
-          sdkmanager --install 'emulator' 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0' "$image"
+          manager=$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)
+          test -x "$manager"
+          printf '%s\n' "$(dirname "$manager")" >> "$GITHUB_PATH"
+          "$manager" --install 'emulator' 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0' "$image"
       - name: Build unsigned Release candidate and run lint
         run: |
           set -euo pipefail
