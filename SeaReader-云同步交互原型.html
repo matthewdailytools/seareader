@@ -13,26 +13,248 @@
 .shell[data-device=phone]{width:min(414px,calc(100% - 20px));grid-template-columns:1fr;min-height:740px;border-radius:22px}.shell[data-device=tablet]{max-width:850px;grid-template-columns:175px 1fr}.shell[data-device=phone] .sidebar{display:none}.shell[data-device=phone] .topbar{height:62px;padding:0 15px}.shell[data-device=phone] .topbar h2{font-size:17px}.shell[data-device=phone] .topbar .subtle{display:none}.shell[data-device=phone] .status-pill{font-size:12px;padding:7px 10px}.shell[data-device=phone] .content{padding:17px;min-height:610px;max-height:680px}.shell[data-device=phone] .mobilebar{display:flex;justify-content:space-around;border-top:1px solid #dde7dd;padding:9px 6px;background:#fff}.mobilebar button{display:grid;gap:3px;justify-items:center;font-size:11px;padding:5px 9px;border-radius:7px}.mobilebar button[aria-current=page]{color:#215f49;background:#e5f2e7}.mobilebar .icon{font-size:18px}.shell[data-device=phone] .heading h2{font-size:23px}.shell[data-device=phone] .continue-grid{grid-template-columns:1fr}.shell[data-device=phone] .continue-card{padding:12px}.shell[data-device=phone] .sync-banner{padding:12px;align-items:flex-start;gap:8px}.shell[data-device=phone] .sync-banner .bubble{width:28px;height:28px;font-size:15px}.shell[data-device=phone] .sync-banner p{font-size:11px}.shell[data-device=phone] .sync-banner .link{font-size:11px;padding:5px 0}.shell[data-device=phone] .search{width:100%;order:1;margin:0}.shell[data-device=phone] .list-head{display:none}.shell[data-device=phone] .book-row{grid-template-columns:1fr auto;gap:5px;padding:12px;min-height:94px}.shell[data-device=phone] .book-row .progress-cell{display:none}.shell[data-device=phone] .mobile-progress,.shell[data-device=tablet] .mobile-progress{display:block;color:#597c6b;font-size:11px;margin-top:4px}.shell[data-device=phone] .status-col{grid-column:1;margin-left:55px;display:flex;flex-wrap:wrap;gap:3px}.shell[data-device=phone] .operation{grid-row:1 / span 2;grid-column:2;flex-direction:column;align-items:flex-end}.shell[data-device=phone] .detail-grid,.shell[data-device=phone] .center-summary{grid-template-columns:1fr}.shell[data-device=phone] .detail-hero{gap:12px;align-items:flex-start}.shell[data-device=phone] .detail-hero .cover{width:76px;height:110px;font-size:16px}.shell[data-device=phone] .detail-hero h2{font-size:20px}.shell[data-device=phone] .detail-card{padding:15px}.shell[data-device=phone] .reader{padding:15px;min-height:550px}.shell[data-device=phone] .reader article{font-size:17px;margin:27px auto}.shell[data-device=phone] .reader nav{flex-wrap:wrap}.shell[data-device=phone] .center-summary .metric{padding:12px}.shell[data-device=tablet] .list-head,.shell[data-device=tablet] .book-row{grid-template-columns:minmax(140px,1.3fr) minmax(90px,.8fr) minmax(90px,.65fr);gap:8px;padding:11px}.shell[data-device=tablet] .progress-cell{display:none}.shell[data-device=tablet] .continue-grid{grid-template-columns:1fr}.shell[data-device=tablet] .content{padding:20px}.shell[data-device=tablet] .topbar{padding:0 20px}
 @media(max-width:760px){.preview{padding:16px 12px}.shell:not([data-device=phone]){margin:10px 9px 24px;grid-template-columns:1fr}.shell:not([data-device=phone]) .sidebar{display:none}.shell:not([data-device=phone]) .mobilebar{display:flex;justify-content:space-around;border-top:1px solid #e1e8e0;padding:8px}.content{padding:16px}.topbar{padding:0 15px}.continue-grid{grid-template-columns:1fr}.list-head{display:none}.book-row{grid-template-columns:1fr auto;gap:5px}.book-row .progress-cell{display:none}.mobile-progress{display:block;color:#597c6b;font-size:11px;margin-top:4px}.status-col{grid-column:1;display:flex;flex-wrap:wrap;margin-left:55px}.operation{grid-row:1 / span 2;grid-column:2;flex-direction:column;align-items:flex-end}.detail-grid,.center-summary{grid-template-columns:1fr}.reader{padding:20px}.reader article{font-size:17px}.search{width:100%;margin:0}}
 </style>
+
+<style id="native-alignment">
+/* The palette and cover atlas are the assets used by the existing native library. */
+:root { background:#f1f0ec; color:#272e27; }
+.preview { padding:15px 22px 9px; max-width:1310px; }
+.preview h1 { font-size:18px; letter-spacing:0; }
+.preview-links { display:flex; gap:14px; align-items:center; font-size:12px; }
+.preview small { color:#707770; }
+.platforms { background:#e2e2dc; border-radius:8px; }
+.platforms button[aria-pressed=true] { color:#315743; }
+.shell { --canvas:#f3efe6; --nav:#203c31; --nav-selected:#3a5949; --nav-ink:#fff; --ink:#272e27; --accent:#315743; --goal:#ececdf; --badge:#963a1d; --line:#dcd9cf; --card:#f6f3eb; --secondary:#687166; --action-ink:white; background:var(--canvas); color:var(--ink); max-width:1264px; border:1px solid var(--line); border-radius:9px; box-shadow:0 12px 40px #162b2420; grid-template-columns:200px minmax(0,1fr); min-height:780px; }
+.shell[data-theme=cool] { --canvas:#eaf1f7; --nav:#d9e8f2; --nav-selected:#b9dee5; --nav-ink:#192c3a; --ink:#192c3a; --accent:#126f76; --goal:#f9fcff; --badge:#126f76; --line:#d3e1e8; --card:#f9fcff; --secondary:#637280; --action-ink:white; }
+.shell[data-theme=dark] { --canvas:#19211e; --nav:#141d19; --nav-selected:#37453a; --nav-ink:#f3e8d5; --ink:#f3e8d5; --accent:#e7bc82; --goal:#2f3c31; --badge:#e7bc82; --line:#3d4940; --card:#222d25; --secondary:#b8beab; --action-ink:#19211e; }
+.sidebar { background:var(--nav); color:var(--nav-ink); padding:20px 12px; gap:24px; border:0; border-radius:0; }
+.shell[data-platform=macOS] .sidebar { margin:8px 0 8px 8px; border-radius:16px; position:relative; padding-top:47px; }
+.shell[data-platform=macOS] .sidebar::before { content:""; position:absolute; width:12px; height:12px; top:11px; left:11px; background:#fe5957; border-radius:50%; box-shadow:20px 0 #f8c449,40px 0 #32c45d; }
+.brand { font-size:17px; gap:8px; padding:0 6px; }
+.brandmark { background:#c8ddcc; color:#315743; width:30px; height:30px; border-radius:7px; }
+.navlabel { display:none; }
+.side-nav { gap:2px; }
+.nav-item { color:var(--nav-ink); padding:9px 10px; font-size:13px; font-weight:500; border-radius:7px; }
+.nav-item[aria-current=page] { background:var(--nav-selected); color:var(--nav-ink); font-weight:650; }
+.nav-item:hover { background:var(--nav-selected); }
+.nav-item .count { color:inherit; }
+.nav-section { font-size:11px; color:var(--nav-ink); opacity:.75; margin:17px 10px 4px; }
+.sidebar footer { display:none; }
+.workspace { background:var(--canvas); }
+.topbar { background:var(--canvas); height:57px; padding:0 21px; border:0; gap:10px; }
+.topbar h2 { font-size:15px; color:var(--ink); font-weight:650; }
+.shell[data-platform=Windows] .topbar h2 { font-size:19px; }
+.top-actions { gap:8px; }
+.tool { display:inline-flex; align-items:center; gap:4px; padding:7px 8px; border-radius:7px; font-size:14px; color:var(--accent); white-space:nowrap; }
+.tool:hover { background:var(--goal); }
+.status-pill { background:var(--goal); border:1px solid var(--line); border-radius:7px; padding:7px 9px; color:var(--accent); font-size:12px; font-weight:650; gap:4px; }
+.status-pill.offline { color:#9b650d; }
+.cloud-glyph { font-size:15px; line-height:1; }
+.content { padding:11px 24px 28px; min-height:700px; max-height:820px; }
+.heading h2,.section-title h3 { color:var(--ink); font-weight:700; }
+.section-title { margin:15px 0; gap:10px; }
+.section-title h3 { font-size:18px; }
+.section-title h3 small { font-size:12px; font-weight:400; color:var(--secondary); margin-left:5px; }
+.section-title .link { font-size:13px; }
+.link { color:var(--accent); font-weight:550; }
+.home-resume { display:grid; grid-template-columns:minmax(0,1fr) minmax(225px,34%); align-items:center; gap:20px; padding:0 0 16px; }
+.home-resume .section-title h3 { font-size:23px; }
+.shell[data-platform=Windows] .home-resume .continue-grid .continue-card { flex-basis:100%; }
+.resume-section { min-width:0; }
+.continue-grid { display:flex; flex-wrap:nowrap; gap:16px; overflow-x:auto; padding:4px 2px 8px; scrollbar-width:none; }
+.continue-grid::-webkit-scrollbar {display:none}
+.continue-card { flex:0 0 min(100%,440px); background:transparent; border:0; border-radius:6px; padding:5px 10px 5px 0; gap:17px; align-items:center; }
+.continue-card .cover.artwork { width:91px; height:136px; flex:0 0 91px; box-shadow:0 3px 7px #171b1740; border-radius:2px; }
+.continue-card .bookcopy h4 { font-size:17px; margin:0 0 6px; }
+.continue-card .meta { color:var(--secondary); }
+.readingbar { background:var(--line); }
+.readingbar span { background:var(--accent); }
+.progress-caption { color:var(--secondary); font-size:12px; }
+.goal-card { margin-top:22px; padding:18px 20px; border-radius:8px; background:var(--goal); text-align:left; min-height:134px; display:grid; gap:9px; }
+.goal-card>div:first-child { display:flex; align-items:center; justify-content:space-between; }
+.goal-card>div:first-child strong { font-size:15px; }
+.goal-annual { display:flex; align-items:center; gap:10px; color:var(--accent); }
+.goal-annual b { color:var(--ink); font-size:21px; }
+.goal-card .readingbar { margin:0; height:6px; }
+.goal-card small { color:var(--secondary); font-size:12px; }
+.home-shelf { border-top:1px solid var(--line); padding-top:5px; }
+.shelf-tools { display:flex; gap:13px; align-items:center; }
+.view-control { padding:4px 7px; border:1px solid var(--line); border-radius:5px; font-size:12px; white-space:nowrap; background:var(--card); }
+.view-control select { border:0; background:transparent; color:var(--ink); max-width:75px; font:inherit; }
+.cloud-inline { display:flex; align-items:center; gap:10px; color:var(--secondary); font-size:11px; margin:-3px 0 11px; min-height:28px; border-bottom:1px solid var(--line); padding:0 0 6px; }
+.cloud-inline .cloud-state { color:var(--accent); font-weight:650; white-space:nowrap; }
+.cloud-inline .link { margin-left:auto; padding:4px 0; white-space:nowrap; }
+.shelf-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(127px,1fr)); gap:24px 25px; align-items:start; padding:2px 0; }
+.shelf-book { min-width:0; position:relative; background:transparent; }
+.shelf-cover { display:block; padding:0; width:100%; position:relative; text-align:left; }
+.cover.artwork { width:100%; height:auto; aspect-ratio:2/3; border-radius:2px; background-image:url("native/SeaReader.Native/Assets/LibraryCovers.png"); background-size:300% 200%; background-repeat:no-repeat; box-shadow:0 3px 7px #171b1738; align-items:flex-end; justify-content:flex-start; color:white; padding:7px; font-size:12px; position:relative; overflow:hidden; }
+.cover.artwork::before { content:""; position:absolute; inset:45% 0 0; background:linear-gradient(transparent,#0009); }
+.cover.artwork span { position:relative; text-align:left; line-height:1.25; text-shadow:0 1px 3px #0008; }
+.cover.artwork[data-art="0"] {background-position:0 0}.cover.artwork[data-art="1"] {background-position:50% 0}.cover.artwork[data-art="2"] {background-position:100% 0}.cover.artwork[data-art="3"] {background-position:0 100%}.cover.artwork[data-art="4"] {background-position:50% 100%}.cover.artwork[data-art="5"] {background-position:100% 100%}
+.shelf-book h4 { font-size:13px; margin:8px 0 3px; line-height:1.3; font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.shelf-book h4 button { padding:0; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left; font-weight:inherit; }
+.shelf-meta,.shelf-reading { color:var(--secondary); font-size:11px; line-height:1.5; }
+.format-badge { background:var(--goal); color:var(--ink); font-size:10px; border-radius:3px; padding:2px 4px; font-weight:550; }
+.cover-cloud { position:absolute; top:6px; right:6px; background:var(--card); border:1px solid var(--line); border-radius:12px; font-size:11px; color:var(--accent); padding:3px 6px; font-weight:650; }
+.shelf-status { margin-top:3px; display:flex; flex-wrap:wrap; gap:3px; }
+.chip { background:transparent; color:var(--accent); border:0; padding:1px 4px 1px 0; font-size:10px; line-height:1.4; border-radius:0; white-space:normal; }
+.chip.cloud { color:var(--accent); background:transparent; }.chip.local { background:transparent;color:var(--secondary) }.chip.wait {background:transparent;color:#9b6925}.chip.error {background:transparent;color:#b04d35}.chip.conflict {background:transparent;color:#9b6925}.chip.transfer {background:transparent;color:var(--accent)}
+.shelf-actions { display:flex; align-items:center; gap:4px; min-height:25px; }
+.shelf-actions .more { margin-left:auto; color:var(--accent); padding:1px 4px; font-size:16px; font-weight:700; }
+.shelf-actions .primary,.shelf-actions .subtle,.shelf-actions .link { font-size:11px; padding:4px 7px; }
+.primary { background:var(--accent); color:var(--action-ink); border-radius:6px; }
+.subtle { background:var(--card); color:var(--accent); border:1px solid var(--line); border-radius:6px; }
+.list-toolbar { padding:2px 0; gap:10px; }
+.filters button { background:transparent; color:var(--secondary); border:1px solid transparent; padding:5px 8px; }
+.filters button[aria-pressed=true] { background:var(--goal); color:var(--accent); border-color:var(--line); }
+.search { background:var(--card); color:var(--ink); border-color:var(--line); border-radius:6px; }
+.native-list { background:transparent; border:0; border-radius:0; }
+.native-list .book-row { border-bottom:1px solid var(--line); gap:15px; background:transparent; min-height:91px; padding:9px 6px; grid-template-columns:minmax(190px,1.65fr) minmax(85px,.7fr) minmax(110px,.8fr) minmax(110px,.8fr); }
+.native-list .book-row:hover { background:var(--goal); }
+.native-list .book-main .cover { width:44px; height:66px; border-radius:2px; }
+.native-list .bookcopy h4 { font-size:14px; color:var(--ink); }
+.meta,.transfer-copy { color:var(--secondary); }
+.status-col { gap:3px; }
+.operation button { padding:6px 8px; }
+.detail-card,.metric,.list { background:var(--card); border-color:var(--line); color:var(--ink); }
+.detail-card p,.detail-card small,.metric small {color:var(--secondary)}
+.detail-hero .cover.artwork { width:112px;height:168px;flex:0 0 112px; }
+.queue-entry,.settingsline,.bookmarks li { border-color:var(--line); color:var(--ink); }
+.queue-entry .cover.artwork { width:45px; height:68px;flex:0 0 45px; }
+.reader { background:var(--canvas); color:var(--ink); border-color:var(--line); border-radius:0; }
+.reader article { color:var(--ink); font-family:"Songti SC",serif; }
+.reader-tools {display:flex;gap:10px;justify-content:space-between;align-items:center}
+.reader-tools[hidden] {display:none}
+.shell[data-view=reader] { grid-template-columns:1fr; }
+.shell[data-view=reader] .sidebar,.shell[data-view=reader] .mobilebar {display:none}
+.shell[data-view=reader] .topbar {height:46px;justify-content:space-between}
+.shell[data-view=reader] .topbar .reader-title {font-size:14px;font-weight:650}
+.shell[data-view=reader] .content {padding:8px 14px 20px;max-height:none}
+.native-reader {background:var(--canvas);border:0;padding:0;min-height:690px}
+.native-reader .reader-spread {display:grid;grid-template-columns:1fr 1fr;max-width:1010px;width:100%;margin:0 auto;box-shadow:0 2px 8px #0002;flex:1}
+.native-reader article.reader-page {background:var(--card);max-width:none;width:100%;margin:0;padding:55px 40px;min-height:580px;letter-spacing:.04em;font-size:19px;font-family:"Songti SC",serif;line-height:1.85}
+.native-reader article.second-page {box-shadow:inset 8px 0 8px -8px #0005;padding-top:66px}
+.native-reader .reader-footer {gap:9px;max-width:1010px;width:100%;margin:8px auto;justify-content:space-between}
+.reader-position {background:var(--goal);padding:5px 12px;border-radius:14px;color:var(--secondary);font-size:12px}
+.reader-tools {max-width:1010px;width:100%;margin:0 auto 8px}
+.reader-tool-label {color:var(--secondary);font-size:13px;}
+.shell[data-device=phone][data-view=reader] .topbar {height:48px}
+.shell[data-device=phone][data-view=reader] .content {max-height:none;min-height:0}
+.shell[data-device=phone] .native-reader {padding:0;min-height:650px}
+.shell[data-device=phone] .native-reader .reader-spread {grid-template-columns:1fr;box-shadow:none}
+.shell[data-device=phone] .native-reader article.reader-page {padding:28px 14px;min-height:550px;font-size:17px}
+.shell[data-device=phone] .native-reader article.second-page {display:none}
+.shell[data-device=phone] .reader-tool-label {display:none}
+.shell[data-device=phone] .native-reader .reader-footer {flex-wrap:wrap}
+
+.source-tabs {display:flex;gap:12px;}
+.book-menu {display:grid;gap:2px;margin-top:12px}.book-menu button{text-align:left;padding:10px 9px;border-radius:6px;color:#293d31}.book-menu button:hover{background:#edf1eb}.menu-divider{height:1px;background:#dce5d9;margin:5px 0}.book-menu p{margin:0;padding:7px 9px}
+.mobilebar { background:var(--card); color:var(--secondary); }
+.mobilebar button[aria-current=page],.ipad-tabs button[aria-current=page] { color:var(--accent); background:var(--goal); }
+.ipad-title,.ipad-tabs {display:none}
+.shell[data-platform=iPad] { max-width:900px; grid-template-columns:1fr; min-height:850px; }
+.shell[data-platform=iPad] .sidebar,.shell[data-platform=iPad] .mobilebar { display:none; }
+.shell[data-platform=iPad] .topbar { height:64px; position:relative; justify-content:center; }
+.shell[data-platform=iPad] .top-actions { position:absolute; right:18px; gap:6px; }
+.shell[data-platform=iPad] .ipad-tabs { display:flex; border-radius:20px; background:var(--line); padding:3px; gap:5px; }
+.ipad-tabs button { padding:8px 15px; border-radius:18px; font-size:14px; }
+.ipad-tabs .icon {display:none}
+.shell[data-platform=iPad] .ipad-title {display:block;font-size:28px;margin:0 0 25px}
+.shell[data-platform=iPad] .home-resume { grid-template-columns:minmax(0,1fr) 33%; }
+.shell[data-platform=iPad] .continue-card { flex:0 0 75%; padding:12px; background:var(--goal); border-radius:12px; }
+.shell[data-platform=iPad] .shelf-grid { grid-template-columns:repeat(5,minmax(0,1fr)); gap:15px; }
+.shell[data-platform=iPad] .content { max-height:950px; }
+.ipad-library {display:grid;grid-template-columns:156px minmax(0,1fr);gap:15px}.ipad-category {padding:10px 8px;background:var(--goal);border-right:1px solid var(--line)}.ipad-category .nav-item {color:var(--ink);width:100%;min-height:42px}.ipad-category .nav-item[aria-current=page]{color:var(--accent);background:var(--card)}.ipad-library .library-body {min-width:0}.ipad-library .shelf-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
+.shell[data-platform=iPad] .goal-card { background:transparent; padding:16px 8px; }
+.shell[data-device=phone] .workspace {container-type:inline-size}
+.shell[data-device=phone] { width:min(414px,calc(100% - 18px)); min-height:740px; grid-template-columns:minmax(0,1fr); border-radius:20px; }
+.shell[data-device=phone] .topbar { height:69px; padding:0 17px; background:var(--canvas); }
+.shell[data-device=phone] .topbar h2 { font-size:31px; color:var(--ink); letter-spacing:-.6px; }
+.shell[data-device=phone] .tool { padding:4px 2px;font-size:19px; }
+.shell[data-platform=iPhone] .tool span { display:none; }
+.shell[data-platform=Android] .tool span { display:inline; font-size:13px; }
+.shell[data-device=phone] .top-actions { gap:6px; }
+.shell[data-device=phone] .status-pill { padding:6px 7px; max-width:138px; font-size:11px; }
+.shell[data-device=phone] .content { padding:9px 20px 19px; max-height:660px; min-height:620px; }
+.shell[data-device=phone] .home-resume { display:block; padding:0; }
+.shell[data-device=phone] .home-resume .section-title { margin:14px 0 14px; }
+.shell[data-device=phone] .home-resume .section-title h3 {font-size:18px}
+.shell[data-device=phone] .continue-grid { display:flex; padding:0; gap:10px; }
+.shell[data-device=phone] .continue-card { flex:0 0 89%; padding:13px; gap:12px; background:var(--goal); border:0; border-radius:16px; min-height:128px; }
+.shell[data-platform=Android] .continue-card { background:var(--card); border-radius:18px; }
+.shell[data-device=phone] .continue-card .cover.artwork { width:64px; height:96px;flex:0 0 64px; }
+.shell[data-device=phone] .continue-card .bookcopy h4 { font-size:15px; }
+.shell[data-device=phone] .continue-card .actions .primary { background:transparent; color:var(--accent); padding:4px 0; font-size:14px; }
+.shell[data-device=phone] .goal-card { width:100%; margin:14px 0 20px; background:transparent; min-height:88px; padding:7px 0; }
+.shell[data-platform=Android] .goal-card {background:var(--card); border-radius:18px; padding:15px}
+.shell[data-device=phone] .goal-card .goal-annual b {font-size:17px}
+.shell[data-device=phone] .home-shelf { border:0; }
+.shell[data-device=phone] .shelf-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px 12px; }
+.shell[data-device=phone] .shelf-book h4 {font-size:12px}
+.shell[data-device=phone] .shelf-meta,.shell[data-device=phone] .shelf-reading {font-size:10px}
+.shell[data-device=phone] .shelf-actions .primary,.shell[data-device=phone] .shelf-actions .subtle,.shell[data-device=phone] .shelf-actions .link {font-size:11px;padding:3px 4px;min-height:44px;min-width:44px}
+.shell[data-device=phone] .shelf-actions .more,.shell[data-device=phone] .operation button {min-height:44px;min-width:44px}
+.shell[data-device=phone] .shelf-status .chip {font-size:10px;white-space:normal}
+.shell[data-device=phone] .cloud-inline { flex-wrap:wrap; gap:3px 8px; }
+.shell[data-device=phone] .cloud-inline .link { margin-left:0; }
+.shell[data-device=phone] .shelf-tools { gap:5px; }
+.shell[data-device=phone] .view-control { padding:3px 4px; font-size:10px; }
+.shell[data-device=phone] .section-title .link {font-size:12px}
+.shell[data-device=phone] .list-toolbar { gap:7px; }
+.shell[data-device=phone] .filters { gap:1px; }
+.shell[data-device=phone] .filters button {font-size:11px;padding:4px}
+.shell[data-device=phone] .native-list .book-row { grid-template-columns:minmax(0,1fr) auto; padding:10px 0; gap:5px; }
+.shell[data-device=phone] .native-list .status-col { margin-left:55px; grid-column:1; }
+.shell[data-device=phone] .mobilebar { padding:9px 7px; border-top:1px solid var(--line); }
+.shell[data-device=phone] .mobilebar button { min-width:28%; font-size:12px; padding:7px 10px; }
+.shell[data-platform=Android] .mobilebar button[aria-current=page] { border-radius:24px; }
+.shell[data-device=phone] .detail-hero .cover.artwork { width:76px;height:114px;flex:0 0 76px; }
+.shell[data-device=phone] .reader { min-height:500px; padding:18px; }
+.shell[data-device=phone] .reader article { margin:24px auto; }
+@media(max-width:760px) {
+ .preview-links { flex-wrap:wrap; }
+ .shell:not([data-device=phone]) { min-width:0; }
+ .shell[data-platform=iPad] .ipad-tabs { display:flex; }
+ .shell[data-platform=iPad] .top-actions { position:static; margin-left:auto; }
+ .shell[data-platform=iPad] .topbar { justify-content:space-between; }
+ .shell[data-platform=iPad] .top-actions .tool span { display:none; }
+ .shell[data-platform=iPad] .home-resume { grid-template-columns:1fr; }
+ .ipad-library {grid-template-columns:1fr}.ipad-category {display:none}
+ .shell[data-platform=iPad] .shelf-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+ .shell:not([data-device=phone]) .home-resume { grid-template-columns:1fr; }
+ .shell:not([data-device=phone]) .native-list .book-row { grid-template-columns:1fr auto; }
+}
+@media(max-width:390px){.shell[data-device=phone] .content{padding-inline:12px}.shell[data-device=phone] .shelf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.shell[data-device=phone] .topbar{padding-inline:12px}.shell[data-device=phone] .cloud-label{font-size:10px}.shell[data-device=phone] .shelf-actions{flex-wrap:wrap}.shell[data-device=phone] .book-main .cover.artwork{width:39px;height:59px;flex:0 0 39px}.shell[data-device=phone] .native-list .status-col{margin-left:48px}}
+@container (max-width:335px){.shell[data-device=phone] .content{padding-inline:12px}.shell[data-device=phone] .shelf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.shell[data-device=phone] .topbar{padding-inline:12px}.shell[data-device=phone] .shelf-actions{flex-wrap:wrap}.shell[data-device=phone] .cloud-label{font-size:10px}}
+</style>
+
 </head>
 <body>
-<header class="preview"><div><h1>SeaReader 云同步交互原型</h1><small>交互演示 · 合成书籍及模拟传输</small></div><div class="platforms" aria-label="预览平台">
-<button data-platform="Windows" aria-pressed="true">Windows</button><button data-platform="macOS" aria-pressed="false">macOS</button><button data-platform="iPhone" aria-pressed="false">iPhone</button><button data-platform="iPad" aria-pressed="false">iPad</button><button data-platform="Android" aria-pressed="false">Android</button></div><a href="SeaReader-云同步原型调研与设计.md">调研与交互规范</a></header>
-<main class="shell" id="app" data-device="desktop"><aside class="sidebar"><div class="brand"><span class="brandmark">S</span> SeaReader</div><div><div class="navlabel">书库</div><nav class="side-nav" id="sidebar"></nav></div><footer id="sidebar-status"></footer></aside><section class="workspace"><div class="topbar" id="topbar"></div><div class="content" id="content" tabindex="-1"></div><nav class="mobilebar" id="mobilebar"></nav></section><div class="toast" id="toast" hidden role="status"></div></main>
+<header class="preview"><div><h1>SeaReader 云同步交互原型</h1><small>基于现有四端界面 · 云同步交互演示</small></div><div class="platforms" aria-label="预览平台">
+<button data-platform="Windows" aria-pressed="true">Windows</button><button data-platform="macOS" aria-pressed="false">macOS</button><button data-platform="iPhone" aria-pressed="false">iPhone</button><button data-platform="iPad" aria-pressed="false">iPad</button><button data-platform="Android" aria-pressed="false">Android</button></div><div class="preview-links"><a id="baseline-link" href="native/design/windows/light/home-wide.png" target="_blank">原有布局参考 ↗</a><a href="SeaReader-云同步原型调研与设计.md">调研与交互规范</a></div></header>
+<main class="shell" id="app" data-device="desktop"><aside class="sidebar"><div class="brand"><span class="brandmark">◫</span> SeaReader</div><div><div class="navlabel">书库</div><nav class="side-nav" id="sidebar"></nav></div><footer id="sidebar-status"></footer></aside><section class="workspace"><div class="topbar" id="topbar"></div><div class="content" id="content" tabindex="-1"></div><nav class="mobilebar" id="mobilebar"></nav></section><div class="toast" id="toast" hidden role="status"></div></main>
 <p class="desktop-note">同一本书在首页、全部书籍、继续阅读、详情和云同步中心使用同一状态。</p>
 <dialog class="dialog" id="dialog"><div id="dialog-content"></div></dialog>
 <script>
 const data=[
-{id:'1',title:'海岸的来信',author:'林间',format:'EPUB',size:8.31,local:true,original:true,cloud:true,sync:'ok',progress:38,marks:[26,38],color:'#275c61',chapter:'第六章 · 灯塔',device:'iPhone'},
-{id:'2',title:'远山地图',author:'许青',format:'PDF',size:15.08,local:false,original:true,cloud:true,sync:'ok',progress:21,marks:[12,21],color:'#b17b45',chapter:'第 42 页 / 200',device:'Windows'},
-{id:'3',title:'静水之下',author:'沈白',format:'TXT',size:4.7,local:true,original:false,cloud:true,sync:'pending',progress:52,marks:[18],color:'#678b77',chapter:'第十二章 · 静水',device:'本机'},
-{id:'4',title:'星河旅行手记',author:'周岚',format:'EPUB',size:6.2,local:false,original:true,cloud:true,sync:'ok',progress:0,marks:[],color:'#434d78',chapter:'尚未阅读',device:'Android'},
-{id:'5',title:'城市漫步',author:'陈一',format:'PDF',size:12.4,local:false,original:false,cloud:true,sync:'ok',progress:15,marks:[15],color:'#a76858',chapter:'第 15 页 / 100',device:'iPad'},
-{id:'6',title:'山间草木图鉴',author:'叶宁',format:'CBZ',size:28,local:true,original:false,cloud:false,sync:'local',progress:0,marks:[],color:'#7c8c4d',chapter:'尚未阅读',device:'本机'},
+{id:'1',title:'海岸来信',author:'林间',format:'EPUB',size:8.31,local:true,original:true,cloud:true,sync:'ok',progress:38,marks:[26,38],color:'#275c61',chapter:'第六章 · 灯塔',device:'iPhone'},
+{id:'2',title:'岛屿纪事',author:'许青',format:'PDF',size:15.08,local:false,original:true,cloud:true,sync:'ok',progress:21,marks:[12,21],color:'#b17b45',chapter:'第 42 页 / 200',device:'Windows'},
+{id:'3',title:'沿河而行',author:'沈白',format:'TXT',size:4.7,local:true,original:false,cloud:true,sync:'pending',progress:52,marks:[18],color:'#678b77',chapter:'第十二章 · 静水',device:'本机'},
+{id:'4',title:'夏日花园',author:'周岚',format:'EPUB',size:6.2,local:false,original:true,cloud:true,sync:'ok',progress:0,marks:[],color:'#434d78',chapter:'尚未阅读',device:'Android'},
+{id:'5',title:'雾中的灯塔',author:'陈一',format:'PDF',size:12.4,local:false,original:false,cloud:true,sync:'ok',progress:15,marks:[15],color:'#a76858',chapter:'第 15 页 / 100',device:'iPad'},
+{id:'6',title:'远山笔记',author:'叶宁',format:'CBZ',size:28,local:true,original:false,cloud:false,sync:'local',progress:0,marks:[],color:'#7c8c4d',chapter:'尚未阅读',device:'本机'},
 {id:'7',title:'雨中的书店',author:'陆屿',format:'TXT',size:3.5,local:false,original:true,cloud:true,sync:'failed',error:true,progress:67,marks:[22,50],color:'#a1856c',chapter:'第三十章',device:'Windows'},
 {id:'8',title:'从北方到南方',author:'唐檀',format:'EPUB',size:5.8,local:true,original:true,cloud:true,sync:'conflict',progress:42,remoteProgress:57,marks:[30],color:'#5f7790',chapter:'第八章',device:'本机'}
 ];
-const state={view:'home',id:'1',filter:'all',search:'',platform:'Windows',online:true,signedIn:true,auto:true,notice:'刚刚',detailBack:'home',readerBack:'home'};
-const navs=[['home','⌂','首页'],['all','▤','全部书籍'],['continue','▱','继续阅读'],['sync','☁','云同步']];
+const state={view:'home',id:'1',filter:'all',search:'',platform:'Windows',theme:'light',layout:'grid',category:'all',online:true,signedIn:true,auto:true,notice:'刚刚',detailBack:'home',readerBack:'home',readerTools:false};
+const navs=[['home','⌂','首页'],['continue','▱','继续阅读'],['all','▤','全部书籍'],['series','▤','系列'],['want','♧','想读'],['finished','☑','已读完'],['EPUB','▱','EPUB'],['TXT','▤','TXT'],['PDF','▧','PDF']];
+const mobileNavs=[['home','⌂','首页'],['all','▤','书库'],['sources','⇩','书源']];
+const reference={
+  Windows:'native/design/windows/light/home-wide.png',
+  macOS:'native/macos/验收/0.1.4/截图/light-home-wide.png',
+  iPhone:'native/ios/验收/2026-12-06/iPhone/home-multiple-resume.png',
+  iPad:'native/ios/验收/2026-12-06/iPad/home-multiple-resume.png',
+  Android:'native/android/验收/2026-12-06/手机/home-multiple-resume.png'
+};
 const $=s=>document.querySelector(s);
 const get=id=>data.find(b=>b.id===id);
 const eligible=b=>['TXT','EPUB','PDF'].includes(b.format);
@@ -42,7 +264,10 @@ const pending=()=>data.filter(b=>b.sync==='pending').length;
 const attention=()=>data.filter(b=>b.sync==='conflict'||b.error).length;
 const visible=()=>data.filter(b=>state.signedIn||b.local&&!b.accountBound);
 const toast=message=>{$('#toast').textContent=message;$('#toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').hidden=true,2800)};
-const cover=b=>`<div class="cover" style="background:${b.color}" aria-hidden="true">${b.title}</div>`;
+const cover=b=> {
+  const index=(Number(b.id)-1)%6;
+  return `<div class="cover artwork" data-art="${index}" aria-hidden="true"><span>${b.title}</span></div>`;
+};
 const chip=(text,cls='')=>`<span class="chip ${cls}">${text}</span>`;
 const status=b=>{
  if(!state.signedIn)return chip('仅本机','local');
@@ -66,33 +291,118 @@ const act=(b,context='row')=>{
  if(b.original)return `<button class="primary" data-download="${b.id}" ${context==='card'?'data-open-after':''} ${state.online&&state.signedIn?'':'disabled'}>${b.error?'重试下载':context==='card'?'下载并继续':'下载原书'}</button>`;
  return `<button class="subtle" data-detail="${b.id}">查看详情</button>`;
 };
-const title=()=>({home:'首页',all:'全部书籍',continue:'继续阅读',sync:'云同步',detail:'书籍详情',reader:'阅读'}[state.view]);
-const nav=(mobile=false)=>navs.map(([v,i,n])=>`<button class="${mobile?'':'nav-item'}" data-nav="${v}" aria-current="${state.view===v?'page':'false'}"><span class="icon">${i}</span>${n}${!mobile&&v==='sync'&&attention()?'<span class="count">'+attention()+'</span>':''}</button>`).join('');
+const title=()=>({home:'首页',all:state.category==='all'?'全部书籍':({series:'系列',want:'想读',finished:'已读完',favorites:'收藏'}[state.category]||state.category),continue:'继续阅读',sync:'账户与同步',detail:'书籍详情',reader:'阅读',sources:'书源',goals:'阅读目标',settings:'设置'}[state.view]);
+const navItem=([v,i,n],mobile=false,category=false)=>`<button class="${mobile?'':'nav-item'}" ${category?'data-category':'data-nav'}="${v}" aria-current="${(category?state.view==='all'&&state.category===v:state.view===v||mobile&&v==='all'&&['detail','continue'].includes(state.view))?'page':'false'}"><span class="icon">${i}</span><span>${n}</span>${v==='sync'&&attention()?'<span class="count">'+attention()+'</span>':''}</button>`;
+function nav(mobile=false) {
+  if(mobile)return mobileNavs.map(item=>navItem(item,true)).join('');
+  return navs.map(item=>navItem(item,false,!['home','continue','all'].includes(item[0]))).join('')+
+  '<div class="nav-section">收藏</div><button class="nav-item" data-category="favorites"><span class="icon">＋</span>新建收藏</button>'+
+  '<div class="nav-section">书源</div>'+navItem(['sources','◔','订阅'])+navItem(['sources','⇩','下载'])+
+  navItem(['goals','◷','阅读目标'])+navItem(['sync','☁','账户与同步']);
+}
 const syncLabel=()=>!state.signedIn?'未登录':!state.online?'离线 · 待同步':active().length?'传输中 · '+active().length:pending()?'待同步 · '+pending():attention()?'有待处理事项':'已同步';
-function banner(){if(!state.signedIn)return '<div class="sync-banner"><span class="bubble">☁</span><div><strong>登录启用云同步</strong><p>在不同设备继续阅读，同步书架与书签。</p></div><button class="link" data-login>登录</button></div>';
- return `<div class="sync-banner"><span class="bubble">☁</span><div><strong>${state.online?'云书架已连接':'当前离线'}</strong><p>${state.online?'最近同步：'+state.notice+' · '+active().length+' 项传输 · '+attention()+' 项待处理':'本地阅读可用，阅读记录联网后重试。'}</p></div><button class="link" data-nav="sync">云同步中心 →</button></div>`;}
-function row(b){return `<div class="book-row" data-book="${b.id}"><button class="book-main" data-detail="${b.id}">${cover(b)}<div class="bookcopy"><h4>${b.title}</h4><div class="meta">${b.author} · ${b.format} · ${b.size.toFixed(2)} MB</div><div class="mobile-progress">${b.progress?b.progress+'%':'未读'} · ${b.marks.length} 个书签</div></div></button><div class="progress-cell">${progress(b)}</div><div class="status-col">${status(b)}${metadata(b)}${transfer(b)}${state.signedIn&&eligible(b)&&b.local&&!b.original&&!b.transfer&&!b.error?`<button class="link" data-upload="${b.id}" ${state.online?'':'disabled'}>↑ 上传原书</button>`:''}</div><div class="operation">${act(b)}<button aria-label="${b.title}详情" data-detail="${b.id}" class="more">···</button></div></div>`;}
-function list(items){return `<div class="list"><div class="list-head"><span>书籍</span><span class="progress-cell">阅读记录</span><span>同步状态</span><span style="text-align:right">操作</span></div>${items.map(row).join('')||'<div class="empty">没有符合条件的书籍</div>'}</div>`;}
+function banner(){
+  if(!state.signedIn)return '<div class="cloud-inline"><span>☁ 未登录云同步</span><button class="link" data-login>登录</button></div>';
+  return `<div class="cloud-inline"><span class="cloud-state">${state.online?'☁ 云书架已连接':'☁ 当前离线'}</span><span>${state.online?'最近同步 '+state.notice+` · ${active().length} 项传输 · ${attention()+pending()} 项待处理`:'本机可读 · 联网后同步'}</span><button class="link" data-nav="sync">账户与同步 ›</button></div>`;
+}
+function row(b){return `<div class="book-row" data-book="${b.id}"><button class="book-main" data-detail="${b.id}">${cover(b)}<div class="bookcopy"><h4>${b.title}</h4><div class="meta">${b.author} · ${b.format} · ${b.size.toFixed(2)} MB</div><div class="mobile-progress">${b.progress?b.progress+'%':'未读'} · ${b.marks.length} 个书签</div></div></button><div class="progress-cell">${progress(b)}</div><div class="status-col">${status(b)}${metadata(b)}${transfer(b)}${state.signedIn&&eligible(b)&&b.local&&!b.original&&!b.transfer&&!b.error?`<button class="link" data-upload="${b.id}" ${state.online?'':'disabled'}>↑ 上传原书</button>`:''}</div><div class="operation">${act(b)}<button aria-label="${b.title}书籍操作" data-menu="${b.id}" class="more">···</button></div></div>`;}
+function gridCard(b){
+  const coverAction=b.local&&b.sync!=='conflict'?'data-read':'data-detail';
+  return `<article class="shelf-book" data-book="${b.id}">
+    <button class="shelf-cover" ${coverAction}="${b.id}" aria-label="${b.title}">${cover(b)}${!b.local&&b.original?'<span class="cover-cloud" title="云端原书">☁↓</span>':''}</button>
+    <h4><button data-detail="${b.id}">${b.title}</button></h4>
+    <div class="shelf-meta"><span class="format-badge">${b.format}</span> ${b.author}</div>
+    <div class="shelf-reading">${b.progress?'在读 · '+b.progress+'%':'未读'}${b.marks.length?' · '+b.marks.length+' 个书签':''}</div>
+    <div class="shelf-status">${status(b)}${metadata(b)}</div>${transfer(b)}
+    <div class="shelf-actions">${b.transfer||!b.local||b.sync==='conflict'?act(b):''}${state.signedIn&&eligible(b)&&b.local&&!b.original&&!b.transfer&&!b.error?`<button class="link" data-upload="${b.id}" ${state.online?'':'disabled'}>↑ 上传原书</button>`:''}
+    <button class="more" data-menu="${b.id}" aria-label="${b.title}书籍操作">···</button></div>
+  </article>`;
+}
+function list(items){
+  if(!items.length)return '<div class="empty">没有符合条件的书籍</div>';
+  return state.layout==='grid'?`<div class="shelf-grid">${items.map(gridCard).join('')}</div>`:
+  `<div class="list native-list">${items.map(row).join('')}</div>`;
+}
+function layoutControl(){return `<label class="view-control">视图 <select id="layout" aria-label="书架视图"><option value="grid" ${state.layout==='grid'?'selected':''}>封面</option><option value="list" ${state.layout==='list'?'selected':''}>列表</option></select></label>`;}
+function goalCard(){return `<button class="goal-card" data-nav="goals"><div><strong>阅读目标</strong><span>›</span></div><div class="goal-annual"><span>▱</span><b>1 / 12 本</b></div><div class="readingbar"><span style="width:8%"></span></div><small>今日 12 / 20 分钟</small></button>`;}
 function card(b){return `<div class="continue-card">${cover(b)}<div class="bookcopy"><h4>${b.title}</h4><div class="meta">${b.chapter} · ${b.device}</div>${progress(b)}${status(b)} ${metadata(b)}${transfer(b)}<div class="actions">${act(b,'card')} <button class="link" data-detail="${b.id}">详情</button></div></div></div>`;}
-function filtered(){return visible().filter(b=>({all:true,local:b.local,cloud:!b.local&&b.cloud,transfers:!!b.transfer,attention:b.error||b.sync==='conflict'||b.sync==='pending',}[state.filter])&& (b.title+b.author+b.format).toLowerCase().includes(state.search.toLowerCase()));}
-function filterbar(){return `<div class="list-toolbar"><div class="filters">${[['all','全部'],['local','本机可读'],['cloud','仅云端'],['transfers','传输中'],['attention','待处理']].map(([v,n])=>`<button data-filter="${v}" aria-pressed="${state.filter===v}">${n}</button>`).join('')}</div><input class="search" id="search" placeholder="搜索书名、作者、格式" aria-label="搜索书籍" value="${state.search.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')}"></div>`;}
-function renderHome(){let books=visible();return `<div class="heading"><div><h2>我的书库</h2><p>${books.length} 本书 · ${books.filter(b=>b.local).length} 本可离线阅读</p></div><button class="subtle" data-nav="all">查看全部</button></div>${banner()}<div class="section-title"><h3>继续阅读</h3><button class="link" data-nav="continue">全部 →</button></div><div class="continue-grid">${books.filter(b=>b.progress>0).slice(0,2).map(card).join('')}</div><div class="section-title"><h3>书架</h3><button class="link" data-nav="all">查看全部 →</button></div>${list(books.slice(0,5))}`;}
-function renderAll(){return `<div class="heading"><div><h2>全部书籍</h2><p>${visible().length} 本 · 本机与云端合并书库</p></div></div>${banner()}${filterbar()}<div id="booklist">${list(filtered())}</div>`;}
-function renderContinue(){return `<div class="heading"><div><h2>继续阅读</h2><p>在上次阅读的位置接着读</p></div></div>${banner()}<div class="continue-grid">${visible().filter(b=>b.progress>0).map(card).join('')}</div>`;}
+function categoryBooks(){
+  return visible().filter(b=>state.category==='all'||state.category==='series'||state.category==='favorites'&&b.favorite||state.category==='want'&&(b.wantToRead||b.progress===0)||state.category==='finished'&&b.progress===100||b.format===state.category);
+}
+function filtered(){return categoryBooks().filter(b=>({all:true,local:b.local,cloud:!b.local&&b.cloud,transfers:!!b.transfer,attention:b.error||b.sync==='conflict'||b.sync==='pending'}[state.filter])&&(b.title+b.author+b.format).toLowerCase().includes(state.search.toLowerCase()));}
+function filterbar(){return `<div class="list-toolbar"><div class="filters">${[['all','全部'],['local','本机可读'],['cloud','仅云端'],['transfers','传输中'],['attention','待处理']].map(([v,n])=>`<button data-filter="${v}" aria-pressed="${state.filter===v}">${n}</button>`).join('')}</div><input class="search" id="search" placeholder="搜索书籍" aria-label="搜索书籍" value="${state.search.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')}">${layoutControl()}</div>`;}
+function renderHome(){
+  const books=visible();
+  return `<section class="home-resume"><div class="resume-section"><div class="section-title"><h3>继续阅读</h3><button class="link" data-nav="continue">全部续读 ›</button></div><div class="continue-grid">${books.filter(b=>b.progress>0&&b.progress<100&&!b.hiddenContinue).slice(0,2).map(card).join('')}</div></div>${goalCard()}</section><section class="home-shelf"><div class="section-title"><h3>书架 <small>${books.length} 本</small></h3><div class="shelf-tools"><button class="link" data-nav="all">查看全部</button>${layoutControl()}</div></div>${banner()}${list(books)}</section>`;
+}
+function renderAll(){
+  const body=`<div class="library-body"><div class="section-title library-heading"><h3>${title()} <small>${categoryBooks().length} 本</small></h3></div>${banner()}${filterbar()}<div id="booklist">${list(filtered())}</div></div>`;
+  if(state.platform!=='iPad')return body;
+  const rail=[['all','▤','全部书籍'],['series','▤','系列'],['favorites','☆','收藏'],['want','♧','想读'],['finished','☑','已读完']];
+  return `<div class="ipad-library"><nav class="ipad-category">${rail.map(item=>navItem(item,false,true)).join('')}<button class="nav-item" data-note="管理书架">＋ 管理书架</button></nav>${body}</div>`;
+}
+function renderContinue(){return `<div class="section-title"><h3>继续阅读</h3><button class="link" data-nav="home">返回首页</button></div><div class="continue-grid">${visible().filter(b=>b.progress>0&&b.progress<100&&!b.hiddenContinue).map(card).join('')}</div>`;}
+function renderSources(){return `<div class="section-title"><h3>书源</h3></div><div class="source-tabs"><button class="subtle">订阅</button><button class="subtle">下载</button></div><div class="empty">订阅 RSS / OPDS，查看下载队列。</div>`;}
+function renderGoals(){return `<div class="section-title"><h3>阅读目标</h3></div><div class="detail-card"><h3>今日 12 / 20 分钟</h3><div class="readingbar"><span style="width:60%"></span></div><h3>今年读完 1 / 12 本</h3><div class="readingbar"><span style="width:8%"></span></div></div>`;}
+function renderSettings(){return `<div class="section-title"><h3>设置</h3></div><div class="detail-card"><div class="settingsline"><div><b>账户与同步</b><small>${syncLabel()}</small></div><button class="link" data-nav="sync">打开 ›</button></div><div class="settingsline"><div><b>书库外观</b></div><select id="theme-select" aria-label="书库外观"><option value="light" ${state.theme==='light'?'selected':''}>暖纸书房</option><option value="cool" ${state.theme==='cool'?'selected':''}>清透浅色</option><option value="dark" ${state.theme==='dark'?'selected':''}>墨色夜读</option></select></div></div>`;}
 function renderDetail(){const b=get(state.id);return `<div class="section-title"><button class="link" data-back>← 返回书库</button>${status(b)}</div><div class="detail-card detail-hero">${cover(b)}<div class="bookcopy"><h2>${b.title}</h2><p>${b.author} · ${b.format} · ${b.size.toFixed(2)} MB</p>${progress(b)}<div class="actions">${act(b)}${eligible(b)&&b.local&&!b.original&&state.signedIn?`<button class="subtle" data-upload="${b.id}" ${state.online?'':'disabled'}>上传原书</button>`:''}</div></div></div><div class="detail-grid"><div class="detail-card"><h3>云同步</h3><div class="inline"><span>书目与阅读记录</span>${metadata(b)||chip('仅本机','local')}</div><p>最近阅读设备：${b.device} · ${b.chapter}</p><div class="settingsline"><div><b>私有原书</b><small>${b.original?'已存于云端，仅账号设备可下载':b.local?'本机文件 · 尚未上传':'原设备尚未上传文件'}</small></div>${b.original?chip('已上传'):' '}</div><p>${b.local?'本机已保留完整文件，可离线阅读。':'当前设备没有原书。下载完成后可继续阅读。'}</p>${transfer(b)}${b.original&&b.local?`<button class="link" data-remove-local="${b.id}">移除本机下载</button> <button class="link" data-remove-cloud="${b.id}">移除云端原书</button>`:''}</div><div class="detail-card"><h3>书签 · ${b.marks.length}</h3><ul class="bookmarks">${b.marks.map(p=>`<li><span>阅读位置 ${p}%</span><span class="chip">已保存</span></li>`).join('')||'<li>暂无书签</li>'}</ul><button class="link" data-nav="sync">查看同步状态 →</button></div></div>`;}
 function renderSync(){return `<div class="heading"><div><h2>云同步中心</h2><p>${state.signedIn?'读者账号 · reader@example.test':'尚未登录'} · ${state.platform}</p></div><button class="primary" data-sync ${state.online&&state.signedIn?'':'disabled'}>立即同步</button></div>${banner()}<div class="center-summary"><div class="metric"><small>本机可读</small><strong>${visible().filter(b=>b.local).length}</strong></div><div class="metric"><small>云端原书</small><strong>${state.signedIn?data.filter(b=>b.original).length:0}</strong></div><div class="metric"><small>待处理</small><strong>${state.signedIn?attention()+pending():0}</strong></div></div><div class="center-box"><div class="detail-card"><h3>传输任务</h3>${state.signedIn?data.filter(b=>b.transfer||b.error).map(b=>`<div class="queue-entry">${cover(b)}<div class="bookcopy"><h4>${b.title}</h4>${status(b)}${transfer(b)}</div>${act(b)}</div>`).join('')||'<p>暂无传输任务</p>':'<p>登录后管理传输任务</p>'}</div><div class="detail-card"><h3>待处理事项</h3>${state.signedIn?data.filter(b=>b.sync==='pending'||b.sync==='conflict').map(b=>`<div class="settingsline"><div><b>${b.title}</b><small>${b.sync==='conflict'?'检测到两个阅读位置':'阅读数据待提交'}</small></div>${b.sync==='conflict'?`<button class="subtle" data-conflict="${b.id}">核对位置</button>`:`<button class="subtle" data-sync>同步</button>`}</div>`).join('')||'<p>阅读记录已同步</p>':'<p>登录后查看</p>'}</div><div class="detail-card"><h3>同步设置</h3><div class="settingsline"><div><b>云端原书空间</b><small>${state.signedIn?quotaUsed().toFixed(2):'0'} / 250 MiB · 单本上限 25 MiB</small></div><div style="width:90px" class="transfer-track"><span style="width:${state.signedIn?quotaUsed()/2.5:0}%"></span></div></div><div class="settingsline"><div><b>自动同步阅读数据</b><small>打开应用、退出阅读器与联网恢复时提交记录</small></div><button class="toggle" aria-label="自动同步阅读数据" aria-pressed="${state.auto}" data-auto></button></div><div class="settingsline"><div><b>私有原书上传</b><small>默认由你逐本确认，下载继续阅读不影响本机已有原书</small></div>${chip('按书确认','local')}</div><div class="settingsline"><div><b>连接状态（演示）</b><small>模拟断网与恢复联网</small></div><button class="toggle" aria-label="联网状态" aria-pressed="${state.online}" data-online></button></div><div class="settingsline"><div><b>已登录设备</b><small>${state.signedIn?'Windows · macOS · iPhone · Android':'无活动会话'}</small></div><button class="subtle" data-account>${state.signedIn?'退出登录':'登录'}</button></div></div></div>`;}
-function renderReader(){let b=get(state.id);return `<div class="reader"><nav><button class="subtle" data-back>← 书库</button><span>${b.title}</span><button class="subtle" data-mark="${b.id}">${b.marks.includes(b.progress)?'✓ 已添加书签':'＋ 书签'}</button>${metadata(b)}</nav><article><h2>${b.chapter}</h2><p>午后的海面微微发亮，船只顺着潮汐回到港口。远处的灯塔静静矗立，像是一封尚未寄出的信。</p><p>她合上手中的地图，听见风吹过木窗。每一次重新出发，都从记忆里那条小小的路开始。</p><p>天色渐暗，她在书页上留下一枚书签。</p></article><div class="reader-footer"><button class="subtle" data-page="-1">上一页</button>${progress(b)}<button class="primary" data-page="1">下一页</button></div></div>`;}
-function render({keepScroll=false}={}){const content=$('#content'),scroll=content.scrollTop,searchFocused=document.activeElement?.id==='search',selection=searchFocused?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;$('#sidebar').innerHTML=nav();$('#mobilebar').innerHTML=nav(true);$('#topbar').innerHTML=`<h2>${title()}</h2><div class="top-actions"><button class="status-pill ${!state.online?'offline':''}" data-nav="sync"><span class="status-dot"></span>☁ ${syncLabel()}</button><button class="subtle" data-nav="all">书库</button></div>`;$('#sidebar-status').innerHTML=`<strong>${state.signedIn?'● 云同步已连接':'○ 尚未登录'}</strong><br>${state.online?'自动同步 '+(state.auto?'开启':'关闭'):'离线 · 本机可用'}<br><button class="link" data-nav="sync">管理同步 →</button>`;content.innerHTML=({home:renderHome,all:renderAll,continue:renderContinue,sync:renderSync,detail:renderDetail,reader:renderReader}[state.view])();content.scrollTop=keepScroll?scroll:0;if(searchFocused&&$('#search')){$('#search').focus();$('#search').setSelectionRange(...selection);}}
-function go(view,preserve=false){state.view=view;if(view==='all'&&!preserve){state.filter='all';state.search=''}render();}
+function renderReader(){
+  const b=get(state.id);
+  const firstPage=`<article class="reader-page"><h2>${b.chapter}</h2><p>午后的海面微微发亮，船只顺着潮汐回到港口。远处的灯塔静静矗立，像是一封尚未寄出的信。</p><p>她合上手中的地图，听见风吹过木窗。每一次重新出发，都从记忆里那条小小的路开始。</p><p>天色渐暗，她在书页上留下一枚书签。</p></article>`;
+  const secondPage='<article class="reader-page second-page"><p>潮水退去，露出码头的旧石阶。她沿着海边慢慢走，想起曾经在这里度过的时光。</p><p>远处的渔船归来，孩子们在岸上招手。山坡上的灯盏逐一亮起，如同散落在暮色里的星星。</p><p>她展开那封信，信纸上写着从未忘记的约定。</p></article>';
+  return `<div class="reader native-reader"><div class="reader-tools" ${state.readerTools?'':'hidden'}><button class="tool" data-back>← 返回书库</button><span class="reader-tool-label">目录 · 书签 · 排版</span><button class="subtle" data-mark="${b.id}">${b.marks.includes(b.progress)?'✓ 已添加书签':'＋ 书签'}</button><button class="link" data-nav="sync">${state.online?'☁ '+syncLabel():'☁ 离线'}</button></div>
+    <div class="reader-spread">${firstPage}${secondPage}</div>
+    <div class="reader-footer"><button class="tool" data-page="-1" aria-label="上一页">‹</button><span class="reader-position">阅读进度 ${b.progress}% · ${b.marks.length} 个书签</span><button class="tool" data-page="1" aria-label="下一页">›</button><button class="subtle" data-reader-tools>${state.readerTools?'隐藏工具':'显示工具'}</button></div>
+  </div>`;
+}
+function render({keepScroll=false}={}){
+  const content=$('#content'),scroll=content.scrollTop,searchFocused=document.activeElement?.id==='search',selection=searchFocused?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
+  const mobile=['iPhone','Android','iPad'].includes(state.platform);
+  const desktop=!mobile;
+  $('#app').dataset.platform=state.platform;
+  $('#app').dataset.theme=state.theme;
+  $('#app').dataset.view=state.view;
+  $('#baseline-link').href=reference[state.platform];
+  $('#sidebar').innerHTML=nav();
+  $('#mobilebar').innerHTML=nav(true);
+  const tabs=state.platform==='iPad'?'<nav class="ipad-tabs">'+nav(true)+'</nav>':'';
+  const cloudButton=`<button class="status-pill ${!state.online?'offline':''}" data-nav="sync" aria-label="账户与同步"><span class="cloud-glyph">☁</span><span class="cloud-label">${syncLabel()}</span></button>`;
+  $('#topbar').innerHTML=state.view==='reader'?`<button class="tool" data-back>← 返回书库</button><span class="reader-title">${get(state.id).title}</span><button class="tool" data-reader-tools>${state.readerTools?'隐藏工具':'显示工具'}</button>`:`${state.platform==='iPad'?tabs:`<h2>${title()}</h2>`}<div class="top-actions">${desktop?'<button class="tool" data-nav="goals">◷ 60%</button><button class="tool" data-note="导入文件">⇩ <span>导入</span></button><button class="tool" data-nav="all">⌕ <span>搜索</span></button><button class="tool" data-nav="settings">◐ <span>外观</span></button>':''}${cloudButton}<button class="tool" data-nav="settings" aria-label="设置">⚙ <span>设置</span></button></div>`;
+  $('#sidebar-status').innerHTML='';
+  content.innerHTML=(mobile&&state.platform==='iPad'?'<h2 class="ipad-title">'+title()+'</h2>':'')+({home:renderHome,all:renderAll,continue:renderContinue,sync:renderSync,detail:renderDetail,reader:renderReader,sources:renderSources,goals:renderGoals,settings:renderSettings}[state.view])();
+  content.scrollTop=keepScroll?scroll:0;
+  if(searchFocused&&$('#search')){$('#search').focus();$('#search').setSelectionRange(...selection);}
+}
+function go(view,preserve=false){state.view=view;if(view==='reader')state.readerTools=false;if(view==='all'&&!preserve){state.category='all';state.filter='all';state.search=''}render();}
 function dialog(title,body,confirm,onConfirm,extra=''){const d=$('#dialog');$('#dialog-content').innerHTML=`<h3>${title}</h3><p>${body}</p>${extra}<menu><button class="subtle" id="cancel-dialog">取消</button><button class="primary" id="confirm-dialog">${confirm}</button></menu>`;$('#cancel-dialog').onclick=()=>d.close();$('#confirm-dialog').onclick=()=>{d.close();onConfirm()};d.showModal();}
 function transferStart(b,kind,openAfter=false){if(!state.online||!state.signedIn||b.transfer)return; if(kind==='download'&&!b.original)return;b.error=false;b.transfer={kind,progress:0,openAfter,origin:state.view};render({keepScroll:true});}
 function sync(){if(!state.online||!state.signedIn)return;data.forEach(b=>{if(b.local&&eligible(b)&&b.sync==='pending'){b.cloud=true;b.sync='ok'}});state.notice='刚刚';render({keepScroll:true});toast('阅读记录已同步');}
 function changed(b){if(eligible(b)){b.sync='pending';if(state.auto&&state.online&&state.signedIn){b.cloud=true;b.sync='ok';state.notice='刚刚'}}b.device='本机';}
+function bookMenu(b) {
+  const modal=$('#dialog');
+  $('#dialog-content').innerHTML=`<h3>${b.title}</h3><div class="book-menu">
+    <button data-detail="${b.id}">书籍详情</button>
+    ${b.local?'<button data-note="编辑书籍信息">编辑书籍信息…</button>':''}
+    <button data-reading-state="${b.id}" data-value="want">加入想读</button>
+    <button data-reading-state="${b.id}" data-value="finished">标为已读完</button>
+    <button data-reading-state="${b.id}" data-value="favorite">加入收藏</button>
+    ${b.progress>0?'<button data-reading-state="'+b.id+'" data-value="hide">从继续阅读隐藏</button>':''}
+    <div class="menu-divider"></div>
+    ${b.transfer?`<button data-cancel="${b.id}">取消传输</button>`:b.local?state.signedIn&&eligible(b)&&!b.original?`<button data-upload="${b.id}" ${state.online?'':'disabled'}>上传私有原书</button>`:b.original?`<button data-remove-local="${b.id}">移除本机下载</button><button data-remove-cloud="${b.id}" ${state.online?'':'disabled'}>移除云端原书</button>`:'':b.original?`<button data-download="${b.id}" ${state.online&&state.signedIn?'':'disabled'}>下载原书</button>`:'<p>仅云端记录</p>'}
+    <button id="close-book-menu">取消</button>
+  </div>`;
+  modal.showModal();
+  $('#close-book-menu').onclick=()=>modal.close();
+}
 function conflict(b){dialog('选择阅读位置',`《${b.title}》在本机和其他设备上有不同的进度。请确认后继续阅读。`,'使用选中位置',()=>{const option=document.querySelector('input[name=position]:checked');if(option?.value==='cloud')b.progress=b.remoteProgress;b.sync='ok';render({keepScroll:true});toast('阅读位置已同步')},`<div class="settingsline"><label><input name="position" type="radio" value="local" checked> 本机 · ${b.progress}%</label></div><div class="settingsline"><label><input name="position" type="radio" value="cloud"> 云端 · ${b.remoteProgress}%</label></div>`);}
 function toggleOnline(){state.online=!state.online;if(!state.online)data.forEach(b=>{if(b.transfer){b.failedKind=b.transfer.kind;b.transfer=null;b.error=true}});else if(state.auto)sync();render({keepScroll:true});}
 document.addEventListener('click',e=>{const button=e.target.closest('button');if(!button||button.disabled)return;const d=button.dataset;
+if(d.menu){bookMenu(get(d.menu));return;}
+if(button.closest('.book-menu')&&button.id!=='close-book-menu')$('#dialog').close();
+if(d.readingState){const b=get(d.readingState);if(d.value==='want')b.wantToRead=true;if(d.value==='finished'){b.progress=100;changed(b);}if(d.value==='favorite')b.favorite=true;if(d.value==='hide')b.hiddenContinue=true;render({keepScroll:true});return;}
 if(d.platform){state.platform=d.platform;document.querySelectorAll('[data-platform]').forEach(el=>el.setAttribute('aria-pressed',String(el===button)));$('#app').dataset.device=d.platform==='iPad'?'tablet':['iPhone','Android'].includes(d.platform)?'phone':'desktop';render();return;}
-if(d.nav){go(d.nav);return;}if(d.filter){state.filter=d.filter;render({keepScroll:true});return;}
+if(d.nav){go(d.nav);return;}if(d.category){state.category=d.category;state.view='all';state.filter='all';state.search='';render();return;}if(d.note){toast('当前原型保留'+d.note+'位置');return;}if(d.filter){state.filter=d.filter;render({keepScroll:true});return;}
 if(d.detail){state.detailBack=state.view;state.id=d.detail;go('detail');return;}if(d.read){state.readerBack=state.view;state.id=d.read;go('reader');return;}if('back'in d){go(state.view==='reader'?state.readerBack:state.detailBack,true);return;}
 if(d.download){transferStart(get(d.download),'download','openAfter' in d);return;}if(d.cancel){const b=get(d.cancel);b.transfer=null;b.error=false;b.failedKind=null;render({keepScroll:true});toast('已取消传输');return;}
 if(d.upload){const b=get(d.upload);if(b.size>25||quotaUsed()+b.size>250){toast('云端空间不足或原书超过 25 MiB');return;}dialog('上传私有原书',`将《${b.title}》(${b.format} · ${b.size} MB) 上传到你的云书架，仅同账号设备可以下载。`,'确认上传',()=>transferStart(b,'upload'));return;}
@@ -101,10 +411,12 @@ if(d.removeCloud){const b=get(d.removeCloud);dialog('移除云端原书',`其他
 if(d.conflict){conflict(get(d.conflict));return;}if('sync'in d){sync();return;}if('auto'in d){state.auto=!state.auto;if(state.auto)sync();render({keepScroll:true});return;}if('online'in d){toggleOnline();return;}
 if('login'in d){state.signedIn=true;go('sync');return;}
 if('account'in d){if(state.signedIn)dialog('退出登录','将隐藏当前账号的云端书架并取消传输，本机自行导入的书籍保留。','退出登录',()=>{state.signedIn=false;data.forEach(b=>b.transfer=null);go('home')});else{state.signedIn=true;go('sync')}return;}
+if('readerTools'in d){state.readerTools=!state.readerTools;render({keepScroll:true});return;}
 if(d.mark){const b=get(d.mark);if(b.marks.includes(b.progress))b.marks=b.marks.filter(p=>p!==b.progress);else b.marks.push(b.progress);changed(b);render();return;}
 if(d.page){const b=get(state.id);b.progress=Math.min(100,Math.max(0,b.progress+Number(d.page)*3));changed(b);render();return;}
 });
 document.addEventListener('input',e=>{if(e.target.id==='search'){state.search=e.target.value;$('#booklist').innerHTML=list(filtered());}});
+document.addEventListener('change',e=>{if(e.target.id==='layout'){state.layout=e.target.value;render({keepScroll:true});}if(e.target.id==='theme-select'){state.theme=e.target.value;render({keepScroll:true});}});
 setInterval(()=>{if(!active().length||!state.online||!state.signedIn)return;let completed=[],openBook=null;for(const b of active()){b.transfer.progress=Math.min(100,b.transfer.progress+8);if(b.transfer.progress===100){if(b.transfer.kind==='download'){b.local=true;b.accountBound=true;if(b.transfer.openAfter&&state.view===b.transfer.origin)openBook=b;}else{b.original=true;b.cloud=true;}b.transfer=null;completed.push(b.title);}}if(openBook){state.readerBack=state.view;state.id=openBook.id;go('reader');}else render({keepScroll:true});if(completed.length)toast(completed.join('、')+' · 传输完成');},600);
 render();
 </script>

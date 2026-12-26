@@ -4,7 +4,7 @@ Windows 11 x64 已发布 **v0.1.0-native-internal.246**。[下载便携版](http
 
 macOS、iOS、iPadOS 和 Android 以 Windows 原生提交 [655dcb4](https://github.com/matthewdailytools/seareader/tree/655dcb43f95c6ff6918e9753e23e4c799fd11391) 为迁移基线。见[跨端迁移指南与实机截图](SeaReader-跨端迁移指南.md)。[四端交互原型](SeaReader-四端原型.html)的 Windows 标签展示 .246 发布版，其余标签使用示例数据演示导航。新外观、入口和状态以迁移基线为准。
 
-**云同步下一版设计提案（待评审）**：[新版云同步交互原型](SeaReader-云同步交互原型.html)和[调研与交互规范](SeaReader-云同步原型调研与设计.md)集中展示首页、全部书籍、继续阅读、书籍详情、阅读器与同步中心。原型含五种设备布局，使用模拟数据。
+**云同步下一版设计提案（待评审）**：[新版云同步交互原型](SeaReader-云同步交互原型.html)和[调研与交互规范](SeaReader-云同步原型调研与设计.md)集中展示首页、全部书籍、继续阅读、书籍详情、阅读器与同步中心。原型沿用当前暖纸书房、原生书库导航、封面图集、首页阅读目标、封面／列表切换及移动端三标签；五种设备布局使用模拟同步数据。
 
 ## Windows 候选版外观
 
