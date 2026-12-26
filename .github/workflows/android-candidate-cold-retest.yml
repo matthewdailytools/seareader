@@ -1,0 +1,74 @@
+name: Android packaged candidate cold reopen retest
+
+on:
+  push:
+    branches:
+      - codex/mobile-native-acceptance
+    paths:
+      - '.github/workflows/android-candidate-cold-retest.yml'
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Workflow run containing the verified candidate
+        required: true
+        type: string
+      artifact_name:
+        description: Candidate artifact name
+        required: true
+        type: string
+      apk_sha256:
+        description: Expected unsigned APK SHA-256
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  tablet-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      EXPECTED_APK_SHA256: ${{ inputs.apk_sha256 || '6144016963176ac4fabf2126c93117224690bfbc1020d810f1ae62f8bc97bbda' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run || '51924371668' }}
+          name: ${{ inputs.artifact_name || 'android-release-candidate-phone-259458d8a965969f3e3ffd0bf2cb826592e68d56' }}
+          path: ${{ runner.temp }}/android-candidate
+      - name: Verify the exact unsigned candidate and prepare the tablet SDK
+        run: |
+          set -euo pipefail
+          apk=$(find "$RUNNER_TEMP/android-candidate" -type f -name SeaReader-Android-unsigned.apk)
+          test -f "$apk"
+          printf '%s  %s\n' "$EXPECTED_APK_SHA256" "$apk" | sha256sum -c
+          (cd "$(dirname "$apk")" && sha256sum -c SHA256SUMS)
+          printf 'SEAREADER_RELEASE_APK=%s\n' "$apk" >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          manager=$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)
+          test -x "$manager"
+          "$manager" --install 'emulator' 'platform-tools' 'build-tools;35.0.0' 'system-images;android-34;default;x86_64'
+      - name: Repeat all twelve books with the packaged candidate
+        run: |
+          set -euo pipefail
+          python3 -Bu native/tests/verify_android_multilingual.py --device tablet --apk "$SEAREADER_RELEASE_APK" --cold-only --cold-failure-evidence-dir "$RUNNER_TEMP/tablet-cold-failure" 2>&1 | tee "$RUNNER_TEMP/tablet-cold-retest.log"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: android-tablet-candidate-cold-retest-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/tablet-cold-retest.log
+            ${{ runner.temp }}/tablet-cold-failure/
+          retention-days: 7
