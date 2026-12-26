@@ -432,9 +432,9 @@ internal static partial class ReaderStartupSpreadSmoke
     {
         var store = new LibraryStore(Path.Combine(scratch, "empty-translation-library"));
         await store.InitializeAsync();
-        typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
-            .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
-            .Invoke(null, ["zh-CN"]);
+        var applyLanguage = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+            .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        applyLanguage.Invoke(null, ["zh-CN"]);
         var window = new TranslationWindow(store, "A book");
         window.Show();
         try
@@ -451,11 +451,28 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(statusPeer.GetName() == status.Text &&
                 statusPeer.GetLiveSetting() == System.Windows.Automation.AutomationLiveSetting.Polite,
                 "UI Automation exposes the translated status as a polite live region.");
-            foreach (var (control, label) in new[] { ("SourceLanguage", "原文语言"), ("TargetLanguage", "目标语言") })
+            var source = Named<ComboBox>(window, "SourceLanguage");
+            var target = Named<ComboBox>(window, "TargetLanguage");
+            var sourcePeer = new System.Windows.Automation.Peers.ComboBoxAutomationPeer(source);
+            var targetPeer = new System.Windows.Automation.Peers.ComboBoxAutomationPeer(target);
+            var initialSource = source.SelectedIndex;
+            var initialTarget = target.SelectedIndex;
+            foreach (var (locale, sourceLabel, targetLabel) in new[]
             {
-                var peer = new System.Windows.Automation.Peers.ComboBoxAutomationPeer(Named<ComboBox>(window, control));
-                Require(peer.GetName() == label, $"UI Automation announces {label}. Actual name: {peer.GetName()}");
+                ("zh-CN", "原文语言", "目标语言"),
+                ("en", "Source language", "Target language"),
+                ("ja", "原文の言語", "翻訳先の言語"),
+            })
+            {
+                applyLanguage.Invoke(null, [locale]);
+                await Wait(() => sourcePeer.GetName() == sourceLabel && targetPeer.GetName() == targetLabel,
+                    $"UI Automation updates both language labels for {locale}", 5);
+                Require(source.SelectedIndex == initialSource && target.SelectedIndex == initialTarget &&
+                    status.Text.Length > 0 && statusPeer.GetName() == status.Text &&
+                    statusPeer.GetLiveSetting() == System.Windows.Automation.AutomationLiveSetting.Polite,
+                    $"UI Automation retains the selection and exposes the live translation status for {locale}.");
             }
+            applyLanguage.Invoke(null, ["zh-CN"]);
             // UI Automation queues Invoke. Start synchronously for the cancel/close races.
             run.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var cancel = Named<Button>(window, "CancelButton");

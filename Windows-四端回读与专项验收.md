@@ -59,3 +59,7 @@ pwsh -NoProfile -File native/tests/Check-Windows.ps1 -Modes four-platform
 本轮再次验证了翻译下拉框的 UI Automation 名称、状态实时区域、模拟触控板和单屏 192 DPI。实体触控板、跨屏 DPI、讲述人播报与线上授权后同步仍待具备实机或测试账号条件。听书保持冻结。
 
 旧 R23 包及其摘要保留为当前版本的一个回退候选。下一次替换 R23 时，发布流程负责核对新归档和回退包，再处理本轮候选。[回退包](release/SeaReader-Windows-R23-rollback-5f848746.zip)
+
+## 中英日辅助功能补测
+
+从已发布的 R23 ZIP 解压复测。翻译弹窗保持打开，依次切换中文、英文和日文。UI Automation 提供程序在三种语言下均返回两个下拉框的准确名称，原选项保留，错误文本可读取并保持礼貌级别实时区域。翻译恢复、OCR、脚注与插图、PDF 搜索、双页缩放和全屏导航共六项通过。本轮只增加验收断言，复测归档摘要与交付包一致。[复验汇总](release/windows-r23-evidence/locale-accessibility/results.log)
