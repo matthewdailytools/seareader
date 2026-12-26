@@ -49,3 +49,13 @@ pwsh -NoProfile -File native/tests/Check-Windows.ps1 -Modes four-platform
 应用修订为 `c5e4e35f`。从源码发布应用并覆盖临时解压的候选副本，翻译恢复、脚注和插图、PDF 搜索和触控板缩放、全屏导航四项通过。[复验汇总](release/windows-r23-evidence/accessibility-fixed/results.log) · [辅助功能日志](release/windows-r23-evidence/accessibility-fixed/reader-translation-recovery.log)
 
 已验证软件输入链路与单屏 192 DPI。实体触控板、跨屏 DPI、讲述人播报仍需相应设备或人工操作。线上同步仍需测试账号授权及预置样书。此轮修复随源码交付，已有 R23 ZIP 仍为此前验收版本。听书继续冻结。
+
+## R23 便携包更新
+
+当前 [R23 便携包](release/SeaReader-Windows-R23.zip) 含应用修复 `c5e4e35f`，大小为 184,884,530 字节。SHA-256 为 `4E7525ED56E6E59DB7DCEF936539B60C42B81CEC4827CCEEE26DAB8C15371E5A`。[校验文件](release/SeaReader-Windows-R23.zip.sha256)
+
+从最终 ZIP 解压复验，便携启动、多窗口、退出与冷开回读检查通过。原 34 个模式加上四端回读与阅读专项全部通过，共 36 项。日志中的 36 份 DLL 摘要一致。验证后替换交付归档并重新校验摘要。[便携启动](release/windows-r23-evidence/c5e4e35f/portable.log) · [回归汇总](release/windows-r23-evidence/c5e4e35f/results.log)
+
+本轮再次验证了翻译下拉框的 UI Automation 名称、状态实时区域、模拟触控板和单屏 192 DPI。实体触控板、跨屏 DPI、讲述人播报与线上授权后同步仍待具备实机或测试账号条件。听书保持冻结。
+
+旧 R23 包及其摘要保留为当前版本的一个回退候选。下一次替换 R23 时，发布流程负责核对新归档和回退包，再处理本轮候选。[回退包](release/SeaReader-Windows-R23-rollback-5f848746.zip)
