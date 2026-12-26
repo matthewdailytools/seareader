@@ -52,17 +52,19 @@ public partial class MainWindow
     {
         int request = ++libraryReloadVersion;
         var entries = store.ListAsync();
+        var missingCloudOriginals = store.MissingCloudOriginalsAsync();
         var organization = store.GetLibraryOrganizationAsync();
         var metadata = LoadLibraryBookMetadataAsync();
         var presentation = LoadLibraryViewPreferencesAsync();
         int orderVersion = libraryManualOrderVersion;
         var manualOrders = ReadLibraryManualOrdersAsync();
-        await Task.WhenAll(entries, organization, metadata, presentation, manualOrders);
+        await Task.WhenAll(entries, missingCloudOriginals, organization, metadata, presentation, manualOrders);
         if (request != libraryReloadVersion || closing) return;
 
         libraryOrganization = await organization;
         if (orderVersion == libraryManualOrderVersion) libraryManualOrders = await manualOrders;
-        var updated = (await entries).Select(entry => entry with
+        var missingCloud = await missingCloudOriginals;
+        var updated = (await entries).Where(entry => !missingCloud.Contains(entry.Id)).Select(entry => entry with
         {
             ReadingState = libraryOrganization.ReadingStates.GetValueOrDefault(entry.Id),
             Display = GetLibraryDisplay(entry)
@@ -95,6 +97,7 @@ public partial class MainWindow
         RefreshLibraryRouteContent(preserveSelection: true);
         PruneLibraryBrowsePositions(sections);
         if (recent.Length > 0) _ = LoadLibraryResumeCardsAsync(recent, snapshot);
+        RequestLibraryCloudRefresh();
     }
 
     private bool IsContinueLibraryShelf => activeLibraryCollectionId == null && librarySectionKey == LibraryContinueKey;
@@ -148,7 +151,13 @@ public partial class MainWindow
             entry.Display.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
             entry.Display.Author.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
             entry.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+        if (collection == null && !IsLibrarySeriesShelf)
+            matches = matches.Where(entry => CloudBookFor(entry) is not { } remote ||
+                libraryCloudAvailable.Contains(remote.Id) || libraryCloudForeign.Contains(entry.Id));
+        matches = matches.Select(WithCloudState);
         if (!homeShelf && !IsLibrarySeriesShelf) matches = OrderLibraryEntries(matches);
+        else if (homeShelf) matches = matches.OrderByDescending(entry => Math.Max(entry.OpenedAt ?? 0, entry.CloudReadingAt))
+            .ThenByDescending(entry => entry.ImportedAt);
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         bool showNewLabels = collection == null && librarySectionKey is LibraryHomeKey or LibraryAllKey;
         var results = matches.Select(entry => showNewLabels && IsNewShelfArrival(entry.ImportedAt, now)
@@ -214,9 +223,13 @@ public partial class MainWindow
         InterfaceLanguage.SetText(LibraryCollectionTitle, searching && (collection != null || series != null) ? "搜索结果" :
             series != null ? "系列卷册" : homeShelf ? "书架" : "书目");
         UpdateLibraryBatchActions();
-        if (results.Length < 2) InterfaceLanguage.SetText(LibraryCount, results.Length == 0 ? "" : "1 本");
-        else InterfaceLanguage.SetText(LibraryCount, "{0} 本", results.Length);
-        EmptyLibrary.Visibility = results.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        int cloudCount = RenderLibraryCloudRows(query, collection != null || IsLibrarySeriesShelf);
+        int totalCount = results.Length + cloudCount;
+        LibrarySeeAll.Visibility = homeShelf && totalCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (!homeShelf && cloudCount > libraryVisibleLimit) LibraryMoreButton.Visibility = Visibility.Visible;
+        if (totalCount < 2) InterfaceLanguage.SetText(LibraryCount, totalCount == 0 ? "" : "1 本");
+        else InterfaceLanguage.SetText(LibraryCount, "{0} 本", totalCount);
+        EmptyLibrary.Visibility = totalCount == 0 ? Visibility.Visible : Visibility.Collapsed;
         LibraryEmptyImport.Visibility = !IsLibrarySeriesShelf && !searching && (collection != null ||
             librarySectionKey is not (LibraryContinueKey or LibraryWantKey or LibraryFinishedKey)) ? Visibility.Visible : Visibility.Collapsed;
         var emptyMessage = searching ? "没有匹配的书籍。" : collection != null

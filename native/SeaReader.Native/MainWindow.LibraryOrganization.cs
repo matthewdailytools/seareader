@@ -372,6 +372,7 @@ public partial class MainWindow
             ShowLibraryBookInfo(origin, entry);
         };
         menu.Items.Add(info);
+        AddCloudBookActions(menu, entry);
         menu.Items.Add(new Separator());
         if (inContinue || entry.ContinueHidden && entry.OpenedAt.HasValue &&
             (entry.ReadingState != LibraryReadingState.Finished || entry.IsRereading))

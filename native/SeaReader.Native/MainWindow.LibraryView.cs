@@ -152,7 +152,8 @@ public partial class MainWindow
                 .ThenBy(entry => entry.Display.Title, comparer)
                 .ThenBy(entry => entry.Id, StringComparer.Ordinal),
             "manual" => OrderLibraryManually(entries, LibraryOrderShelf),
-            _ => entries
+            _ => entries.OrderByDescending(entry => Math.Max(entry.OpenedAt ?? 0, entry.CloudReadingAt))
+                .ThenByDescending(entry => entry.ImportedAt).ThenBy(entry => entry.Id, StringComparer.Ordinal)
         };
     }
 

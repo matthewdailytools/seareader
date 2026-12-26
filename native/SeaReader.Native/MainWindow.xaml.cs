@@ -164,6 +164,7 @@ public partial class MainWindow : Window
         {
             await EnsureReaderAppearanceAsync();
             await ReloadLibraryAsync();
+            StartLibraryCloud();
             if (startupPaths.Length != 0) await OpenFilesAsync(startupPaths);
         }
         catch (Exception error) { ShowStatusError(error, "无法加载书库。"); }
@@ -212,6 +213,7 @@ public partial class MainWindow : Window
         readingWindows?.RememberLibraryBrowse(this);
         SaveCurrentPosition();
         closing = true;
+        StopLibraryCloud();
         recentShelfExpiryTimer?.Stop();
         DisposeLibraryUtilityPages();
         readingWindows?.ReleaseReadingDisplay(this);

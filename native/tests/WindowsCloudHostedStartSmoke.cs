@@ -79,6 +79,7 @@ internal static partial class ReaderStartupSpreadSmoke
             var store = new LibraryStore(data);
             await store.InitializeAsync();
             var library = new MainWindow(store, []);
+            typeof(MainWindow).GetProperty("EnableCloudLibraryLifecycle", Members)!.SetValue(library, false);
             library.Show();
             using var wire = new HostedStartWire();
             using var observe = DiagnosticListener.AllListeners.Subscribe(wire);
@@ -99,12 +100,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 }
                 else
                 {
-                    var settings = Named<Button>(library, "LibraryWorkflowButton");
-                    if (!settings.IsVisible) settings = Named<Button>(library, "LibraryMoreToolsButton");
-                    Invoke(settings);
-                    await Wait(() => settings.ContextMenu is { IsOpen: true }, "The library settings opens.", 5);
-                    var entry = settings.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "账号与同步"));
-                    ((IInvokeProvider)new MenuItemAutomationPeer(entry).GetPattern(PatternInterface.Invoke)!).Invoke();
+                    Invoke(Named<Button>(library, "LibraryCloudEntry"));
                 }
                 await Wait(() => (account = Application.Current.Windows.OfType<CloudAccountWindow>()
                     .SingleOrDefault()) is { IsVisible: true }, "The packaged account window opens.", 5);
@@ -263,7 +259,11 @@ internal static partial class ReaderStartupSpreadSmoke
         });
         var download = Named<Button>(account, "Download");
         await Wait(() => download.IsEnabled, "The cloud row offers the expected private original.", 5);
+        var owner = new System.Windows.Interop.WindowInteropHelper(account).Handle;
+        var confirmation = Task.Run(() => DriveDialog(owner, account.Title, 6, null,
+            ["确认对这本书执行原书操作？", fixture.Title]));
         Invoke(download);
+        await confirmation;
         await Wait(() => sync.IsEnabled && status.Text.Length == 0,
             "The native account window downloaded the original and applied its reading state.", 25);
 

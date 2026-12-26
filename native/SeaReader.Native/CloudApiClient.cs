@@ -27,7 +27,8 @@ internal sealed record CloudAnchor(string Type, long? Offset = null, string? Enc
     string? Context = null, int? Page = null);
 internal sealed record CloudBook(string Id, string BookId, long Rev, string Format, string Sha256, string Title, string Author,
     bool HasOriginal, long? RestoredAtRev);
-internal sealed record CloudProgress(string Id, string BookId, long Rev, CloudAnchor Anchor, double? Percent);
+internal sealed record CloudProgress(string Id, string BookId, long Rev, CloudAnchor Anchor, double? Percent,
+    string? LastReadingDevice = null, long? LastReadingAt = null);
 internal sealed record CloudBookmark(string Id, string BookId, long Rev, CloudAnchor Anchor, string Label);
 internal sealed record CloudConflict(string Id, string BookId, long Rev, CloudAnchor Anchor, double? Percent,
     string DeviceName, long CreatedAt);
@@ -161,7 +162,8 @@ internal sealed class CloudApiClient : IDisposable
         return (await ReadAsync<BookResult>(response, token)).Book;
     }
 
-    public async Task DownloadOriginalAsync(CloudSession session, CloudBook book, Stream output, CancellationToken token)
+    public async Task DownloadOriginalAsync(CloudSession session, CloudBook book, Stream output, CancellationToken token,
+        Action<long, long?>? progress = null)
     {
         using var response = await SendAsync(HttpMethod.Get, OriginalPath(book), session, null, token);
         if (!response.Headers.TryGetValues("X-Content-SHA256", out var headers) ||
@@ -178,9 +180,22 @@ internal sealed class CloudApiClient : IDisposable
             if (length > MaxOriginalBytes) throw new IOException("original_too_large");
             digest.AppendData(buffer.AsSpan(0, count));
             await output.WriteAsync(buffer.AsMemory(0, count), token);
+            progress?.Invoke(length, response.Content.Headers.ContentLength);
         }
-        if (!Convert.ToHexString(digest.GetHashAndReset()).Equals(book.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (length == 0 || response.Content.Headers.ContentLength is long expected && expected != length ||
+            !Convert.ToHexString(digest.GetHashAndReset()).Equals(book.Sha256, StringComparison.OrdinalIgnoreCase))
             throw new IOException("original_integrity");
+    }
+
+    public async Task<CloudBook> DeleteOriginalAsync(CloudSession session, CloudBook book, CancellationToken token)
+    {
+        if (book.Rev <= 0) throw new IOException("original_integrity");
+        using var response = await SendAsync(HttpMethod.Delete, OriginalPath(book) + "/revisions/" +
+            book.Rev.ToString(CultureInfo.InvariantCulture), session, null, token);
+        var updated = (await ReadAsync<BookResult>(response, token)).Book;
+        if (updated.Id != book.Id || updated.HasOriginal || updated.Rev <= book.Rev ||
+            updated.RestoredAtRev != book.RestoredAtRev) throw new IOException("original_integrity");
+        return updated;
     }
 
     private static string OriginalPath(CloudBook book) => $"books/{Uri.EscapeDataString(book.Id)}/original";

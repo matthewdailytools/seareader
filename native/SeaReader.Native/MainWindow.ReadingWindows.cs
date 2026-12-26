@@ -245,11 +245,12 @@ public partial class MainWindow
         SaveCurrentPosition();
     }
 
-    private Task OpenLibraryBookAsync(BookEntry entry)
+    private async Task OpenLibraryBookAsync(BookEntry entry)
     {
-        if (closing) return Task.CompletedTask;
-        return readingWindows is { } manager ? manager.OpenReaderAsync(entry with { Display = GetLibraryDisplay(entry) })
-            : OpenBookAsync(entry);
+        if (libraryCloudSyncing && libraryCloudIdle is { } operation) await operation.Task;
+        if (closing) return;
+        if (readingWindows is { } manager) await manager.OpenReaderAsync(entry with { Display = GetLibraryDisplay(entry) });
+        else await OpenBookAsync(entry);
     }
 
     private async Task ShowReadingLibraryAsync()

@@ -21,6 +21,8 @@ public sealed record BookEntry(string Id, string Title, string Format, long? Ope
     public BookLibraryDisplay Display { get; init; } = new(Title);
     public bool IsNewlyShelved { get; init; }
     public string FormatLabel => Format.ToUpperInvariant();
+    public string CloudStatus { get; init; } = "";
+    internal long CloudReadingAt { get; init; }
     public string? SeriesVolumePosition { get; init; }
     public Func<string> ReadingLabelFormatter => () => ReadingLabel;
     public string ReadingLabel => IsRereading ? InterfaceLanguage.Format("重读中 · {0}", $"{ReadingPercent ?? 0}%") : ReadingState switch
@@ -144,12 +146,14 @@ public sealed partial class LibraryStore(string directory)
         ImportBookAsync(path, string.IsNullOrWhiteSpace(rssTitle) ? null : rssTitle.Trim(), ct);
 
     private async Task<BookEntry> ImportBookAsync(string path, string? rssTitle, CancellationToken ct,
-        string? importedTitle = null, string? cloudAccount = null)
+        string? importedTitle = null, string? cloudAccount = null, CloudBook? expectedCloudBook = null)
     {
         string temporaryPath = Path.Combine(BookDirectory, Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
             var (id, format) = await CopyAndHashAsync(path, temporaryPath, ct).ConfigureAwait(false);
+            if (expectedCloudBook is { } expected && (expected.Sha256 != id ||
+                !format.Equals(expected.Format, StringComparison.OrdinalIgnoreCase))) throw new IOException("original_integrity");
             // A container entry identifies the format, but its package and spine must resolve before import.
             if (format == "epub") await EpubDocument.LoadAsync(temporaryPath, ct).ConfigureAwait(false);
             string finalPath = BookPath(id);
@@ -158,19 +162,48 @@ public sealed partial class LibraryStore(string directory)
             else if (format == "azw4")
                 await KindleDocument.PreparePrintReplicaAsync(temporaryPath, finalPath, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
-            try { File.Move(temporaryPath, finalPath); }
-            catch (IOException) when (File.Exists(finalPath)) { }
+            if (cloudAccount is null)
+            {
+                try { File.Move(temporaryPath, finalPath); }
+                catch (IOException) when (File.Exists(finalPath)) { }
+            }
 
             return await Query(db =>
             {
                 db.ExecuteScript("BEGIN IMMEDIATE;");
                 bool newCloudBook = cloudAccount is not null &&
                     db.Read("SELECT id FROM books WHERE id=?", row => row.Text(0), id).Count == 0;
+                bool needsCloudOwnership = newCloudBook;
+                if (cloudAccount is not null)
+                {
+                    if (db.Read("SELECT account_id FROM native_cloud_originals WHERE book_id=? AND account_id<>?",
+                        row => row.Text(0), id, cloudAccount).Count != 0)
+                    {
+                        db.ExecuteScript("ROLLBACK;");
+                        throw new IOException("original_other_account");
+                    }
+                    try
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        bool intact = false;
+                        if (File.Exists(finalPath))
+                        {
+                            using var original = File.OpenRead(finalPath);
+                            intact = Convert.ToHexString(SHA256.HashData(original)).Equals(id, StringComparison.OrdinalIgnoreCase);
+                        }
+                        if (!intact)
+                        {
+                            needsCloudOwnership = true;
+                            File.Move(temporaryPath, finalPath, overwrite: true);
+                        }
+                    }
+                    catch { db.ExecuteScript("ROLLBACK;"); throw; }
+                }
                 db.Execute("""
                     INSERT INTO books(id, title, format, imported_at, has_rss_title) VALUES (?, ?, ?, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET format=excluded.format WHERE books.format<>excluded.format
                     """, id, rssTitle ?? importedTitle ?? Path.GetFileNameWithoutExtension(path), format, Now(), rssTitle == null ? 0L : 1L);
-                if (newCloudBook) db.Execute("INSERT INTO native_cloud_originals(book_id, account_id) VALUES (?, ?)", id, cloudAccount);
+                if (needsCloudOwnership) db.Execute("INSERT OR IGNORE INTO native_cloud_originals(book_id, account_id) VALUES (?, ?)", id, cloudAccount!);
                 db.ExecuteScript("COMMIT;");
                 return db.Read(SelectBooks + " WHERE id=?", Book, id).Single();
             }).ConfigureAwait(false);

@@ -902,6 +902,17 @@
                                 <TextBlock Text="{Binding Display.Title}" Margin="0,8,0,3" TextWrapping="NoWrap"
                                            FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Style="{StaticResource LibraryShelfSeriesVolume}" Margin="0,0,0,2"/>
+                                <TextBlock Text="{Binding CloudStatus}" FontSize="10" Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding CloudStatus}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                                 <DockPanel MinHeight="15">
                                     <Border DockPanel.Dock="Left" CornerRadius="4"
                                             Padding="5,1" Margin="0,0,5,0" VerticalAlignment="Center">
@@ -1006,6 +1017,17 @@
                                                    Foreground="{DynamicResource LibraryOnAccent}"/>
                                     </Border>
                                     <TextBlock Style="{StaticResource LibraryShelfSeriesVolume}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{Binding CloudStatus}" FontSize="11" Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CloudStatus}" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                     <TextBlock Text="{Binding Display.Author}" FontSize="12" Margin="0,2,0,0"
                                                ToolTip="{Binding Display.Author}" Foreground="{DynamicResource LibraryQuiet}"
                                                TextTrimming="CharacterEllipsis">
@@ -1231,6 +1253,11 @@
                                 <TextBlock Style="{StaticResource LibraryHeaderGlyph}" Text="&#xE713;"/>
                                 <TextBlock Text="{DynamicResource Ui.Settings}" Margin="7,0,0,0"/>
                             </StackPanel>
+                        </Button>
+                        <Button x:Name="LibraryCloudEntry" DockPanel.Dock="Right" Click="OnAccountSync"
+                                Style="{StaticResource LibraryHeaderAction}" MinWidth="34" MinHeight="32"
+                                AutomationProperties.Name="{DynamicResource Ui.CloudAccount}" ToolTip="{DynamicResource Ui.CloudAccount}">
+                            <TextBlock Style="{StaticResource LibraryHeaderGlyph}" Text="&#xE753;"/>
                         </Button>
                         <Button x:Name="LibraryThemeButton" DockPanel.Dock="Right" Click="OnLibraryThemeOptions"
                                 MinWidth="34" MinHeight="32" Padding="8,5" ToolTip="{DynamicResource Ui.Label006}"
@@ -1587,6 +1614,13 @@
                         </Border>
                         <Border x:Name="LibraryHomeContinueBridge" Style="{StaticResource LibraryHomeGutter}"
                                 Visibility="{Binding Visibility, ElementName=LibraryContinueSection}"/>
+                        <Border x:Name="LibraryCloudResumePanel" Visibility="Collapsed" Style="{StaticResource LibraryHomeSectionFrame}">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Ui.CloudContinue}" FontSize="19" FontWeight="SemiBold"
+                                           AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,6"/>
+                                <WrapPanel x:Name="LibraryCloudResumeRows"/>
+                            </StackPanel>
+                        </Border>
                         <Border x:Name="LibrarySeriesOverview" Style="{StaticResource LibraryHomeSectionFrame}"
                                 Visibility="Collapsed" Margin="0,0,0,10">
                             <StackPanel>
@@ -1746,6 +1780,24 @@
                                 </Grid>
                                 <TextBlock x:Name="LibraryManualHint" Visibility="Collapsed" Margin="0,0,0,8" FontSize="12"
                                            Text="{DynamicResource Ui.Copy032}" Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap"/>
+                                <StackPanel x:Name="LibraryCloudPanel" Visibility="Collapsed" Margin="0,0,0,10">
+                                    <WrapPanel>
+                                        <TextBlock x:Name="LibraryCloudIdentity" VerticalAlignment="Center" Margin="0,0,12,0"
+                                                   FontSize="12" Foreground="{DynamicResource LibraryQuiet}"/>
+                                        <CheckBox x:Name="LibraryCloudAutomatic" Content="{DynamicResource Ui.CloudAuto}"
+                                                  VerticalAlignment="Center" Margin="0,0,12,0"
+                                                  Checked="OnLibraryCloudAutomatic" Unchecked="OnLibraryCloudAutomatic"/>
+                                        <Button x:Name="LibraryCloudSync" Content="{DynamicResource Ui.CloudSyncNow}"
+                                                Click="OnLibraryCloudSync" Style="{StaticResource LibraryButton}" Margin="0,0,6,4"/>
+                                        <Button x:Name="LibraryCloudRefresh" Content="{DynamicResource Ui.CloudRefresh}"
+                                                Click="OnLibraryCloudRefresh" Style="{StaticResource LibraryButton}" Margin="0,0,6,4"/>
+                                        <Button x:Name="LibraryCloudCancel" Content="{DynamicResource Ui.Cancel}"
+                                                Click="OnLibraryCloudCancel" Style="{StaticResource LibraryButton}" Visibility="Collapsed"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="LibraryCloudFeedback" TextWrapping="Wrap" FontSize="12"
+                                               Foreground="{DynamicResource LibraryQuiet}" AutomationProperties.LiveSetting="Polite"/>
+                                    <StackPanel x:Name="LibraryCloudRows" Margin="0,6,0,0"/>
+                                </StackPanel>
                                 <local:LibraryBookList x:Name="LibraryList" BorderThickness="0" Background="Transparent" SelectionMode="Extended"
                                          SelectionChanged="OnLibraryBookSelectionChanged"
                                          PreviewMouseRightButtonUp="OnLibraryBookMenuPointer"

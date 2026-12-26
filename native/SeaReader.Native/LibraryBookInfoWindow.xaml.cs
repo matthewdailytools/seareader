@@ -25,6 +25,8 @@ public partial class LibraryBookInfoWindow : Window
         Resources["MainInk"] = owner.LibrarySurface.FindResource("LibraryInk");
         Resources["MutedInk"] = owner.LibrarySurface.FindResource("LibraryQuiet");
         DataContext = entry;
+        if (LibraryBookInfoDetails.BeforeSeries is System.Windows.Controls.StackPanel details)
+            owner.AddLibraryCloudDetails(details, entry, Close);
         LibraryBookInfoDetails.SeriesBookRequested += book =>
         {
             RequestedSeriesBook = book;

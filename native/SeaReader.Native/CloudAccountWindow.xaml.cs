@@ -141,9 +141,12 @@ public partial class CloudAccountWindow : Window
 
     private async void OnDownload(object sender, RoutedEventArgs args)
     {
-        if (session is not { } account || Books.SelectedItem is not BookItem { Value: { HasOriginal: true } book }) return;
+        if (session is not { } account || Books.SelectedItem is not BookItem { Value: { HasOriginal: true } book } ||
+            !Confirm("确认对这本书执行原书操作？", $"{book.Title} · {account.Identity.Email}")) return;
         await RunAsync(async token =>
         {
+            var latest = await client.SnapshotAsync(account, token);
+            if (!latest.Books.Contains(book) || credentials.Load()?.Token != account.Token) { ShowSnapshot(latest); return; }
             if (await library.CloudOriginalPathAsync(book.Sha256, account.Identity.AccountId) is not null)
             {
                 StatusLabel.Text = Label("原书已在此设备上。");
@@ -155,10 +158,13 @@ public partial class CloudAccountWindow : Window
             {
                 await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     await client.DownloadOriginalAsync(account, book, output, token);
+                token.ThrowIfCancellationRequested();
+                if (credentials.Load()?.Token != account.Token) return;
+                bool repairing = await library.GetBookEntryAsync(book.Sha256) is not null;
                 await library.ImportCloudBookAsync(temporary, book, account.Identity.AccountId, token);
                 LibraryChanged = true;
                 var current = await client.SnapshotAsync(account, token);
-                await sync.ApplyDownloadedBookAsync(account, book.Id, current, token);
+                if (!repairing) await sync.ApplyDownloadedBookAsync(account, book.Id, current, token);
                 ShowSnapshot(current);
                 StatusLabel.Text = "";
             }
@@ -169,9 +175,11 @@ public partial class CloudAccountWindow : Window
     private async void OnUpload(object sender, RoutedEventArgs args)
     {
         if (session is not { } account || Books.SelectedItem is not BookItem { Value: var book } ||
-            !Confirm("将这本原书上传到你的私有云书库？")) return;
+            !Confirm("将这本原书上传到你的私有云书库？", $"{book.Title} · {account.Identity.Email}")) return;
         await RunAsync(async token =>
         {
+            var latest = await client.SnapshotAsync(account, token);
+            if (!latest.Books.Contains(book) || credentials.Load()?.Token != account.Token) { ShowSnapshot(latest); return; }
             if (await library.CloudOriginalPathAsync(book.Sha256, account.Identity.AccountId) is not { } original)
             {
                 StatusLabel.Text = Label("此设备上没有可上传的原书。");

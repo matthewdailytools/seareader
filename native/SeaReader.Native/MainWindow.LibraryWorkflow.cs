@@ -77,9 +77,24 @@ public partial class MainWindow
 
     private async void OnAccountSync(object sender, RoutedEventArgs e)
     {
-        var account = new CloudAccountWindow(this, store);
-        account.ShowDialog();
-        if (account.LibraryChanged && !closing) await ReloadLibraryAsync();
+        if (libraryCloudOperation is not null || libraryCloudAccountDialog || closing) return;
+        libraryCloudAccountDialog = true;
+        try
+        {
+            var account = new CloudAccountWindow(this, store);
+            account.ShowDialog();
+            if (account.LibraryChanged && !closing) await ReloadLibraryAsync();
+        }
+        finally
+        {
+            libraryCloudAccountDialog = false;
+            rejectedLibraryCloudToken = null;
+            if (!closing && libraryCloudStarted)
+            {
+                await RefreshLibraryCloudAsync(previewOnly: true);
+                RequestLibraryCloudRefresh();
+            }
+        }
     }
 
     private ContextMenu CreateLibraryOptionsMenu(FrameworkElement anchor)

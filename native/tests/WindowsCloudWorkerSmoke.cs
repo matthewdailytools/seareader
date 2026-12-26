@@ -50,6 +50,8 @@ internal static partial class ReaderStartupSpreadSmoke
 
         var firstOwner = new MainWindow(first, []);
         var secondOwner = new MainWindow(second, []);
+        typeof(MainWindow).GetProperty("EnableCloudLibraryLifecycle", Members)!.SetValue(firstOwner, false);
+        typeof(MainWindow).GetProperty("EnableCloudLibraryLifecycle", Members)!.SetValue(secondOwner, false);
         firstOwner.Show();
         secondOwner.Show();
         try
@@ -82,7 +84,11 @@ internal static partial class ReaderStartupSpreadSmoke
                     "Two WPF account windows redeem one fixture account with separate DPAPI device sessions.");
                 Require((await second.ListAsync()).Count == 0, "The cloud shelf does not import the original automatically.");
                 SelectBook(receiving);
+                var downloadOwner = new WindowInteropHelper(receiving).Handle;
+                var confirmDownload = Task.Run(() => DriveDialog(downloadOwner, receiving.Title, 6, null,
+                    ["Confirm this original file operation?", title]));
                 Invoke(Named<Button>(receiving, "Download"));
+                await confirmDownload;
                 await Wait(() => receivingWire.Downloaded && Named<Button>(receiving, "Sync").IsEnabled,
                     "The account window downloads and imports the original through the actual Worker.", 15);
                 Require(Named<TextBlock>(receiving, "StatusLabel").Text.Length == 0 &&

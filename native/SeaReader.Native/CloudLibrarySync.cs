@@ -65,6 +65,13 @@ internal sealed partial class CloudLibrarySync(LibraryStore library, CloudApiCli
         finally { Gate.Release(); }
     }
 
+    public async Task<CloudSnapshot?> CachedSnapshotAsync(CloudSession session, CancellationToken token)
+    {
+        await Gate.WaitAsync(token);
+        try { return (await LoadAsync(JournalPath(session), token)).Remote; }
+        finally { Gate.Release(); }
+    }
+
     public async Task ApplyDownloadedBookAsync(CloudSession session, string bookId, CloudSnapshot snapshot, CancellationToken token)
     {
         await Gate.WaitAsync(token);

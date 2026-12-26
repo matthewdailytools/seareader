@@ -20,6 +20,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var store = new LibraryStore(profile);
         await store.InitializeAsync();
         var library = new MainWindow(store, []);
+        typeof(MainWindow).GetProperty("EnableCloudLibraryLifecycle", Members)!.SetValue(library, false);
         library.Show();
         try
         {
@@ -96,8 +97,93 @@ internal static partial class ReaderStartupSpreadSmoke
             Console.WriteLine("PASS The exact package round-trips a nonzero EPUB source offset and normalizes the Big5 TXT anchor.");
 
             await VerifyCloudAccountSwitch(store, anchors, session, scratch);
+            await VerifyIntegratedWindowsCloudShelf(scratch, credentialsType, session, token);
         }
         finally { library.Close(); }
+    }
+
+    private static async Task VerifyIntegratedWindowsCloudShelf(string scratch, Type credentialsType, object session, string token)
+    {
+        var profile = Path.Combine(scratch, "integrated-cloud-shelf");
+        var store = new LibraryStore(profile);
+        await store.InitializeAsync();
+        await store.SavePreferenceAsync("cloud-automatic-reading-sync", "false");
+        var credentials = Activator.CreateInstance(credentialsType, Members, null, [profile], null)!;
+        credentialsType.GetMethod("Save", Members)!.Invoke(credentials, [session]);
+        byte[] selected = Encoding.UTF8.GetBytes("First edition of a shared title.");
+        byte[] other = Encoding.UTF8.GetBytes("Second edition of a shared title.");
+        string selectedId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(selected)).ToLowerInvariant();
+        string otherId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(other)).ToLowerInvariant();
+        var requested = new List<string>();
+        string title = "Shared cloud edition";
+        var library = new MainWindow(store, []);
+        Func<HttpMessageHandler> transport = () => new IntegratedWindowsCloudTransport(title, selectedId, otherId, selected, token, requested);
+        typeof(MainWindow).GetMethod("ConfigureCloudLibraryEndpoint", Members)!.Invoke(library,
+            [new Uri("https://seareader.test/"), transport]);
+        library.Show();
+        try
+        {
+            var panel = Named<StackPanel>(library, "LibraryCloudRows");
+            await Wait(() => panel.Children.Count == 2 && Named<Button>(library, "LibraryCloudEntry").IsEnabled,
+                "Both cloud-only editions are visible in the installed native library.", 12);
+            Button? FindDownload(string hash) => panel.Children.OfType<StackPanel>().SelectMany(row =>
+                row.Children.OfType<WrapPanel>()).SelectMany(row => row.Children.OfType<Button>())
+                .FirstOrDefault(button => System.Windows.Automation.AutomationProperties.GetAutomationId(button) ==
+                    "library-cloud-download-" + hash);
+            var target = FindDownload(selectedId);
+            Require(target is not null && FindDownload(otherId) is not null && (await store.ListAsync()).Count == 0,
+                "Same-title editions are independent and browsing imports no originals.");
+            var handle = new System.Windows.Interop.WindowInteropHelper(library).Handle;
+            var dialogTitle = target!.Content.ToString()!;
+            var cancel = Task.Run(() => DriveDialog(handle, dialogTitle, 2, null, [title, "fixture@example.test"]));
+            Invoke(target);
+            await cancel;
+            Require(requested.Count == 0 && (await store.ListAsync()).Count == 0, "Cancelling original confirmation sends no transfer.");
+            var confirm = Task.Run(() => DriveDialog(handle, dialogTitle, 1, null, [title, "fixture@example.test"]));
+            Invoke(FindDownload(selectedId)!);
+            await confirm;
+            await Wait(() => FindDownload(selectedId) is null && FindDownload(otherId) is not null &&
+                Named<Button>(library, "LibraryCloudEntry").IsEnabled,
+                "Only the confirmed edition becomes local after verified download.", 15);
+            var imported = (await store.ListAsync()).Single();
+            Require(imported.Id == selectedId && requested.SequenceEqual(new[] { selectedId }) &&
+                (await File.ReadAllBytesAsync(await store.OpenAsync(imported.Id))).SequenceEqual(selected),
+                "The installed native shelf downloaded exactly the selected SHA-verified edition.");
+            Console.WriteLine("PASS Integrated Windows cloud shelf: two same-title editions, cancel, confirmed original and SHA-256.");
+        }
+        finally
+        {
+            credentialsType.GetMethod("Clear", Members)!.Invoke(credentials, []);
+            library.Close();
+        }
+    }
+
+    private sealed class IntegratedWindowsCloudTransport(string title, string selectedId, string otherId,
+        byte[] selected, string token, List<string> requested) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Require(request.Method == HttpMethod.Get && request.Headers.GetValues("Cookie").Single() == $"__Host-seareader={token}",
+                "Read-only integrated shelf uses the fixture session and GET requests.");
+            string path = Uri.UnescapeDataString(request.RequestUri!.AbsolutePath);
+            if (path == "/api/v1/sync/snapshot")
+            {
+                var books = new[] { selectedId, otherId }.Select(id => new
+                {
+                    id = "txt:" + id, bookId = "txt:" + id, rev = 1, format = "txt", sha256 = id, title,
+                    author = "", hasOriginal = true
+                });
+                var json = JsonSerializer.Serialize(new { books, progress = Array.Empty<object>(),
+                    bookmarks = Array.Empty<object>(), conflicts = Array.Empty<object>(), cursor = 1 });
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+            }
+            Require(path == "/api/v1/books/txt:" + selectedId + "/original", "Only the selected original can be downloaded.");
+            requested.Add(selectedId);
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(selected) };
+            response.Headers.Add("X-Content-SHA256", selectedId);
+            return Task.FromResult(response);
+        }
     }
 
     private static async Task VerifyCloudSessionRecovery(MainWindow library, LibraryStore store, string profile,
@@ -378,6 +464,16 @@ internal static partial class ReaderStartupSpreadSmoke
         Require(await (Task<string?>)InvokeStore("CloudOriginalPathAsync", hash, accountA) is not null &&
             await (Task<string?>)InvokeStore("CloudOriginalPathAsync", hash, accountB) is null,
             "Original uploads can only source a downloaded book using its originating cloud account.");
+        await store.SavePositionAsync(hash, receivedPosition);
+        await store.AddBookmarkAsync(hash, receivedBookmark);
+        await (Task)InvokeStore("EvictCloudOriginalAsync", hash, accountA);
+        Require(await (Task<string?>)InvokeStore("CloudOriginalPathAsync", hash, accountA) is null &&
+            await store.GetPositionAsync(hash) == receivedPosition && (await store.ListBookmarksAsync(hash)).Count == 1,
+            "Removing the local original keeps the same book identity and reading records.");
+        await (Task<BookEntry>)InvokeStore("ImportCloudBookAsync", privatePath, cloudBook, accountA, CancellationToken.None);
+        Require(await (Task<string?>)InvokeStore("CloudOriginalPathAsync", hash, accountA) is not null &&
+            await store.GetPositionAsync(hash) == receivedPosition && (await store.ListBookmarksAsync(hash)).Count == 1,
+            "Repairing the evicted original preserves the unmodified local state.");
 
         var stateA = await State(accountA);
         var stateB = await State(accountB);

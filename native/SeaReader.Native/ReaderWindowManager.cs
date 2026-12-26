@@ -19,6 +19,8 @@ internal sealed partial class ReaderWindowManager(LibraryStore store)
     private MainWindow.LibraryWindowBrowseState? libraryBrowse;
     private bool libraryNeedsRefresh;
     internal string? CurrentLibraryTheme { get; private set; }
+    internal bool HasOpenReaders => readers.Count != 0;
+    internal bool IsBookOpen(string id) => readers.ContainsKey(id);
 
     internal void ShareLibraryTheme(string theme)
     {

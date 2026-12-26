@@ -21,6 +21,17 @@
                         <TextBlock AutomationProperties.AutomationId="LibraryBookReadingStatus"
                                    Text="{local:LocalizedText Value={Binding ReadingLabelFormatter}}"
                                    TextWrapping="Wrap" Margin="0,2,0,0"/>
+                        <TextBlock Text="{Binding CloudStatus}" TextWrapping="Wrap" Margin="0,4,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CloudStatus}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <TextBlock Margin="0,4,0,0" TextWrapping="Wrap">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">

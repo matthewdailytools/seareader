@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.Cryptography;
 
 namespace SeaReader.Native;
 
@@ -32,16 +33,60 @@ public sealed partial class LibraryStore
             row => (Id: row.Integer(0), Label: row.Text(1)), account).ToDictionary(row => row.Id, row => row.Label)));
 
     internal Task<BookEntry> ImportCloudBookAsync(string path, CloudBook book, string account, CancellationToken token) =>
-        ImportBookAsync(path, null, token, book.Title, account);
+        ImportBookAsync(path, null, token, book.Title, account, book);
 
-    internal Task<string?> CloudOriginalPathAsync(string id, string account) => Query(db =>
+    internal Task<HashSet<string>> MissingCloudOriginalsAsync() => Query(db =>
+        db.Read("SELECT book_id FROM native_cloud_originals", row => row.Text(0))
+            .Where(id => !File.Exists(BookPath(id))).ToHashSet(StringComparer.Ordinal));
+
+    internal Task EvictCloudOriginalAsync(string id, string account) => Query(db =>
+    {
+        db.ExecuteScript("BEGIN IMMEDIATE;");
+        try
+        {
+            if (db.Read("""
+                SELECT id FROM books WHERE id=? AND NOT EXISTS
+                    (SELECT 1 FROM native_cloud_originals WHERE book_id=books.id AND account_id<>?)
+                """, row => row.Text(0), id, account).Count != 1 || !File.Exists(BookPath(id)))
+                throw new IOException("original_integrity");
+            db.Execute("INSERT OR IGNORE INTO native_cloud_originals(book_id, account_id) VALUES (?, ?)", id, account);
+            File.Delete(BookPath(id));
+            db.ExecuteScript("COMMIT;");
+        }
+        catch { db.ExecuteScript("ROLLBACK;"); throw; }
+    });
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Size, DateTime Write, DateTime Created)> cloudVerifiedOriginals = new();
+
+    internal Task<string?> CloudOriginalPathAsync(string id, string account) => ResolveCloudOriginalPathAsync(id, account, verify: true);
+    internal Task<string?> CloudOriginalShelfPathAsync(string id, string account) => ResolveCloudOriginalPathAsync(id, account, verify: false);
+
+    private Task<string?> ResolveCloudOriginalPathAsync(string id, string account, bool verify) => Query(db =>
     {
         if (db.Read("""
             SELECT id FROM books WHERE id=? AND NOT EXISTS
                 (SELECT 1 FROM native_cloud_originals WHERE book_id=books.id AND account_id<>?)
             """, row => row.Text(0), id, account).Count != 1) return null;
         var path = BookPath(id);
-        return File.Exists(path) ? path : null;
+        try
+        {
+            if (!File.Exists(path)) { cloudVerifiedOriginals.TryRemove(id, out _); return null; }
+            var info = new FileInfo(path);
+            var stamp = (info.Length, info.LastWriteTimeUtc, info.CreationTimeUtc);
+            if (!verify && cloudVerifiedOriginals.TryGetValue(id, out var cached) && cached == stamp) return path;
+            using var original = File.OpenRead(path);
+            bool matches = Convert.ToHexString(SHA256.HashData(original)).Equals(id, StringComparison.OrdinalIgnoreCase);
+            info.Refresh();
+            if (!matches || stamp != (info.Length, info.LastWriteTimeUtc, info.CreationTimeUtc))
+            {
+                cloudVerifiedOriginals.TryRemove(id, out _);
+                return null;
+            }
+            cloudVerifiedOriginals[id] = stamp;
+            return path;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     });
 
     internal Task<(long Id, long CreatedAt)?> AddCloudBookmarkAsync(string id, string position, string label, string account) =>
