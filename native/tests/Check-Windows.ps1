@@ -19,6 +19,7 @@ if (!$env:SEAREADER_SCRATCH) {
 }
 
 $logs = @{
+    'installed-resume' = 'installed-resume.log'
     'reader-special' = 'reader-special.log'
     'four-platform' = 'four-platform.log'
     'startup-spread' = 'reader-startup-spread.log'

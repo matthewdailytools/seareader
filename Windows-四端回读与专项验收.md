@@ -63,3 +63,9 @@ pwsh -NoProfile -File native/tests/Check-Windows.ps1 -Modes four-platform
 ## 中英日辅助功能补测
 
 从已发布的 R23 ZIP 解压复测。翻译弹窗保持打开，依次切换中文、英文和日文。UI Automation 提供程序在三种语言下均返回两个下拉框的准确名称，原选项保留，错误文本可读取并保持礼貌级别实时区域。翻译恢复、OCR、脚注与插图、PDF 搜索、双页缩放和全屏导航共六项通过。本轮只增加验收断言，复测归档摘要与交付包一致。[复验汇总](release/windows-r23-evidence/locale-accessibility/results.log)
+
+## 已安装 R23 生命周期复验
+
+使用当前用户本地应用目录中的 R23 可执行文件，启动独立书库的真实进程。通过命令行打开 TXT，验证首次导入、首屏显示、Page Down 翻至 MARKER-00008、关闭到进程退出码 0。重启并再次打开原书后，可见正文与退出前一致，书库只保存一本原书。正常打开的用户实例仍在运行。
+
+首次探针在阅读窗口就绪前发起导航，并读取整个自动化文档范围。复验在启动时为翻页留出有限重试时间，并直接读取 UI Automation 可见范围。安装版续读、阅读专项、PDF 搜索与模拟触控板、翻译窗口中英日读屏接口共四项通过。本轮增加验收工具，未发现应用代码故障。实体触控板手势与讲述人实际播报仍待人工验证。[结果](release/windows-r23-evidence/installed-final/results.log) · [续读日志](release/windows-r23-evidence/installed-final/installed-resume.log)

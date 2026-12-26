@@ -105,6 +105,84 @@ internal static partial class ReaderStartupSpreadSmoke
         finally { owner.Close(); }
     }
 
+    private static async Task VerifyInstalledResume(string package, string scratch)
+    {
+        var profile = Path.Combine(scratch, "installed-profile");
+        var book = Path.Combine(scratch, "Reading acceptance.txt");
+        await File.WriteAllLinesAsync(book, Enumerable.Range(0, 2000).Select(i => $"MARKER-{i:D5} {SampleLine}"));
+        var store = new LibraryStore(profile);
+        await store.InitializeAsync();
+        await store.SavePreferenceAsync("interface-language", "en");
+        await store.SavePreferenceAsync("reading-page-layout", "single");
+        await store.SavePreferenceAsync("txt-reading-mode", "page");
+        var resume = await RunReader(null);
+        await RunReader(resume);
+
+        async Task<string> RunReader(string? expected)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(package, "SeaReader.exe"))
+                { UseShellExecute = false, WorkingDirectory = package };
+            start.Environment["SEAREADER_DATA_DIR"] = profile;
+            start.ArgumentList.Add(book);
+            using var process = System.Diagnostics.Process.Start(start)!;
+            try
+            {
+                nint readerHandle = 0;
+                string? shown = null;
+                await Wait(Observe, "Installed reader exposes imported TXT through UI Automation", 20);
+                var firstPage = shown!;
+                if (expected == null)
+                {
+                    Require(firstPage.Contains("MARKER-00000"), "Installed reader imports and displays the first page.");
+                    // The opening text can be exposed before the first page accepts navigation.
+                    for (int attempt = 0; attempt < 8 && shown == firstPage; attempt++)
+                    {
+                        await Task.Delay(750);
+                        if (Observe() && shown == firstPage)
+                            PressKey(readerHandle, 0x22);
+                        await Task.Delay(750);
+                        Observe();
+                    }
+                    Require(shown != firstPage && !shown!.Contains("MARKER-00000"),
+                        $"Page Down advances beyond the initial marker. Current text begins: {shown?[..Math.Min(75, shown.Length)]}");
+                }
+                else
+                    Require(firstPage == expected, "Restart displays the same page text after the real page turn.");
+                var page = shown!;
+                foreach (var handle in StartupWindows(process))
+                    SendResizeMessage(handle, 0x0010, 0, 0);
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                await process.WaitForExitAsync(deadline.Token);
+                Require(process.ExitCode == 0, "Installed reader closes normally with exit code zero.");
+                Require(Directory.GetFiles(Path.Combine(profile, "books")).Length == 1,
+                    "Reopening the original keeps exactly one imported book.");
+                return page;
+
+                bool Observe()
+                {
+                    foreach (var handle in StartupWindows(process))
+                    {
+                        try
+                        {
+                            var window = AutomationElement.FromHandle(handle);
+                            var body = window.FindFirst(TreeScope.Descendants,
+                                new PropertyCondition(AutomationElement.NameProperty, "Book text"));
+                            if (body?.TryGetCurrentPattern(TextPattern.Pattern, out var pattern) != true) continue;
+                            var pageText = string.Join("\n", ((TextPattern)pattern).GetVisibleRanges().Select(range => range.GetText(10000)));
+                            if (!pageText.Contains("MARKER-", StringComparison.Ordinal)) continue;
+                            readerHandle = handle;
+                            shown = pageText;
+                            return true;
+                        }
+                        catch (ElementNotAvailableException) { }
+                    }
+                    return false;
+                }
+            }
+            finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+        }
+    }
+
     private sealed class IllustrationContact : TouchDevice
     {
         private Point position;
