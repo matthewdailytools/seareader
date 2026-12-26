@@ -456,6 +456,8 @@ actor SeaReaderCloudClient {
     }
 
     typealias Transport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+    typealias DownloadProgress = @Sendable (Int, Int?) async -> Void
+    private typealias DownloadTransport = @Sendable (URLRequest, DownloadProgress) async throws -> (Data, HTTPURLResponse)
 
     static let staging = URL(string: "https://seareader-staging.onlinefreetools.org")!
     static let maximumOriginalBytes = 25 * 1024 * 1024
@@ -463,6 +465,7 @@ actor SeaReaderCloudClient {
     private let origin: URL
     private let originHeader: String
     private let transport: Transport
+    private let downloadTransport: DownloadTransport?
     private let credentials: any SeaReaderCloudCredentialStore
     private var session: SeaReaderCloudCredential?
     private var pendingCredentialRemoval = false
@@ -475,6 +478,7 @@ actor SeaReaderCloudClient {
         originHeader = Self.staging.absoluteString
         self.credentials = credentials
         transport = Self.secureTransport
+        downloadTransport = Self.secureDownload
     }
 
     // A test transport is required for a loopback override. The production client has a fixed HTTPS origin.
@@ -490,6 +494,7 @@ actor SeaReaderCloudClient {
         originHeader = origin.absoluteString
         self.credentials = credentials
         self.transport = transport
+        downloadTransport = nil
     }
 
     func registrationAvailable() async throws -> Bool {
@@ -725,9 +730,9 @@ actor SeaReaderCloudClient {
         return try decodeOriginalMutation(body, bookId: bookId)
     }
 
-    func downloadOriginal(for bookId: String) async throws -> Data {
+    func downloadOriginal(for bookId: String, progress: DownloadProgress? = nil) async throws -> Data {
         let digest = try Self.digest(in: bookId)
-        let (bytes, response) = try await authorized("GET", path: ["books", bookId, "original"], original: true)
+        let (bytes, response) = try await authorized("GET", path: ["books", bookId, "original"], original: true, progress: progress)
         guard bytes.count <= Self.maximumOriginalBytes else { throw SeaReaderCloudError.originalTooLarge }
         if let length = response.value(forHTTPHeaderField: "Content-Length"), Int(length) != bytes.count {
             throw SeaReaderCloudError.originalMismatch
@@ -754,7 +759,7 @@ actor SeaReaderCloudClient {
     }
 
     private func authorized(_ method: String, path: [String], query: [URLQueryItem] = [],
-                            body: Data? = nil, original: Bool = false) async throws -> (Data, HTTPURLResponse) {
+                            body: Data? = nil, original: Bool = false, progress: DownloadProgress? = nil) async throws -> (Data, HTTPURLResponse) {
         guard let session else { throw SeaReaderCloudError.unauthenticated }
         let owner = generation
         if session.expiresAt <= Date() {
@@ -762,7 +767,7 @@ actor SeaReaderCloudClient {
             throw SeaReaderCloudError.unauthenticated
         }
         do {
-            let response = try await send(method, path: path, query: query, body: body, original: original, credential: session)
+            let response = try await send(method, path: path, query: query, body: body, original: original, credential: session, progress: progress)
             try checkGeneration(owner)
             return response
         } catch {
@@ -775,7 +780,8 @@ actor SeaReaderCloudClient {
     }
 
     private func send(_ method: String, path: [String], query: [URLQueryItem] = [], body: Data? = nil,
-                      original: Bool = false, credential: SeaReaderCloudCredential? = nil) async throws
+                      original: Bool = false, credential: SeaReaderCloudCredential? = nil,
+                      progress: DownloadProgress? = nil) async throws
         -> (Data, HTTPURLResponse) {
         var route = origin.appendingPathComponent("api").appendingPathComponent("v1")
         for component in path { route = route.appendingPathComponent(component) }
@@ -797,7 +803,12 @@ actor SeaReaderCloudClient {
             request.setValue("__Host-seareader=\(credential.token)", forHTTPHeaderField: "Cookie")
             request.setValue(credential.identity.deviceId, forHTTPHeaderField: "X-SeaReader-Device")
         }
-        let (bytes, response) = try await transport(request)
+        let (bytes, response): (Data, HTTPURLResponse)
+        if let progress, let downloadTransport {
+            (bytes, response) = try await downloadTransport(request, progress)
+        } else {
+            (bytes, response) = try await transport(request)
+        }
         guard response.url == request.url, !(300...399).contains(response.statusCode) else {
             throw SeaReaderCloudError.invalidResponse
         }
@@ -876,19 +887,44 @@ actor SeaReaderCloudClient {
         return String(parts[1])
     }
 
-    private static let secureTransport: Transport = {
+    private static let secureSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
         config.urlCache = nil
-        let session = URLSession(configuration: config, delegate: SeaReaderCloudRedirectGuard(), delegateQueue: nil)
-        return { request in
-            let (data, response) = try await session.data(for: request)
-            guard let result = response as? HTTPURLResponse else { throw SeaReaderCloudError.invalidResponse }
-            return (data, result)
-        }
+        config.timeoutIntervalForResource = 2700
+        return URLSession(configuration: config, delegate: SeaReaderCloudRedirectGuard(), delegateQueue: nil)
     }()
+
+    private static let secureTransport: Transport = { request in
+        let (data, response) = try await secureSession.data(for: request)
+        guard let result = response as? HTTPURLResponse else { throw SeaReaderCloudError.invalidResponse }
+        return (data, result)
+    }
+
+    private static let secureDownload: DownloadTransport = { request, progress in
+        let (stream, rawResponse) = try await secureSession.bytes(for: request)
+        guard let response = rawResponse as? HTTPURLResponse, response.url == request.url else {
+            throw SeaReaderCloudError.invalidResponse
+        }
+        let total = response.expectedContentLength > 0 ? Int(exactly: response.expectedContentLength) : nil
+        if let total, total > maximumOriginalBytes { throw SeaReaderCloudError.originalTooLarge }
+        var data = Data()
+        if let total { data.reserveCapacity(total) }
+        let succeeded = (200...299).contains(response.statusCode)
+        if succeeded { await progress(0, total) }
+        for try await byte in stream {
+            data.append(byte)
+            guard data.count <= maximumOriginalBytes else { throw SeaReaderCloudError.originalTooLarge }
+            if data.count.isMultiple(of: 65_536) {
+                try Task.checkCancellation()
+                if succeeded { await progress(data.count, total) }
+            }
+        }
+        if succeeded { await progress(data.count, total) }
+        return (data, response)
+    }
 }
 
 private final class SeaReaderCloudRedirectGuard: NSObject, URLSessionTaskDelegate {

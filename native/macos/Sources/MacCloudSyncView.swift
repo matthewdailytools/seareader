@@ -35,7 +35,7 @@ struct MacCloudSyncView: View {
                 }
                 Spacer(minLength: 12)
                 if model.busy {
-                    ProgressView().controlSize(.small).accessibilityLabel(t("正在连接"))
+                    ProgressView().controlSize(.small).accessibilityLabel(t(model.downloadingOriginal ? "正在下载原书" : "正在连接"))
                 }
                 if model.identity != nil || model.sessionRecovery != nil {
                     Button(t("退出登录")) { Task { await model.signOut() } }
@@ -51,6 +51,27 @@ struct MacCloudSyncView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 18)
             Divider()
+            if model.downloadingOriginal {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(t("正在下载原书"))
+                        if let total = model.originalBytesExpected, total > 0 {
+                            ProgressView(value: Double(model.originalBytesReceived), total: Double(total))
+                            Text("\(ByteCountFormatter.string(fromByteCount: Int64(model.originalBytesReceived), countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text(ByteCountFormatter.string(fromByteCount: Int64(model.originalBytesReceived), countStyle: .file))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Button(t("取消下载")) { model.cancelOriginalDownload() }
+                        .accessibilityIdentifier("cloud-cancel-original-download")
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 10)
+                Divider()
+            }
             if let message = model.message {
                 Text(t(message.title))
                     .font(.callout)
@@ -279,7 +300,7 @@ struct MacCloudSyncView: View {
                             if let local {
                                 Button(t("打开书籍")) { openWindow(id: "reader", value: local.id) }
                             } else if book.hasOriginal {
-                                Button(t("下载原书")) { Task { await model.download(book) } }
+                                Button(t("下载原书")) { model.startOriginalDownload(book) }
                             } else {
                                 Text(t("本机没有原书")).font(.caption).foregroundStyle(.secondary)
                             }
@@ -345,7 +366,7 @@ private struct MacCloudDevicesView: View {
             HStack {
                 Text(t("已登录设备")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if model.busy { ProgressView().controlSize(.small).accessibilityLabel(t("正在连接")) }
+                if model.busy { ProgressView().controlSize(.small).accessibilityLabel(t(model.downloadingOriginal ? "正在下载原书" : "正在连接")) }
                 Button(t("刷新设备")) { Task { await model.loadDevices(for: account) } }
                     .disabled(model.busy)
             }

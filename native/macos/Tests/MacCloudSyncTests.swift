@@ -1,9 +1,11 @@
 import Foundation
+import CryptoKit
 import SQLite3
 
 @MainActor
 enum MacCloudSyncTests {
     static func run(in directory: URL) async throws {
+        try await verifyOriginalDownloadCancellation(in: directory.appendingPathComponent("original-cancel"))
         try verifyCloudExcerptIdentity()
         try await verifyDeviceManagement(in: directory.appendingPathComponent("devices"))
         try await preserveFixedEPUBReading(in: directory.appendingPathComponent("fixed-epub-cloud"))
@@ -18,6 +20,51 @@ enum MacCloudSyncTests {
         try await verifyOfflineColdStartSignOut(in: directory.appendingPathComponent("sign-out-cold"))
         try await verifyRejectedSessionCleanup(in: directory.appendingPathComponent("revoked"))
         try await verifySignInAfterStorageRecovery(in: directory.appendingPathComponent("sign-in-storage"))
+    }
+
+    private static func verifyOriginalDownloadCancellation(in directory: URL) async throws {
+        let store = LibraryStore(directory: directory)
+        let identity = SeaReaderCloudIdentity(accountId: UUID().uuidString, deviceId: UUID().uuidString,
+                                              email: "fixture@example.invalid")
+        let bytes = Data("Synthetic harbor chapter.\nA second paragraph.".utf8)
+        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let id = "txt:" + digest
+        let book = SeaReaderCloudBook(id: id, bookId: id, rev: 1, format: .txt, sha256: digest,
+                                      title: "Harbor", author: "", hasOriginal: true, restoredAtRev: nil)
+        let probe = OriginalDownloadProbe()
+        let client = try SeaReaderCloudClient(testOrigin: URL(string: "https://127.0.0.1")!,
+                                              credentials: FixtureCredentials(identity: identity, failClear: false)) { request in
+            guard let url = request.url else { throw MacBookmarkFixtureError.invalidRequest }
+            let body: Data
+            var headers: [String: String] = [:]
+            if url.path == "/api/v1/me" {
+                body = try JSONEncoder().encode(identity)
+            } else if url.path.hasSuffix("/original") {
+                if await probe.next() == 1 { try await Task.sleep(for: .seconds(60)) }
+                body = bytes
+                headers = ["X-Content-SHA256": digest, "Content-Length": String(bytes.count)]
+            } else if url.path == "/api/v1/sync/snapshot" {
+                body = try JSONEncoder().encode(SeaReaderCloudSnapshot(books: [book], progress: [],
+                                                                       bookmarks: [], conflicts: [], cursor: 1))
+            } else {
+                throw MacBookmarkFixtureError.invalidRequest
+            }
+            return (body, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!)
+        }
+        let model = MacCloudSync(store: store, client: client)
+        await model.prepare()
+        model.startOriginalDownload(book)
+        try await waitForSignOutTest { await probe.count == 1 && model.downloadingOriginal }
+        model.cancelOriginalDownload()
+        try await waitForSignOutTest { !model.busy }
+        try check("cancelled original download releases the window without importing bytes",
+                  model.message == .originalDownloadCancelled && store.books.isEmpty && model.identity == identity)
+        model.startOriginalDownload(book)
+        try await waitForSignOutTest { await probe.count == 2 && !model.busy }
+        let imported = model.localBook(for: book)
+        try check("cancelled original can be retried and imported with the expected digest",
+                  model.message == .originalDownloaded && imported?.digest == digest &&
+                  imported?.cloudOriginalAccount == identity.accountId)
     }
 
     private static func verifyCloudExcerptIdentity() throws {
@@ -895,5 +942,14 @@ private struct LegacyLedger: Encodable {
                                       anchor: .txt(offset: mark.position.offset, encoding: "utf-8"), label: mark.note)
         observed = [book.id: Local(title: localBook.title, author: localBook.author, bookmarks: [key: bookmark])]
         declinedBookmarks = [key]
+    }
+}
+
+
+private actor OriginalDownloadProbe {
+    private(set) var count = 0
+    func next() -> Int {
+        count += 1
+        return count
     }
 }

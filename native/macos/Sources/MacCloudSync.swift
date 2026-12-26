@@ -238,7 +238,7 @@ private func macCloudLabel(_ value: String, fallback: String = "", limit: Int = 
 final class MacCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired, browserUnavailable
-        case originalUploaded, originalDownloaded, originalRemoved, originalTooLarge, originalMismatch, storage
+        case originalUploaded, originalDownloaded, originalDownloadCancelled, originalDownloadFailed, originalRemoved, originalTooLarge, originalMismatch, storage
         case signOutUnconfirmed, signOutStorageFailed, bookmarkChanged, deviceRevoked, deviceRequestFailed
         var title: String {
             switch self {
@@ -258,6 +258,8 @@ final class MacCloudSync: ObservableObject {
             case .browserUnavailable: "无法打开系统浏览器。"
             case .originalUploaded: "私有原书已上传。"
             case .originalDownloaded: "原书已下载到本机书库。"
+            case .originalDownloadCancelled: "已取消原书下载。"
+            case .originalDownloadFailed: "原书下载失败，请重试。"
             case .originalRemoved: "云端原书已移除。"
             case .originalTooLarge: "原书超过 25 MB，无法上传。"
             case .originalMismatch: "原书校验失败，文件未导入或上传。"
@@ -310,6 +312,9 @@ final class MacCloudSync: ObservableObject {
     @Published private(set) var sessionRecovery: SeaReaderCloudClient.SessionRecovery?
     var canRecoverSession: Bool { sessionRecovery == .restore }
     @Published private(set) var busy = false
+    @Published private(set) var downloadingOriginal = false
+    @Published private(set) var originalBytesReceived = 0
+    @Published private(set) var originalBytesExpected: Int?
     @Published private(set) var signingIn = false
     @Published private(set) var signInURL: URL?
     @Published private(set) var message: Message?
@@ -328,6 +333,7 @@ final class MacCloudSync: ObservableObject {
     private let loadDocument: @MainActor (LibraryBook, ReaderTextEncoding) async throws -> ReaderDocument
     private var checked = false
     private var signInTask: Task<Void, Never>?
+    private var originalDownloadTask: Task<Void, Never>?
     private var lastLocalSignOut: UUID?
 
     init(store: LibraryStore, client: SeaReaderCloudClient = SeaReaderCloudClient(),
@@ -503,10 +509,40 @@ final class MacCloudSync: ObservableObject {
         }
     }
 
+    func startOriginalDownload(_ book: SeaReaderCloudBook) {
+        guard !busy, originalDownloadTask == nil else { return }
+        originalDownloadTask = Task {
+            await download(book)
+            originalDownloadTask = nil
+        }
+    }
+
+    func cancelOriginalDownload() {
+        guard downloadingOriginal else { return }
+        originalDownloadTask?.cancel()
+    }
+
     func download(_ book: SeaReaderCloudBook) async {
         guard let account = identity?.accountId, localBook(for: book) == nil else { return }
-        await perform {
-            let data = try await client.downloadOriginal(for: book.id)
+        await perform(failure: .originalDownloadFailed) {
+            downloadingOriginal = true
+            originalBytesReceived = 0
+            originalBytesExpected = nil
+            defer { downloadingOriginal = false }
+            let data: Data
+            do {
+                data = try await client.downloadOriginal(for: book.id) { [weak self] received, expected in
+                    await self?.updateOriginalProgress(received: received, expected: expected)
+                }
+                try Task.checkCancellation()
+            } catch {
+                if Task.isCancelled {
+                    message = .originalDownloadCancelled
+                    return
+                }
+                throw error
+            }
+            downloadingOriginal = false
             let temp = FileManager.default.temporaryDirectory.appendingPathComponent("SeaReader-" + UUID().uuidString)
             try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: false)
             defer { try? FileManager.default.removeItem(at: temp) }
@@ -533,6 +569,11 @@ final class MacCloudSync: ObservableObject {
                 }
             }
         }
+    }
+
+    private func updateOriginalProgress(received: Int, expected: Int?) {
+        originalBytesReceived = received
+        originalBytesExpected = expected
     }
 
     func removeOriginal(_ book: SeaReaderCloudBook) async {
