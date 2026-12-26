@@ -17,6 +17,8 @@ internal static partial class ReaderStartupSpreadSmoke
         }
         finally { Environment.SetEnvironmentVariable("SEAREADER_NATIVE_ROUNDTRIP_OUT", previous); }
 
+        var samples = Environment.GetEnvironmentVariable("SEAREADER_MOBILE_EXCHANGE_FIXTURES")!;
+        var androidNote = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(samples, "from-android-annotation.json")))!;
         const string quote = "The lantern chapter begins here.";
         const string prefix = "native-epub:";
         const string view = "native-page-view:";
@@ -27,6 +29,14 @@ internal static partial class ReaderStartupSpreadSmoke
             var digest = Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(original)));
             var data = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(folder, "windows.json")))!.AsObject();
             var chapter = "";
+            if (key == "pdf")
+                Require((await PdfBook.OpenAsync(original)).PageCount >= 2, "PDF contains the requested physical page.");
+            if (key == "fixed")
+            {
+                var layout = Read<object>(await EpubDocument.LoadAsync(original), "FixedLayout");
+                Require(Read<System.Collections.ICollection>(layout, "Pages").Count >= 2,
+                    "Fixed EPUB contains the requested physical sheet.");
+            }
             if (key == "epub")
             {
                 var epub = await EpubDocument.LoadAsync(original);
@@ -57,10 +67,14 @@ internal static partial class ReaderStartupSpreadSmoke
                         echo["readingPositions"]!.AsArray().Add(resume);
                     }
                     else if (platform == "Android")
-                        echo["annotations"]![0]!["position"] = prefix +
-                            new JsonObject { ["chapter"] = 1, ["offset"] = 23, ["lineFraction"] = 0, ["end"] = 55 }.ToJsonString();
+                    {
+                        var recorded = androidNote["annotations"]![0]!;
+                        Require((string?)recorded["bookId"] == digest && (string?)recorded["quotation"] == quote,
+                            "Android selection uses a recorded anchor from the identical original.");
+                        echo["annotations"]![0]!["position"] = recorded["position"]!.DeepClone();
+                    }
                 }
-                Validate(echo);
+                Validate(echo, androidInput: platform == "Android");
                 var input = Path.Combine(folder, platform + "-echo.json");
                 await File.WriteAllTextAsync(input, echo.ToJsonString());
                 var library = Path.Combine(folder, platform + "-library");
@@ -157,16 +171,23 @@ internal static partial class ReaderStartupSpreadSmoke
                     (double)anchor["lineFraction"]! == 0 && (string?)anchor["context"] == quote;
             }
 
-            bool Selection(string value, string text)
+            bool Selection(string value, string text, bool androidInput = false)
             {
-                if (key is "pdf" or "fixed") return Anchor(value);
-                var raw = JsonNode.Parse(key == "epub" && value.StartsWith(prefix) ? value[prefix.Length..] : value)!;
+                if (key is "pdf" or "fixed") return text.Length == 0 && Anchor(value);
+                if (key == "epub" && !value.StartsWith(prefix, StringComparison.Ordinal)) return false;
+                var raw = JsonNode.Parse(key == "epub" ? value[prefix.Length..] : value)!;
                 var start = (int)raw["offset"]!;
-                return (int)raw["end"]! - start == text.Length && (key == "txt" ? start == 0 :
-                    (int)raw["chapter"]! == 1 && start is 23 or 24 && chapter.Contains(text, StringComparison.Ordinal));
+                var end = (int)raw["end"]!;
+                if (end - start != text.Length) return false;
+                if (key == "txt") return start == 0 && text == "Opening";
+                if ((int)raw["chapter"]! != 1 || text != quote) return false;
+                // Only the recorded Android input may use Android's different paragraph separator.
+                // After Windows restores it the selected UTF-16 range must point at the actual text.
+                if (androidInput) return value == (string?)androidNote["annotations"]![0]!["position"];
+                return start >= 0 && end <= chapter.Length && chapter[start..end] == text;
             }
 
-            void Validate(JsonObject json)
+            void Validate(JsonObject json, bool androidInput = false)
             {
                 var resume = json["readingPositions"]!.AsArray().Concat(json["nativeEpubPositions"]!.AsArray()).Single()!;
                 var bookmark = json["bookmarks"]!.AsArray().Single()!;
@@ -175,7 +196,7 @@ internal static partial class ReaderStartupSpreadSmoke
                     (string?)json["books"]!.AsArray().Single()!["id"] != digest ||
                     new[] { resume, bookmark, note }.Any(row => (string?)row["bookId"] != digest) ||
                     !Anchor((string)resume["position"]!) || !Anchor((string)bookmark["position"]!) ||
-                    !Selection((string)note["position"]!, (string)note["quotation"]!))
+                    !Selection((string)note["position"]!, (string)note["quotation"]!, androidInput))
                     throw new InvalidDataException($"Invalid {key} contract.");
             }
 
@@ -185,7 +206,6 @@ internal static partial class ReaderStartupSpreadSmoke
                     Require(!Anchor(bad), "Contract rejects invalid physical location " + bad);
         }
 
-        var samples = Environment.GetEnvironmentVariable("SEAREADER_MOBILE_EXCHANGE_FIXTURES")!;
         foreach (var name in new[] { "from-ios", "from-android", "from-android-annotation" })
         {
             var path = Path.Combine(scratch, name);
