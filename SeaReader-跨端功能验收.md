@@ -11173,3 +11173,10 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 
 - `python3 -Bu native/tests/verify_apple_workos.py --browse-original` 最终退出 0，iPhone SE 与 iPad 分别完成旧设置入口访问、空书架到云书架、取消另一个同名版本、下载选定原件、云端移除、本机可读、重新上传与第二章续读，保持只读浏览游标为零及选定版本的稳定摘要。测试修正旧设置导航按钮与新增工具栏同名导致的 XCTest 选择歧义，应用包未变更。
 - Windows 首轮 [完整回归](https://github.com/matthewdailytools/seareader/actions/runs/51991969411) 通过 Windows x64 便携包构建、私有桌面实际启动和除 `windows-cloud-worker` 外全部回归模式（包括新增书架 UI）。Worker 模式实际完成两设备授权、元数据同步、上传及远端书架读取，下载确认自动化在后台线程读取 WPF Window.Title 时抛出线程访问异常。已调整为 UI 线程读取标题后将字符串传给自动化线程，保持原验证断言；需以新一轮完整 Windows 运行结果为准。
+
+#### Windows 最终便携包及安装回归（通过）
+
+- 测试修正提交 `11ac46c4b709eaa81e0d5d1c6869a234f6e878db`，同一次临时交叉编译主应用和探针均零警告、零错误。GitHub [Windows 完整回归 51994220525](https://github.com/matthewdailytools/seareader/actions/runs/51994220525) 成功，初次实际启动及 37 个发布回归模式全部通过（包括 `library-cloud-account`、`windows-cloud-worker`、`four-platform`、`installed-resume`）。实测探针加载从最终便携包解出的 SeaReader.dll。云书架同名摘要、取消确认、实际原件摘要复验；隔离真实 Worker 的 D1/R2 与模拟 WorkOS 账号完成两个独立 DPAPI 设备会话，逐本原书上传下载、原件与 UTF-16 进度及书签校验、反向同步、重新打开、书签改名、旧数据库迁移、冲突与设备退出全部通过。
+- 最终归档已取回本机 `release/windows-native/SeaReader-Windows11-x64.zip`，SHA-256 `a58c142fd24ba6112db7b005a7d2134e2c7257dd304f60adcb64e01fd1cb1b72`。下载的外层 GitHub artifact 摘要 `99ff043127fb624f6f29cf323a6bfabc7eb0737334f31645338d69c626ed1526` 与 GitHub 记录一致，内层便携包与附带校验文件一致，所有归档成员 CRC 复核通过并确认 EXE 存在。[远端便携包](https://github.com/matthewdailytools/seareader/actions/runs/51994220525/artifacts/17930817316) 与[回归证据](https://github.com/matthewdailytools/seareader/actions/runs/51994220525/artifacts/17931390370) 按 CI 保留七天，39 份原始回归证据另留本机 `release/windows-native/Windows-release-evidence-11ac46c4.zip`，SHA-256 `224a51d1eafbb03fe3b9cfbebf6be245a2ca3a86d27a7d655f35d176b831a9e7`，均由验收记录负责保留至本候选验收完成。
+- 同提交 [Windows R1 原生反向读取](https://github.com/matthewdailytools/seareader/actions/runs/51994220472) 的 Windows 导出、Apple/Android 实际原生读回三项任务均成功。四客户端临时账号接力在 Windows 客户端代码完成后再次退出 0。
+- 正式线上同一真实账号验收仍需 Windows 与两个移动系统的浏览器授权。物理设备专项、Apple Developer 正式签名及主应用/分享扩展 provisioning、Android 正式发布密钥、桌面正式签名与 macOS 公证均由发布方安排。现有 macOS 双实装真实账号的原书、进度及书签结果已通过。听书冻结。
