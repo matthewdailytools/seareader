@@ -81,6 +81,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
       - name: Prepare Android emulator and SDK
         run: |
           set -euo pipefail

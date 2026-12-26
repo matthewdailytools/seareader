@@ -143,7 +143,7 @@ final class MobileGoalsTests: XCTestCase {
         XCTAssertEqual(goals.streak(ending: today), ReadingGoalStreak(current: 10, best: 10))
         let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: today))
         XCTAssertEqual(goals.streak(ending: tomorrow), ReadingGoalStreak(current: 0, best: 10))
-        goals.record([.init(day: tomorrow, seconds: 20 * 60, targetMinutes: 20)])
+        goals.record([.init(day: tomorrow, seconds: 1_200, targetMinutes: 20)])
         XCTAssertEqual(goals.streak(ending: tomorrow), ReadingGoalStreak(current: 1, best: 10))
         XCTAssertEqual(goals.streak(ending: today), ReadingGoalStreak(current: 10, best: 10))
     }
