@@ -8,8 +8,8 @@
 | --- | --- | --- | --- |
 | Windows 11 x64 | [最新 Windows 候选（fbec0964）](https://github.com/matthewdailytools/seareader/actions/runs/51923104904/artifacts/17903425390) | [首轮 #263](https://github.com/matthewdailytools/seareader/actions/runs/51920605659) 36/37 通过；保存路径探针修复后 [#265](https://github.com/matthewdailytools/seareader/actions/runs/51922811954) 37/37 通过；包含续读卡产品修复的最终候选 [#266](https://github.com/matthewdailytools/seareader/actions/runs/51923104904) 37/37 通过 | 便携启动与完整功能回归通过，待正式签名 |
 | macOS 14+ | [0.1.6 (11) DMG](release/macos/SeaReader-macOS.dmg)，内含 arm64、x86_64，临时签名及镜像校验通过 | 本机 `native/macos/Tests/smoke.sh` 的 arm64 和 Rosetta x86_64 全格式回归均通过，39 个样本摘要校验通过。最新 Windows `fbec0964` 四格式实际导出在本机 macOS 导入、重复导入、重开、再导出与非法页拒绝均通过。 | 最终候选六语原生窗口回归 12/12 通过，待正式签名 |
-| iOS/iPadOS 18+ | [0.1.0 (1) IPA](release/ios/SeaReader-unsigned.ipa) 与 [应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) 均通过归档校验 | [Apple 原生四格式回读](https://github.com/matthewdailytools/seareader/actions/runs/51924371581) 通过；iPhone Release XCTest 已通过。[六语界面及 iPad 完整回归](https://github.com/matthewdailytools/seareader/actions/runs/51924371668) 待最终结果。 | 待本轮汇总、签名及真机 |
-| Android 8+ | [0.1.0 (1) APK](release/android/ba9eb9da93c3-7b11dce6b22b/SeaReader-Android-unsigned.apk) 与 [AAB](release/android/ba9eb9da93c3-7b11dce6b22b/SeaReader-Android-unsigned.aab) 通过 Release lint、16 KB ZIP 与 ELF 对齐 | 本地 Release 单元测试通过；[最新 Windows 四格式回读](https://github.com/matthewdailytools/seareader/actions/runs/51923105001) Android 已通过。平板 [Release 通用仪器和六语冷启动](https://github.com/matthewdailytools/seareader/actions/runs/51921645120) 通过；手机日语 OCR 首轮及复轮漏字，已修正测试样本语种并启动 [回归 #6](https://github.com/matthewdailytools/seareader/actions/runs/51924371668)。 | 待本轮汇总、分发签名及真机 |
+| iOS/iPadOS 18+ | [0.1.0 (1) IPA](release/ios/SeaReader-unsigned.ipa) 与 [应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) 均通过归档校验 | [Apple 原生四格式回读](https://github.com/matthewdailytools/seareader/actions/runs/51924371581) 通过；[iPhone](https://github.com/matthewdailytools/seareader/actions/runs/51921645120) Release XCTest 272 通过、6 跳过、零失败，六语 TXT/EPUB 界面和冷启动 12/12；[iPad 回归](https://github.com/matthewdailytools/seareader/actions/runs/51924371668) XCTest 已通过，界面验收进行中。 | 待本轮汇总、签名及真机 |
+| Android 8+ | [0.1.0 (1) APK](release/android/ba9eb9da93c3-7b11dce6b22b/SeaReader-Android-unsigned.apk) 与 [AAB](release/android/ba9eb9da93c3-7b11dce6b22b/SeaReader-Android-unsigned.aab) 通过 Release lint、16 KB ZIP 与 ELF 对齐 | 本地 Release 单元测试通过；[最新 Windows 四格式回读](https://github.com/matthewdailytools/seareader/actions/runs/51923105001) Android 已通过。平板 [Release 通用仪器和六语冷启动](https://github.com/matthewdailytools/seareader/actions/runs/51921645120) 通过；手机 [回归 #6](https://github.com/matthewdailytools/seareader/actions/runs/51924371668) 通用仪器（含原日文完整 OCR 断言）及六语冷启动 12/12 通过；平板同轮通用仪器通过，冷启动复验一次缺失日文竖排 EPUB 末段正文的可访问树。 | 手机完整回归通过；平板同包有成功记录及一次间歇性正文无障碍树缺失，待复验、分发签名及真机 |
 | 云同步 | 线上 Staging、独立本地 Worker/D1/R2 | 服务端全套测试、HTTP 冒烟和部署预检通过。线上账户页 200，未登录快照 401；四端授权启动、WorkOS 跳转、等待兑换、相互独立的取消均通过。 | 待真实账号授权后四端最终互操作验收 |
 
 ## 归档校验
@@ -17,7 +17,7 @@
 - Windows 最新 R23 后续候选由 CI 以 `fbec0964` 构建并通过 37 项回归。[归档及校验文件](https://github.com/matthewdailytools/seareader/actions/runs/51923104904/artifacts/17903425390) 的外层 GitHub artifact ZIP 摘要为 `e3738ada30670042791295420616f663d3f70e1561c2927b64e5bb2015d18508`，包内实际应用 DLL SHA-256 `c4e55450a0b2dc1c96ebc98c7eff68db651a0be099d67f351656671e000d8ac7`。[37 项日志](https://github.com/matthewdailytools/seareader/actions/runs/51923104904/artifacts/17902847356)。归档保留期 7 天，包含原 Windows ZIP 与其独立 SHA-256 文件。
 
 - macOS DMG SHA-256 `fb57c1de351e2f6f4bacaeedd6aa41b7c4023ab829801c0505982566888a85c7`；主程序 `4db5252f7e58ee93b8e9588558e652ea01b08bb997002611853f8f1dbc1bf803`。构建、`codesign --verify --deep --strict`、`lipo -archs` 和 `hdiutil verify` 退出 0。
-- [移动候选 SHA-256 表及实体设备流程](SeaReader-跨端功能验收.md#真机验收所用的本地候选包) 已更新。`verify_mobile_handoff.py` 实际匹配四份归档、Apple 20 个文件和两套重新生成的样书清单，辅助单测 4/4 通过。Android 上一候选保留为回退包。CI 平板通过的 [独立 Linux 构建归档](https://github.com/matthewdailytools/seareader/actions/runs/51921645120/artifacts/17903180604) 中 APK 为 `6144016963176ac4fabf2126c93117224690bfbc1020d810f1ae62f8bc97bbda`，AAB 为 `c1916bb185402f353f5b9025665336777809138fe14f192218979fd1ef4f938b`；与本机同源码构建的归档摘要不同。
+- [移动候选 SHA-256 表及实体设备流程](SeaReader-跨端功能验收.md#真机验收所用的本地候选包) 已更新。`verify_mobile_handoff.py` 实际匹配四份归档、Apple 20 个文件和两套重新生成的样书清单，辅助单测 4/4 通过。Android 上一候选保留为回退包。CI 手机 [已验收归档](https://github.com/matthewdailytools/seareader/actions/runs/51924371668/artifacts/17903073721) 与 CI 平板通过的 [独立 Linux 构建归档](https://github.com/matthewdailytools/seareader/actions/runs/51921645120/artifacts/17903180604) 内含 APK/AAB 摘要一致，APK 为 `6144016963176ac4fabf2126c93117224690bfbc1020d810f1ae62f8bc97bbda`，AAB 为 `c1916bb185402f353f5b9025665336777809138fe14f192218979fd1ef4f938b`；与本机同源码构建的归档摘要不同。
 - 本地保留用于复验的 [实际 Windows 导出输入](release/device-acceptance/windows-native-input-fbec0964.zip)，来源于第 9 次回读 CI，ZIP SHA-256 `3d56ee6c7228437faf682cbe2dcfe561cbc0acfe073ee6ba80198717e06471f4`，作为本报告复现证据保留。
 - 当前移动包使用未签名发行产物。macOS 使用临时 ad hoc 签名。正式分发所需的身份、配置描述文件、密钥和真机尚待提供。
 
@@ -32,8 +32,10 @@ arm64 和 Rosetta x86_64 全格式回归均使用同一组新生成的补充样�
 - 固定版 EPUB 对非法页、布尔或小数页码、超出 0–1 的视口坐标必须拒绝。第 10 次 [四端回读 CI](https://github.com/matthewdailytools/seareader/actions/runs/51924371581) 全部作业通过。四端回读使用同次 Windows 实际生成的 TXT、流式 EPUB、PDF、固定 EPUB 原书与 JSON，macOS、iOS、Android 各 4/4。
 
 - `d924189a` 修复 Windows Save 探针对 scratch 路径的字符串比较，保留目标目录限制。`fbec0964` 修复续读卡在模板未应用时的控件查找，限定实际可见容器和相同卡片的数据上下文。回归继续验证布局、焦点、导航和原文位置。
-- `259458d8` 为 OCR 合成 PDF 指定中日文各自的字形语言，增加字形存在断言，保持原日文完整识别断言。修改前 Android 15 手机两次识别结果均为「日本語のを読みます」，缺失「本」。Android Release 仪器构建已通过，识别结果仍待复跑。DeepSeek 提供独立边界用例及模板控件审查，固定版坐标越界采用本项目严格拒绝契约，并已通过实际 Windows 导出回读验证。
+- `259458d8` 为 OCR 合成 PDF 指定中日文各自的字形语言，增加字形存在断言，保持原日文完整识别断言。修改前 Android 15 手机两次识别结果均为「日本語のを読みます」，缺失「本」。Android Release 仪器构建及新夹具的手机、平板运行均通过，原断言完整保留。最新平板以同一 APK 复验日文竖排 EPUB 时显示第二章 10/10 页，但正文可访问节点缺失，模拟器记录 `Failed to bind to texture: invalid color buffer` 等错误；之前三轮平板完整回归成功。失败原因及实体设备表现待确认，GitHub 当前运行仍进行时拒绝单独重跑，待该运行结束可保留断言复验。DeepSeek 提供独立边界用例及模板控件审查，固定版坐标越界采用本项目严格拒绝契约，并已通过实际 Windows 导出回读验证。
 - 本机 iPad 18.1 的独立 Release XCTest 已进入云同步测试，多个书签冲突和账号隔离用例通过；本机剩余空间降至 129 MiB 时主动中止，未作完整套件通过的结论。专用 iPad 模拟器、日志及 scratch 已删除。
+
+iPhone Release XCTest 枚举 278 项，6 项跳过涉及 4 项可选 KindleGen 样本、Android 跨页 TXT 原生输入和 Windows 原生回读输入。Windows 原生回读已在独立四端 CI 补验；可选样本及 Android 跨页 TXT 仍按实际证据登记。
 
 ## 需要用户配合的验收与签名
 
