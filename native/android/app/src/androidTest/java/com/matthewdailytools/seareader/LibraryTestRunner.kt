@@ -2690,7 +2690,12 @@ class LibraryTestRunner : Instrumentation() {
                 view.takeIf { library.books().singleOrNull()?.id?.startsWith(selected) == true && activity.hasWindowFocus() }
             }
             reveal(cancelledTitle) { true }
-            clickAccessibilityNode(activity.getString(R.string.library))
+            val libraryLabel = activity.getString(R.string.library)
+            val libraryNavigation = waitForAccessibilityNode(libraryLabel) { node ->
+                node.isVisibleToUser && node.isClickable &&
+                    (node.text?.toString() == libraryLabel || node.contentDescription?.toString() == libraryLabel)
+            }
+            check(libraryNavigation.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             val orderField = MainActivity::class.java.getDeclaredField("shelfEntryIDs").apply { isAccessible = true }
             waitForReaderView(activity, "mixed recent shelf order") { view ->
                 val ids = orderField.get(activity) as List<*>
