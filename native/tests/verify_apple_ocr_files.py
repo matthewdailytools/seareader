@@ -58,6 +58,7 @@ def main():
     parser.add_argument("--device", choices=("both", *qa.DEVICES), default="both")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
     parser.add_argument("--photos-only", action="store_true", help="Exercise the native Photos picker with a large JPEG")
+    parser.add_argument("--failure-evidence-dir", type=Path, help="Retain test failure attachments and log")
     args = parser.parse_args()
     devices = qa.DEVICES if args.device == "both" else (args.device,)
     with TemporaryDirectory(prefix="seareader-apple-ocr-files-") as directory:
@@ -86,12 +87,22 @@ def main():
                 subprocess.run(["xcrun", "simctl", "pbcopy", device], input=b"clipboard fixture", check=True)
                 log = work / f"{device}.log"
                 test = "testSystemPhotosAndClipboard" if args.photos_only else "testSystemFilesAndClipboard"
-                qa.recorded_run([
-                    "xcodebuild", "test-without-building", "-xctestrun", str(plan),
-                    "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
-                    "-resultBundlePath", str(work / f"{device}.xcresult"),
-                    f"-only-testing:SeaReaderMultilingualUITests/OCRFilesAcceptance/{test}",
-                ], log, label=label)
+                result = work / f"{device}.xcresult"
+                try:
+                    qa.recorded_run([
+                        "xcodebuild", "test-without-building", "-xctestrun", str(plan),
+                        "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                        "-resultBundlePath", str(result),
+                        f"-only-testing:SeaReaderMultilingualUITests/OCRFilesAcceptance/{test}",
+                    ], log, label=label)
+                except RuntimeError:
+                    if args.failure_evidence_dir is not None:
+                        evidence = args.failure_evidence_dir / f"{profile}-{device}"
+                        evidence.mkdir(parents=True)
+                        shutil.copy2(log, evidence / "test.log")
+                        subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--only-failures",
+                                        "--path", str(result), "--output-path", str(evidence)], check=False)
+                    raise
                 output = log.read_text()
                 markers = ("FILES_CANCELLED", "PHOTO_COPIED") if args.photos_only else (
                     "TEXT_COPIED", "BLANK_REJECTED", "BROKEN_REJECTED",

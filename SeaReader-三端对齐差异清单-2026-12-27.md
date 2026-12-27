@@ -359,3 +359,8 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 - iPhone 最新候选已有安装记录，恢复 WorkOS 域账号需要用户浏览器授权。Android 最新候选在稳定设备上按同一账号重新授权，分别验证 macOS→移动端和移动端→macOS 的原书、位置、书签及清单实际任务。线上测试只使用合成样书。
 - 本机 `security find-identity -v -p codesigning` 实际 0 个有效签名身份，`xcrun devicectl list devices` 无连接设备并报告 CoreDevice provider 未找到。需要 Apple 签名身份及实体 iPhone/iPad，Android 正式签名及实体设备。
 - Windows Codex 提交当前 Mac 一键同步版本的 WPF 修复、候选哈希与本机证据。主控在远端更新后审核差异和结果，再决定正常合并。
+
+
+### Apple 文件 OCR 专项环境诊断（2026-12-28）
+
+当前产品源码 Release 的 `verify_apple_ocr_files.py` 在 iOS 18.1 iPhone 16 Pro 的缩略图点按验收变体两次实际完成正常图片识别、空白/损坏图错误及独立剪贴板回读 `SILVER LIGHTHOUSE`。iPhone SE 不同 File Picker 布局多轮在实际选择前失败；一次点按落在系统共享标签，一次停留在「我的 iPhone」位置导航。调整点按、滚动及隔离图片目录后，仍有文件选择器未关闭的间歇失败，未得到全部通过结果。保留 `release/device-acceptance/ios-ocr-files-picker-diagnostic/` 记录及各轮失败日志，恢复未被完整验证的临时交互更改；产品源码及候选归档未变。新增验收脚本可选 `--failure-evidence-dir` 已实际导出多轮失败附件及日志，退出仍为 1。iPad 当前源码独立实装正在复验，小屏文件选择器仍待稳定环境重验。
