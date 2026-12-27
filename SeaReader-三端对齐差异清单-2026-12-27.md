@@ -138,3 +138,26 @@
 - `7cf2ada5075f616b4c577f82a8cf8b1fa155d506` 在 [Windows Server 2025 原生 CI 52064228806](https://github.com/matthewdailytools/seareader/actions/runs/52064228806) 完成便携 Release 包启动、37/37 原生回归（实际 WPF 桌面窗口及独立测试桌面），包括此前失败的 RTL 数字跳页、主题和窗口缩放、原书确认及混排、阅读器各种工具与错误状态。结果 `windows-final-7cf2/results.log` Exit code 0；完整证据归档 SHA-256 `d07577f625edb78c4253a667d278f502d93ba61d0492eacfb1a80d4c1f03ccbb`，本地逐项截图已提取。实际混排截图确认同名两书区别可见、云端及本机封面同尺寸、下载操作完整。
 - 最新 [Windows 便携候选 ZIP 工件](https://github.com/matthewdailytools/seareader/actions/runs/52064228806/artifacts/17958472836) 已在 GitHub Windows 运行器上生成，工件大小 184037631 字节、外层 ZIP SHA-256 `246cf460a7d4046ec755abcfa29ded7bfdbad3b354e0d8f84907264fb56ee703`。本机工件下载限速中断，旧本地 Windows ZIP 仍保留；此次候选以 GitHub 工件为准。
 - [Windows R1 反向数据读回 52064228824](https://github.com/matthewdailytools/seareader/actions/runs/52064228824) 的 Windows 导出、Android 原生读回、Apple 原生读回三个任务均完成且成功，覆盖四种格式。Windows 的隔离 Worker 双向云专项和数据交换已在原生系统验证；真实用户账号的 Windows 客户端登录、原书及阅读数据双向同步需交互式 Windows 主机。
+
+### Android 最后一次封面修复及候选包
+
+- Android 14 AOSP 平板实际安装 `cc2cb3443f4e…` 后逐本通过 `--cold-only` 的 12 份 TXT/EPUB（简中、繁中 Big5、英文、韩文、日文竖排和阿拉伯 RTL）。每本检查末页正文及冷启动恢复，命令退出 0，共 24 张原生打开/恢复截图 `android-multilingual-final/tablet/`。
+- `cc2cb3443f4e…` 平板云专项 22 项通过，但 `android-cloud-final/tablet-downloaded.png` 显示本机 240×360 px、云端占位 373×360 px。`03b63d3a` 复用原生 `ShelfCover` 测量逻辑，网格保持 2:3，列表缩略图统一 44×66dp。真实原生回归同时核对两种显示、实际尺寸及同名不同摘要的顺序。
+- `03b63d3a` 对应未签名 APK `54da02fc8e2afd5612155596ffcfaa6108d4a7003ab131549b6832092411169b`、AAB `0178912102fdd2ef1ea96e9a96aea8fe234fafdd7fe37a05f206373018f9900b`，`native/android/check.py --package-release` 63 项任务及打包、lint、分享入口、16 KiB ELF 校验成功。最新候选在 Android 14 平板上实际安装 `--cloud-account-switch-only`，22 项隔离账号原生回归通过，其中网格和列表两种视图的实际尺寸断言通过；`android-cloud-portrait-fixed/tablet-downloaded.png` 显示两封面均 240×360 px，`tablet-downloaded-list.png` 均 88×132 px。使用真实账号的三端接力记录仍对应前一份 APK，最新包只改封面呈现；其登录实测状态按下面最终记录为准。
+- 首次最新手机回归的原生测试按模糊名称误触 `Search Library`，导致书库排序断言超时，保留该次失败记录。测试定位改用精确可见的原生「Library」导航节点，生产包未改动，需同一 APK 再验。
+- `scripts/with-scratch.sh python3 -B native/tests/verify_mobile_handoff.py` 退出 0，核对最新 Apple 20 个归档文件、两份 Android 候选及两套样书与清单。
+- 手机 Android 15 同一 APK 使用精确原生导航定位重跑，22/22 项通过，源码仅测试定位阶段 `13f27dd4` 已提交。`android-phone-cloud-portrait-fixed/phone-downloaded.png` 和 `phone-downloaded-list.png` 已人工核对两种封面大小、同名摘要和完整下载文案，实际尺寸断言均通过。
+
+## 本轮平台验收汇总
+
+| 验收项 | iOS/iPadOS | Android | Windows |
+|---|---|---|---|
+| 功能与交互实现 | 首页/书库云状态、统一续读排序、原书确认、阅读书签与直接云入口、同步保护；翻译面板可滚动修订 | 同一书架网格及列表、同步状态/筛选、统一续读、直接云入口、阅读中延期进度和陈旧修订保护；小屏工具栏及封面修订 | WPF 同一书架、续读排序、同步筛选与主题、阅读云入口、修订保护、稳定缩放和 RTL 跳转焦点修复 |
+| UI 实装取证 | SE 与 iPad 最新 Release 各 15 页，另有三主题与辅助字号专项；原生云书架混排与操作确认 | 手机及平板各 20 页，另有三主题与 200% 字号专项；最新 APK 手机、平板各 4 幅云书架专项截图 | 最新 Windows CI 37 项原生回归及 62 成员完整证据归档；真实窗口宽窄、深色、阅读器工具及加载/缺模型状态 |
+| 功能回归和数据交换 | 12 份 TXT/EPUB 每端实际阅读与冷恢复，Windows R1 Apple 读回及隔离云专项通过 | 平板 12 份 TXT/EPUB 实际冷恢复，最新 APK 手机和平板各 22 项云专项通过，Windows R1 Android 读回通过 | 37/37 Release 原生回归，四格式交换、隔离 Worker 双向、Windows R1 三任务通过 |
+| 账号线上原书及读记 | 实际 iPhone SE Release 与 Mac、Android 接力，真实原文摘要、原文位置 8791、8 条书签一致 | 前一 APK `cc2cb3443f4e…` 实际 Android 14 同账号接力，最新 `54da02fc8e2a…` 实装隔离云回归已通过 | 隔离云 Worker 原生回归通过，真实账号需交互式 Windows 主机 |
+| 真机及签名 | 未完成正式签名、iPhone/iPad 实体触控/读屏、Apple 系统翻译实际输出；模拟器翻译不可用状态已实测 | 未完成正式签名 APK/AAB、实体安卓手机/平板触控及设备网络验收；Pixel 模拟器已实装 | Windows Server 2025 真实系统自动化，通过发行版便携启动；个人 Windows 11 交互宿主尚缺 |
+
+平台截图中的 OCR、翻译界面可达性与实际识别或译文输出分别登记。Apple 系统 Translation 在模拟器不可用；Android 最新的完整云专项及逐页专项未单独运行所有历史 OCR/翻译产出测试，不能将界面证据记为最新包的实际识别/翻译验收。设备侧签名、实物辅助交互和 Windows 用户账号仍为发布前验收事项。Mac 实装用户 Debug 云接力与产品 DMG 独立视觉证据分别保留。听书继续冻结。
+
+按串行验收要求，每次仅运行单台本机移动模拟器，Android 编译与模拟器不重叠。24GB 主机曾测得约 18GB 已用交换空间，系统 UI ANR 留证。已清理过期自有候选、空证据目录及字节一致旧截图，保留当前候选、回退候选、显式固定的验收包以及逐次结果；`scripts/with-scratch.py --cleanup --apply` 后复查无可删除的废弃 scratch 或超期滚动候选。
