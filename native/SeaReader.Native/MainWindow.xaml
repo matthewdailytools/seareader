@@ -1438,16 +1438,28 @@
                     </ScrollViewer>
                 </Border>
                 <ScrollViewer Grid.Row="3" x:Name="LibraryContentScroll" HorizontalScrollBarVisibility="Disabled"
-                              VerticalScrollBarVisibility="Auto" Focusable="False">
+                              Focusable="False">
                     <ScrollViewer.Resources>
-                        <Style TargetType="ScrollBar" BasedOn="{StaticResource LibraryScrollBar}"/>
+                        <Style TargetType="ScrollBar" BasedOn="{StaticResource LibraryScrollBar}">
+                            <Style.Triggers>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
                     </ScrollViewer.Resources>
                     <ScrollViewer.Style>
                         <Style TargetType="ScrollViewer">
                             <Setter Property="Padding" Value="23,18,23,19"/>
+                            <!-- Reserve the native scrollbar gutter for width-dependent shelf cards.
+                                 Auto visibility can repeatedly change the WrapPanel width and height. -->
+                            <Setter Property="VerticalScrollBarVisibility" Value="Visible"/>
                             <Style.Triggers>
                                 <Trigger Property="Tag" Value="home">
                                     <Setter Property="Padding" Value="11,8,11,9"/>
+                                </Trigger>
+                                <Trigger Property="Tag" Value="utility">
+                                    <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
                                 </Trigger>
                             </Style.Triggers>
                         </Style>
