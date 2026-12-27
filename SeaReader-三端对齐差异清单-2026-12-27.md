@@ -229,3 +229,11 @@
 | 冲突历史 | 当前 Mac 保护打开的阅读器和未处理冲突；原型自动归档及跨设备恢复仍是未完成共享协议门槛 | 保留已有候选及删除版本，不能宣称自动归档完成 | 同左 | 同左 |
 
 Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控分支有 9 个独立 Windows 侧提交及 15 个主控侧提交差异，既有 Windows CI 301/便携升级证据早于本基线。遵守主控交接范围，暂不覆盖 Windows 独立历史或标记新基线通过，待独立端提交一键同步阶段后复核源码、包摘要、原生截图及真实系统执行。
+
+### iOS/iPadOS 一键同步阶段（61384f68）
+
+- 功能实现：书架顶部同步主入口直接触发同步并打开全屏清单；首页/书库状态行只负责查看清单。云书封面直接下载并打开阅读器，底层阅读视图保留，显式移除继续使用确认。备份原书授权及排除在账号、本地库账本隔离保存，未授权默认只同步读记。
+- 清单接入真实操作 UUID、待发保存、服务器回执、入库结果和原书实时字节进度；书目、原书、阅读进度、书签四类分别显示方向、明细与状态。冲突沿用原有处理入口，页笔记本地保护保留。Mac 基线中的完成比例与四项统计在 iPhone 采用两列、iPad 采用横向四列，适应原生尺寸。未声称完成共享冲突档案协议。
+- 实际原生模拟器：`python3 -B native/tests/verify_apple_workos.py --integrated-shelf --integrated-device both --integrated-evidence-dir release/device-acceptance/ios-one-button-sync-20261227-final` 退出 0。iPhone SE 3、iPad Pro 11 英寸两台分别安装本次代码，证明同名不同 SHA 的两本云书共存，仅选中版本发生一次 GET，实际入库 SHA-256 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`。原书任务显示 3,383 / 3,383 B、100%，共 6 条完成记录；真实后台请求计数、文件完整性及任务状态由隔离测试服务校验。截图分别保留 `iphone-se-all.png`、`iphone-se-sync-queue.png`、`iphone-se-file-task.png`、`iphone-se-downloaded.png` 及 `ipad-` 对应四页。与 Mac `final-progress.png` 目检后补齐大号百分比及 iPad 四列统计，随后重新生成上述全部证据。
+- 自动化：iOS 18.1 iPhone 16 Pro 独立模拟器执行 `native/ios/check.sh -destination <独立设备> -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileCloudSyncTests -quiet` 退出 0；包括自动备份授权、同账号不同书库隔离、实际已回执任务和原书字节、重复同步 ID 集合稳定及登出清理。两次验收均为模拟器/隔离测试服务。iOS 最终视觉微调后再次通过上述双设备原生 UI 测试，非线上真实 WorkOS 登录证据。
+- 未关闭：本阶段最新 Release 归档及线上原账号双向接力、各页全量候选复验、亮暗主题/大字/日文/中韩/RTL 对当前清单的专项截图及实体签名验收。旧版本已通过的证据保留原候选归属，不能迁移标记为本阶段通过。
