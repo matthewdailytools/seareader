@@ -314,3 +314,8 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 ### Android 最新 APK 全文阅读回归（2026-12-28，手机阶段）
 
 当前 `0ddb84efadfb11f0e3f5650f7ecc301dc8765abf0fa611bb9e1d811539c01f12` APK 实际安装 Android 15 手机首次运行 `--cold-only` 时，系统窗口显示 `System UI isn't responding`，在首本文件导入前退出 1。复用仓库已有 API 35 启动稳定检查与完整安装路径，原阅读和冷恢复断言不变。第二轮手机 12/12 `COLD PASS`（中、英、韩、繁体 Big5、日文竖排、阿拉伯文 RTL 的 TXT/EPUB），包含实际 Files 导入、原书与末页位置冷恢复；其中暂时出现 UIAutomation 空根节点，轮询后成功。手机退出后继续在 Android 14 平板实装，完整命令及截图待平板结果一并登记。真实线上及签名真机状态保持待验。
+
+
+### Android 最新 APK 多语言全文阅读双设备通过
+
+`verify_android_multilingual.py --apk release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.apk --device both --cold-only` 在阶段 `61004410` 的稳定性调整后完整退出 0。手机 Android 15、平板 Android 14 各 12/12，合计 24 次实际原生阅读冷启动恢复；保留 `release/device-acceptance/android-current-multilingual-final/` 的 48 张开启/恢复截图。实际目检平板日文竖排末页及阿拉伯文双页、手机阿拉伯文恢复页，末页标记可见，页码和原书章节正常。平板轮询期间亦有 UIAutomation 空根节点，最终自动恢复并通过所有原断言。候选 APK 摘要与本阶段之前的云专项一致，未变更产品源码。正式签名真机、最新真实 WorkOS 往返仍独立待验。
