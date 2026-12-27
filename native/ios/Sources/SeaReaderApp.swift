@@ -259,13 +259,6 @@ private struct MobileShelf: View {
     @State private var editingAuthor = ""
     @State private var editingDetailsError: String?
     @SceneStorage("mobileShelfTab") private var selectedTab = 0
-    private enum CloudShelfFilter: String, CaseIterable, Identifiable {
-        case all = "全部", local = "本机可读", remote = "仅云端", transferring = "传输中", attention = "待处理"
-        var id: Self { self }
-    }
-    @State private var homeCloudFilter = CloudShelfFilter.all
-    @State private var libraryCloudFilter = CloudShelfFilter.all
-
     @AppStorage(MobilePreviewResume.storageKey) private var lastDownloadPreview = ""
     @AppStorage(CatalogRoute.storageKey) private var lastCatalogPath = Data()
     @State private var importing = false
@@ -580,7 +573,7 @@ private struct MobileShelf: View {
                     VStack(alignment: .leading, spacing: 20) {
                         homeReadingOverview
                         homeShelfHeading
-                        cloudShelfControls(selection: $homeCloudFilter)
+                        cloudShelfControls()
                         bookshelf(MobileBook.homeShelf(sorted, at: shelfDate), tab: 0, showArrivals: true)
                     }.padding(20)
                 }
@@ -625,10 +618,6 @@ private struct MobileShelf: View {
         .onChange(of: selectedTab) { _, tab in
             if tab != 2 { lastCatalogPath = Data() }
             if tab != 1 { shelfSelection = nil }
-        }
-        .onChange(of: cloud.identity?.accountId) { _, _ in
-            homeCloudFilter = .all
-            libraryCloudFilter = .all
         }
     }
 
@@ -713,13 +702,16 @@ private struct MobileShelf: View {
                 openBook(book)
             }
         }, content: homeBookList)
-        .sheet(isPresented: $showingCloud) {
-            NavigationStack {
-                MobileCloudAccountView { book in
-                    showingCloud = false
-                    openBook(book)
+        .accessibilityHidden(showingCloud)
+        .overlay {
+            if showingCloud {
+                NavigationStack {
+                    MobileSyncQueueView(close: { showingCloud = false }, openBook: { book in
+                        showingCloud = false
+                        openBook(book)
+                    })
                 }
-                .toolbar { Button("完成") { showingCloud = false } }
+                .background(palette.background)
             }
         }
         .alert(item: $cloudTransfer) { transfer in
@@ -1452,7 +1444,7 @@ private struct MobileShelf: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if shelfSelection == nil && shelfFilter == .all {
-                            cloudShelfControls(selection: $libraryCloudFilter)
+                            cloudShelfControls()
                         }
                         bookshelf(books, tab: 1,
                               isFiltered: shelfFilter != .all || shelfFormat != nil || !shelfSearch.isEmpty,
@@ -1729,17 +1721,6 @@ private struct MobileShelf: View {
         .scrollTargetLayout()
     }
 
-    private func matchesCloudFilter(_ filter: CloudShelfFilter, id: String?, local: Bool) -> Bool {
-        switch filter {
-        case .all: true
-        case .local: local
-        case .remote: !local && id != nil
-        case .transferring: id != nil && cloud.originalTransferID == id
-        case .attention:
-            id.map { cloud.attentionBookIDs.contains($0) } ?? false
-        }
-    }
-
     private var cloudSummaryTitle: String {
         if cloud.signingIn { return "正在登录" }
         if cloud.networkReachable == false { return "离线 · 待同步" }
@@ -1754,7 +1735,7 @@ private struct MobileShelf: View {
         cloud.attentionBookIDs.count
     }
 
-    private func cloudShelfControls(selection: Binding<CloudShelfFilter>) -> some View {
+    private func cloudShelfControls() -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if cloud.identity != nil {
                 HStack(spacing: 6) {
@@ -1767,10 +1748,9 @@ private struct MobileShelf: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("library-cloud-summary")
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { cloudShelfActions(selection: selection) }
-                    VStack(alignment: .leading, spacing: 0) { cloudShelfActions(selection: selection) }
-                }
+                Button("查看同步清单") { showingCloud = true }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("library-cloud-queue")
             } else {
                 Button { showingCloud = true } label: {
                     Label("登录后可同步书架和阅读记录", systemImage: "icloud")
@@ -1782,25 +1762,15 @@ private struct MobileShelf: View {
         .foregroundStyle(palette.accent(for: contrast))
     }
 
-    @ViewBuilder private func cloudShelfActions(selection: Binding<CloudShelfFilter>) -> some View {
-        Picker("云同步筛选", selection: selection) {
-            ForEach(CloudShelfFilter.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
-        }.pickerStyle(.menu)
-            .frame(minHeight: 44)
-            .accessibilityIdentifier("library-cloud-filter")
-        Button("立即同步") { Task { await cloud.synchronize() } }
-            .disabled(cloud.busy || cloud.networkReachable == false)
-            .frame(minHeight: 44)
-            .accessibilityIdentifier("library-cloud-sync-now")
-        Button("账户与同步") { showingCloud = true }.frame(minHeight: 44)
-    }
-
     private var cloudEntry: some View {
-        Button { showingCloud = true } label: {
+        Button {
+            showingCloud = true
+            cloud.requestSynchronization()
+        } label: {
             Image(systemName: cloud.identity == nil ? "cloud" : "icloud")
                 .frame(minWidth: 44, minHeight: 44)
         }
-        .accessibilityLabel(Text(MobileCloudAccountView.title))
+        .accessibilityLabel("同步")
         .accessibilityIdentifier("shelf-cloud-account")
     }
 
@@ -1819,105 +1789,93 @@ private struct MobileShelf: View {
     private func cloudShelfCard(_ book: SeaReaderCloudBook, rows: Bool) -> some View {
         let layout = rows ? AnyLayout(HStackLayout(alignment: .center, spacing: 12))
                           : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-        return layout {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(.quaternary)
-                .aspectRatio(2.0 / 3.0, contentMode: .fit)
-                .overlay {
-                    Image(systemName: "book.closed")
-                        .font(.largeTitle).foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
-                .frame(width: rows ? 48 : nil, height: rows ? 72 : nil)
-            VStack(alignment: .leading, spacing: 5) {
-                let duplicateTitle = cloud.shelf.filter { $0.title == book.title }.count > 1
-                Text(book.title)
-                    .font(.subheadline.bold()).lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
-                    .fixedSize(horizontal: false, vertical: true)
-                if duplicateTitle {
-                    Text(String(book.sha256.prefix(8)))
-                        .font(.caption2.monospaced()).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("shelf-edition-" + book.sha256)
-                }
-                Text([book.author, book.format.rawValue.uppercased()].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
-                Label(LocalizedStringKey(book.hasOriginal ? "仅云端" : "仅云端记录"), systemImage: "icloud")
-                    .font(.caption).foregroundStyle(.secondary)
-                if let marks = cloud.shelfBookmarks[book.id], !marks.isEmpty {
-                    Text("\(marks.count) 个书签").font(.caption2).foregroundStyle(.secondary)
-                }
-                if let progress = cloud.shelfProgress[book.id] {
-                    if let percent = progress.percent {
-                        ProgressView(value: min(100, max(0, percent)), total: 100)
-                    }
-                    if let device = progress.lastReadingDevice { Text(device).font(.caption2) }
-                    if let date = progress.readingDate { Text(date, style: .relative).font(.caption2) }
-                }
-                if cloud.originalTransferID == book.id {
-                    if let expected = cloud.originalExpectedBytes, expected > 0 {
-                        ProgressView(value: Double(cloud.originalReceivedBytes), total: Double(expected))
-                    } else { ProgressView() }
-                    Text(ByteCountFormatter.string(fromByteCount: Int64(cloud.originalReceivedBytes), countStyle: .file))
-                        .font(.caption)
-                    if shelfTransferTask != nil {
-                        Button("取消") { shelfTransferTask?.cancel() }
-                    }
-                } else if book.hasOriginal, let account = cloud.identity,
-                   !cloud.originalBelongsToAnotherAccount(book) {
-                    Button {
-                        cloudTransfer = ShelfTransfer(book: book, account: account, upload: false)
-                    } label: {
-                        if rows {
-                            Label { Text("下载原书", tableName: "MobileCloud") } icon: { Image(systemName: "icloud.and.arrow.down") }
-                                .frame(minHeight: 44)
-                        } else {
-                            VStack(spacing: 3) {
-                                Image(systemName: "icloud.and.arrow.down")
-                                Text("下载原书", tableName: "MobileCloud").font(.caption)
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 44)
+        let duplicate = cloud.shelf.filter { $0.title == book.title }.count > 1
+        return VStack(alignment: .leading, spacing: 6) {
+            Button { openCloudBook(book) } label: {
+                layout {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(.quaternary)
+                        .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                        .overlay {
+                            Image(systemName: "book.closed")
+                                .font(.largeTitle).foregroundStyle(.secondary).accessibilityHidden(true)
+                        }
+                        .frame(width: rows ? 48 : nil, height: rows ? 72 : nil)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(book.title)
+                            .font(.subheadline.bold()).lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if duplicate {
+                            Text(String(book.sha256.prefix(8))).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                        }
+                        Text([book.author, book.format.rawValue.uppercased()].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Label(LocalizedStringKey(book.hasOriginal ? "仅云端" : "仅云端记录"), systemImage: "icloud")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if let marks = cloud.shelfBookmarks[book.id], !marks.isEmpty {
+                            Text("\(marks.count) 个书签").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        if let progress = cloud.shelfProgress[book.id] {
+                            if let percent = progress.percent { ProgressView(value: min(100, max(0, percent)), total: 100) }
+                            if let device = progress.lastReadingDevice { Text(device).font(.caption2) }
+                            if let date = progress.readingDate { Text(date, style: .relative).font(.caption2) }
                         }
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityIdentifier("shelf-download-" + book.sha256)
-                    .disabled(cloud.busy)
-                    Button {
-                        cloudTransfer = ShelfTransfer(book: book, account: account, upload: false, readAfter: true)
-                    } label: {
-                        Text("下载并阅读").font(rows ? .subheadline : .caption)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(cloud.busy)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("shelf-cloud-" + book.sha256)
+            .accessibilityLabel(Text([book.title, book.format.rawValue.uppercased(),
+                                      duplicate ? String(book.sha256.prefix(8)) : "",
+                                      book.hasOriginal ? String(localized: "仅云端") : String(localized: "仅云端记录")]
+                .filter { !$0.isEmpty }.joined(separator: " · ")))
+            .disabled(!book.hasOriginal || cloud.originalBelongsToAnotherAccount(book))
+            if cloud.originalTransferID == book.id {
+                if let expected = cloud.originalExpectedBytes, expected > 0 {
+                    ProgressView(value: Double(cloud.originalReceivedBytes), total: Double(expected))
+                } else { ProgressView() }
+                Text(ByteCountFormatter.string(fromByteCount: Int64(cloud.originalReceivedBytes), countStyle: .file))
+                    .font(.caption)
+                if shelfTransferTask != nil { Button("取消") { shelfTransferTask?.cancel() } }
+            } else if !book.hasOriginal {
+                Text("请在拥有原书的设备同步").font(.caption2).foregroundStyle(.secondary)
+            }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("shelf-cloud-" + book.sha256)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func openCloudBook(_ book: SeaReaderCloudBook) {
+        guard let account = cloud.identity, book.hasOriginal, !cloud.originalBelongsToAnotherAccount(book),
+              shelfTransferTask == nil else { return }
+        shelfTransferTask = Task {
+            defer { shelfTransferTask = nil }
+            while cloud.busy || cloud.networkReachable == false {
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                guard cloud.identity == account else { return }
+            }
+            guard cloud.identity == account, !Task.isCancelled,
+                  let latest = cloud.shelf.first(where: { $0.id == book.id && $0.hasOriginal }) else { return }
+            await cloud.download(latest, accountID: account.accountId)
+            guard !Task.isCancelled, cloud.identity == account, let local = cloud.localBook(for: latest), reader == nil else { return }
+            if homeList != nil { homeListSelection = local; homeList = nil }
+            else { openBook(local) }
+        }
     }
 
     private func bookshelf(_ books: [MobileBook], tab: Int, isFiltered: Bool = false, showArrivals: Bool = false,
                            rows: Bool = false, showsBookActions: Bool = false) -> some View {
         let supportsCloud = tab == 0 || (shelfFilter == .all && shelfSelection == nil)
-        let filter = cloud.identity == nil || !supportsCloud ? .all : (tab == 0 ? homeCloudFilter : libraryCloudFilter)
-        let cloudBooks = supportsCloud
+        let remote = supportsCloud
             ? cloudOnlyBooks(query: tab == 0 ? "" : search, format: tab == 0 ? nil : shelfFormat) : []
-        let remote = cloudBooks.filter { matchesCloudFilter(filter, id: $0.id, local: false) }
-        let local = books.filter { book in
-            !cloudBooks.contains { $0.id == book.cloudID } &&
-            matchesCloudFilter(filter, id: book.cloudID, local: library.isOriginalAvailable(book))
-        }
+        let local = books.filter { book in !remote.contains { $0.id == book.cloudID } }
         return Group {
             if local.isEmpty && remote.isEmpty {
                 ContentUnavailableView {
-                    Label(LocalizedStringKey(isFiltered || filter != .all ? "没有匹配的书籍" : "暂无书籍"), systemImage: "books.vertical")
+                    Label(LocalizedStringKey(isFiltered ? "没有匹配的书籍" : "暂无书籍"), systemImage: "books.vertical")
                 } actions: {
-                    if !isFiltered && filter == .all { Button("导入文件", action: chooseBooks).disabled(working) }
+                    if !isFiltered { Button("导入文件", action: chooseBooks).disabled(working) }
                 }
             } else {
                 let column = rows ? GridItem(.flexible(), spacing: 14)
@@ -2964,13 +2922,14 @@ struct MobileReader: View {
         .sheet(item: $readerSheet, onDismiss: readerPanelDismissed) { value in
             readerPanel(value)
         }
-        .sheet(isPresented: $showingReaderCloud) {
-            if let cloudModel {
+        .accessibilityHidden(showingReaderCloud)
+        .overlay {
+            if showingReaderCloud, let cloudModel {
                 NavigationStack {
-                    MobileCloudAccountView(canOpenBooks: false) { _ in }
+                    MobileSyncQueueView(close: { showingReaderCloud = false }, openBook: { _ in }, canOpenBooks: false)
                         .environmentObject(cloudModel).environmentObject(library)
-                        .toolbar { Button("完成") { showingReaderCloud = false } }
                 }
+                .background(.background)
             }
         }
         .sheet(item: $illustrationDetail) { request in
@@ -3038,9 +2997,10 @@ struct MobileReader: View {
                     .disabled(importingPreview)
                 }
                 if let cloudModel, let id = item.book?.cloudID {
-                    readerControl("账户与同步", symbol: cloudModel.networkReachable == false ? "icloud.slash" : "icloud", compact: true) {
+                    readerControl("同步", symbol: cloudModel.networkReachable == false ? "icloud.slash" : "icloud", compact: true) {
                         saveReaderPosition()
                         showingReaderCloud = true
+                        cloudModel.requestSynchronization()
                     }
                     .accessibilityIdentifier("reader-cloud-sync")
                     .accessibilityValue(Text(LocalizedStringKey(readerCloudStatus(cloudModel, id: id))))

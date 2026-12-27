@@ -426,7 +426,26 @@ final class MobileCloudSyncTests: XCTestCase {
         let downloads = await relay.originalDownloads
         XCTAssertEqual(downloads, 0)
         try await waitUntil { !mobile.busy }
+        XCTAssertTrue(mobile.syncTasks.contains { $0.category == .catalog && $0.status == .done })
+        XCTAssertTrue(mobile.syncTasks.contains { $0.category == .progress && $0.status == .done })
+        XCTAssertTrue(mobile.syncTasks.contains { $0.category == .bookmark && $0.status == .done })
+        XCTAssertNil(mobile.originalBackupEnabled)
+        mobile.setOriginalBackupEnabled(true)
+        try await waitUntil { await relay.originalUploads == 1 && !mobile.busy }
+        let bytes = try Data(contentsOf: source).count
+        XCTAssertTrue(mobile.syncTasks.contains { $0.id == "upload:" + id && $0.status == .done && $0.bytes == bytes && $0.total == bytes })
+        let completedIDs = Set(mobile.syncTasks.map(\.id))
+        await mobile.synchronize()
+        XCTAssertEqual(Set(mobile.syncTasks.map(\.id)), completedIDs)
+        let sameLibrary = MobileCloudSync(library: library, client: client)
+        await sameLibrary.prepare()
+        XCTAssertEqual(sameLibrary.originalBackupEnabled, true)
+        let otherLibrary = MobileLibrary(directory: directory.appendingPathComponent("other"))
+        let other = MobileCloudSync(library: otherLibrary, client: client)
+        await other.prepare()
+        XCTAssertNil(other.originalBackupEnabled)
         await mobile.signOut()
+        XCTAssertTrue(mobile.syncTasks.isEmpty)
     }
 
     func testSameOriginalRemainsAssociatedWithItsDownloadingAccount() async throws {

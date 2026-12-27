@@ -102,3 +102,34 @@
 "从 %@ 的私有云书架移除《%@》的原书？各设备上的本地文件、云端书目、进度和书签都会保留。" = "Remove “%2$@” from the private cloud storage for %1$@? Local files on all devices, the cloud listing, progress and bookmarks will remain.";
 "云端书签列表" = "Cloud Bookmarks";
 "云端书签（%lld）" = "Cloud Bookmarks (%lld)";
+
+"书目" = "Book Entries";
+"原书" = "Originals";
+"阅读进度" = "Reading Progress";
+"书签" = "Bookmarks";
+"本机 → 云端" = "Device → Cloud";
+"云端 → 本机" = "Cloud → Device";
+"新增书目" = "Add Book Entry";
+"更新书目" = "Update Book Entry";
+"新增云端书目" = "Add Cloud Book Entry";
+"更新云端书目" = "Update Cloud Book Entry";
+"更新阅读位置" = "Update Reading Position";
+"读取云端阅读位置" = "Read Cloud Position";
+"新增书签" = "Add Bookmark";
+"更新书签" = "Update Bookmark";
+"删除书签" = "Delete Bookmark";
+"读取云端书签" = "Read Cloud Bookmark";
+"缺少原书" = "Original Unavailable";
+"处理冲突" = "Resolve Conflict";
+
+"同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。首次授权后自动备份原书，打开时按需下载。" = "Sync TXT, EPUB and PDF book entries, reading positions, and bookmarks. Originals are backed up after consent and downloaded when opened.";
+
+"本机有改动，等待核对" = "Local changes need review";
+"正在阅读，关闭阅读器后应用" = "Reading in progress; applies after closing the reader";
+"无法定位阅读位置" = "Reading position unavailable";
+"阅读进度冲突待处理" = "Reading position conflict needs review";
+"书签冲突待处理" = "Bookmark conflict needs review";
+"无法定位书签" = "Bookmark position unavailable";
+"保留冲突版本，待处理" = "Keep conflict versions for review";
+"请在拥有原书的设备同步" = "Sync from the device with the original";
+"阅读进度冲突" = "Reading Position Conflict";

@@ -146,7 +146,7 @@ def main():
     target.add_argument("--fixed-resume", action="store_true",
                         help="Download a PDF and a fixed EPUB, check cold home cards and open the physical page")
     target.add_argument("--integrated-shelf", action="store_true",
-                        help="Verify installed integrated shelf, same-title versions and confirmed original download")
+                        help="Verify installed integrated shelf, sync queue, same-title versions and direct original download")
     target.add_argument("--original-download", action="store_true",
                         help="Cancel and confirm downloads of same-title editions on isolated iPhone SE and iPad using loopback")
     parser.add_argument("--integrated-device", choices=("both", "iphone-se", "ipad"), default="both",
@@ -211,7 +211,7 @@ def main():
                 subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", str(work / f"{key}.xcresult"),
                                 "--output-path", str(attachments)], check=True, capture_output=True)
                 manifest = json.loads((attachments / "manifest.json").read_text())
-                for name in ("all", "local-empty", "downloaded"):
+                for name in ("all", "sync-queue", "downloaded", "file-task"):
                     files = [attachments / item["exportedFileName"] for test in manifest for item in test["attachments"]
                              if item["suggestedHumanReadableName"].startswith(f"CloudShelf-{name}")]
                     if len(files) != 1 or files[0].suffix.lower() != ".png":

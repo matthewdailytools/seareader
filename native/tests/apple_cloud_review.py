@@ -220,7 +220,7 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
         if transfer_requests != [("GET", path, 200)] or "APPLE_INTEGRATED_CLOUD_SHELF_PASS" not in log.read_text():
             raise RuntimeError(f"{key} integrated shelf did not transfer precisely the confirmed edition: {requests}")
         if any(method != "GET" for method, _, _ in requests):
-            raise RuntimeError(f"{key} read-only shelf sent unexpected writes")
+            raise RuntimeError(f"{key} read-only shelf sent unexpected writes: {requests}")
         shelf = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         book, = json.loads((shelf / "library.json").read_text())["books"]
         if book["id"] != selected or (shelf / book["filename"]).read_bytes() != original:

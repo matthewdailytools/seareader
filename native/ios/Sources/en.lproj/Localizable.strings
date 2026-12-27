@@ -541,3 +541,20 @@
 "%lld 个书签" = "%lld bookmarks";
 "切换当前页书签" = "Toggle current page bookmark";
 "书签列表" = "Bookmarks";
+
+"同步" = "Sync";
+"同步清单" = "Sync Tasks";
+"查看同步清单" = "View Sync Tasks";
+"同步任务" = "Sync Tasks";
+"等待同步" = "Waiting to Sync";
+"同步结束 · 部分待处理" = "Sync Finished · Needs Attention";
+"暂无同步任务" = "No Sync Tasks";
+"进行中" = "In Progress";
+"已完成" = "Completed";
+"同步失败" = "Sync Failed";
+"开启原书备份" = "Enable Original Backup";
+"开启备份" = "Enable Backup";
+"仅同步阅读记录" = "Sync Reading Data Only";
+"自动备份原书" = "Automatically Back Up Originals";
+"将支持的本机原书备份至当前账号的私有云空间，其他设备打开时自动下载。" = "Back up supported local originals to this account’s private storage. Other devices download them when opened.";
+"请在拥有原书的设备同步" = "Sync from the device with the original";

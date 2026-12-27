@@ -169,10 +169,15 @@ final class MobileCloudAccountTests: XCTestCase {
             let entry = app.buttons["shelf-cloud-account"].firstMatch
             if !entry.isHittable { tap(app.buttons["Home"].firstMatch) }
             tap(entry)
+            let settings = app.buttons["sync-queue-account"].firstMatch
+            if settings.waitForExistence(timeout: 5) { tap(settings) }
             XCTAssertTrue(accountBar.waitForExistence(timeout: 15), app.debugDescription)
         }
         func returnToLibrary() {
-            tap(app.buttons["Done"].firstMatch)
+            if !app.buttons["sync-queue-back"].firstMatch.exists {
+                tap(app.navigationBars.buttons.firstMatch)
+            }
+            tap(app.buttons["sync-queue-back"].firstMatch)
             tap(app.buttons["Library"].firstMatch)
         }
         func cloudAction(_ verb: String) -> XCUIElement {
@@ -250,6 +255,8 @@ final class MobileCloudAccountTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [completed], timeout: 240), .completed, "The hosted WorkOS callback did not complete")
         print("APPLE_LIVE_WORKOS_HOSTED_CALLBACK \(stage) \(operatorFinished() ? "external" : "safari")")
         app.activate()
+        let accountSettings = app.buttons["sync-queue-account"].firstMatch
+        if accountSettings.waitForExistence(timeout: 30) { tap(accountSettings) }
         XCTAssertTrue(sync.waitForExistence(timeout: 30), "Native device session was not redeemed")
         app.terminate()
         app.launch()
@@ -397,41 +404,32 @@ final class MobileCloudAccountTests: XCTestCase {
         XCTAssertTrue(target.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(second.exists)
         for digest in [selected, other] {
-            let edition = app.staticTexts["shelf-edition-" + digest].firstMatch
-            XCTAssertTrue(edition.exists && edition.label == String(digest.prefix(8)), app.debugDescription)
+            let edition = app.buttons["shelf-cloud-" + digest].firstMatch
+            XCTAssertTrue(edition.exists && edition.label.contains(String(digest.prefix(8))), app.debugDescription)
         }
-        let filter = app.descendants(matching: .any)["library-cloud-filter"].firstMatch
-        XCTAssertTrue(filter.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.descendants(matching: .any)["library-cloud-filter"].firstMatch.exists)
         XCTAssertTrue(app.descendants(matching: .any)["library-cloud-summary"].firstMatch.exists)
         capture("all")
-        filter.tap()
-        let localOnly = app.buttons["Available on this device"].firstMatch
-        XCTAssertTrue(localOnly.waitForExistence(timeout: 10), app.debugDescription)
-        localOnly.tap()
-        XCTAssertTrue(target.waitForNonExistence(timeout: 10))
-        XCTAssertFalse(second.exists)
-        capture("local-empty")
-        filter.tap()
-        let cloudOnly = app.buttons["Cloud only"].firstMatch
-        XCTAssertTrue(cloudOnly.waitForExistence(timeout: 10), app.debugDescription)
-        cloudOnly.tap()
-        XCTAssertTrue(target.waitForExistence(timeout: 10))
-        XCTAssertTrue(second.exists)
-        filter.tap()
-        app.buttons["All"].firstMatch.tap()
-        let download = app.buttons.matching(NSPredicate(format: "identifier IN %@ AND label == %@",
-            ["shelf-download-" + selected, "shelf-cloud-" + selected], "Download Original")).firstMatch
-        if !download.isHittable { app.swipeUp() }
-        XCTAssertTrue(download.isHittable, app.debugDescription)
-        download.tap()
-        let cancel = app.alerts.buttons["Cancel"].firstMatch
-        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
-        cancel.tap()
-        XCTAssertTrue(target.exists && second.exists)
-        download.tap()
-        let confirm = app.alerts.buttons["Confirm"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
-        confirm.tap()
+        let queue = app.buttons["library-cloud-queue"].firstMatch
+        XCTAssertTrue(queue.waitForExistence(timeout: 10))
+        queue.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["sync-queue-page"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["sync-queue-back"].firstMatch.tap()
+        app.buttons["shelf-cloud-account"].firstMatch.tap()
+        let taskID = "sync-queue-task-pull:book:txt:" + selected + ":1"
+        XCTAssertTrue(app.descendants(matching: .any)[taskID].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        capture("sync-queue")
+        let readingOnly = app.buttons["Sync Reading Data Only"].firstMatch
+        XCTAssertTrue(readingOnly.waitForExistence(timeout: 10))
+        readingOnly.tap()
+        XCTAssertTrue(readingOnly.waitForNonExistence(timeout: 10))
+        app.buttons["sync-queue-back"].firstMatch.tap()
+        if !target.isHittable { app.swipeUp() }
+        XCTAssertTrue(target.isHittable, app.debugDescription)
+        target.tap()
+        XCTAssertTrue(app.buttons["reader-cloud-sync"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertFalse(app.alerts["Download Original"].exists)
+        app.buttons["Back"].firstMatch.tap()
         XCTAssertTrue(target.waitForNonExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(second.exists)
         XCTAssertTrue(app.staticTexts["Available on this device"].firstMatch.waitForExistence(timeout: 10))
@@ -442,6 +440,21 @@ final class MobileCloudAccountTests: XCTestCase {
                       (abs(cloudFrame.minY - localFrame.minY) <= 12 && cloudFrame.minX < localFrame.minX),
                       "A more recently read cloud-only edition must precede the local edition in the same native grid")
         capture("downloaded")
+        app.buttons["library-cloud-queue"].firstMatch.tap()
+        let fileTask = app.descendants(matching: .any)["sync-queue-task-download:txt:" + selected].firstMatch
+        XCTAssertTrue(fileTask.waitForExistence(timeout: 15), app.debugDescription)
+        let filters = app.buttons["sync-queue-filter"].firstMatch
+        XCTAssertTrue(filters.waitForExistence(timeout: 10))
+        filters.tap()
+        let originals = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Originals")).firstMatch
+        XCTAssertTrue(originals.waitForExistence(timeout: 10), app.debugDescription)
+        originals.tap()
+        let bytes = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", " B", "100%")).firstMatch
+        XCTAssertTrue(bytes.waitForExistence(timeout: 10), app.debugDescription)
+        if !bytes.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(bytes.isHittable, app.debugDescription)
+        capture("file-task")
+        app.buttons["sync-queue-back"].firstMatch.tap()
         print("APPLE_INTEGRATED_CLOUD_SHELF_PASS")
     }
 

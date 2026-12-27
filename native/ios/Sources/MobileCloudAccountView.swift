@@ -96,7 +96,7 @@ struct MobileCloudAccountView: View {
     }
 
     private var syncScope: some View {
-        Text("同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。原书可逐本上传或下载。", tableName: "MobileCloud")
+        Text("同步 TXT、EPUB 和 PDF 的书目、阅读位置与书签。首次授权后自动备份原书，打开时按需下载。", tableName: "MobileCloud")
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -183,6 +183,11 @@ struct MobileCloudAccountView: View {
                                                          set: cloud.setAutomaticSyncEnabled))
                         .accessibilityIdentifier("cloud-automatic-sync")
                         .disabled(cloud.busy)
+                    if cloud.originalBackupEnabled != nil {
+                        Toggle("自动备份原书", isOn: Binding(get: { cloud.originalBackupEnabled == true },
+                                                             set: cloud.setOriginalBackupEnabled))
+                            .disabled(cloud.busy)
+                    }
                     Button {
                         Task { await cloud.synchronize() }
                     } label: {
@@ -741,6 +746,169 @@ private struct MobileCloudDevicesView: View {
                       Task { await cloud.revokeDevice(device) }
                   },
                   secondaryButton: .cancel(Text("取消")))
+        }
+    }
+}
+
+/// An in-place page. The parent shelf or reader remains mounted while sync runs.
+struct MobileSyncQueueView: View {
+    let close: () -> Void
+    let openBook: (MobileBook) -> Void
+    var canOpenBooks = true
+    @EnvironmentObject private var cloud: MobileCloudSync
+    @State private var filter: MobileSyncTask.Category?
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    private var tasks: [MobileSyncTask] { cloud.syncTasks }
+    private func count(_ status: MobileSyncTask.Status) -> Int { tasks.filter { $0.status == status }.count }
+    private var title: String {
+        if cloud.networkReachable == false { return "离线 · 待同步" }
+        if cloud.busy || count(.active) > 0 { return "正在同步" }
+        if cloud.readingSyncNeedsRetry { return "同步需要重试" }
+        if count(.blocked) + count(.failed) > 0 { return "同步结束 · 部分待处理" }
+        return cloud.lastReadingSync == nil ? "等待同步" : "已同步"
+    }
+
+    var body: some View {
+        Group {
+            if cloud.identity == nil {
+                MobileCloudAccountView(canOpenBooks: canOpenBooks, openBook: openBook)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        overview
+                        if cloud.originalBackupEnabled == nil { consent }
+                        Picker("同步任务", selection: $filter) {
+                            Text("\(NSLocalizedString("全部", comment: "")) \(tasks.count)").tag(MobileSyncTask.Category?.none)
+                            ForEach(MobileSyncTask.Category.allCases) { category in
+                                Text("\(NSLocalizedString(category.rawValue, tableName: "MobileCloud", comment: "")) \(tasks.filter { $0.category == category }.count)")
+                                    .tag(Optional(category))
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .accessibilityIdentifier("sync-queue-filter")
+                        if tasks.isEmpty {
+                            ContentUnavailableView("暂无同步任务", systemImage: "checkmark.icloud")
+                        }
+                        ForEach(MobileSyncTask.Category.allCases) { category in
+                            if filter == nil || filter == category {
+                                let rows = tasks.filter { $0.category == category }
+                                if !rows.isEmpty { group(category, rows: rows) }
+                            }
+                        }
+                    }
+                    .padding()
+                    .frame(maxWidth: 780)
+                    .frame(maxWidth: .infinity)
+                }
+                .background(Color(uiColor: .systemGroupedBackground))
+                .navigationTitle("同步清单")
+                .navigationBarTitleDisplayMode(.inline)
+                .accessibilityIdentifier("sync-queue-page")
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink {
+                            MobileCloudAccountView(canOpenBooks: canOpenBooks, openBook: openBook)
+                        } label: {
+                            Text("账户", tableName: "MobileCloud")
+                        }.accessibilityIdentifier("sync-queue-account")
+                    }
+                }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(action: close) { Label("返回", systemImage: "chevron.left") }
+                    .accessibilityIdentifier("sync-queue-back")
+            }
+        }
+    }
+
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            let percentage = tasks.isEmpty ? 0 : Int(Double(count(.done)) * 100 / Double(tasks.count))
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(LocalizedStringKey(title)).font(.headline)
+                    Text("\(count(.done)) / \(tasks.count) \(NSLocalizedString("已完成", comment: ""))")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 6)
+                if !tasks.isEmpty {
+                    Text("\(percentage)%").font(.title2.bold().monospacedDigit()).foregroundStyle(.tint)
+                }
+            }
+            if !tasks.isEmpty { ProgressView(value: Double(count(.done)), total: Double(tasks.count)) }
+            else if cloud.busy { ProgressView() }
+            let columnCount = dynamicType.isAccessibilitySize ? 1 : horizontalSizeClass == .regular ? 4 : 2
+            let columns = Array(repeating: GridItem(.flexible(), alignment: .leading), count: columnCount)
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 7) {
+                metric(count(.active), "进行中")
+                metric(count(.queued), "等待")
+                metric(count(.done), "已完成")
+                metric(count(.blocked) + count(.failed), "待处理")
+            }
+        }
+        .padding(16)
+        .background(.tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func metric(_ count: Int, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(count.formatted()).font(.headline).monospacedDigit()
+            Text(LocalizedStringKey(label)).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var consent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("开启原书备份").font(.headline)
+            if let identity = cloud.identity { Text(identity.email).font(.callout).foregroundStyle(.secondary) }
+            Text("将支持的本机原书备份至当前账号的私有云空间，其他设备打开时自动下载。").font(.callout)
+            Button("开启备份") { cloud.setOriginalBackupEnabled(true) }.buttonStyle(.borderedProminent)
+            Button("仅同步阅读记录") { cloud.setOriginalBackupEnabled(false) }
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+            .disabled(cloud.busy)
+    }
+
+    private func group(_ category: MobileSyncTask.Category, rows: [MobileSyncTask]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(LocalizedStringKey(category.rawValue), tableName: "MobileCloud").font(.headline)
+                Spacer()
+                Text("\(rows.filter { $0.status == .done }.count) / \(rows.count) \(NSLocalizedString("已完成", comment: ""))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(rows) { task in
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(task.title).font(.headline).fixedSize(horizontal: false, vertical: true)
+                        Text(LocalizedStringKey(task.status.rawValue)).font(.caption)
+                            .foregroundStyle(task.status == .done ? Color.green : Color.secondary)
+                        Text(task.action.components(separatedBy: " · ").map {
+                            NSLocalizedString($0, tableName: "MobileCloud", comment: "")
+                        }.joined(separator: " · ")).font(.callout).foregroundStyle(.secondary)
+                        ForEach(Array(task.details.enumerated()), id: \.offset) { _, detail in
+                            Text(detail).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let bytes = task.bytes, let total = task.total, total > 0 {
+                            ProgressView(value: Double(min(bytes, total)), total: Double(total))
+                            Text("\(bytes.formatted()) / \(total.formatted()) B · \(Int(Double(min(bytes, total)) / Double(total) * 100))%")
+                                .font(.caption.monospacedDigit())
+                        } else if task.status == .active { ProgressView() }
+                        if let reason = task.reason {
+                            Text(NSLocalizedString(reason, tableName: "MobileCloud", comment: ""))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("sync-queue-task-" + task.id)
+                    if task.id != rows.last?.id { Divider() }
+                }
+            }
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
         }
     }
 }

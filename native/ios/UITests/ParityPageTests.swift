@@ -65,7 +65,7 @@ final class ParityPageTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["账户与云同步"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertTrue(button("使用 WorkOS 登录或注册").waitForExistence(timeout: 12), app.debugDescription)
         capture("reader-cloud-account")
-        tap(button("完成"))
+        tap(button("sync-queue-back"))
         tap(button("阅读工具"))
         XCTAssertTrue(button("查找").waitForExistence(timeout: 12))
         capture("reader-tools")
