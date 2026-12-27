@@ -620,4 +620,37 @@
     <string name="cloud_bookmark_count">%1$d 件のしおり</string>
     <string name="cloud_original_in_cloud_short">クラウドに原本あり</string>
     <string name="cloud_local_only">端末の原本のみ</string>
+
+    <string name="cloud_queue_title">同期タスク</string>
+    <string name="cloud_queue_view">同期タスクを表示</string>
+    <string name="cloud_queue_empty">同期タスクはありません</string>
+    <string name="cloud_queue_catalog">書誌情報</string>
+    <string name="cloud_queue_original">元ファイル</string>
+    <string name="cloud_queue_position">読書の進捗</string>
+    <string name="cloud_queue_bookmark">しおり</string>
+    <string name="cloud_queue_add_book">書誌情報を追加</string>
+    <string name="cloud_queue_update_book">書誌情報を更新</string>
+    <string name="cloud_queue_set_position">読書位置を更新</string>
+    <string name="cloud_queue_read_position">クラウドの読書位置を読み込む</string>
+    <string name="cloud_queue_add_bookmark">しおりを追加</string>
+    <string name="cloud_queue_update_bookmark">しおりを更新</string>
+    <string name="cloud_queue_delete_bookmark">しおりを削除</string>
+    <string name="cloud_queue_read_bookmark">クラウドのしおりを読み込む</string>
+    <string name="cloud_queue_resolve">競合を解決</string>
+    <string name="cloud_queue_waiting">同期を待機中</string>
+    <string name="cloud_queue_active">進行中</string>
+    <string name="cloud_queue_backup">元ファイルを自動バックアップ</string>
+    <string name="cloud_queue_backup_description">対応する元ファイルを現在のアカウントのプライベート領域に保存し、他の端末で開くと自動ダウンロードします。</string>
+    <string name="cloud_queue_backup_enable">バックアップを有効にする</string>
+    <string name="cloud_queue_reading_only">読書データのみ同期</string>
+    <string name="cloud_queue_from_cloud">クラウド → 端末</string>
+    <string name="cloud_queue_to_cloud">端末 → クラウド</string>
+    <string name="cloud_queue_reading_open">読書中のため、リーダーを閉じた後に適用します</string>
+    <string name="cloud_queue_position_unavailable">読書位置を特定できません</string>
+    <string name="cloud_queue_text_position">本文位置 %1$d</string>
+    <string name="cloud_queue_chapter_position">第 %1$d 章 · %2$d</string>
+    <string name="cloud_queue_page_position">%1$d ページ</string>
+    <string name="cloud_queue_title_change">タイトル · %1$s → %2$s</string>
+    <string name="cloud_queue_author_change">著者 · %1$s → %2$s</string>
+    <string name="cloud_queue_completion">%1$d / %2$d 件完了</string>
 </resources>

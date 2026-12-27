@@ -115,6 +115,38 @@ internal class CloudAccountPanel(
         private set
     val integratedBusy: Boolean get() = shelfLoading || busy
     private val syncPreferences = storageContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+    var queueChanged: (() -> Unit)? = null
+    var queueNeedsRetry = false
+        private set
+    init { sync.tasksChanged = { handler.post { queueChanged?.invoke() } } }
+    val queueAccount: CloudSession? get() = runCatching { sessionStore.load() }.getOrNull()?.takeUnless(rejectedSessions::contains)
+    fun queueTasks(): List<CloudSyncTask> = queueAccount?.let(sync::tasks).orEmpty()
+    fun backupConsent(): Boolean? = queueAccount?.let { runCatching { sync.backupEnabled(it) }.getOrNull() }
+
+    fun setBackupConsent(enabled: Boolean) {
+        val current = queueAccount ?: return
+        if (worker.isShutdown) return
+        worker.execute {
+            val result = runCatching { sync.setBackupEnabled(current, enabled) }
+            handler.post {
+                if (activity.isDestroyed || activity.isFinishing || queueAccount?.token != current.token) return@post
+                queueChanged?.invoke()
+                if (result.isSuccess && enabled) requestSynchronization()
+                else if (result.isFailure) android.widget.Toast.makeText(activity,
+                    R.string.cloud_sync_failed_summary, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private val queuedSync = Runnable { requestSynchronization() }
+
+    fun requestSynchronization() {
+        handler.removeCallbacks(queuedSync)
+        if (worker.isShutdown || activity.isFinishing || activity.isDestroyed || queueAccount == null) return
+        if (integratedBusy) handler.postDelayed(queuedSync, 300)
+        else refreshIntegratedShelf(forceSync = true)
+    }
+
     private var automaticSyncEnabled: Boolean
         get() = syncPreferences.getBoolean("cloudAutomaticReadingSync", true)
         set(value) { syncPreferences.edit().putBoolean("cloudAutomaticReadingSync", value).apply() }
@@ -125,6 +157,8 @@ internal class CloudAccountPanel(
         val synchronize = forceSync || (syncMetadata && automaticSyncEnabled)
         val previousShelf = integratedShelf
         shelfLoading = true
+        if (synchronize) queueNeedsRetry = false
+        queueChanged?.invoke()
         worker.execute {
             val result = runCatching {
                 val saved = sessionStore.load()?.takeUnless(rejectedSessions::contains) ?: return@runCatching null
@@ -133,8 +167,10 @@ internal class CloudAccountPanel(
                 val prior = previousShelf?.takeIf { it.account.token == saved.token }
                 val rows = try {
                     if (synchronize) {
+                        if (forceSync) sync.retryBackupFailures(saved)
                         result = sync.synchronize(saved)
-                        sync.cachedShelf(saved) ?: sync.shelf(saved)
+                        val shelf = sync.cachedShelf(saved) ?: sync.shelf(saved)
+                        if (sync.backupOriginals(saved, shelf)) sync.shelf(saved) else shelf
                     } else sync.shelf(saved)
                 } catch (failure: IOException) {
                     if (failure is CloudApiFailure && (failure.status == 401 || failure.code == "session_changed")) throw failure
@@ -155,10 +191,13 @@ internal class CloudAccountPanel(
                 if (request != shelfRequest || activity.isDestroyed || activity.isFinishing) return@post
                 shelfLoading = false
                 val next = result.getOrNull()?.first
+                queueNeedsRetry = result.isFailure || next?.needsRetry == true
+                queueChanged?.invoke()
                 val previous = integratedShelf
                 val changed = next != previous
                 if (changed || (result.getOrNull()?.second ?: 0) > 0) {
                     integratedShelf = next
+                    queueChanged?.invoke()
                     libraryChanged()
                 }
             }
@@ -166,6 +205,8 @@ internal class CloudAccountPanel(
     }
 
     private fun clearIntegratedShelf() {
+        queueNeedsRetry = false
+        sync.clearTasks()
         shelfRequest++
         shelfLoading = false
         integratedTransferId = null
@@ -182,6 +223,34 @@ internal class CloudAccountPanel(
         if (item !in snapshot.books || shelfLoading || busy) return
         val action = originalAction(item.book, snapshot.originals) ?: return
         if (evict != (action == OriginalAction.REMOVE)) return
+        if (!evict && action == OriginalAction.DOWNLOAD && onDownloaded != null) {
+            shelfLoading = true
+            integratedTransferId = item.book.id
+            val request = ++shelfRequest
+            queueChanged?.invoke()
+            libraryChanged()
+            worker.execute {
+                val result = runCatching { sync.transferOriginal(current, item.book) }
+                handler.post {
+                    if (request != shelfRequest || activity.isDestroyed || activity.isFinishing) return@post
+                    shelfLoading = false
+                    integratedTransferId = null
+                    if (result.isSuccess && integratedShelf == snapshot) {
+                        integratedShelf = snapshot.copy(originals = snapshot.originals.copy(
+                            available = snapshot.originals.available + item.book.id,
+                            damaged = snapshot.originals.damaged - item.book.id))
+                    }
+                    if (result.isFailure && integratedShelf == snapshot) integratedShelf = snapshot.copy(needsRetry = true)
+                    queueChanged?.invoke()
+                    libraryChanged()
+                    refreshIntegratedShelf()
+                    if (result.isSuccess && queueAccount?.token == current.token) {
+                        library.books().firstOrNull { it.cloudId == item.book.id && library.file(it).isFile }?.let(onDownloaded)
+                    }
+                }
+            }
+            return
+        }
         val title = if (evict) R.string.cloud_evict_local else action.button
         val prompt = if (evict) R.string.cloud_evict_confirmation else action.prompt
         AlertDialog.Builder(activity).setTitle(title)
@@ -354,6 +423,8 @@ internal class CloudAccountPanel(
     }
 
     fun close() {
+        handler.removeCallbacks(queuedSync)
+        queueChanged = null
         worker.shutdown()
         dialog.dismissAttached()
         dismissPanel()

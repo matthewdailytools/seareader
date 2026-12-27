@@ -2464,9 +2464,13 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
         ui.wait_for(lambda node: any(samples["en"]["first"] in label for label in ui.labels(node)))
         capture_shelf("reader")
         ui.button("Cloud sync", "阅读云同步")
+        ui.exact("Sync Tasks", "同步清单")
+        capture_shelf("reader-sync-queue-signed-out")
+        ui.button("Sign in to sync your library and reading records", "登录后可同步书架和阅读记录")
         ui.exact("Sign in or register with WorkOS", "通过 WorkOS 登录或注册")
         capture_shelf("reader-cloud-account")
         ui.button("Close", "关闭")
+        ui.button("Back", "返回")
         def reader_tool(*labels):
             def control(nodes):
                 for node in nodes:
@@ -3354,7 +3358,7 @@ def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_as
                 if "PASS: integrated native cloud shelf kept same-title editions separate and downloaded one confirmed original" not in output:
                     raise RuntimeError(f"{key} did not verify the integrated cloud shelf")
                 if cloud_shelf_evidence is not None:
-                    for name in ("all", "local-empty", "downloaded", "downloaded-list"):
+                    for name in ("all", "sync-queue", "file-task", "downloaded", "downloaded-list"):
                         screenshot = subprocess.check_output([*adb, "exec-out", "cat", f"/sdcard/Download/seareader-cloud-shelf-{name}.png"])
                         if not screenshot.startswith(b"\x89PNG\r\n\x1a\n"):
                             raise RuntimeError(f"Missing {key} cloud shelf screenshot: {name}")

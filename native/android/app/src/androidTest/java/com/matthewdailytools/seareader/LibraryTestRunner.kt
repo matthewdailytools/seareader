@@ -2610,6 +2610,9 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun exerciseIntegratedShelf(storage: Context, library: Library, api: CloudApiClient,
                                         selected: String, cancelled: String) = withTransferShelf(library) { activity ->
+        val readingPreferences = storage.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val oldAutomatic = readingPreferences.all["cloudAutomaticReadingSync"] as? Boolean
+        readingPreferences.edit().putBoolean("cloudAutomaticReadingSync", false).commit()
         val field = MainActivity::class.java.getDeclaredField("cloudAccountPanel").apply { isAccessible = true }
         val panel = CloudAccountPanel(activity, library, api, storage, integratedEnabled = true,
             libraryChanged = activity::refreshTransferredBooks)
@@ -2621,12 +2624,11 @@ class LibraryTestRunner : Instrumentation() {
             }
             val selectedTitle = "Shared edition · $selected"
             val cancelledTitle = "Shared edition · $cancelled"
-            val action = activity.getString(R.string.cloud_download_original)
-            val filterTitle = activity.getString(R.string.cloud_filter_title)
+            val action = activity.getString(R.string.cloud_download_and_read)
             fun reveal(label: String, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
                 fun scroll(node: AccessibilityNodeInfo?, direction: Int): Boolean {
                     if (node == null) return false
-                    if (node.isScrollable && node.className == "android.widget.ListView" && node.performAction(direction)) return true
+                    if (node.isScrollable && node.className in listOf("android.widget.ListView", "android.widget.ScrollView") && node.performAction(direction)) return true
                     return (0 until node.childCount).any { scroll(node.getChild(it), direction) }
                 }
                 fun visible() = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
@@ -2650,46 +2652,46 @@ class LibraryTestRunner : Instrumentation() {
             }
             reveal(selectedTitle) { true }
             capture("all")
-            fun selectCloudFilter(current: Int, next: Int) {
-                check(reveal("$filterTitle: ${activity.getString(current)}") { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                clickAccessibilityNode(activity.getString(next))
-            }
-            selectCloudFilter(R.string.cloud_filter_all, R.string.cloud_local_available)
-            waitForAccessibilityNode(activity.getString(R.string.library_no_matches)) { it.isVisibleToUser }
-            capture("local-empty")
-            selectCloudFilter(R.string.cloud_local_available, R.string.cloud_only)
-            reveal(selectedTitle) { true }
-            selectCloudFilter(R.string.cloud_only, R.string.cloud_filter_all)
-            reveal(selectedTitle) { true }
             reveal(cancelledTitle) { true }
-            fun download() = reveal("$action · $selectedTitle") {
-                it.isClickable && it.isEnabled
-            }
-            fun confirmDialog(label: String, resourceId: String) {
-                val automation = uiAutomation
-                val info = automation.serviceInfo
-                val previousFlags = info.flags
-                info.flags = previousFlags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
-                automation.serviceInfo = info
-                try {
-                    val control = waitForAccessibilityNode(label) {
-                        it.isVisibleToUser && it.isClickable && it.isEnabled && it.viewIdResourceName == resourceId
-                    }
-                    check(control.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                } finally {
-                    info.flags = previousFlags
-                    automation.serviceInfo = info
-                }
-            }
-            check(download().performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            confirmDialog(activity.getString(R.string.cancel), "android:id/button2")
+            check(reveal(activity.getString(R.string.cloud_queue_view)) { it.isClickable }
+                .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            reveal(activity.getString(R.string.cloud_queue_title)) { true }
             check(library.books().isEmpty())
-            check(download().performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            confirmDialog(action, "android:id/button1")
-            waitForReaderView(activity, "integrated original downloaded", attempts = 200) { view ->
-                view.takeIf { library.books().singleOrNull()?.id?.startsWith(selected) == true && activity.hasWindowFocus() }
+            clickAccessibilityNode(activity.getString(R.string.back))
+            clickAccessibilityNode(activity.getString(R.string.cloud_sync))
+            waitForReaderView(activity, "real catalog tasks") { view ->
+                view.takeIf { panel.queueTasks().count { it.category == CloudSyncTask.Category.CATALOG && it.status == CloudSyncTask.Status.DONE } == 2 }
             }
+            reveal(selectedTitle) { true }
             reveal(cancelledTitle) { true }
+            capture("sync-queue")
+            reveal(activity.getString(R.string.cloud_queue_reading_only)) { it.isClickable }
+            clickAccessibilityNode(activity.getString(R.string.cloud_queue_reading_only))
+            clickAccessibilityNode(activity.getString(R.string.back))
+            check(reveal("$selectedTitle · $action") { it.isClickable && it.isEnabled }
+                .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitForReaderView(activity, "integrated original downloaded and reader opened", attempts = 200) { view ->
+                view.takeIf { library.books().singleOrNull()?.id?.startsWith(selected) == true && activity.hasWindowFocus() &&
+                    view.contentDescription?.toString() == activity.getString(R.string.cloud_sync) }
+            }
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            reveal(cancelledTitle) { true }
+            check(reveal(activity.getString(R.string.cloud_queue_view)) { it.isClickable }
+                .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitForReaderView(activity, "verified original byte task") { view ->
+                view.takeIf { panel.queueTasks().any { it.id.startsWith("download:txt:$selected") &&
+                    it.status == CloudSyncTask.Status.DONE && it.bytes != null && it.bytes == it.total && it.bytes > 0 } }
+            }
+            val all = activity.getString(R.string.cloud_filter_all) + " " + panel.queueTasks().size
+            check(reveal(all) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            val originals = activity.getString(R.string.cloud_queue_original) + " 1"
+            chooseVisibleReaderOption(originals)
+            reveal(originals) { it.isClickable }
+            val bytes = library.file(library.books().single()).length()
+            reveal("$bytes / $bytes B · 100%") { true }
+            reveal(selectedTitle) { true }
+            capture("file-task")
+            clickAccessibilityNode(activity.getString(R.string.back))
             val libraryLabel = activity.getString(R.string.library)
             val libraryNavigation = waitForAccessibilityNode(libraryLabel) { node ->
                 node.isVisibleToUser && node.isClickable &&
@@ -2740,6 +2742,9 @@ class LibraryTestRunner : Instrumentation() {
                 panel.close()
                 field.set(activity, original)
             }
+            readingPreferences.edit().apply {
+                if (oldAutomatic == null) remove("cloudAutomaticReadingSync") else putBoolean("cloudAutomaticReadingSync", oldAutomatic)
+            }.commit()
         }
     }
 

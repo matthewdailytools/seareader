@@ -704,6 +704,40 @@ internal fun verifyIntegratedCloudShelf(context: Context,
             check(imported.id == selected.sha256 && library.file(imported).readBytes().contentEquals(selected.bytes))
             check(server.accountA.originalRequests == listOf("GET" to selected.id))
             check(server.accountA.writes.isEmpty() && server.accountB.requestCount == 0)
+            val sync = CloudLibrarySync(scratch, library, CloudApiClient(server::connect))
+            check(sync.backupEnabled(owner) == false)
+            val newSource = SwitchBook("Local backup", "The local harbor. ".repeat(60))
+            val newBook = library.importBook("${newSource.title}.txt", newSource.bytes.inputStream())
+            library.setPosition(newBook.id, 0, 12, reopened = true)
+            library.saveMark(newBook.id, 0, "Private note", 24)
+            val result = sync.synchronize(owner)
+            check(result.pending == 0 && result.rejected == 0)
+            val submitted = server.accountA.writes.filter { operation ->
+                operation.optString("id") == newSource.id || operation.optJSONObject("value")?.optString("bookId") == newSource.id
+            }
+            check(submitted.map { it.getString("type") }.toSet() == setOf("book.upsert", "progress.set", "bookmark.upsert"))
+            val tasks = sync.tasks(owner).associateBy { it.id }
+            check(submitted.all { tasks[it.getString("opId")]?.status == CloudSyncTask.Status.DONE })
+            check(sync.tasks(other).isEmpty())
+            check(!sync.backupOriginals(owner, sync.shelf(owner)))
+            check(server.accountA.originalRequests == listOf("GET" to selected.id))
+            sync.setBackupEnabled(owner, true)
+            check(sync.backupOriginals(owner, sync.shelf(owner)))
+            check(server.accountA.originalRequests == listOf("GET" to selected.id, "PUT" to newSource.id))
+            val upload = sync.tasks(owner).single { it.id == "upload:" + newSource.id }
+            check(upload.status == CloudSyncTask.Status.DONE && upload.bytes == newSource.bytes.size.toLong() && upload.total == upload.bytes)
+            sync.removeOriginal(owner, sync.originals(owner).single { it.id == newSource.id })
+            check(!sync.backupOriginals(owner, sync.shelf(owner)))
+            check(server.accountA.originalRequests.last() == ("DELETE" to newSource.id))
+            check(library.file(newBook).readBytes().contentEquals(newSource.bytes))
+            val otherName = "$name-other-library"
+            try {
+                Library(scratch, otherName, File(directory, "other-books")).use { otherLibrary ->
+                    check(CloudLibrarySync(scratch, otherLibrary, CloudApiClient(server::connect)).backupEnabled(owner) == null)
+                }
+            } finally {
+                scratch.deleteDatabase(otherName)
+            }
         }
         return "PASS: integrated native cloud shelf kept same-title editions separate and downloaded one confirmed original"
     } finally {

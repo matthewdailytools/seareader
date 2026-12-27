@@ -627,4 +627,37 @@
     <string name="cloud_bookmark_count">%1$d bookmarks</string>
     <string name="cloud_original_in_cloud_short">Original in the cloud</string>
     <string name="cloud_local_only">Local original only</string>
+
+    <string name="cloud_queue_title">Sync Tasks</string>
+    <string name="cloud_queue_view">View Sync Tasks</string>
+    <string name="cloud_queue_empty">No sync tasks</string>
+    <string name="cloud_queue_catalog">Book Entries</string>
+    <string name="cloud_queue_original">Originals</string>
+    <string name="cloud_queue_position">Reading Progress</string>
+    <string name="cloud_queue_bookmark">Bookmarks</string>
+    <string name="cloud_queue_add_book">Add Book Entry</string>
+    <string name="cloud_queue_update_book">Update Book Entry</string>
+    <string name="cloud_queue_set_position">Update Reading Position</string>
+    <string name="cloud_queue_read_position">Read Cloud Position</string>
+    <string name="cloud_queue_add_bookmark">Add Bookmark</string>
+    <string name="cloud_queue_update_bookmark">Update Bookmark</string>
+    <string name="cloud_queue_delete_bookmark">Delete Bookmark</string>
+    <string name="cloud_queue_read_bookmark">Read Cloud Bookmark</string>
+    <string name="cloud_queue_resolve">Resolve Conflict</string>
+    <string name="cloud_queue_waiting">Waiting</string>
+    <string name="cloud_queue_active">In Progress</string>
+    <string name="cloud_queue_backup">Automatically Back Up Originals</string>
+    <string name="cloud_queue_backup_description">Back up supported originals to this account’s private storage. Other devices download them when opened.</string>
+    <string name="cloud_queue_backup_enable">Enable Backup</string>
+    <string name="cloud_queue_reading_only">Sync Reading Data Only</string>
+    <string name="cloud_queue_from_cloud">Cloud → Device</string>
+    <string name="cloud_queue_to_cloud">Device → Cloud</string>
+    <string name="cloud_queue_reading_open">Reading in progress. Applies after closing the reader.</string>
+    <string name="cloud_queue_position_unavailable">Position unavailable</string>
+    <string name="cloud_queue_text_position">Text position %1$d</string>
+    <string name="cloud_queue_chapter_position">Chapter %1$d · %2$d</string>
+    <string name="cloud_queue_page_position">Page %1$d</string>
+    <string name="cloud_queue_title_change">Title · %1$s → %2$s</string>
+    <string name="cloud_queue_author_change">Author · %1$s → %2$s</string>
+    <string name="cloud_queue_completion">%1$d / %2$d Completed</string>
 </resources>

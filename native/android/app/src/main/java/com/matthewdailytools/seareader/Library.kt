@@ -259,6 +259,7 @@ class Library(
     private val files: File = File(context.filesDir, "books")
 ) : SQLiteOpenHelper(context, name, null, 32), java.io.Closeable {
     init { files.mkdirs() }
+    internal val cloudBackupScope = sha256OfCloudString(context.getDatabasePath(name).absolutePath + "|" + files.absolutePath)
 
 
     override fun onCreate(db: SQLiteDatabase) {

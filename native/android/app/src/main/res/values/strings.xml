@@ -626,4 +626,37 @@
     <string name="cloud_bookmark_count">%1$d 个书签</string>
     <string name="cloud_original_in_cloud_short">云端已有原书</string>
     <string name="cloud_local_only">仅本机原书</string>
+
+    <string name="cloud_queue_title">同步清单</string>
+    <string name="cloud_queue_view">查看同步清单</string>
+    <string name="cloud_queue_empty">暂无同步任务</string>
+    <string name="cloud_queue_catalog">书目</string>
+    <string name="cloud_queue_original">原书</string>
+    <string name="cloud_queue_position">阅读进度</string>
+    <string name="cloud_queue_bookmark">书签</string>
+    <string name="cloud_queue_add_book">新增书目</string>
+    <string name="cloud_queue_update_book">更新书目</string>
+    <string name="cloud_queue_set_position">更新阅读位置</string>
+    <string name="cloud_queue_read_position">读取云端阅读位置</string>
+    <string name="cloud_queue_add_bookmark">新增书签</string>
+    <string name="cloud_queue_update_bookmark">更新书签</string>
+    <string name="cloud_queue_delete_bookmark">删除书签</string>
+    <string name="cloud_queue_read_bookmark">读取云端书签</string>
+    <string name="cloud_queue_resolve">处理冲突</string>
+    <string name="cloud_queue_waiting">等待同步</string>
+    <string name="cloud_queue_active">进行中</string>
+    <string name="cloud_queue_backup">自动备份原书</string>
+    <string name="cloud_queue_backup_description">将本机支持的原书备份至当前账号私有云空间，其他设备打开时自动下载。</string>
+    <string name="cloud_queue_backup_enable">开启备份</string>
+    <string name="cloud_queue_reading_only">仅同步阅读记录</string>
+    <string name="cloud_queue_from_cloud">云端 → 本机</string>
+    <string name="cloud_queue_to_cloud">本机 → 云端</string>
+    <string name="cloud_queue_reading_open">正在阅读，关闭阅读器后应用</string>
+    <string name="cloud_queue_position_unavailable">无法定位阅读位置</string>
+    <string name="cloud_queue_text_position">正文位置 %1$d</string>
+    <string name="cloud_queue_chapter_position">第 %1$d 章 · %2$d</string>
+    <string name="cloud_queue_page_position">第 %1$d 页</string>
+    <string name="cloud_queue_title_change">书名 · %1$s → %2$s</string>
+    <string name="cloud_queue_author_change">作者 · %1$s → %2$s</string>
+    <string name="cloud_queue_completion">%1$d / %2$d 已完成</string>
 </resources>

@@ -74,6 +74,7 @@ import android.widget.AbsListView
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Spinner
+import android.widget.Switch
 import android.widget.BaseAdapter
 import android.widget.ListView
 import android.widget.Button
@@ -1419,6 +1420,7 @@ class MainActivity : Activity() {
     }
 
     private fun handleBack(): Boolean {
+        if (cloudQueue != null) { closeCloudQueue(); return true }
         if (importingPreview) return true
         when {
             opening -> cancelReaderOpen()
@@ -1446,7 +1448,7 @@ class MainActivity : Activity() {
 
     private fun updateSystemBack() {
         if (android.os.Build.VERSION.SDK_INT < 33) return
-        val intercept = opening || importingPreview || document != null || tab != 0
+        val intercept = cloudQueue != null || opening || importingPreview || document != null || tab != 0
         if (intercept == backRegistered) return
         if (intercept) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, readerBack)
@@ -1573,37 +1575,250 @@ class MainActivity : Activity() {
         editor.apply()
     }
 
-    private enum class CloudShelfFilter(val title: Int) {
-        ALL(R.string.cloud_filter_all), LOCAL(R.string.cloud_local_available), REMOTE(R.string.cloud_only),
-        TRANSFERRING(R.string.cloud_filter_transferring), ATTENTION(R.string.cloud_filter_attention)
-    }
+    private var cloudQueue: View? = null
+    private var queueFilter: CloudSyncTask.Category? = null
 
-    private var homeCloudFilter = CloudShelfFilter.ALL
-    private var libraryCloudFilter = CloudShelfFilter.ALL
-    private var cloudFilterAccount: String? = null
-
-    private fun selectedCloudFilter(): CloudShelfFilter {
-        val account = cloudAccountPanel.value.integratedShelf?.account?.identity?.accountId
-        if (account != cloudFilterAccount) {
-            cloudFilterAccount = account
-            homeCloudFilter = CloudShelfFilter.ALL
-            libraryCloudFilter = CloudShelfFilter.ALL
+    private fun attachCloudQueue(page: View) {
+        val content = findViewById<FrameLayout>(android.R.id.content)
+        (page.parent as? ViewGroup)?.removeView(page)
+        for (index in 0 until content.childCount) {
+            content.getChildAt(index).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
-        return if (tab == 0) homeCloudFilter else libraryCloudFilter
+        content.addView(page, FrameLayout.LayoutParams(-1, -1))
+        page.requestApplyInsets()
     }
 
-    private fun matchesCloudFilter(filter: CloudShelfFilter, id: String?, local: Boolean): Boolean {
+    private fun closeCloudQueue() {
+        val content = findViewById<FrameLayout>(android.R.id.content)
+        cloudQueue?.let(content::removeView)
+        cloudQueue = null
+        cloudAccountPanel.value.queueChanged = null
+        for (index in 0 until content.childCount) {
+            content.getChildAt(index).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+        updateSystemBack()
+    }
+
+    private fun showCloudQueue(start: Boolean) {
+        if (cloudQueue != null) return
         val panel = cloudAccountPanel.value
-        return when (filter) {
-            CloudShelfFilter.ALL -> true
-            CloudShelfFilter.LOCAL -> local
-            CloudShelfFilter.REMOTE -> !local && id != null
-            CloudShelfFilter.TRANSFERRING -> id != null && panel.integratedTransferId == id
-            CloudShelfFilter.ATTENTION -> id != null && panel.integratedShelf?.let {
-                id in it.attentionIds || id in it.originals.damaged
-            } == true
+        queueFilter = null
+        val page = column().apply {
+            setBackgroundColor(palette.canvas)
+            isClickable = true
+            tag = "sync-queue-page"
+            setOnApplyWindowInsetsListener { view, insets ->
+                @Suppress("DEPRECATION")
+                view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                insets
+            }
         }
+        page.addView(row().apply {
+            addView(button(getString(R.string.back)) { closeCloudQueue() })
+            addView(label(getString(R.string.cloud_queue_title), 20, true), LinearLayout.LayoutParams(0, -2, 1f))
+        })
+        val scroll = ScrollView(this)
+        val body = column().apply { setPadding(dp(16), dp(8), dp(16), dp(24)) }
+        scroll.addView(body, FrameLayout.LayoutParams(-1, -2))
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        fun render() {
+            if (cloudQueue !== page) return
+            val y = scroll.scrollY
+            val tasks = panel.queueTasks()
+            val account = panel.queueAccount
+            val consent = if (account != null) panel.backupConsent() else null
+            page.setBackgroundColor(palette.canvas)
+            body.removeAllViews()
+            body.addView(button(account?.identity?.email ?: getString(R.string.cloud_sign_in_library)) {
+                if (document == null) panel.show() else panel.showFromReader()
+            })
+            if (account != null && consent == null) {
+                body.addView(column().apply {
+                    layoutParams = LinearLayout.LayoutParams(-1, -2)
+                    background = rounded(palette.paper, 10)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    addView(label(getString(R.string.cloud_queue_backup), 16, true))
+                    addView(label(getString(R.string.cloud_queue_backup_description), 14))
+                    addView(button(getString(R.string.cloud_queue_backup_enable)) { panel.setBackupConsent(true) })
+                    addView(button(getString(R.string.cloud_queue_reading_only)) { panel.setBackupConsent(false) })
+                })
+            } else if (account != null) {
+                body.addView(Switch(this).apply {
+                    text = getString(R.string.cloud_queue_backup)
+                    setTextColor(palette.ink)
+                    isChecked = consent == true
+                    setOnCheckedChangeListener { _, enabled -> panel.setBackupConsent(enabled) }
+                })
+            }
+            val completed = tasks.count { it.status == CloudSyncTask.Status.DONE }
+            val active = tasks.count { it.status == CloudSyncTask.Status.ACTIVE }
+            val waiting = tasks.count { it.status == CloudSyncTask.Status.QUEUED }
+            val issues = tasks.size - completed - active - waiting
+            body.addView(column().apply {
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(8) }
+                background = rounded(palette.selected, 12)
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                val headline = when {
+                    active > 0 || panel.integratedBusy -> R.string.cloud_sync_running
+                    panel.queueNeedsRetry -> R.string.cloud_sync_failed_summary
+                    issues > 0 -> R.string.cloud_filter_attention
+                    tasks.isEmpty() -> R.string.cloud_queue_waiting
+                    else -> R.string.cloud_sync_complete_summary
+                }
+                addView(row().apply {
+                    setPadding(0, 0, 0, 0)
+                    addView(label(getString(headline), 18, true), LinearLayout.LayoutParams(0, -2, 1f))
+                    if (tasks.isNotEmpty()) addView(label("${completed * 100 / tasks.size}%", 20, true).apply { setTextColor(palette.accent) })
+                })
+                addView(label(getString(R.string.cloud_queue_completion, completed, tasks.size), 15))
+                if (tasks.isNotEmpty()) addView(android.widget.ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = tasks.size; progress = completed
+                })
+                val metrics = listOf(active to R.string.cloud_queue_active, waiting to R.string.cloud_queue_waiting,
+                    completed to R.string.cloud_sync_complete_summary, issues to R.string.cloud_filter_attention)
+                val countPerRow = when {
+                    resources.configuration.fontScale >= 1.5f -> 1
+                    resources.configuration.screenWidthDp >= 600 -> 4
+                    else -> 2
+                }
+                for (group in metrics.chunked(countPerRow)) addView(row().apply {
+                    setPadding(0, dp(8), 0, 0)
+                    for ((number, caption) in group) addView(column().apply {
+                        addView(label(number.toString(), 18, true))
+                        addView(label(getString(caption), 13))
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                })
+            }, 0)
+            val categories = listOf(null) + CloudSyncTask.Category.entries
+            val categoryCounts = tasks.groupingBy { it.category }.eachCount()
+            fun categoryCaption(category: CloudSyncTask.Category?): String {
+                val name = category?.let(::syncCategoryLabel) ?: getString(R.string.cloud_filter_all)
+                return "$name ${if (category == null) tasks.size else categoryCounts[category] ?: 0}"
+            }
+            val filter = styledButton(categoryCaption(queueFilter)).apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setOnClickListener { anchor ->
+                    PopupMenu(this@MainActivity, anchor).apply {
+                        categories.forEachIndexed { index, category ->
+                            menu.add(0, index, index, categoryCaption(category)).isCheckable = true
+                            menu.findItem(index).isChecked = category == queueFilter
+                        }
+                        setOnMenuItemClickListener { item ->
+                            if (queueFilter != categories[item.itemId]) {
+                                queueFilter = categories[item.itemId]
+                                render()
+                            }
+                            true
+                        }
+                        show()
+                    }
+                }
+            }
+            body.addView(filter)
+            if (tasks.isEmpty()) body.addView(label(getString(if (panel.integratedBusy) R.string.cloud_sync_running else R.string.cloud_queue_empty), 16))
+            val editionsByTitle = tasks.groupBy { it.title }.mapValues { (_, sameTitle) -> sameTitle.map { it.bookId }.toSet() }
+            for (category in CloudSyncTask.Category.entries) {
+                if (queueFilter != null && queueFilter != category) continue
+                val selected = tasks.filter { it.category == category }
+                if (selected.isEmpty()) continue
+                body.addView(row().apply {
+                    setPadding(0, dp(16), 0, dp(6))
+                    addView(label(syncCategoryLabel(category), 18, true), LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(label(getString(R.string.cloud_queue_completion,
+                        selected.count { it.status == CloudSyncTask.Status.DONE }, selected.size), 13))
+                })
+                for (task in selected) body.addView(column().apply {
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
+                    background = rounded(palette.paper, 10)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    tag = "sync-queue-task-" + task.id
+                    val title = if ((editionsByTitle[task.title]?.size ?: 0) > 1)
+                        task.title + " · " + task.bookId.substringAfter(':').take(8) else task.title
+                    addView(label(title, 16, true))
+                    val direction = if (task.id.startsWith("pull:") || task.id.startsWith("apply:") ||
+                        task.action == CloudSyncTask.Action.DOWNLOAD) R.string.cloud_queue_from_cloud else R.string.cloud_queue_to_cloud
+                    addView(label(getString(direction) + " · " + syncActionLabel(task.action) + " · " + syncStatusLabel(task.status), 14))
+                    task.details.forEach { addView(label(it, 14)) }
+                    val bytes = task.bytes
+                    val total = task.total
+                    if (bytes != null && total != null && total > 0) {
+                        val percent = (bytes.coerceAtMost(total) * 100.0 / total).toInt()
+                        addView(android.widget.ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                            max = 100; progress = percent
+                        })
+                        addView(label("$bytes / $total B · $percent%", 13))
+                    } else if (task.status == CloudSyncTask.Status.ACTIVE) {
+                        addView(android.widget.ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true })
+                    }
+                    task.reason?.let { reason ->
+                        val resource = when (reason) {
+                            "missing_original" -> R.string.cloud_shelf_waiting
+                            "reading_open" -> R.string.cloud_queue_reading_open
+                            "position_unavailable" -> R.string.cloud_queue_position_unavailable
+                            "progress_conflict" -> R.string.cloud_queue_resolve
+                            "bookmark_conflict" -> R.string.cloud_bookmark_conflicts
+                            "quota_exceeded" -> R.string.cloud_original_quota
+                            "file_too_large" -> R.string.cloud_original_too_large
+                            "file_mismatch", "original_integrity" -> R.string.cloud_local_file_mismatch
+                            "upload_in_progress" -> R.string.cloud_original_busy
+                            "original_changed", "book_replaced", "upload_cancelled" -> R.string.cloud_original_changed
+                            "session_changed" -> R.string.cloud_session_ended
+                            else -> R.string.cloud_sync_failed_summary
+                        }
+                        addView(label(getString(resource), 13))
+                    }
+                })
+            }
+            scroll.post { scroll.scrollTo(0, y) }
+        }
+        cloudQueue = page
+        var refreshScheduled = false
+        val refresh = Runnable {
+            refreshScheduled = false
+            render()
+        }
+        panel.queueChanged = {
+            if (!refreshScheduled) {
+                refreshScheduled = true
+                page.postDelayed(refresh, 100)
+            }
+        }
+        attachCloudQueue(page)
+        updateSystemBack()
+        if (start) panel.requestSynchronization()
+        render()
     }
+
+    private fun syncCategoryLabel(category: CloudSyncTask.Category): String = getString(when (category) {
+        CloudSyncTask.Category.CATALOG -> R.string.cloud_queue_catalog
+        CloudSyncTask.Category.ORIGINAL -> R.string.cloud_queue_original
+        CloudSyncTask.Category.POSITION -> R.string.cloud_queue_position
+        CloudSyncTask.Category.BOOKMARK -> R.string.cloud_queue_bookmark
+    })
+
+    private fun syncActionLabel(action: CloudSyncTask.Action): String = getString(when (action) {
+        CloudSyncTask.Action.ADD_BOOK -> R.string.cloud_queue_add_book
+        CloudSyncTask.Action.UPDATE_BOOK -> R.string.cloud_queue_update_book
+        CloudSyncTask.Action.UPLOAD -> R.string.cloud_upload_original
+        CloudSyncTask.Action.DOWNLOAD -> R.string.cloud_download_original
+        CloudSyncTask.Action.MISSING -> R.string.cloud_shelf_waiting
+        CloudSyncTask.Action.SET_POSITION -> R.string.cloud_queue_set_position
+        CloudSyncTask.Action.READ_POSITION -> R.string.cloud_queue_read_position
+        CloudSyncTask.Action.ADD_BOOKMARK -> R.string.cloud_queue_add_bookmark
+        CloudSyncTask.Action.UPDATE_BOOKMARK -> R.string.cloud_queue_update_bookmark
+        CloudSyncTask.Action.DELETE_BOOKMARK -> R.string.cloud_queue_delete_bookmark
+        CloudSyncTask.Action.READ_BOOKMARK -> R.string.cloud_queue_read_bookmark
+        CloudSyncTask.Action.RESOLVE -> R.string.cloud_queue_resolve
+    })
+
+    private fun syncStatusLabel(status: CloudSyncTask.Status): String = getString(when (status) {
+        CloudSyncTask.Status.QUEUED -> R.string.cloud_queue_waiting
+        CloudSyncTask.Status.ACTIVE -> R.string.cloud_queue_active
+        CloudSyncTask.Status.DONE -> R.string.cloud_sync_complete_summary
+        CloudSyncTask.Status.BLOCKED -> R.string.cloud_filter_attention
+        CloudSyncTask.Status.FAILED -> R.string.cloud_sync_failed_summary
+    })
 
     private fun cloudShelfControls(): View = column().apply {
         setPadding(0, dp(4), 0, dp(8))
@@ -1613,35 +1828,22 @@ class MainActivity : Activity() {
             addView(button(getString(R.string.cloud_sign_in_library)) { panel.show() })
             return@apply
         }
+        val tasks = panel.queueTasks()
+        val taskAttention = tasks.count { it.status == CloudSyncTask.Status.BLOCKED || it.status == CloudSyncTask.Status.FAILED }
         val state = when {
             panel.integratedTransferId != null -> R.string.cloud_filter_transferring
             panel.integratedBusy -> R.string.cloud_sync_running
-            snapshot.needsRetry -> R.string.cloud_sync_failed_summary
-            snapshot.attentionIds.isNotEmpty() || snapshot.pendingCount > 0 -> R.string.cloud_filter_attention
+            snapshot.needsRetry || tasks.any { it.status == CloudSyncTask.Status.FAILED } -> R.string.cloud_sync_failed_summary
+            taskAttention > 0 || snapshot.attentionIds.isNotEmpty() || snapshot.pendingCount > 0 -> R.string.cloud_filter_attention
             snapshot.lastSyncAt != null -> R.string.cloud_sync_complete_summary
             else -> R.string.cloud_sync
         }
         val last = snapshot.lastSyncAt?.let { android.text.format.DateFormat.getTimeFormat(this@MainActivity).format(java.util.Date(it)) }
-        val attention = snapshot.attentionIds.size + snapshot.pendingCount
+        val attention = if (tasks.isEmpty()) snapshot.attentionIds.size + snapshot.pendingCount else taskAttention + tasks.count { it.status == CloudSyncTask.Status.QUEUED }
         val text = listOfNotNull(getString(state), last,
             attention.takeIf { it > 0 }?.let { getString(R.string.cloud_attention_count, it) }).joinToString(" · ")
         addView(label(text, 14, bold = true).apply { contentDescription = text; tag = "library-cloud-summary" })
-        addView(button(getString(R.string.cloud_filter_label, getString(selectedCloudFilter().title))) {
-            val filters = CloudShelfFilter.entries
-            AlertDialog.Builder(this@MainActivity).setTitle(R.string.cloud_filter_title)
-                .setSingleChoiceItems(filters.map { getString(it.title) }.toTypedArray(), selectedCloudFilter().ordinal) { dialog, index ->
-                    if (tab == 0) homeCloudFilter = filters[index] else libraryCloudFilter = filters[index]
-                    dialog.dismiss()
-                    showShelf(captureShelf())
-                }.setNegativeButton(R.string.cancel, null).show()
-        }.apply { contentDescription = getString(R.string.cloud_filter_title) + ": " + getString(selectedCloudFilter().title) })
-        val actions = if (resources.configuration.fontScale >= 1.5f || resources.configuration.screenWidthDp < 360) column() else row()
-        actions.addView(button(getString(R.string.cloud_sync_now)) {
-            panel.refreshIntegratedShelf(forceSync = true)
-            showShelf(captureShelf())
-        }.apply { isEnabled = !panel.integratedBusy })
-        actions.addView(button(getString(R.string.cloud_sync)) { panel.show() })
-        addView(actions)
+        addView(button(getString(R.string.cloud_queue_view)) { showCloudQueue(start = false) })
     }
 
     private fun cloudReadTime(book: Book): Long = maxOf(book.opened,
@@ -1727,17 +1929,21 @@ class MainActivity : Activity() {
         if (item.bookmarks.isNotEmpty()) labels.addView(label(getString(R.string.cloud_bookmark_count, item.bookmarks.size), 12))
         val snapshot = cloudAccountPanel.value.integratedShelf
         if (item.book.original && snapshot != null && item.book.id !in snapshot.originals.foreign) {
-            addView(button(getString(R.string.cloud_download_original)) {
-                beforeAction()
-                cloudAccountPanel.value.transferIntegratedOriginal(item)
-            }.apply { contentDescription = getString(R.string.cloud_download_original) + " · " + title })
-            addView(button(getString(R.string.cloud_download_and_read)) {
+            val panel = cloudAccountPanel.value
+            if (panel.integratedTransferId == item.book.id) {
+                labels.addView(label(getString(R.string.cloud_transfer_running), 13))
+                return@apply
+            }
+            isClickable = true
+            isFocusable = true
+            contentDescription = title + " · " + getString(R.string.cloud_download_and_read)
+            setOnClickListener {
                 beforeAction()
                 val sourceTab = tab
                 cloudAccountPanel.value.transferIntegratedOriginal(item, onDownloaded = { book ->
-                    if (tab == sourceTab && document == null && !opening) open(book)
+                    if (tab == sourceTab && document == null && !opening && cloudQueue == null) open(book)
                 })
-            })
+            }
         }
     }
 
@@ -1863,7 +2069,7 @@ class MainActivity : Activity() {
         if (tab == 1) {
             val actions = if (stackedActions) row() else header
             val controls = listOf(
-                Triple(R.string.cloud_sync, R.drawable.ic_cloud_sync, { cloudAccountPanel.value.show() }),
+                Triple(R.string.cloud_sync, R.drawable.ic_cloud_sync, { showCloudQueue(start = true) }),
                 Triple(R.string.search, android.R.drawable.ic_menu_search, ::search),
                 Triple(R.string.display, R.drawable.ic_reader_tools, ::libraryDisplay),
                 Triple(R.string.import_action, android.R.drawable.ic_input_add, ::pickFiles),
@@ -2045,12 +2251,9 @@ class MainActivity : Activity() {
             }
         } else emptyList()
         val cloudScope = tab == 0 || (!inSeries && shelf == null && !favorites && readingFilter == null && shelfSelection == null)
-        val filter = if (cloudScope) selectedCloudFilter() else CloudShelfFilter.ALL
-        val filteredLocal = visible.filter { matchesCloudFilter(filter, it.cloudId, local = library.file(it).isFile) }
-        val filteredRemote = remote.filter { matchesCloudFilter(filter, it.book.id, local = false) }
         if (cloudScope) list.addView(cloudShelfControls())
-        if (filteredLocal.isEmpty() && filteredRemote.isEmpty()) {
-            val empty = books.isEmpty() && remote.isEmpty() && filter == CloudShelfFilter.ALL && query.isBlank()
+        if (visible.isEmpty() && remote.isEmpty()) {
+            val empty = books.isEmpty() && remote.isEmpty() && query.isBlank()
             list.addView(label(getString(if (empty) R.string.library_empty else R.string.library_no_matches), 16))
             if (empty) list.addView(button(getString(R.string.import_files), ::pickFiles))
         }
@@ -2074,7 +2277,7 @@ class MainActivity : Activity() {
             wideShelf -> 180
             else -> 144
         }
-        val entries = orderShelfEntries(filteredLocal, filteredRemote, if (tab == 0) LibrarySort.RECENT else currentSort, now)
+        val entries = orderShelfEntries(visible, remote, if (tab == 0) LibrarySort.RECENT else currentSort, now)
         val scroll = ListView(this).apply {
             divider = null
             setItemsCanFocus(true)
@@ -2889,7 +3092,7 @@ class MainActivity : Activity() {
             Triple(R.string.import_action, R.drawable.ic_home_import, ::pickFiles),
             Triple(R.string.library_search, R.drawable.ic_reader_find, ::search),
             Triple(R.string.library_appearance, R.drawable.ic_home_appearance, ::appearance),
-            Triple(R.string.cloud_sync, R.drawable.ic_cloud_sync, { cloudAccountPanel.value.show() }),
+            Triple(R.string.cloud_sync, R.drawable.ic_cloud_sync, { showCloudQueue(start = true) }),
             Triple(R.string.settings, R.drawable.ic_home_settings, ::settings)
         )
         val unrestricted = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
@@ -5024,7 +5227,7 @@ class MainActivity : Activity() {
                 }
                 val control = readerIcon(getString(R.string.cloud_sync), R.drawable.ic_cloud_sync) {
                     saveLibraryReaderViewport()
-                    panel.showFromReader()
+                    showCloudQueue(start = true)
                 }.apply {
                     tooltipText = getString(state)
                     if (android.os.Build.VERSION.SDK_INT >= 30) stateDescription = getString(state)
@@ -10772,6 +10975,7 @@ class MainActivity : Activity() {
             }
         }
         setContentView(this)
+        cloudQueue?.let { attachCloudQueue(it) }
         updateSystemBack()
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             val lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
