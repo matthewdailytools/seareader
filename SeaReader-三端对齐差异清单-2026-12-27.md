@@ -193,3 +193,21 @@
 - 当前 Windows 已有真实 Windows 11 本机测试报告以及完整 Windows CI 的独立可核验证据。主控并未运行 Windows 11 个人主机的测试，其正式 Authenticode、真实线上 WorkOS 同账号四端互操作、旧数据库架构迁移、双屏 DPI 与实体输入仍待对应验收。需要 Windows Codex 提供最终本机包、摘要文件及原始测试日志或可下载工件，以完成主控独立核对。
 - Android 补齐备用封面的底部渐变与三行书名（网格标准字号，实际原封面优先，紧凑缩略图及大字体使用外部标题）。新 APK `bc0d9f96f5dd99c90bdfdb81f57188d2c23aeef6d005bc9fd56027bc7a0a9bc7`、AAB `1c6a9f51c9bd3cb2aefbfee75f0fc754262db23ed419f0c2c67233e5b847d669`，Release 63 项任务、lint、系统分享与 16 KiB ELF 对齐通过。第一次手机安装三主题标准/200% 共六项布局及列表/封面、收藏、导入取消均通过，截图 `android-phone-cover-polish-first/` 已人工核对标准字号的中英韩封面标题及 200% 深色无重复装饰标题。新增混合 RTL 文件已成功入库并通过完整标题无障碍断言，之后测试清理带空格文件名未加引号导致退出 1，已修复脚本清理路径，需同一 APK 从头复验。最新正式候选前一 APK `54da02fc8e2a…` 作为回退保留，上一份真实线上接力 `cc2cb3443f4e…` 显式固定为验收证据。
 - 当前 Mac 的 `native/macos` 目录与 `4efa7509` 无差异，DMG SHA-256 再次核对为 `53e02c8dfe1af09b5c8047610c7a69ed95f6d140075f43f41c9f523b030fae81`。`security find-identity -v -p codesigning` 当前仍为 0 个有效身份，Xcode 未枚举到 iPhone/iPad 实体设备。`verify_mobile_handoff.py` 已按当前四份最终移动候选及两套样书重跑校验通过。
+- Android `d6fb3655` 已独立推送。最新 `bc0d9f96f5dd…` 手机 Android 15 同一 APK 修正脚本路径处理后全流程退出 0，平板 Android 14 同一 APK 全流程退出 0。三主题的标准字号封面列数分别为手机 3/2/3、平板 5/4/5；200% 手机均 2 列、平板均 3 列，收藏、列表/封面、导入取消以及平板 1700px 缩窄与侧栏恢复均通过。两端 `SHELF MIXED RTL COVER PASS`、`PARITY PAGE EVIDENCE PASS`，分别 21 张原生截图 `android-phone-cover-polish/`、`android-tablet-cover-polish/`。实际目检两端 `mixed-rtl-cover`，阿拉伯、英文及日文混合标题覆盖于插画底部三行以内，完整书名无障碍可读。200% 深色无重复装饰文字、实际主要操作仍可达。首轮失败保留两幅代表截图与上文具体清理错误，另外六幅已有完整新轮结果的截图清理。
+
+### 最终 Apple 真实账号覆盖安装读回及服务端回执
+
+- Android 平板关闭后，在之前接力的持续 iPhone SE（iOS 18.1）覆盖安装 `221825d1` 对应 Release 模拟器应用（重建后实装可执行文件 SHA-256 `e72fd980de342959d662a17d5117fcc604c38115add86dd9192468892866e95b`）。初进首页会话恢复暂未完成；实际打开账户面板后恢复 `dailyonetools@outlook.com`，原生点击「刷新云端书架」实际返回「已刷新云端书架」。首页合成样书显示 `sdk_gphone64_arm64`、8 个书签和第 21/98 页；打开显示 Chapter 06、已同步。最新版本翻至第 22/98 页，经更多菜单切换当前页书签，再由阅读器原生账户入口触发立即同步。回到书架显示该 iPhone 为最新阅读设备、9 个书签，原有三项个人阅读冲突保持待处理。
+- 指定样书本机文件 42060 字节，SHA-256 与此前真实三端 `83b864459b0e8d25791527ade43f35cf9192f0b82e5987c1372ca0babc682e18` 一致；本机 `library.json` 正文位置 8980、9 个书签。只核对该样书的实际云端日志回执，远端修订 10，UTF-8 正文偏移 8980，iPhone SE 为来源，原书存在，9 个书签含新增 8980，待发送队列 0。截图 `ios-online-cover-final/reader-page22.png` 只保留合成书正文及阅读工具。已关闭 iPhone 模拟器且保留登录会话。
+- 随后尝试 Mac 当前已授权 Debug 应用，三次原生应用控制均超时；未结束用户应用进程，实际 SQLite 只读核对仍为上一轮已验证位置 8791、8 个书签，故最新 iPhone 的第 9 个书签在 Mac 本机读回尚未完成。之前 Mac、iPhone 和 Android 实际线上三端 8 个书签的双向接力证据有效。Android `bc0d9f96f5dd…` 的真实账号补验仍待稳定 Android 环境；最终视觉包不含同步协议变更。
+
+## 收口后的发布门槛与交付
+
+| 平台 | 当前候选及完成范围 | 仍需关闭的事项 |
+|---|---|---|
+| macOS | `4efa7509`，0.1.6（11）DMG；双架构构建、六语、实际两套安装账号及原书/读记双向通过；视觉基准经 SHA-256 复核 | Developer ID、公证及 Gatekeeper 真机验收；当前 Debug 应用控制超时后补读 iPhone 最新第 9 个书签 |
+| iOS/iPadOS | `221825d1` IPA/ZIP；最新 iPhone/iPad 各 15 页实装截图，真实 iPhone 最新版本恢复账号、线上刷新与新增进度书签服务端确认；前轮每端 12 本正文冷启动及三主题大字验收通过 | 正式 Apple 签名、App Group、实体 iPhone/iPad 安装升级、VoiceOver/分屏旋转、Apple 系统实际翻译输出 |
+| Android | `d6fb3655` APK/AAB；手机/平板各 21 页最新实装截图、3 主题、200% 字号、混合 RTL，前一视觉包双端各 22 项原生云专项、5 个翻译阶段及图片 OCR；更早真实 APK 与 Apple/Mac 双向通过 | 在稳定 Android 设备上重授权最新视觉包并确认原书/位置/书签双向；正式签名、AAB/16KB 实体分发、升级及 TalkBack |
+| Windows | 独立 `fcdd46db` CI 301 37/37、实际系统截图；`17a5d513` Windows 本机报告 18 项及 R23→新便携候选升级通过，独立 CI 新旧包升级通过 | Windows Codex 继续处理独立分支同一探针的收敛，提供本机最新 ZIP、SHA 文件及原始日志供主控独立核验；真实账号接力、签名安装与实体输入/DPI |
+
+当前产品范围收口并继续冻结听书。依据 [跨端迁移指南](SeaReader-跨端迁移指南.md) 及 macOS 当前产品设计，三端已登记并处理所发现的主要界面与交互差异，尚未关闭的终验按上表明列。`verify_mobile_handoff.py` 已匹配当前四份移动设备归档及样书清单。已关闭本轮临时模拟器、清理临时项目及过期自有候选，当前/回退及确切真实账号测试证据包保留。
