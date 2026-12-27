@@ -502,8 +502,14 @@ internal static partial class ReaderStartupSpreadSmoke
                     Contrast(foreground.Color, background.Color) >= 4.5 &&
                     Contrast(foreground.Color, ((SolidColorBrush)rail.FindResource("LibrarySelection")).Color) >= 4.5,
                     $"Navigation text remains readable on the {label} rail and its selected row", 5);
-                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
-                Console.WriteLine($"Theme {label}: idle layout completed.");
+                Console.WriteLine($"Theme {label}: navigation contrast verified.");
+                // The native palette may be fully rendered while background dispatcher work continues.
+                // Require arranged geometry before measuring the cover rather than waiting indefinitely for application idle.
+                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.Render).Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await Wait(() => library.IsMeasureValid && library.IsArrangeValid && shelf.IsArrangeValid &&
+                    Descendants(shelf).OfType<Grid>().Any(grid => grid.Name == "ShelfCover" && grid.IsArrangeValid && grid.ActualWidth > 0),
+                    $"Choosing {label} arranges the actual shelf and cover", 5);
+                Console.WriteLine($"Theme {label}: native layout verified.");
                 return ReadPalette(library);
             }
         }
