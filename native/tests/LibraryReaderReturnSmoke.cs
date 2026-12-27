@@ -396,7 +396,9 @@ internal static partial class ReaderStartupSpreadSmoke
             var cool = await ChooseTheme("清透浅色", palette => palette.Canvas != light.Canvas && palette.Canvas.B > palette.Canvas.R);
             Require(CoverWidth() > warmWidth, $"The wide cool shelf uses larger covers than the warm shelf (warm {warmWidth}, cool {CoverWidth()}, shelf {shelf.ActualWidth}).");
             var dark = await ChooseTheme("墨色夜读", palette => Brightness(palette.Canvas) < 140 && Brightness(palette.Paper) < 160);
-            Require(Math.Abs(CoverWidth() - warmWidth) < 2, "Switching to night restores the compact shelf geometry.");
+            await Wait(() => Math.Abs(CoverWidth() - warmWidth) < 2,
+                $"Switching to night restores the compact shelf geometry (warm {warmWidth}, initial night {CoverWidth()}, shelf {shelf.ActualWidth})", 5);
+            Require(Math.Abs(CoverWidth() - warmWidth) < 2, $"Switching to night restores the compact shelf geometry (warm {warmWidth}, night {CoverWidth()}, shelf {shelf.ActualWidth}).");
             library.Width = narrowWidth;
             await Wait(() => Math.Abs(library.ActualWidth - narrowWidth) < 3 && !shortcutValue.IsVisible,
                 "Returning to the narrow shelf restores its compact goal shortcut", 6);
@@ -506,10 +508,18 @@ internal static partial class ReaderStartupSpreadSmoke
                 // The native palette may be fully rendered while background dispatcher work continues.
                 // Require arranged geometry before measuring the cover rather than waiting indefinitely for application idle.
                 await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.Render).Task.WaitAsync(TimeSpan.FromSeconds(5));
-                await Wait(() => library.IsMeasureValid && library.IsArrangeValid && shelf.IsArrangeValid &&
-                    Descendants(shelf).OfType<Grid>().Any(grid => grid.Name == "ShelfCover" && grid.IsArrangeValid && grid.ActualWidth > 0),
-                    $"Choosing {label} arranges the actual shelf and cover", 5);
-                Console.WriteLine($"Theme {label}: native layout verified.");
+                var previousGeometry = (Shelf: 0d, Cover: 0d);
+                var stableGeometry = System.Diagnostics.Stopwatch.StartNew();
+                await Wait(() =>
+                {
+                    var cover = Descendants(shelf).OfType<Grid>().FirstOrDefault(grid => grid.Name == "ShelfCover");
+                    if (!library.IsMeasureValid || !library.IsArrangeValid || !shelf.IsArrangeValid ||
+                        cover is not { IsArrangeValid: true, ActualWidth: > 0 }) { stableGeometry.Restart(); return false; }
+                    var geometry = (Shelf: shelf.ActualWidth, Cover: cover.ActualWidth);
+                    if (geometry != previousGeometry) { previousGeometry = geometry; stableGeometry.Restart(); }
+                    return stableGeometry.ElapsedMilliseconds >= 200;
+                }, $"Choosing {label} arranges the actual shelf and cover", 5);
+                Console.WriteLine($"Theme {label}: native layout verified, shelf {previousGeometry.Shelf}, cover {previousGeometry.Cover}.");
                 return ReadPalette(library);
             }
         }
