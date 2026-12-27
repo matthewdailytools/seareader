@@ -501,26 +501,31 @@ struct LibraryView: View {
     }
 
     private var content: some View {
-        VStack(spacing: 0) {
-            switch shelf ?? .home {
-            case .sources: CatalogView(sources: sources, session: browsing, openDownloads: { select(.downloads) })
-            case .downloads: DownloadsView(sources: sources, session: queue)
-            case .goals: goalsPage
-            default: libraryDetail
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                switch shelf ?? .home {
+                case .sources: CatalogView(sources: sources, session: browsing, openDownloads: { select(.downloads) })
+                case .downloads: DownloadsView(sources: sources, session: queue)
+                case .goals: goalsPage
+                default: libraryDetail
+                }
+                ReadingNarrationBar(narration: narration)
             }
-            ReadingNarrationBar(narration: narration)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityHidden(syncQueueVisible)
-        .overlay {
-            if syncQueueVisible {
-                MacSyncQueueView(model: cloudSync, back: { syncQueueVisible = false },
-                                 account: { openWindow(id: "cloud-sync") })
-                    .background(palette.canvas)
+            // Anchor the shelf and its overlay to the split view's proposed
+            // size, rather than feeding the content's intrinsic width back
+            // into its responsive column count during native window layout.
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .accessibilityHidden(syncQueueVisible)
+            .overlay {
+                if syncQueueVisible {
+                    MacSyncQueueView(model: cloudSync, back: { syncQueueVisible = false },
+                                     account: { openWindow(id: "cloud-sync") })
+                        .background(palette.canvas)
+                }
             }
         }
         .background(palette.canvas.ignoresSafeArea())
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shelfWidth = $0 }
+        .onGeometryChange(for: Int.self) { Int($0.size.width.rounded(.down)) } action: { shelfWidth = CGFloat($0) }
         .navigationTitle(syncQueueVisible ? localized("同步清单") : shelfTitle)
         .toolbar {
             ToolbarItemGroup {

@@ -227,6 +227,9 @@ enum MacCloudSyncTests {
         let model = MacCloudSync(store: fixture.store, client: fixture.client, defaults: defaults)
         let account = fixture.server.identity.accountId
         let book = fixture.book
+        try check("TXT bookmark fallback exposes a readable location instead of the managed file UUID",
+                  fixture.store.publicLocationLabel((book.filename as NSString).deletingPathExtension, for: book.id) == "正文" &&
+                  fixture.store.publicLocationLabel("Named chapter", for: book.id) == "Named chapter")
         let mark = fixture.mark(3, "Queue bookmark")
         fixture.store.saveMark(mark, for: book.id)
         await model.prepare()
@@ -297,6 +300,15 @@ enum MacCloudSyncTests {
                   uploaded == original && model.syncTasks.contains {
                       $0.id == "upload:" + fixture.book.cloudID! && $0.status == .done && $0.bytes == original.count
                   })
+        let otherStore = LibraryStore(directory: directory.appendingPathComponent("OtherLibrary"))
+        let otherModel = MacCloudSync(store: otherStore, client: fixture.client, defaults: defaults)
+        await otherModel.prepare()
+        let reopened = MacCloudSync(store: LibraryStore(directory: fixture.store.directory),
+                                    client: fixture.client, defaults: defaults)
+        await reopened.prepare()
+        try check("original backup consent persists within the same account library and never leaks to another library",
+                  reopened.originalBackupEnabled == true && otherModel.originalBackupEnabled == nil &&
+                  otherModel.identity?.accountId == model.identity?.accountId)
         await model.signOut()
     }
 

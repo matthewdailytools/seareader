@@ -760,6 +760,7 @@ struct MacSyncQueueView: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 10) {
                 Text("开启原书备份").font(.headline)
+                if let email = model.identity?.email { Text(email).font(.callout).foregroundStyle(.secondary) }
                 Text("将支持的本机原书备份至当前账号的私有云空间，其他设备打开时自动下载。")
                     .foregroundStyle(.secondary)
                 ViewThatFits(in: .horizontal) {
@@ -771,8 +772,8 @@ struct MacSyncQueueView: View {
     }
 
     @ViewBuilder private var consentButtons: some View {
-        Button("开启备份") { model.setOriginalBackupEnabled(true) }.buttonStyle(.borderedProminent)
-        Button("仅同步阅读记录") { model.setOriginalBackupEnabled(false) }
+        Button("开启备份") { model.setOriginalBackupEnabled(true) }.buttonStyle(.borderedProminent).disabled(model.busy)
+        Button("仅同步阅读记录") { model.setOriginalBackupEnabled(false) }.disabled(model.busy)
     }
 
     private var categoryPicker: some View {
@@ -818,7 +819,7 @@ struct MacSyncQueueView: View {
             }
             if let total = task.total, total > 0, let bytes = task.bytes {
                 ProgressView(value: Double(min(bytes, total)), total: Double(total))
-                Text("\(bytes.formatted()) / \(total.formatted()) B" +
+                Text("\(bytes.formatted()) / \(total.formatted()) B · \(Int((Double(min(bytes, total)) / Double(total) * 100).rounded()))%" +
                      (task.status == .active && bytes >= total ? " · " + t("正在校验") : ""))
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             } else if task.status == .active {

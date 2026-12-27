@@ -122,6 +122,8 @@ private struct MacCloudLedger: Codable {
     var declinedBookmarks: Set<String> = []
     var lastSyncedAt: Date?
     var localStates: [String: MacCloudLocalState]?
+    var originalBackupEnabled: Bool?
+    var originalBackupExclusions: Set<String>?
 }
 
 extension LibraryBook {
@@ -414,17 +416,30 @@ final class MacCloudSync: ObservableObject {
                       status: status, reason: reason))
     }
 
-    private func backupKey(_ account: String) -> String { "cloudOriginalBackup." + account }
-    private func exclusionKey(_ account: String) -> String { "cloudOriginalExclusions." + account }
-
     func setOriginalBackupEnabled(_ enabled: Bool) {
-        guard let account = identity?.accountId else { return }
-        defaults.set(enabled, forKey: backupKey(account))
-        originalBackupEnabled = enabled
+        guard let account = identity?.accountId, !busy else { return }
+        do {
+            var ledger = try readLedger(account)
+            ledger.originalBackupEnabled = enabled
+            try save(ledger, account: account)
+            originalBackupEnabled = enabled
+        } catch {
+            message = .storage
+            return
+        }
         if enabled { requestSynchronization() }
         else {
             syncTasks.removeAll { $0.id.hasPrefix("upload:") && $0.status == .queued }
         }
+    }
+
+    private func saveBackupExclusion(_ id: String, excluded: Bool, account: String) throws {
+        var ledger = try readLedger(account)
+        var ids = ledger.originalBackupExclusions ?? []
+        if excluded { ids.insert(id) } else { ids.remove(id) }
+        ledger.originalBackupExclusions = ids
+        try save(ledger, account: account)
+        backupExclusions = ids
     }
 
     func requestSynchronization() {
@@ -689,8 +704,8 @@ final class MacCloudSync: ObservableObject {
     private func activate(_ account: SeaReaderCloudIdentity) throws {
         let ledger = try readLedger(account.accountId)
         identity = account
-        originalBackupEnabled = defaults.object(forKey: backupKey(account.accountId)) as? Bool
-        backupExclusions = Set(defaults.stringArray(forKey: exclusionKey(account.accountId)) ?? [])
+        originalBackupEnabled = ledger.originalBackupEnabled
+        backupExclusions = ledger.originalBackupExclusions ?? []
         for operation in ledger.pending { putTask(operationTask(operation, ledger: ledger, status: .queued)) }
         updateLedgerDisplay(ledger)
         show(ledger.remote)
@@ -1028,8 +1043,9 @@ final class MacCloudSync: ObservableObject {
                 await self?.updateUploadProgress(id: id, account: account, lease: lease, sent: sent, total: total)
             }
             try rememberOriginal(updated, account: account)
-            backupExclusions.remove(id)
-            defaults.set(Array(backupExclusions), forKey: exclusionKey(account))
+            if backupExclusions.contains(id) {
+                try saveBackupExclusion(id, excluded: false, account: account)
+            }
             updateTask("upload:" + id, status: .done, bytes: data.count, total: data.count)
             message = .originalUploaded
         }
@@ -1185,10 +1201,12 @@ final class MacCloudSync: ObservableObject {
         await withConfirmedOriginal(book.id, account: account) {
             guard shelfByID[book.id]?.hasOriginal == true else { return }
             await perform {
+                // Persist the user's intent before sending deletion, so a
+                // successful remote removal cannot be undone by the backup
+                // scheduler even if local reconciliation fails afterward.
+                try saveBackupExclusion(book.id, excluded: true, account: account)
                 let updated = try await client.deleteOriginal(for: book.id)
                 try rememberOriginal(updated, account: account)
-                backupExclusions.insert(book.id)
-                defaults.set(Array(backupExclusions), forKey: exclusionKey(account))
                 syncTasks.removeAll { $0.id == "upload:" + book.id && $0.status != .done }
                 message = .originalRemoved
             }
@@ -1351,10 +1369,12 @@ final class MacCloudSync: ObservableObject {
         }
 
         let pulled = remote
+        var exclusions = ledger.originalBackupExclusions ?? []
         for (id, book) in remote.books where previous?.books[id]?.hasOriginal == true && !book.hasOriginal {
-            backupExclusions.insert(id)
+            exclusions.insert(id)
         }
-        defaults.set(Array(backupExclusions), forKey: exclusionKey(account))
+        ledger.originalBackupExclusions = exclusions
+        backupExclusions = exclusions
         ledger.remote = remote
         var operations: [SeaReaderCloudOperation] = []
         if let resolution, let progress = remote.progress[resolution.book], let book = remote.books[resolution.book],
@@ -1533,8 +1553,11 @@ final class MacCloudSync: ObservableObject {
             category = .catalog
             let old = remote?.books[bookID]
             action = operation.type == .bookDelete ? "删除书目" : old == nil ? "新增书目" : "更新书目"
-            if let name = value?.title, old?.title != name { details.append("\(old?.title ?? "—") → \(name)") }
-            if let author = value?.author, old?.author != author { details.append("\(old?.author ?? "—") → \(author)") }
+            if let name = value?.title, old?.title != name { details.append("书名 · \(old?.title ?? "—") → \(name)") }
+            let oldAuthor = old?.author ?? ""
+            if let author = value?.author, oldAuthor != author {
+                details.append("作者 · \(oldAuthor.isEmpty ? "—" : oldAuthor) → \(author.isEmpty ? "—" : author)")
+            }
         case .progressSet, .progressResolve:
             category = .progress
             action = operation.type == .progressResolve ? "处理冲突" : "更新阅读位置"
@@ -1588,10 +1611,15 @@ final class MacCloudSync: ObservableObject {
         }
         for (id, book) in remote.books {
             let old = previous?.books[id]
-            if old?.title != book.title || old?.author != book.author {
+            var details: [String] = []
+            if old?.title != book.title { details.append("书名 · \(old?.title ?? "—") → \(book.title)") }
+            let oldAuthor = old?.author ?? ""
+            if oldAuthor != book.author {
+                details.append("作者 · \(oldAuthor.isEmpty ? "—" : oldAuthor) → \(book.author.isEmpty ? "—" : book.author)")
+            }
+            if !details.isEmpty {
                 record("pull:book:" + id + ":\(book.rev)", bookID: id, category: .catalog,
-                       action: old == nil ? "新增云端书目" : "更新云端书目",
-                       details: ["\(old?.title ?? "—") → \(book.title)", "\(old?.author ?? "—") → \(book.author)"])
+                       action: old == nil ? "新增云端书目" : "更新云端书目", details: details)
             }
             let missing = "missing:" + id
             if !book.hasOriginal && captures[id] == nil && localBook(for: book) == nil {

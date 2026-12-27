@@ -854,7 +854,7 @@ final class LibraryStore: ObservableObject {
         return publicLocationLabel(label, for: id)
     }
 
-    private func publicLocationLabel(_ label: String, for id: UUID) -> String {
+    func publicLocationLabel(_ label: String, for id: UUID) -> String {
         guard let book = books.first(where: { $0.id == id }), book.format == .txt,
               label == (book.filename as NSString).deletingPathExtension else { return label }
         return "正文"

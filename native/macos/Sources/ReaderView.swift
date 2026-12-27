@@ -2610,7 +2610,8 @@ struct ReaderView: View {
     private func toggleBookmark() {
         if let mark = currentBookmark { store.deleteMark(mark.id, for: book.id) }
         else {
-            store.saveMark(ReadingMark(position: position, quote: document.chapters[position.chapter].title,
+            let label = store.publicLocationLabel(document.chapters[position.chapter].title, for: book.id)
+            store.saveMark(ReadingMark(position: position, quote: label,
                                        note: "", kind: .bookmark), for: book.id)
         }
     }
