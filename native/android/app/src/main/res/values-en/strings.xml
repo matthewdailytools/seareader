@@ -615,4 +615,16 @@
     <string name="cloud_evict_local">Remove local original</string>
     <string name="cloud_evict_confirmation">Remove the local original of %1$s? The cloud original in %2$s and local reading records will be kept.</string>
     <string name="cloud_download_and_read">Download and read</string>
+    <string name="cloud_filter_all">All</string>
+    <string name="cloud_filter_transferring">Transferring</string>
+    <string name="cloud_filter_attention">Needs attention</string>
+    <string name="cloud_sign_in_library">Sign in to sync your library and reading records</string>
+    <string name="cloud_sync_failed_summary">Sync needs retry</string>
+    <string name="cloud_sync_complete_summary">Synced</string>
+    <string name="cloud_attention_count">%1$d items need attention</string>
+    <string name="cloud_filter_label">Cloud filter: %1$s</string>
+    <string name="cloud_filter_title">Cloud filter</string>
+    <string name="cloud_bookmark_count">%1$d bookmarks</string>
+    <string name="cloud_original_in_cloud_short">Original in the cloud</string>
+    <string name="cloud_local_only">Local original only</string>
 </resources>

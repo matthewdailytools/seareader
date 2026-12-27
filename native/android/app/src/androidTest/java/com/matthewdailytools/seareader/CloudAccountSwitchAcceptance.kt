@@ -634,6 +634,50 @@ internal enum class CloudTransferCase { REMOVE, CANCEL_REMOVE, REMOVE_SESSION_CH
 internal data class CloudTransferStep(val title: String, val scenario: CloudTransferCase,
                                       val edition: String? = null, val beforeAction: () -> Unit = {})
 
+internal fun verifyDeferredReaderCloudProgress(context: Context): String {
+    val name = "cloud-active-reader-" + UUID.randomUUID()
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val expires = System.currentTimeMillis() + 600_000
+    val owner = CloudSession(CloudIdentity("protected-reader", "phone", "a@example.test", null), "a".repeat(64), expires)
+    val other = CloudSession(CloudIdentity("other", "tablet", "b@example.test", null), "b".repeat(64), expires)
+    val server = SwitchServer(owner, other)
+    val book = SwitchBook("Protected reading", "Harbor sample ".repeat(100))
+    val sessionStore = CloudSessionStore(scratch)
+    try {
+        sessionStore.save(owner)
+        server.accountA.seed(book, original = true, progress = 5)
+        Library(scratch, name, File(directory, "books")).use { library ->
+            val local = library.importCloudBook(book.cloudOriginal, book.bytes.inputStream(), owner.accountKey)
+            val api = CloudApiClient(server::connect)
+            var sync = CloudLibrarySync(scratch, library, api)
+            sync.synchronize(owner)
+            check(library.books().single().sourceOffset == 5)
+            sync.protectedReadingBookID = book.id
+            server.accountA.peerProgress(book, CloudReadingAnchor.Txt(15, "utf-8"))
+            check(sync.synchronize(owner).pending == 1 && library.books().single().sourceOffset == 5)
+            sync = CloudLibrarySync(scratch, library, api)
+            check(sync.synchronize(owner).pending == 0 && library.books().single().sourceOffset == 15)
+            sync.protectedReadingBookID = book.id
+            server.accountA.peerProgress(book, CloudReadingAnchor.Txt(25, "utf-8"))
+            check(sync.synchronize(owner).pending == 1 && library.books().single().sourceOffset == 15)
+            library.setPosition(local.id, 0, 20, reopened = true)
+            sync = CloudLibrarySync(scratch, library, api)
+            sync.synchronize(owner)
+            val submitted = server.accountA.writes.last { it.optString("type") == "progress.set" }
+            check(submitted.getLong("baseRev") == 2L && submitted.getJSONObject("value").getJSONObject("anchor").getInt("offset") == 20)
+        }
+        return "PASS: active reader defers remote progress across process recreation and preserves the prior revision for concurrent edits"
+    } finally {
+        sessionStore.clear(owner)
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
 internal fun verifyIntegratedCloudShelf(context: Context,
     exercise: (Context, Library, CloudApiClient, String, String) -> Unit): String {
     val name = "cloud-integrated-" + UUID.randomUUID()

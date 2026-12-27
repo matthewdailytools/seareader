@@ -2420,6 +2420,79 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
             raise RuntimeError("The bookshelf sidebar did not restore its full-width location")
         print(f"SHELF SIDEBAR PASS 2.0 full-manage-width={full[2] - full[0]} narrow={narrow}px menu", flush=True)
 
+    if evidence is not None:
+        ui.shell("settings", "put", "system", "font_scale", "1.0")
+        ui.button("Home", "首页")
+        ui.button("Settings", "设置")
+        ui.button("Library Appearance", "书库外观")
+        ui.button("Warm Paper", "暖纸书房")
+        ui.button("Close", "关闭")
+        ui.exact("Settings", "设置")
+        capture_shelf("home")
+        ui.button("Settings", "设置")
+        ui.exact("Library Appearance", "书库外观")
+        capture_shelf("settings")
+        ui.button("Close", "关闭")
+        ui.button("Sources", "书源")
+        ui.exact("Subscriptions", "订阅")
+        capture_shelf("sources")
+        ui.button("Downloads", "下载")
+        ui.exact("No downloads", "暂无下载")
+        capture_shelf("downloads-empty")
+        ui.button("Library", "书库")
+        ui.button("Import", "导入")
+        ui.wait_for(lambda node: node.get("package") in ("com.android.documentsui", "com.google.android.documentsui"))
+        capture_shelf("import")
+        ui.shell("input", "keyevent", "KEYCODE_BACK")
+        ui.open_book("en", "TXT")
+        ui.wait_for(lambda node: any(samples["en"]["first"] in label for label in ui.labels(node)))
+        capture_shelf("reader")
+        ui.button("Cloud sync", "阅读云同步")
+        ui.exact("Sign in or register with WorkOS", "通过 WorkOS 登录或注册")
+        capture_shelf("reader-cloud-account")
+        ui.button("Close", "关闭")
+        def reader_tool(*labels):
+            def control(nodes):
+                for node in nodes:
+                    if any(label in labels for label in ui.labels(node)):
+                        return node, True
+                for node in nodes:
+                    if any(label.startswith(("Reading Tools", "阅读工具")) for label in ui.labels(node)):
+                        return node, False
+                return None
+            selected, expanded = ui.wait_for_match(control)
+            ui.tap(selected)
+            if not expanded:
+                ui.button(*labels)
+        reader_tool("Contents", "目录")
+        ui.wait_for(lambda node: any(samples["en"]["headings"][0] in label for label in ui.labels(node)))
+        capture_shelf("contents")
+        if tablet:
+            ui.button("Close Contents", "关闭目录")
+        else:
+            ui.shell("input", "keyevent", "KEYCODE_BACK")
+        reader_tool("Find", "查找")
+        ui.wait_for(lambda node: node.get("class") == "android.widget.EditText")
+        capture_shelf("search")
+        ui.shell("input", "keyevent", "KEYCODE_BACK")
+        reader_tool("Annotations", "标注")
+        ui.exact("Add Bookmark", "添加书签")
+        capture_shelf("bookmarks-notes")
+        ui.shell("input", "keyevent", "KEYCODE_BACK")
+        reader_tool("Translate", "翻译")
+        ui.exact("Source language", "源语言")
+        capture_shelf("translation")
+        ui.shell("input", "keyevent", "KEYCODE_BACK")
+        ui.button("Back", "返回")
+        pdf = assets.parent / "mobile-duplicate-page-labels.pdf"
+        ui.shell("rm", ui.import_book(pdf))
+        ui.open_book(pdf.stem, "PDF")
+        reader_tool("OCR")
+        ui.exact("Recognition Language", "识别语言")
+        capture_shelf("ocr")
+        ui.shell("input", "keyevent", "KEYCODE_BACK")
+        print("PARITY PAGE EVIDENCE PASS", flush=True)
+
 
 def check_phone_folio(left, center, right, density):
     minimum = round(48 * density / 160)
@@ -3079,7 +3152,7 @@ def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_as
                    localized_preview_only=False, shelf_favorite_viewport=False, home_resume_cards_only=False, reread_restart_only=False,
                    home_shortcuts_assets=None,
                    cold_failure_evidence=None, reader_evidence=None, pending_reader_back_only=False,
-                   cloud_account_switch_only=False, bookmark_relay_port=None,
+                   cloud_account_switch_only=False, cloud_shelf_evidence=None, bookmark_relay_port=None,
                    reading_goals_only=False, annual_goals_only=False,
                    cloud_offline_sign_out_only=False, cloud_browser_only=False, alternate_browser_apk=None,
                    catalog_refresh_position_only=False, catalog_offline_only=False,
@@ -3253,6 +3326,16 @@ def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_as
                     raise RuntimeError(f"{key} did not verify native conflict details and choices")
                 if "PASS: cloud shelf hides unmeasured TXT and EPUB pages" not in output:
                     raise RuntimeError(f"{key} did not verify shelf progress after cloud sync")
+                if "PASS: active reader defers remote progress across process recreation and preserves the prior revision for concurrent edits" not in output:
+                    raise RuntimeError(f"{key} did not preserve the active reader's observed cloud revision")
+                if "PASS: integrated native cloud shelf kept same-title editions separate and downloaded one confirmed original" not in output:
+                    raise RuntimeError(f"{key} did not verify the integrated cloud shelf")
+                if cloud_shelf_evidence is not None:
+                    for name in ("all", "local-empty", "downloaded"):
+                        screenshot = subprocess.check_output([*adb, "exec-out", "cat", f"/sdcard/Download/seareader-cloud-shelf-{name}.png"])
+                        if not screenshot.startswith(b"\x89PNG\r\n\x1a\n"):
+                            raise RuntimeError(f"Missing {key} cloud shelf screenshot: {name}")
+                        (cloud_shelf_evidence / f"{key}-{name}.png").write_bytes(screenshot)
                 return
             if cloud_offline_sign_out_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "cloud-offline-sign-out")
@@ -4135,6 +4218,7 @@ def main():
                        help="Verify authored RTL spread rotation, and zoomed viewport rotation on phones")
     modes.add_argument("--fixed-epub-selection-note-only", action="store_true",
                        help="Verify native fixed EPUB selection and translation, cold note opening and author links")
+    parser.add_argument("--cloud-shelf-evidence-dir", type=Path, help="Keep synthetic integrated cloud shelf screenshots")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--reader-evidence-dir", type=Path,
                         help="Capture opening and cold-restored pages under SEAREADER_SCRATCH")
@@ -4181,6 +4265,8 @@ def main():
             parser.error("--reader-evidence-dir must be a new directory in SEAREADER_SCRATCH")
     if args.cold_failure_evidence_dir is not None and not (args.cold_only or args.large_text_only):
         parser.error("--cold-failure-evidence-dir requires --cold-only or --large-text-only")
+    if args.cloud_shelf_evidence_dir is not None and (not args.cloud_account_switch_only or args.cloud_shelf_evidence_dir.exists()):
+        parser.error("--cloud-shelf-evidence-dir requires --cloud-account-switch-only and a new directory")
     if args.shelf_evidence_dir is not None and (not args.shelf_layout_only or args.device not in ("phone", "tablet", "tablet35", "both")):
         parser.error("--shelf-evidence-dir requires --shelf-layout-only and a phone or tablet profile")
     if args.shelf_sidebar_only and args.device not in ("tablet", "tablet35"):
@@ -4299,6 +4385,7 @@ def main():
         if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
                 or args.reader_bookmark_controls_only or args.large_page_note_only or args.home_resume_cards_only or args.reread_restart_only or args.reader_find_continuity_only
                 or args.cloud_account_switch_only or args.cloud_bookmark_relay or args.saved_excerpt_copy_only
+                or (args.shelf_layout_only and args.shelf_evidence_dir is not None)
                 or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.epub_footnote_styles_only
                 or args.pdf_outline_position_only
                 or args.authored_epub_direction_only or args.epub_illustration_viewer_only
@@ -4344,6 +4431,8 @@ def main():
             signed = [previous_apk, runner_apk]
         if args.shelf_evidence_dir is not None:
             args.shelf_evidence_dir.mkdir(parents=True)
+        if args.cloud_shelf_evidence_dir is not None:
+            args.cloud_shelf_evidence_dir.mkdir(parents=True)
         for device in selection:
             reader_evidence = None
             if args.reader_evidence_dir is not None:
@@ -4410,7 +4499,8 @@ def main():
                            cold_failure_evidence=args.cold_failure_evidence_dir,
                            reader_evidence=reader_evidence,
                            pending_reader_back_only=args.pending_reader_back_only,
-                           cloud_account_switch_only=args.cloud_account_switch_only, bookmark_relay_port=relay_port,
+                           cloud_account_switch_only=args.cloud_account_switch_only, cloud_shelf_evidence=args.cloud_shelf_evidence_dir,
+                           bookmark_relay_port=relay_port,
                            reading_goals_only=args.reading_goals_only, annual_goals_only=args.annual_goals_only,
                            cloud_offline_sign_out_only=args.cloud_offline_sign_out_only,
                            cloud_browser_only=args.cloud_browser_only,

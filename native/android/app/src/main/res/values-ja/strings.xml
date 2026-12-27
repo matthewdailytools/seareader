@@ -608,4 +608,16 @@
     <string name="cloud_evict_local">端末の原本を削除</string>
     <string name="cloud_evict_confirmation">%1$s の端末上の原本を削除しますか？%2$s のクラウド原本と端末の読書記録は保持されます。</string>
     <string name="cloud_download_and_read">ダウンロードして読む</string>
+    <string name="cloud_filter_all">すべて</string>
+    <string name="cloud_filter_transferring">転送中</string>
+    <string name="cloud_filter_attention">確認が必要</string>
+    <string name="cloud_sign_in_library">ログインして本棚と読書記録を同期</string>
+    <string name="cloud_sync_failed_summary">同期の再試行が必要</string>
+    <string name="cloud_sync_complete_summary">同期済み</string>
+    <string name="cloud_attention_count">%1$d 件の確認が必要</string>
+    <string name="cloud_filter_label">クラウドフィルタ：%1$s</string>
+    <string name="cloud_filter_title">クラウドフィルタ</string>
+    <string name="cloud_bookmark_count">%1$d 件のしおり</string>
+    <string name="cloud_original_in_cloud_short">クラウドに原本あり</string>
+    <string name="cloud_local_only">端末の原本のみ</string>
 </resources>

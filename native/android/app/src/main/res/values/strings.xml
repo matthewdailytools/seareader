@@ -614,4 +614,16 @@
     <string name="cloud_evict_local">移除本机原书</string>
     <string name="cloud_evict_confirmation">移除本机《%1$s》的原书？%2$s 的云端原书与本地阅读记录将保留。</string>
     <string name="cloud_download_and_read">下载并阅读</string>
+    <string name="cloud_filter_all">全部</string>
+    <string name="cloud_filter_transferring">传输中</string>
+    <string name="cloud_filter_attention">待处理</string>
+    <string name="cloud_sign_in_library">登录后可同步书架和阅读记录</string>
+    <string name="cloud_sync_failed_summary">同步需要重试</string>
+    <string name="cloud_sync_complete_summary">已同步</string>
+    <string name="cloud_attention_count">%1$d 项待处理</string>
+    <string name="cloud_filter_label">云同步筛选：%1$s</string>
+    <string name="cloud_filter_title">云同步筛选</string>
+    <string name="cloud_bookmark_count">%1$d 个书签</string>
+    <string name="cloud_original_in_cloud_short">云端已有原书</string>
+    <string name="cloud_local_only">仅本机原书</string>
 </resources>

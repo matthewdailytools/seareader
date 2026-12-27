@@ -320,6 +320,8 @@ class LibraryTestRunner : Instrumentation() {
                         verifyRecreatedBookmarks(targetContext),
                         verifyBookmarkLabelMerge(targetContext),
                         verifyMultilingualCloudAnchors(targetContext, context.assets),
+
+                        verifyDeferredReaderCloudProgress(targetContext),
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
                         verifyIntegratedCloudShelf(targetContext, ::exerciseIntegratedShelf),
                         verifyCloudShelfRecreation(targetContext, ::exerciseCloudShelfRecreation),
@@ -2606,20 +2608,75 @@ class LibraryTestRunner : Instrumentation() {
             val selectedTitle = "Shared edition · $selected"
             val cancelledTitle = "Shared edition · $cancelled"
             val action = activity.getString(R.string.cloud_download_original)
-            waitForAccessibilityNode(selectedTitle) { it.isVisibleToUser }
-            waitForAccessibilityNode(cancelledTitle) { it.isVisibleToUser }
-            fun download() = waitForAccessibilityNode("$action · $selectedTitle") {
-                it.isVisibleToUser && it.isClickable && it.isEnabled
+            val filterTitle = activity.getString(R.string.cloud_filter_title)
+            fun reveal(label: String, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
+                fun scroll(node: AccessibilityNodeInfo?, direction: Int): Boolean {
+                    if (node == null) return false
+                    if (node.isScrollable && node.className == "android.widget.ListView" && node.performAction(direction)) return true
+                    return (0 until node.childCount).any { scroll(node.getChild(it), direction) }
+                }
+                fun visible() = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
+                    ?.firstOrNull { it.refresh() && it.isVisibleToUser && predicate(it) }
+                repeat(25) { attempt ->
+                    visible()?.let { return it }
+                    if (attempt >= 5) {
+                        val direction = if (attempt < 15) AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                            else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                        scroll(uiAutomation.rootInActiveWindow, direction)
+                    }
+                    SystemClock.sleep(150)
+                }
+                return waitForAccessibilityNode(label) { it.isVisibleToUser && predicate(it) }
+            }
+            fun capture(name: String) {
+                waitForIdleSync()
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(
+                    "screencap -p /sdcard/Download/seareader-cloud-shelf-$name.png"
+                )).use { it.readBytes() }
+            }
+            reveal(selectedTitle) { true }
+            capture("all")
+            fun selectCloudFilter(current: Int, next: Int) {
+                check(reveal("$filterTitle: ${activity.getString(current)}") { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                clickAccessibilityNode(activity.getString(next))
+            }
+            selectCloudFilter(R.string.cloud_filter_all, R.string.cloud_local_available)
+            waitForAccessibilityNode(activity.getString(R.string.library_no_matches)) { it.isVisibleToUser }
+            capture("local-empty")
+            selectCloudFilter(R.string.cloud_local_available, R.string.cloud_only)
+            reveal(selectedTitle) { true }
+            selectCloudFilter(R.string.cloud_only, R.string.cloud_filter_all)
+            reveal(selectedTitle) { true }
+            reveal(cancelledTitle) { true }
+            fun download() = reveal("$action · $selectedTitle") {
+                it.isClickable && it.isEnabled
+            }
+            fun confirmDialog(label: String, resourceId: String) {
+                val automation = uiAutomation
+                val info = automation.serviceInfo
+                val previousFlags = info.flags
+                info.flags = previousFlags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+                automation.serviceInfo = info
+                try {
+                    val control = waitForAccessibilityNode(label) {
+                        it.isVisibleToUser && it.isClickable && it.isEnabled && it.viewIdResourceName == resourceId
+                    }
+                    check(control.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                } finally {
+                    info.flags = previousFlags
+                    automation.serviceInfo = info
+                }
             }
             check(download().performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            clickAccessibilityNode(activity.getString(R.string.cancel))
+            confirmDialog(activity.getString(R.string.cancel), "android:id/button2")
             check(library.books().isEmpty())
             check(download().performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            clickAccessibilityNode(action)
+            confirmDialog(action, "android:id/button1")
             waitForReaderView(activity, "integrated original downloaded", attempts = 200) { view ->
                 view.takeIf { library.books().singleOrNull()?.id?.startsWith(selected) == true && activity.hasWindowFocus() }
             }
-            waitForAccessibilityNode(cancelledTitle) { it.isVisibleToUser }
+            reveal(cancelledTitle) { true }
+            capture("downloaded")
         } finally {
             runOnMainSync {
                 panel.close()

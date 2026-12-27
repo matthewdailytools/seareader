@@ -103,45 +103,60 @@ internal class CloudAccountPanel(
     private var status = R.string.cloud_loading
 
     internal data class IntegratedShelf(val account: CloudSession, val books: List<CloudShelfBook>,
-                                        val originals: CloudLocalOriginals)
+                                        val originals: CloudLocalOriginals, val lastSyncAt: Long? = null,
+                                        val needsRetry: Boolean = false, val attentionIds: Set<String> = emptySet(),
+                                        val pendingCount: Int = 0)
 
     var integratedShelf: IntegratedShelf? = null
         private set
     private var shelfRequest = 0L
     private var shelfLoading = false
+    var integratedTransferId: String? = null
+        private set
+    val integratedBusy: Boolean get() = shelfLoading || busy
     private val syncPreferences = storageContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
     private var automaticSyncEnabled: Boolean
         get() = syncPreferences.getBoolean("cloudAutomaticReadingSync", true)
         set(value) { syncPreferences.edit().putBoolean("cloudAutomaticReadingSync", value).apply() }
 
-    fun refreshIntegratedShelf(syncMetadata: Boolean = false) {
+    fun refreshIntegratedShelf(syncMetadata: Boolean = false, forceSync: Boolean = false) {
         if (!integratedEnabled || shelfLoading || worker.isShutdown || busy) return
         val request = ++shelfRequest
-        val synchronize = syncMetadata && automaticSyncEnabled
+        val synchronize = forceSync || (syncMetadata && automaticSyncEnabled)
+        val previousShelf = integratedShelf
         shelfLoading = true
         worker.execute {
             val result = runCatching {
                 val saved = sessionStore.load()?.takeUnless(rejectedSessions::contains) ?: return@runCatching null
-                var received = 0
+                var result: CloudSyncResult? = null
+                var needsRetry = false
+                val prior = previousShelf?.takeIf { it.account.token == saved.token }
                 val rows = try {
                     if (synchronize) {
-                        received = sync.synchronize(saved).received
+                        result = sync.synchronize(saved)
                         sync.cachedShelf(saved) ?: sync.shelf(saved)
                     } else sync.shelf(saved)
                 } catch (failure: IOException) {
                     if (failure is CloudApiFailure && (failure.status == 401 || failure.code == "session_changed")) throw failure
-                    sync.cachedShelf(saved) ?: throw failure
+                    needsRetry = true
+                    sync.cachedShelf(saved) ?: prior?.books ?: throw failure
                 }
                 val originals = sync.localOriginals(saved, rows.mapTo(mutableSetOf()) { it.book.id })
-                if (sessionStore.load()?.token == saved.token) IntegratedShelf(saved, rows, originals) to received else null
+                val conflicts = rows.filter { it.hasConflict }.mapTo(mutableSetOf()) { it.book.id }
+                if (result != null) conflicts.addAll(result.bookmarkReviews.map { it.bookId })
+                else prior?.attentionIds?.let(conflicts::addAll)
+                if (sessionStore.load()?.token == saved.token) {
+                    IntegratedShelf(saved, rows, originals,
+                        if (result != null) System.currentTimeMillis() else prior?.lastSyncAt,
+                        needsRetry, conflicts, result?.pending ?: prior?.pendingCount ?: 0) to (result?.received ?: 0)
+                } else null
             }
             handler.post {
                 if (request != shelfRequest || activity.isDestroyed || activity.isFinishing) return@post
                 shelfLoading = false
                 val next = result.getOrNull()?.first
                 val previous = integratedShelf
-                val changed = next?.account?.token != previous?.account?.token ||
-                    next?.books != previous?.books || next?.originals != previous?.originals
+                val changed = next != previous
                 if (changed || (result.getOrNull()?.second ?: 0) > 0) {
                     integratedShelf = next
                     libraryChanged()
@@ -153,6 +168,7 @@ internal class CloudAccountPanel(
     private fun clearIntegratedShelf() {
         shelfRequest++
         shelfLoading = false
+        integratedTransferId = null
         if (integratedShelf != null) {
             integratedShelf = null
             libraryChanged()
@@ -172,8 +188,15 @@ internal class CloudAccountPanel(
             .setMessage(activity.getString(prompt, item.book.title, current.identity.email))
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(title) { _, _ ->
-                if (integratedShelf != snapshot || shelfLoading) return@setPositiveButton
+                val confirmed = integratedShelf
+                if (confirmed == null || confirmed.account.token != current.token || shelfLoading || busy ||
+                    confirmed.books.firstOrNull { it.book.id == item.book.id }?.book != item.book ||
+                    originalAction(item.book, confirmed.originals) != action) {
+                    android.widget.Toast.makeText(activity, R.string.cloud_original_changed, android.widget.Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
                 shelfLoading = true
+                integratedTransferId = item.book.id
                 val request = ++shelfRequest
                 val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
                 val progress = android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -227,11 +250,12 @@ internal class CloudAccountPanel(
                         progressDialog.dismissAttached()
                         if (request != shelfRequest || activity.isDestroyed || activity.isFinishing) return@post
                         shelfLoading = false
-                        if (result.isSuccess && integratedShelf == snapshot) {
-                            val available = if (evict) snapshot.originals.available - item.book.id
-                                else snapshot.originals.available + item.book.id
-                            integratedShelf = snapshot.copy(originals = snapshot.originals.copy(
-                                available = available, damaged = snapshot.originals.damaged - item.book.id))
+                        integratedTransferId = null
+                        if (result.isSuccess && integratedShelf == confirmed) {
+                            val available = if (evict) confirmed.originals.available - item.book.id
+                                else confirmed.originals.available + item.book.id
+                            integratedShelf = confirmed.copy(originals = confirmed.originals.copy(
+                                available = available, damaged = confirmed.originals.damaged - item.book.id))
                         }
                         android.widget.Toast.makeText(activity, if (result.isSuccess)
                             R.string.cloud_transfer_complete else R.string.cloud_original_changed,
@@ -247,10 +271,17 @@ internal class CloudAccountPanel(
             }.show()
     }
 
+    private var canOpenBooks = true
+
     fun show() = show(null)
 
-    fun show(returning: CloudShelfReturn?) {
+    fun protectReadingBook(id: String?) { sync.protectedReadingBookID = id }
+
+    fun showFromReader() = show(null, allowBookOpening = false)
+
+    fun show(returning: CloudShelfReturn?, allowBookOpening: Boolean = true) {
         if (dialog?.isShowing == true) return
+        canOpenBooks = allowBookOpening
         status = R.string.cloud_loading
         session = null
         recoverySession = null
@@ -741,7 +772,7 @@ internal class CloudAccountPanel(
                 val id = item.book.id
                 val title = titles.getValue(id)
                 (row.getChildAt(1) as Button).apply {
-                    visibility = if (openBook != null && id in originals.available) View.VISIBLE else View.GONE
+                    visibility = if (canOpenBooks && openBook != null && id in originals.available) View.VISIBLE else View.GONE
                     contentDescription = "$text · $title"
                     setOnClickListener { readLocal(current, books, id, this) }
                 }
@@ -772,7 +803,7 @@ internal class CloudAccountPanel(
                     setSelectionFromTop(index, 0)
                 }
                 val row = getChildAt(index - firstVisiblePosition) as? LinearLayout ?: return@post
-                val target = row.getChildAt(if ((returning != null || downloaded) && openBook != null) 1 else 2)
+                val target = row.getChildAt(if ((returning != null || downloaded) && canOpenBooks && openBook != null) 1 else 2)
                 if (target.isShown) {
                     target.requestFocus()
                     target.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
@@ -782,6 +813,7 @@ internal class CloudAccountPanel(
     }
 
     private fun readLocal(current: CloudSession, books: List<CloudShelfBook>, bookId: String, button: Button) {
+        if (!canOpenBooks) return
         val open = openBook ?: return
         val parent = dialog ?: return
         val shelf = accountDialog ?: return
