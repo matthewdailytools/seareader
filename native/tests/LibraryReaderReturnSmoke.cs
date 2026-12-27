@@ -301,6 +301,8 @@ internal static partial class ReaderStartupSpreadSmoke
             var shelfFrame = Named<Border>(library, "LibraryHomeShelfFrame");
             await Wait(() => shelf.Items.Count == 3 && wideGoal.IsVisible && Annual("2 / 4 本", 50),
                 "The finished-only shelf displays a standalone annual goal", 6);
+            Require(shelf is LibraryBookList { HasRemoteEntries: false, ItemTemplate: not null, ItemTemplateSelector: null },
+                "A signed-out shelf retains the direct native book template.");
             Require(featured.Items.Count == 0, "Completed books are excluded from the reading suggestions.");
             var unfinished = await Import("Reading in the harbor", 16);
             Call(manager, "NotifyReaderPositionSaved");

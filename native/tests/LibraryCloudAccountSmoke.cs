@@ -238,6 +238,8 @@ internal static partial class ReaderStartupSpreadSmoke
             object[] RemoteCards() => shelf.Items.Cast<object>().Where(item => item.GetType().Name == "LibraryCloudShelfCard").ToArray();
             await Wait(() => RemoteCards().Length == 2 && Named<Button>(library, "LibraryCloudEntry").IsEnabled,
                 "Both cloud-only editions are visible in the installed native library.", 12);
+            Require(shelf.HasRemoteEntries && shelf.ItemTemplate is null && shelf.ItemTemplateSelector is LibraryShelfTemplateSelector,
+                "The remote shelf activates its mixed native template selector.");
             var featured = Named<ItemsControl>(library, "LibraryContinueList");
             await Wait(() => featured.Items.Count == 2 && Read<string>(featured.Items[0], "Id") == "txt:" + otherId,
                 "Cloud resume cards share the home section in reading-time order.", 5);
@@ -259,9 +261,13 @@ internal static partial class ReaderStartupSpreadSmoke
             await CaptureCloudShelf("cloud-shelf-all");
             filter.SelectedIndex = 1;
             Require(RemoteCards().Length == 0, "The local-only filter hides both cloud-only versions.");
+            Require(!shelf.HasRemoteEntries && shelf.ItemTemplate is not null && shelf.ItemTemplateSelector is null,
+                "Filtering out all remote cards restores the direct local template.");
             await CaptureCloudShelf("cloud-shelf-local-empty");
             filter.SelectedIndex = 2;
             Require(RemoteCards().Length == 2, "The cloud-only filter retains both independent editions.");
+            Require(shelf.HasRemoteEntries && shelf.ItemTemplate is null && shelf.ItemTemplateSelector is LibraryShelfTemplateSelector,
+                "Returning to the remote shelf restores the mixed templates.");
             filter.SelectedIndex = 0;
             var target = FindDownload(selectedId);
             Require(target is not null && FindDownload(otherId) is not null && (await store.ListAsync()).Count == 0,

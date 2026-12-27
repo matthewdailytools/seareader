@@ -70,6 +70,8 @@ public sealed class LibraryBookList : ListBox
         nameof(ShowFinishedDates), typeof(bool), typeof(LibraryBookList));
     public static readonly DependencyProperty ShowResumeProgressProperty = DependencyProperty.Register(
         nameof(ShowResumeProgress), typeof(bool), typeof(LibraryBookList));
+    public static readonly DependencyProperty HasRemoteEntriesProperty = DependencyProperty.Register(
+        nameof(HasRemoteEntries), typeof(bool), typeof(LibraryBookList));
 
     public bool ShowFinishedDates
     {
@@ -81,6 +83,12 @@ public sealed class LibraryBookList : ListBox
     {
         get => (bool)GetValue(ShowResumeProgressProperty);
         set => SetValue(ShowResumeProgressProperty, value);
+    }
+
+    public bool HasRemoteEntries
+    {
+        get => (bool)GetValue(HasRemoteEntriesProperty);
+        set => SetValue(HasRemoteEntriesProperty, value);
     }
 
     internal BookEntry? SelectionAnchor => AnchorItem as BookEntry;

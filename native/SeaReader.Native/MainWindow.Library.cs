@@ -329,6 +329,8 @@ public partial class MainWindow
 
     private void UpdateLibraryCards(BookEntry[] shown, LibraryBrowsePosition? selection, bool timeline, object[]? mixed = null)
     {
+        bool hasRemote = !timeline && mixed != null && mixed.OfType<LibraryCloudShelfCard>().Any();
+        if (hasRemote) LibraryList.HasRemoteEntries = true;
         if (timeline)
         {
             var view = new ListCollectionView(shown);
@@ -336,6 +338,7 @@ public partial class MainWindow
             LibraryList.ItemsSource = view;
         }
         else LibraryList.ItemsSource = mixed ?? shown;
+        if (!hasRemote) LibraryList.HasRemoteEntries = false;
         if (selection is { } saved) RestoreLibrarySelection(shown, saved);
     }
 

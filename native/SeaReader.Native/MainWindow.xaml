@@ -1873,12 +1873,23 @@
                                     <ListBox.Style>
                                         <Style TargetType="ListBox">
                                             <Setter Property="ItemsPanel" Value="{StaticResource LibraryShelfGridPanel}"/>
-                                            <Setter Property="ItemTemplateSelector" Value="{StaticResource LibraryShelfGridSelector}"/>
+                                            <Setter Property="ItemTemplate" Value="{StaticResource LibraryShelfGridItem}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="rows">
                                                     <Setter Property="ItemsPanel" Value="{StaticResource LibraryShelfRowsPanel}"/>
-                                                    <Setter Property="ItemTemplateSelector" Value="{StaticResource LibraryShelfRowSelector}"/>
+                                                    <Setter Property="ItemTemplate" Value="{StaticResource LibraryShelfRowItem}"/>
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding HasRemoteEntries, RelativeSource={RelativeSource Self}}" Value="True">
+                                                    <Setter Property="ItemTemplate" Value="{x:Null}"/>
+                                                    <Setter Property="ItemTemplateSelector" Value="{StaticResource LibraryShelfGridSelector}"/>
+                                                </DataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding HasRemoteEntries, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                                        <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="rows"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="ItemTemplateSelector" Value="{StaticResource LibraryShelfRowSelector}"/>
+                                                </MultiDataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </ListBox.Style>
