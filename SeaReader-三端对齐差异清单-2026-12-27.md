@@ -105,3 +105,36 @@
 
 - Windows `16199c64` 的证据工件 SHA-256 `8c198fb60ea2c885358a80c9fa17ba04fb3cae28bd01576da1f283306ae180ac` 已核验提取 62 个成员，`windows-stable-shelf/`，`results.log` 明确 Exit code 1（仅 RTL 正文专项失败）。截图显示实际同一本机/云端网格按最近阅读排序（远端在前，本机在后），同名摘要分别可见、下载操作完整，暗色宽首页的续读和目标、书架外观稳定。后续 7cf2ada5 尚需实际 Windows 复验。
 - Android 最新 `cc2cb3443f4e…` 的 `verify_android_multilingual.py --device tablet --shelf-layout-only --apk …` 退出 0。Android 14 AOSP 平板实装：标准字号三种主题封面列数 5/4/5，200% 字号均为 3 列；收藏加减、列表/封面切换、原生导入取消、缩窄窗口及恢复侧栏均通过。`PARITY PAGE EVIDENCE PASS`，共 20 张实际截图 `android-tablet-final/`，包含首页、书库、三主题大字号、文件选择器、设置、书源、空下载、阅读器云账户、目录、查找、标注、翻译和 PDF OCR。已视觉核对 200% 暗色书架，四个顶部按钮完整可达、侧栏文案正常换行；平板目录原生停靠时保持双页，翻译来源/目标/执行按钮及 OCR 语种/识别按钮均可见。此专项验证界面入口、布局和操作可达性，实际译文及 OCR 识别仍由独立功能验收覆盖。
+
+### Windows 实际截图去重映射
+
+按仓库保留规则，仅删除 SHA-256 完全一致的旧图像，保留各次独立日志和本轮最新图片。下列历史验收步骤可通过对应链接查看原始同字节截图。
+
+| 验收截图 | 同字节历史目录 | 保留文件 |
+|---|---|---|
+| `fullscreen-navigation-parity-reader-search.png` | `windows-theme-fixed` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-stable-shelf/fullscreen-navigation-parity-reader-search.png) |
+| `fullscreen-navigation-parity-reader-settings-error.png` | `windows-theme-fixed`、`windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/fullscreen-navigation-parity-reader-settings-error.png) |
+| `home-reading-goals-parity-home-narrow.png` | `windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/home-reading-goals-parity-home-narrow.png) |
+| `home-reading-goals-parity-home-wide.png` | `windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/home-reading-goals-parity-home-wide.png) |
+| `library-reading-data-parity-reader-notes.png` | `windows-theme-fixed` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/library-reading-data-parity-reader-notes.png) |
+| `library-transfer-parity-all-books-list-dark.png` | `windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/library-transfer-parity-all-books-list-dark.png) |
+| `library-transfer-parity-download-preview.png` | `windows-theme-fixed`、`windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/library-transfer-parity-download-preview.png) |
+| `library-transfer-parity-downloads-empty.png` | `windows-theme-fixed`、`windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/library-transfer-parity-downloads-empty.png) |
+| `library-transfer-parity-home-dark.png` | `windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/library-transfer-parity-home-dark.png) |
+| `library-transfer-parity-sources-catalog.png` | `windows-theme-fixed` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-stable-shelf/library-transfer-parity-sources-catalog.png) |
+| `library-transfer-parity-subscriptions-empty.png` | `windows-theme-fixed`、`windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/library-transfer-parity-subscriptions-empty.png) |
+| `ocr-language-parity-ocr-eng.png` | `windows-theme-fixed`、`windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/ocr-language-parity-ocr-eng.png) |
+| `ocr-language-parity-ocr-jpn.png` | `windows-theme-fixed`、`windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/ocr-language-parity-ocr-jpn.png) |
+| `reader-navigator-dock-parity-reader-cloud-account.png` | `windows-theme-fixed`、`windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/reader-navigator-dock-parity-reader-cloud-account.png) |
+| `reader-navigator-dock-parity-reader-contents-dock.png` | `windows-theme-fixed`、`windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/reader-navigator-dock-parity-reader-contents-dock.png) |
+| `reader-navigator-dock-parity-reader-light.png` | `windows-theme-fixed`、`windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/reader-navigator-dock-parity-reader-light.png) |
+| `startup-spread-parity-home-narrow.png` | `windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/startup-spread-parity-home-narrow.png) |
+| `startup-spread-parity-home-wide.png` | `windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/startup-spread-parity-home-wide.png) |
+| `translation-recovery-parity-translation-model-missing.png` | `windows-theme-fixed`、`windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/translation-recovery-parity-translation-model-missing.png) |
+| `windows-cloud-worker-parity-reader-bookmarks.png` | `windows-theme-fixed`、`windows-stable-shelf` | [保留截图](release/device-acceptance/visual-parity-20261227/windows-final-7cf2/windows-cloud-worker-parity-reader-bookmarks.png) |
+
+### Windows 最新实装系统回归与跨端数据交换
+
+- `7cf2ada5075f616b4c577f82a8cf8b1fa155d506` 在 [Windows Server 2025 原生 CI 52064228806](https://github.com/matthewdailytools/seareader/actions/runs/52064228806) 完成便携 Release 包启动、37/37 原生回归（实际 WPF 桌面窗口及独立测试桌面），包括此前失败的 RTL 数字跳页、主题和窗口缩放、原书确认及混排、阅读器各种工具与错误状态。结果 `windows-final-7cf2/results.log` Exit code 0；完整证据归档 SHA-256 `d07577f625edb78c4253a667d278f502d93ba61d0492eacfb1a80d4c1f03ccbb`，本地逐项截图已提取。实际混排截图确认同名两书区别可见、云端及本机封面同尺寸、下载操作完整。
+- 最新 [Windows 便携候选 ZIP 工件](https://github.com/matthewdailytools/seareader/actions/runs/52064228806/artifacts/17958472836) 已在 GitHub Windows 运行器上生成，工件大小 184037631 字节、外层 ZIP SHA-256 `246cf460a7d4046ec755abcfa29ded7bfdbad3b354e0d8f84907264fb56ee703`。本机工件下载限速中断，旧本地 Windows ZIP 仍保留；此次候选以 GitHub 工件为准。
+- [Windows R1 反向数据读回 52064228824](https://github.com/matthewdailytools/seareader/actions/runs/52064228824) 的 Windows 导出、Android 原生读回、Apple 原生读回三个任务均完成且成功，覆盖四种格式。Windows 的隔离 Worker 双向云专项和数据交换已在原生系统验证；真实用户账号的 Windows 客户端登录、原书及阅读数据双向同步需交互式 Windows 主机。
