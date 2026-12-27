@@ -84,3 +84,24 @@
 
 - 最新 Apple 设备 IPA `b5bf13e847b5b1195725ec9310f0e7bf558b4dc4a8d2e0ec85793f69e8d0eb26`、应用 ZIP `9740960bf886945bb2dc020c7fc6037602f6b8819cc849cda87074d2f77592e2` 已生成。`verify_mobile_handoff.py` 退出 0，验证 20 个 Apple 应用文件、两份最新 Android 包及重新生成的多语／混合分享真机样书清单。
 - 操作者发现模拟器再次卡住并要求按端串行验收。主机物理内存 24 GiB，检查时交换空间使用约 17 GiB；此后已关闭本轮两个 Android 临时模拟器，相关 Android 专项明确记录为操作者要求降低并行负载而中断（尚未完成云数据专项）。持续真实账号 iPhone 模拟器已关机、保留本机书库及登录，仅保留正在执行的 iOS 多语回归的隔离设备。后续本机一次只运行一个平台，并尽量一次只运行一个模拟器；Windows 原生回归使用远程 CI。
+
+### 串行验收及新增 Windows 证据
+
+- 最新 Android 源码对应 [CI 52056740354](https://github.com/matthewdailytools/seareader/actions/runs/52056740354) 中 `windows-export` 及 `android-readback` 均实际通过。Windows 从原生程序导出 TXT、EPUB、PDF、固定版 EPUB 四套原件、续读、书签及多语笔记，Android 原生测试运行输出四项 `ANDROID_WINDOWS_NATIVE_ROUNDTRIP_PASS`，日志工件 `17955246327` ZIP SHA-256 `43fa3c3389b47e34765bfcb620c27ac171eddef0e01da94a831297b83017a89b`。Apple 同轮任务被后续提交取消；不可将该组标记成三平台交换全部通过。
+- Windows `4625a822` 的本机直接模板新增断言确实通过，但主题阶段仍停在 90 秒探针。`1a08221c` 恢复本机页面原有 UI 刷新先后，并增加诊断，实际 CI 确认暖纸菜单点击返回、动画调色完成，停在随后无限等待 ApplicationIdle 的阶段。`7a0f5318` 将等待改为有界 Render 优先级和实际可见布局断言，三主题调色、导航对比度和布局实测均通过；末次墨色几何与暖纸间的既有小于 2 DIP 判断仍失败，因此 `e4f01a4c` 要求实际封面/书架布局连续 200ms 稳定后才比较，并保留原阈值。该次 [CI 52060116496](https://github.com/matthewdailytools/seareader/actions/runs/52060116496) 提前因 W3C 样书的公共 GitHub REST 端点限流退出，尚未运行主题复测。`0d128dd3` 仅改用相同固定提交的 raw 文件下载，已实际下载核对 SHA-256 `f1bd40293b693a97f36aed36a1074f14d6c600199abffe14bdb5e98364f1b6f9` 完全一致，保留文件哈希断言及完整原生 UI 探针。
+- iPhone SE 最新 Release 六语正文完整通过 12 份 TXT/EPUB（每份原件哈希匹配、目录定位、翻页至末尾及冷启动恢复位置一致），`ios-pages-recheck/multilingual/iphone-se-ios-18-1/` 保留每份打开和恢复截图，共 24 张。实际日文竖排、RTL 混排截图已浏览，阅读器正常显示。iPhone QA 实例已回收，iPad 当前依次执行同一组测试；本机无 Android 模拟器并行运行。
+
+- `verify_apple_parity_pages.py --device both --reading` 最终退出 0。iPhone SE 和 iPad Pro 11 的逐页验收各 1 项、0 失败；六语 TXT/EPUB 阅读回归各 12 份、原件摘要匹配、翻页到末页及冷启动读回通过，48 张打开/恢复截图与 30 张实际界面截图保留在 `ios-pages-recheck/`。iPad 原生双页阅读包括中文、英文、韩文、日文竖排及阿拉伯语 RTL 正文。两台隔离设备均已回收，持续真实账号 iPhone 已关机保留会话。
+- `0d128dd3` 的远程 Windows CI 已取得相同固定 W3C 夹具并完成实际主题切换；稳定性断言在暖纸主题未能等到连续稳定的书架布局，观测到 Auto 滚动条的 12 DIP 宽度差导致 WrapPanel 和封面几何反馈。`16199c64` 修订原生书架 ScrollViewer 为固定 12 DIP 滚动条空间，无需滚动时不可见，书源/下载等工具页维持 Auto，保留 200ms 实际布局稳定和原来小于 2 DIP 的封面阈值，实际 CI 正在复验。
+- Apple 工作完成后才单独启动 Android API 34 软件渲染、实体键盘临时手机。系统服务及 Google 字体服务连续稳定后安装同一最新 APK，临时测试签名 payload 与发布包一致；应用已成功打开 WorkOS 浏览器。当前无其他 Apple、Android 模拟器并行，等待操作者完成真实登录授权。
+
+### 三台实装应用真实账号接力复验
+
+- 串行 Android API 34 手机使用最新 APK `cc2cb3443f4e…` 临时签名实装，操作者完成真线上 WorkOS 授权后浏览器仍停留，重新启动原生应用确认 `dailyonetools@outlook.com`，应用「Sync now」返回 `Sent 0, received 0, conflicts 3, pending 0, rejected 0, unmapped 0`。搜索书库实际显示合成样书云端 20%、原书可下载、7 个书签；用户书目的既有 3 项冲突不处理。
+- Android 系统 UI 出现触控输入 ANR（系统 NavigationBar、Gesture Monitor 及 `com.android.systemui`），原生应用已登录并能显示书架。保留当前临时 AVD 数据重启，系统 UI 再次 ANR 后仅重启此 AVD 的 System UI 进程，恢复内置启动器和原生应用，原账号会话仍可用。原书确认窗口实际核对合成书名与账号后确认下载；本机原件 SHA-256 `83b864459b0e8d25791527ade43f35cf9192f0b82e5987c1372ca0babc682e18` 与 Mac/iPhone 完全一致，SQLite 初始正文偏移 8652，七条书签 1323、4058、5416、5979、7040、7266、8652。
+- 实装 Android 阅读器打开第 15／72 页，实际翻到第 16／72 页（Chapter 06）并经原生阅读工具更多菜单「Add Bookmark」添加第 8 条书签，读取本机正文偏移 8791、8 个书签。阅读器直接云账户入口实际触发同步，返回 `Sent 2, received 0, conflicts 3, pending 0, rejected 0, unmapped 0`，仅核对指定合成书对应本机同步日志的服务端回执，修订 9、正文偏移 8791、第 8 条书签 8791、该书待发送 0。实际阅读器截图 `android-online-final/reader-page16.png`。随后原生账户页面 Sign out，确认退出，恢复非 root ADB 并正常关闭临时 AVD。
+- Android 关闭后，Mac 已授权 Debug 实装账户窗口点击立即同步，实际显示指定书正文 8791、22.2%，书签列表新增正文 8791；对应实际 SQLite 书目原件 SHA-256、正文 8791、书签数 8 完全一致。随后单独启动已覆盖安装最新 iOS Release（可执行文件 `c0000019…`）的 iPhone SE，首页指定续读卡显示 Android 设备 `sdk_gphone64_arm64` 和 8 个书签，打开实测第 21／98 页、Chapter 06、已同步；本机 `library.json` 的真实原文偏移 8791、8 个书签偏移与 Android 完全相同，核对本机原件 SHA-256 一致。iPhone 已关机保留账号及书库。此轮真实三端最新候选的原件、正文位置、书签双向接力通过；Windows 真实账号依赖交互式宿主，iPad 实体登录依赖正式签名。
+- Windows `16199c64` [CI 52061385411](https://github.com/matthewdailytools/seareader/actions/runs/52061385411) 原生便携包启动通过；三主题稳定封面宽度分别 138、171、138 DIP，书架 996 DIP，原来的小于 2 DIP 判断通过。完整发布回归中，仅 `multilingual-reader` 失败，日志确认 `ar-rtl.txt` 直接最后一页读取通过，执行阿拉伯数字 ٣١ 的原生输入框跳转后正文末尾标记偶发在可见区域之外。`7cf2ada5` 修订文字阅读器页码跳转后从输入框交还键盘焦点时抑制旧光标带来的 BringIntoView，并在同步布局中保留实际滚动偏移；新增焦点回归断言，保留原来精确可见字形和 RTL 方向断言，等待原生 CI 复验。此处不能将上一轮的完整回归标记为通过。
+
+- Windows `16199c64` 的证据工件 SHA-256 `8c198fb60ea2c885358a80c9fa17ba04fb3cae28bd01576da1f283306ae180ac` 已核验提取 62 个成员，`windows-stable-shelf/`，`results.log` 明确 Exit code 1（仅 RTL 正文专项失败）。截图显示实际同一本机/云端网格按最近阅读排序（远端在前，本机在后），同名摘要分别可见、下载操作完整，暗色宽首页的续读和目标、书架外观稳定。后续 7cf2ada5 尚需实际 Windows 复验。
+- Android 最新 `cc2cb3443f4e…` 的 `verify_android_multilingual.py --device tablet --shelf-layout-only --apk …` 退出 0。Android 14 AOSP 平板实装：标准字号三种主题封面列数 5/4/5，200% 字号均为 3 列；收藏加减、列表/封面切换、原生导入取消、缩窄窗口及恢复侧栏均通过。`PARITY PAGE EVIDENCE PASS`，共 20 张实际截图 `android-tablet-final/`，包含首页、书库、三主题大字号、文件选择器、设置、书源、空下载、阅读器云账户、目录、查找、标注、翻译和 PDF OCR。已视觉核对 200% 暗色书架，四个顶部按钮完整可达、侧栏文案正常换行；平板目录原生停靠时保持双页，翻译来源/目标/执行按钮及 OCR 语种/识别按钮均可见。此专项验证界面入口、布局和操作可达性，实际译文及 OCR 识别仍由独立功能验收覆盖。
