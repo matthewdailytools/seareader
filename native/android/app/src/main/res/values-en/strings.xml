@@ -629,6 +629,7 @@
     <string name="cloud_local_only">Local original only</string>
 
     <string name="cloud_queue_title">Sync Tasks</string>
+    <string name="cloud_queue_sign_in_required">Sign in to view sync tasks</string>
     <string name="cloud_queue_view">View Sync Tasks</string>
     <string name="cloud_queue_empty">No sync tasks</string>
     <string name="cloud_queue_catalog">Book Entries</string>

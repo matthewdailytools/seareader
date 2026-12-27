@@ -1660,6 +1660,7 @@ class MainActivity : Activity() {
                 background = rounded(palette.selected, 12)
                 setPadding(dp(16), dp(14), dp(16), dp(14))
                 val headline = when {
+                    account == null -> R.string.cloud_queue_sign_in_required
                     active > 0 || panel.integratedBusy -> R.string.cloud_sync_running
                     panel.queueNeedsRetry -> R.string.cloud_sync_failed_summary
                     issues > 0 -> R.string.cloud_filter_attention
@@ -1690,6 +1691,8 @@ class MainActivity : Activity() {
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                 })
             }, 0)
+            // Match the macOS signed-out state: no category or empty-task claim until an account exists.
+            if (account == null) return
             val categories = listOf(null) + CloudSyncTask.Category.entries
             val categoryCounts = tasks.groupingBy { it.category }.eachCount()
             fun categoryCaption(category: CloudSyncTask.Category?): String {

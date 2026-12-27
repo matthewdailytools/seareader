@@ -628,6 +628,7 @@
     <string name="cloud_local_only">仅本机原书</string>
 
     <string name="cloud_queue_title">同步清单</string>
+    <string name="cloud_queue_sign_in_required">登录后查看同步清单</string>
     <string name="cloud_queue_view">查看同步清单</string>
     <string name="cloud_queue_empty">暂无同步任务</string>
     <string name="cloud_queue_catalog">书目</string>

@@ -2465,6 +2465,7 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
         capture_shelf("reader")
         ui.button("Cloud sync", "阅读云同步")
         ui.exact("Sync Tasks", "同步清单")
+        ui.exact("Sign in to view sync tasks", "登录后查看同步清单")
         capture_shelf("reader-sync-queue-signed-out")
         ui.button("Sign in to sync your library and reading records", "登录后可同步书架和阅读记录")
         ui.exact("Sign in or register with WorkOS", "通过 WorkOS 登录或注册")

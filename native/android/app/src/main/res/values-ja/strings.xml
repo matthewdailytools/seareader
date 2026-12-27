@@ -622,6 +622,7 @@
     <string name="cloud_local_only">端末の原本のみ</string>
 
     <string name="cloud_queue_title">同期タスク</string>
+    <string name="cloud_queue_sign_in_required">ログインして同期タスクを確認</string>
     <string name="cloud_queue_view">同期タスクを表示</string>
     <string name="cloud_queue_empty">同期タスクはありません</string>
     <string name="cloud_queue_catalog">書誌情報</string>
