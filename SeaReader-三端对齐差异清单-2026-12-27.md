@@ -338,7 +338,7 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 | 平台 | 功能与 UI 已完成 | 原生系统/模拟器实际验证 | 自动化或隔离验证 | 剩余差异与发布阻塞 |
 |---|---|---|---|---|
 | macOS | 一键同步、独立四类清单、实际后台任务、原书、进度、书签、账户内备份授权 | 当前 DMG 两套隔离本机安装，真实 `dailyonetools@outlook.com` 双向原书、读记与清单对账通过；宽窄窗口正常 | arm64/Rosetta x86_64 各 264 项 | 正式 Developer ID 签名和公证；共享冲突历史功能 |
-| iOS/iPadOS | 首页/书架、继续阅读、书源/导入、工具、目录、搜索、标注、设定、单同步入口、原书自动打开、独立清单与回执；原生手机/平板适配及最大字号修复 | 当前源代码 Release iPhone SE/iPad 各 12 本阅读冷恢复；两端共 32 张逐页截图及亮暗、最大字号任务清单截图；iPhone 16 Pro 文件 OCR 识别与剪贴板复验通过，小屏 Files 导入复验仍在进行 | `MobileCloudSyncTests` 全组退出 0；隔离服务实际下载、分类、回执和同账号不同库授权通过；设备 IPA/ZIP 结构与哈希交接通过 | 最新候选 WorkOS 原账户需重新授权（既有账号回读守卫实测未通过），线上双向原件和读记未补齐；Apple 系统翻译真实输出、正式签名、实体 iPhone/iPad、VoiceOver/分屏及实机升级待验 |
+| iOS/iPadOS | 首页/书架、继续阅读、书源/导入、工具、目录、搜索、标注、设定、单同步入口、原书自动打开、独立清单与回执；原生手机/平板适配及最大字号修复 | 当前源代码 Release iPhone SE/iPad 各 12 本阅读冷恢复；两端共 32 张逐页截图及亮暗、最大字号任务清单截图；iPhone 16 Pro 文件 OCR 识别与剪贴板复验通过，小屏及 iPad 的 Files 选择器专项多轮未通过，详见诊断 | `MobileCloudSyncTests` 全组退出 0；隔离服务实际下载、分类、回执和同账号不同库授权通过；设备 IPA/ZIP 结构与哈希交接通过 | 最新候选 WorkOS 原账户需重新授权（既有账号回读守卫实测未通过），线上双向原件和读记未补齐；Apple 系统翻译真实输出、正式签名、实体 iPhone/iPad、VoiceOver/分屏及实机升级待验 |
 | Android | 同上范围，单同步入口、独立任务分类、实际云书原件下载、账号/库隔离、混排摘要文字产品化修复 | 当前 APK 手机/平板分别 12 本全文冷恢复、48 张截图；OCR 文件与剪贴板、翻译下载与离线缓存双设备通过；当前云清单 14 张截图，上一候选 44 张全页面截图（最新变更限清单摘要混排） | 当前 APK/AAB 63 项发布构建、Lint、16 KiB 检查；当前原生手机/平板各 22 组隔离云专项；包交接摘要一致 | 最新 APK 同真实账号线上往返待重新授权或稳定实体设备；正式 Android 分发签名、AAB 升级、实体设备/TalkBack |
 | Windows | 旧独立实施及原生回归具备证据 | 独立 Windows 11 本机旧候选 18 项；Windows CI 301 原生 37 项 | 主控已审计 CI 301 实际日志及工件哈希 | 远端 `4bf4b6ba` 尚无当前一键同步 WPF 阶段、真实账号及最新候选，待独立 Windows Codex 提交与审核；未合并 |
 
@@ -363,4 +363,4 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 
 ### Apple 文件 OCR 专项环境诊断（2026-12-28）
 
-当前产品源码 Release 的 `verify_apple_ocr_files.py` 在 iOS 18.1 iPhone 16 Pro 的缩略图点按验收变体两次实际完成正常图片识别、空白/损坏图错误及独立剪贴板回读 `SILVER LIGHTHOUSE`。iPhone SE 不同 File Picker 布局多轮在实际选择前失败；一次点按落在系统共享标签，一次停留在「我的 iPhone」位置导航。调整点按、滚动及隔离图片目录后，仍有文件选择器未关闭的间歇失败，未得到全部通过结果。保留 `release/device-acceptance/ios-ocr-files-picker-diagnostic/` 记录及各轮失败日志，恢复未被完整验证的临时交互更改；产品源码及候选归档未变。新增验收脚本可选 `--failure-evidence-dir` 已实际导出多轮失败附件及日志，退出仍为 1。iPad 当前源码独立实装正在复验，小屏文件选择器仍待稳定环境重验。
+当前产品源码 Release 的 `verify_apple_ocr_files.py` 在 iOS 18.1 iPhone 16 Pro 的缩略图点按验收变体两次实际完成正常图片识别、空白/损坏图错误及独立剪贴板回读 `SILVER LIGHTHOUSE`。iPhone SE 不同 File Picker 布局多轮在实际选择前失败；一次点按落在系统共享标签，一次停留在「我的 iPhone」位置导航。调整点按、滚动及隔离图片目录后，仍有文件选择器未关闭的间歇失败，未得到全部通过结果。保留 `release/device-acceptance/ios-ocr-files-picker-diagnostic/` 记录及各轮失败日志，恢复未被完整验证的临时交互更改；产品源码及候选归档未变。新增验收脚本可选 `--failure-evidence-dir` 已实际导出多轮失败附件及日志，退出仍为 1。iPad 当前源码独立实装 `--device ipad` 也在 `Files did not select QA-OCR-Text` 退出 1，未到识别步骤；小屏及平板 Files 选择器专项仍待稳定环境或实体系统重验。实际 iPhone 16 Pro 两轮通过结果保留。
