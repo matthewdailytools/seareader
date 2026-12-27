@@ -234,6 +234,7 @@
 .sync-overview{padding:19px 22px;background:var(--goal);border:1px solid var(--line);border-radius:12px}.sync-overview-top{display:flex;justify-content:space-between;align-items:center;gap:12px}.sync-overview-top strong{font-size:19px}.sync-overview-sub{color:var(--secondary);font-size:13px;margin-top:7px}.sync-overview-count{font-size:28px;font-weight:650;color:var(--accent);font-variant-numeric:tabular-nums}.sync-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:18px;font-size:13px;color:var(--secondary)}.sync-summary b{font-size:18px;color:var(--ink);margin-right:5px}.sync-task-progress{height:6px;overflow:hidden;border-radius:4px;background:var(--line);margin-top:9px}.sync-task-progress span{display:block;height:100%;background:var(--accent);transition:width .25s}.sync-task-progress.aggregate{height:8px;margin-top:15px}.sync-task-progress.indeterminate span{width:44%;animation:sync-travel 1.3s infinite ease-in-out}@keyframes sync-travel{0%{transform:translateX(-100%)}100%{transform:translateX(240%)}}
 .sync-list-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:-12px}.sync-list-head h3{font-size:16px;margin:0}.sync-list-head span{color:var(--secondary);font-size:12px}.sync-task-list{display:grid;gap:0}.sync-task{display:grid;grid-template-columns:42px minmax(0,1fr) 52px;gap:15px;align-items:center;background:var(--card);border-bottom:1px solid var(--line);padding:12px 14px}.sync-task:first-child{border-radius:9px 9px 0 0}.sync-task:last-child{border-bottom:0;border-radius:0 0 9px 9px}.sync-task:only-child{border-radius:9px}.sync-task .cover.artwork{width:42px;height:63px;padding:0;box-shadow:none}.sync-task .cover span{display:none}.sync-task-main{min-width:0}.sync-task-title{display:flex;gap:10px;justify-content:space-between;align-items:baseline}.sync-task-title h4{margin:0;font-size:15px;overflow-wrap:anywhere}.sync-task-state{font-size:12px;color:var(--secondary);white-space:nowrap}.sync-task-state.active,.sync-task-state.done{color:var(--accent)}.sync-task-meta,.sync-task-reason{font-size:12px;color:var(--secondary);margin-top:5px;overflow-wrap:anywhere}.sync-task-percent{font-size:13px;text-align:right;font-variant-numeric:tabular-nums;color:var(--accent)}.sync-consent{padding:16px;background:var(--card);border:1px solid var(--line);border-radius:9px}.sync-consent h3{margin:0;font-size:16px}.sync-consent p{font-size:13px;color:var(--secondary);line-height:1.5}.sync-consent .actions{flex-wrap:wrap}.cloud-inline [data-queue]{margin-left:auto}
 .shell[data-device=phone] .sync-page{gap:14px}.shell[data-device=phone] .sync-page-heading h2{font-size:22px}.shell[data-device=phone] .sync-overview{padding:14px}.shell[data-device=phone] .sync-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.shell[data-device=phone] .sync-task{grid-template-columns:33px minmax(0,1fr) 35px;padding:11px 9px;gap:8px}.shell[data-device=phone] .sync-task .cover.artwork{width:33px;height:49px}.shell[data-device=phone] .sync-task-title{display:block}.shell[data-device=phone] .sync-task-title h4{font-size:14px}.shell[data-device=phone] .sync-task-state{white-space:normal}.shell[data-device=phone] .sync-task-meta{font-size:11px}.shell[data-device=phone] .sync-task-percent{font-size:12px}
+.sync-filters{display:flex;flex-wrap:wrap;gap:6px}.sync-filter{border:1px solid var(--line);color:var(--secondary);background:var(--card);border-radius:7px;padding:7px 10px;font-size:13px;cursor:pointer}.sync-filter[aria-pressed=true]{color:var(--accent);border-color:var(--accent);font-weight:600}.sync-filter span{font-variant-numeric:tabular-nums;margin-left:3px}.sync-group{display:grid;gap:8px;min-width:0}.sync-group-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}.sync-group-heading h3{font-size:15px;margin:0}.sync-group-heading span{font-size:12px;color:var(--secondary)}.sync-task-details{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:5px;font-size:13px;line-height:1.5;color:var(--ink);overflow-wrap:anywhere}.sync-task-details li{padding-left:9px;border-left:2px solid var(--line)}.shell[data-device=phone] .sync-filter{padding:6px 8px;font-size:12px}.shell[data-device=phone] .sync-task-details{font-size:12px}
 @media(prefers-reduced-motion:reduce){.sync-task-progress span{transition:none}.sync-task-progress.indeterminate span{animation:none}}
 </style>
 
@@ -255,7 +256,12 @@ const data=[
 {id:'7',title:'雨中的书店',author:'陆屿',format:'TXT',size:3.5,local:false,original:true,cloud:true,sync:'failed',error:true,progress:67,marks:[22,50],color:'#a1856c',chapter:'第三十章',device:'Windows'},
 {id:'8',title:'从北方到南方',author:'唐檀',format:'EPUB',size:5.8,local:true,original:true,cloud:true,sync:'conflict',progress:72,remoteProgress:57,marks:[30],bookmarkConflict:{position:30,localLabel:'离线修改的书签名称',cloudDeleted:true},color:'#5f7790',chapter:'第八章',device:'本机'}
 ];
-const state={view:'home',id:'1',filter:'all',search:'',platform:'macOS',theme:'light',layout:'grid',category:'all',online:true,signedIn:true,auto:true,notice:'刚刚',detailBack:'home',readerBack:'home',readerTools:false,consented:true,syncing:false,syncRequested:false,jobs:[],originalPolicy:'upload-open',generation:0,openRequest:null,queueBack:'home',tasks:{},awaitingConsent:false};
+function readingSnapshot(b){return {title:b.title,author:b.author,progress:b.deferredProgress??b.progress,marks:[...b.marks]};}
+for(const b of data)b.syncBase=readingSnapshot(b);
+Object.assign(getInitial('3').syncBase,{title:'沿河旧稿',progress:46,marks:[12]});
+Object.assign(getInitial('8').syncBase,{progress:57,marks:[]});
+function getInitial(id){return data.find(b=>b.id===id);}
+const state={queueFilter:'all',view:'home',id:'1',filter:'all',search:'',platform:'macOS',theme:'light',layout:'grid',category:'all',online:true,signedIn:true,auto:true,notice:'刚刚',detailBack:'home',readerBack:'home',readerTools:false,consented:true,syncing:false,syncRequested:false,jobs:[],originalPolicy:'upload-open',generation:0,openRequest:null,queueBack:'home',tasks:{},awaitingConsent:false};
 const navs=[['home','⌂','首页'],['continue','▱','继续阅读'],['all','▤','全部书籍'],['series','▤','系列'],['want','♧','想读'],['finished','☑','已读完'],['EPUB','▱','EPUB'],['TXT','▤','TXT'],['PDF','▧','PDF']];
 const mobileNavs=[['home','⌂','首页'],['all','▤','书库'],['sources','⇩','书源']];
 const reference={
@@ -343,14 +349,30 @@ function renderDetail(){const b=get(state.id);return `<div class="section-title"
 function renderSync(){return `<div class="heading"><div><h2>账户</h2><p>${state.signedIn?'读者账号 · reader@example.test':'尚未登录'}</p></div><button class="subtle" data-account>${state.signedIn?'退出登录':'登录'}</button></div>${banner()}<div class="detail-card"><div class="settingsline"><div><b>云同步</b><small>阅读记录自动同步，云端书籍打开时自动下载。</small></div></div><div class="settingsline"><div><b>原书备份</b><small>${state.consented?'已授权本机书籍备份':'等待首次授权'}</small></div></div><details><summary>同步详情</summary><p>云端空间 ${quotaUsed().toFixed(2)} / 250 MiB</p><p>${state.jobs.length+active().length} 项传输等待或进行中</p>${data.filter(b=>b.error||b.history?.length).map(b=>`<div class="settingsline"><div><b>${b.title}</b><small>${b.error?b.errorReason||'暂未完成，已保留本机数据':'历史阅读位置已保留'}</small></div><button class="link" data-detail="${b.id}">查看详情</button></div>`).join('')||'<p>暂无异常</p>'}</details></div>`;}
 
 function taskKey(id,kind){return `${kind}:${id}`;}
-function track(b,kind,status,progress=0,reason=''){
+const syncGroups=[['catalog','书目'],['files','原书'],['progress','阅读进度'],['bookmarks','书签']];
+function taskGroup(kind){return ['upload','download','missing'].includes(kind)?'files':kind;}
+function track(b,kind,status,progress=0,reason='',details){
  const key=taskKey(b.id,kind);
- state.tasks[key]={id:b.id,kind,status,progress,reason};
+ state.tasks[key]={id:b.id,kind,status,progress,reason,details:details??state.tasks[key]?.details??[]};
 }
 function plannedTasks(){
  for(const b of data){
   if(!eligible(b))continue;
-  if((b.sync==='pending'||b.sync==='conflict'||b.bookmarkConflict)&&state.tasks[taskKey(b.id,'records')]?.status!=='active')track(b,'records','queued');
+  const base=b.syncBase, changes={catalog:[],progress:[],bookmarks:[]};
+  if(b.local&&!b.cloud)changes.catalog.push('上传 · 新增书目');
+  if(base.title!==b.title)changes.catalog.push('上传 · 书名：'+base.title+' → '+b.title);
+  if(base.author!==b.author)changes.catalog.push('上传 · 作者：'+base.author+' → '+b.author);
+  if(b.sync==='conflict')changes.progress.push('合并 · 本机 '+b.progress+'%，云端 '+b.remoteProgress+'%；采用云端，保留本机历史');
+  else if(b.deferredProgress===undefined&&base.progress!==b.progress)changes.progress.push('上传 · 阅读位置：'+base.progress+'% → '+b.progress+'%');
+  const conflict=b.bookmarkConflict;
+  for(const position of b.marks)if(!base.marks.includes(position)&&position!==conflict?.position)changes.bookmarks.push('上传 · 新增书签 · '+position+'%');
+  for(const position of base.marks)if(!b.marks.includes(position)&&position!==conflict?.position)changes.bookmarks.push('上传 · 删除书签 · '+position+'%');
+  if(conflict)changes.bookmarks.push('合并 · '+conflict.position+'% 处云端已删除，本机改名「'+conflict.localLabel+'」保留历史');
+  for(const [kind,details] of Object.entries(changes)){
+   const previous=state.tasks[taskKey(b.id,kind)];
+   if(details.length)track(b,kind,previous?.status==='active'?'active':'queued',0,'',details);
+   else if(previous&&previous.status!=='done')delete state.tasks[taskKey(b.id,kind)];
+  }
   if(b.local&&!b.original&&!b.backupExcluded&&state.consented&&state.originalPolicy==='upload-open'&&!b.transfer&&!state.jobs.some(j=>j.id===b.id&&j.kind==='upload'))track(b,'upload','queued');
   if(!b.local&&!b.original&&!b.backupExcluded)track(b,'missing','blocked',0,'在拥有原书的设备同步后可下载');
   if(b.error&&!b.local&&b.original&&!b.transfer)track(b,'download','queued');
@@ -358,7 +380,7 @@ function plannedTasks(){
 }
 function queueStatus(task){
  if(task.status==='active'&&!state.online)return '等待联网';
- return {queued:state.online?'排队中':'等待联网',active:task.kind==='records'?'同步中':task.kind==='upload'?'正在上传':'正在下载',done:'已完成',blocked:'待处理',failed:'稍后重试'}[task.status];
+ return {queued:state.online?'排队中':'等待联网',active:task.kind==='upload'?'正在上传':task.kind==='download'?'正在下载':'同步中',done:'已完成',blocked:'待处理',failed:'稍后重试'}[task.status];
 }
 function renderQueue(){
  const tasks=state.signedIn?Object.values(state.tasks):[];
@@ -369,11 +391,18 @@ function renderQueue(){
  const order={active:0,queued:1,blocked:2,failed:2,done:3};
  const rows=[...tasks].sort((a,b)=>order[a.status]-order[b.status]);
  const overviewLabel=state.signedIn&&state.online&&!state.syncing&&!activeTasks.length&&!waiting.length&&blocked.length?`同步结束 · ${blocked.length} 项待处理`:state.syncing&&!activeTasks.length?'正在核对阅读数据…':syncLabel();
- const row=t=>{const b=get(t.id),isFile=['upload','download'].includes(t.kind),label={records:'阅读记录',upload:'上传原书',download:'下载原书',missing:'缺少原书'}[t.kind];
+ const row=t=>{const b=get(t.id),isFile=['upload','download'].includes(t.kind),label={catalog:'书目变更',progress:'阅读位置',bookmarks:'书签变更',upload:'上传原书',download:'下载原书',missing:'缺少原书'}[t.kind];
  const byteText=isFile?`${(b.size*t.progress/100).toFixed(2)} / ${b.size.toFixed(2)} MiB`:'';
- return `<article class="sync-task" data-task="${taskKey(t.id,t.kind)}" data-task-status="${t.status}">${cover(b)}<div class="sync-task-main"><div class="sync-task-title"><h4>${b.title}</h4><span class="sync-task-state ${t.status}">${queueStatus(t)}</span></div><div class="sync-task-meta">${label}${byteText?` · ${byteText}`:''}</div>${isFile?`<div class="sync-task-progress" role="progressbar" aria-label="${b.title} ${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${t.progress}"><span style="width:${t.progress}%"></span></div>`:t.status==='active'?'<div class="sync-task-progress indeterminate" aria-label="正在处理阅读记录"><span></span></div>':''}${t.reason?`<div class="sync-task-reason">${t.reason}</div>`:''}</div>${isFile?`<span class="sync-task-percent">${t.progress}%</span>`:t.status==='done'?'<span class="sync-task-percent" aria-label="已完成">✓</span>':''}</article>`;};
+ return `<article class="sync-task" data-task="${taskKey(t.id,t.kind)}" data-task-status="${t.status}">${cover(b)}<div class="sync-task-main"><div class="sync-task-title"><h4>${b.title}</h4><span class="sync-task-state ${t.status}">${queueStatus(t)}</span></div><div class="sync-task-meta">${label}${isFile?' · '+b.format+' · '+(t.kind==='upload'?'本机 → 云端':'云端 → 本机'):''}${byteText?` · ${byteText}`:''}</div>${t.details.length?'<ul class="sync-task-details">'+t.details.map(detail=>'<li>'+detail+'</li>').join('')+'</ul>':''}${isFile?`<div class="sync-task-progress" role="progressbar" aria-label="${b.title} ${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${t.progress}"><span style="width:${t.progress}%"></span></div>`:t.status==='active'?'<div class="sync-task-progress indeterminate" aria-label="正在处理同步数据"><span></span></div>':''}${t.reason?`<div class="sync-task-reason">${t.reason}</div>`:''}</div>${isFile?`<span class="sync-task-percent">${t.progress}%</span>`:t.status==='done'?'<span class="sync-task-percent" aria-label="已完成">✓</span>':''}</article>`;};
+ const categories=[['all','全部'],...syncGroups];
+ const filters=categories.map(([id,label])=>`<button class="sync-filter" data-queue-filter="${id}" aria-pressed="${state.queueFilter===id}">${label} <span>${tasks.filter(t=>id==='all'||taskGroup(t.kind)===id).length}</span></button>`).join('');
+ const groups=syncGroups.filter(([id])=>state.queueFilter==='all'||state.queueFilter===id).map(([id,label])=>{
+  const items=rows.filter(t=>taskGroup(t.kind)===id);
+  if(!items.length)return '';
+  return `<section class="sync-group" data-sync-group="${id}"><div class="sync-group-heading"><h3>${label}</h3><span>${items.filter(t=>t.status==='done').length} / ${items.length} 已完成</span></div><div class="sync-task-list">${items.map(row).join('')}</div></section>`;
+ }).join('');
  const consent=state.signedIn&&state.awaitingConsent?`<section class="sync-consent"><h3>开启原书备份</h3><p>将本机支持的原书备份至私有云空间，其他设备打开时自动下载。</p><div class="actions"><button class="primary" data-consent="backup">开启备份</button><button class="subtle" data-consent="records">仅同步阅读记录</button></div></section>`:'';
- return `<section class="sync-page"><div class="sync-page-heading"><button class="link" data-queue-back>‹ 返回</button></div><div class="sync-overview"><div class="sync-overview-top"><div><strong>${overviewLabel}</strong><div class="sync-overview-sub">${!state.signedIn?'登录后查看同步清单':`${finished.length} / ${tasks.length} 项已完成`}</div></div>${state.signedIn?`<span class="sync-overview-count">${tasks.length?Math.round(finished.length/tasks.length*100):0}%</span>`:''}</div>${state.signedIn&&tasks.length?`<div class="sync-task-progress aggregate" role="progressbar" aria-label="已完成任务比例" aria-valuenow="${Math.round(finished.length/tasks.length*100)}"><span style="width:${finished.length/tasks.length*100}%"></span></div>`:''}<div class="sync-summary"><span><b>${activeTasks.length}</b> 进行中</span><span><b>${waiting.length}</b> 等待</span><span><b>${finished.length}</b> 已完成</span><span><b>${blocked.length}</b> 待处理</span></div></div>${consent}${!state.signedIn?'<div class="detail-card"><button class="primary" data-account>登录</button></div>':''}<div class="sync-list-head"><h3>同步任务</h3><span>${tasks.length} 项</span></div><div class="sync-task-list">${rows.map(row).join('')||'<div class="empty">暂无同步任务</div>'}</div></section>`;
+ return `<section class="sync-page"><div class="sync-page-heading"><button class="link" data-queue-back>‹ 返回</button></div><div class="sync-overview"><div class="sync-overview-top"><div><strong>${overviewLabel}</strong><div class="sync-overview-sub">${!state.signedIn?'登录后查看同步清单':`${finished.length} / ${tasks.length} 项已完成`}</div></div>${state.signedIn?`<span class="sync-overview-count">${tasks.length?Math.round(finished.length/tasks.length*100):0}%</span>`:''}</div>${state.signedIn&&tasks.length?`<div class="sync-task-progress aggregate" role="progressbar" aria-label="已完成任务比例" aria-valuenow="${Math.round(finished.length/tasks.length*100)}"><span style="width:${finished.length/tasks.length*100}%"></span></div>`:''}<div class="sync-summary"><span><b>${activeTasks.length}</b> 进行中</span><span><b>${waiting.length}</b> 等待</span><span><b>${finished.length}</b> 已完成</span><span><b>${blocked.length}</b> 待处理</span></div></div>${consent}${!state.signedIn?'<div class="detail-card"><button class="primary" data-account>登录</button></div>':''}<div class="sync-list-head"><h3>同步任务</h3><span>${tasks.length} 项</span></div><div class="sync-filters" aria-label="同步任务分类">${filters}</div>${groups||'<div class="empty">暂无此类同步任务</div>'}</section>`;
 }
 function showQueue(start=false){
  if(state.view!=='queue')state.queueBack=state.view;
@@ -440,10 +469,11 @@ function sync({manual=true}={}){
  if(!state.online){state.syncRequested=true;render({keepScroll:true});return;}
  if(!state.consented&&state.originalPolicy==='upload-open'&&manual){state.awaitingConsent=true;render({keepScroll:true});return;}
  if(state.syncing){state.syncRequested=true;return;}
- state.syncing=true;state.syncRequested=false;const generation=state.generation;for(const t of Object.values(state.tasks))if(t.kind==='records'&&t.status==='queued')t.status='active';render({keepScroll:true});
+ state.syncing=true;state.syncRequested=false;const generation=state.generation;for(const t of Object.values(state.tasks))if(taskGroup(t.kind)!=='files'&&t.status==='queued')t.status='active';render({keepScroll:true});
  setTimeout(()=>{
   if(generation!==state.generation)return;
   if(!state.online||!state.signedIn){state.syncing=false;state.syncRequested=state.signedIn;render({keepScroll:true});return;}
+  plannedTasks();
   for(const b of data){
    if(!eligible(b))continue;
    if(b.sync==='conflict'){
@@ -454,7 +484,11 @@ function sync({manual=true}={}){
    }
    if(b.bookmarkConflict){const conflict=b.bookmarkConflict;b.bookmarkHistory??=[];b.bookmarkHistory.push(conflict);if(conflict.cloudDeleted)b.marks=b.marks.filter(p=>p!==conflict.position);delete b.bookmarkConflict;}
    if(b.local&&b.sync==='pending'){b.cloud=true;b.sync='ok';}
-   const record=state.tasks[taskKey(b.id,'records')];if(record&&record.status!=='done'&&b.sync==='ok')track(b,'records','done',100);
+   for(const kind of ['catalog','progress','bookmarks']){
+    const task=state.tasks[taskKey(b.id,kind)];
+    if(task&&task.status!=='done'&&b.sync==='ok')track(b,kind,'done',100);
+   }
+   if(b.sync==='ok')b.syncBase=readingSnapshot(b);
    if(b.local&&!b.original&&!b.backupExcluded&&state.consented&&state.originalPolicy==='upload-open')enqueue(b,'upload');
    if(b.error&&!b.local&&b.original&&manual)enqueue(b,'download');
   }
@@ -493,7 +527,7 @@ if(d.detail){state.detailBack=state.view;state.id=d.detail;go('detail');return;}
 
 if(d.removeLocal){const b=get(d.removeLocal);dialog('移除本机下载',`《${b.title}》保留在云端，阅读进度和书签继续保留。`,'移除下载',()=>{b.local=false;render()});return;}
 if(d.removeCloud){const b=get(d.removeCloud);dialog('移除云端文件','仅移除云端原书，保留本机文件和阅读记录。之后自动同步不会重新上传本书。','移除云端文件',()=>{b.original=false;b.backupExcluded=true;b.error=false;b.transfer=null;state.jobs=state.jobs.filter(job=>job.id!==b.id);pump();render({keepScroll:true});});return;}
-if('queue'in d){showQueue();return;}if('queueBack'in d){const back=state.queueBack;go(back,true);return;}if(d.consent){state.consented=d.consent==='backup';state.originalPolicy=state.consented?'upload-open':'records';state.awaitingConsent=false;sync();return;}if('sync'in d){showQueue(true);return;}if('online'in d){toggleOnline();return;}
+if(d.queueFilter){state.queueFilter=d.queueFilter;render({keepScroll:true});return;}if('queue'in d){showQueue();return;}if('queueBack'in d){const back=state.queueBack;go(back,true);return;}if(d.consent){state.consented=d.consent==='backup';state.originalPolicy=state.consented?'upload-open':'records';state.awaitingConsent=false;sync();return;}if('sync'in d){showQueue(true);return;}if('online'in d){toggleOnline();return;}
 if('firstUse'in d){state.consented=false;state.originalPolicy='upload-open';state.awaitingConsent=true;showQueue();return;}
 if('account'in d){if(state.signedIn)dialog('退出登录','云书架将在本机隐藏，已导入的本机书籍和记录会保留。','退出登录',()=>{state.generation++;state.signedIn=false;state.syncing=false;state.jobs=[];state.tasks={};state.openRequest=null;state.awaitingConsent=false;data.forEach(b=>b.transfer=null);go('home')});else{state.generation++;state.signedIn=true;state.consented=false;state.originalPolicy='upload-open';showQueue(true)}return;}
 
