@@ -309,3 +309,8 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 ### iPad Release 多语言阅读独立复验通过（2026-12-28）
 
 全新 iPad Pro 11 英寸（M4）、iOS 18.1 模拟器以 `verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --reading-only` 原样复验，退出 0。实际安装 Release 主程序 SHA-256 `164293c1d85e51410c4b2d324e7517179166e5cd7413df5d5cc00d204df692e9`，12 本 TXT/EPUB 原件摘要一致，12/12 阅读会话通过首末页、章节跳转和冷启动位置恢复。保留 `release/device-acceptance/ios-ipad-reading-retry-final/ipad-ios-18-1/` 的 24 张原生截图；目检日文 EPUB 竖排、双页 RTL 阿拉伯文以及页码和恢复位置。此前 XCTest 动画等待中断的诊断记录仍保留，新隔离设备未复现；iPhone 与 iPad 分别完成各 12/12，未同时启动移动模拟器。真实线上账号重新授权、正式签名与实体设备仍待验。
+
+
+### Android 最新 APK 全文阅读回归（2026-12-28，手机阶段）
+
+当前 `0ddb84efadfb11f0e3f5650f7ecc301dc8765abf0fa611bb9e1d811539c01f12` APK 实际安装 Android 15 手机首次运行 `--cold-only` 时，系统窗口显示 `System UI isn't responding`，在首本文件导入前退出 1。复用仓库已有 API 35 启动稳定检查与完整安装路径，原阅读和冷恢复断言不变。第二轮手机 12/12 `COLD PASS`（中、英、韩、繁体 Big5、日文竖排、阿拉伯文 RTL 的 TXT/EPUB），包含实际 Files 导入、原书与末页位置冷恢复；其中暂时出现 UIAutomation 空根节点，轮询后成功。手机退出后继续在 Android 14 平板实装，完整命令及截图待平板结果一并登记。真实线上及签名真机状态保持待验。

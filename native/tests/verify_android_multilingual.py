@@ -3223,17 +3223,17 @@ def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_as
         try:
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
-            short_ui_test = version == "android-35" and (
+            settle_api35_ui = version == "android-35" and (
                 page_roundtrip or spread_roundtrip or cloud_browser_only or cloud_offline_sign_out_only or
                 shelf_sidebar_only or reading_goals_only or annual_goals_only or home_shortcuts_assets is not None or
-                shelf_layout_assets is not None or cloud_account_switch_only or
+                shelf_layout_assets is not None or cold_assets is not None or cloud_account_switch_only or
                 catalog_offline_only or shelf_arrival_expiry_only or
                 continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or
                 catalog_refresh_position_only or catalog_return_focus_only or catalog_download_actions_only or download_faults_only or
                 series_overview_viewport_only or pdf_find_step_only or epub_printed_find_only or
                 reader_bookmark_controls_only or large_page_note_only or selection_copy_with_source_only or saved_excerpt_copy_only)
             if (((system_split_assets is not None or talkback_split_focus_only) and key == "tablet35") or
-                    short_ui_test or
+                    settle_api35_ui or
                     ((pdf_selection_note_only or annotation_drafts_only or vertical_reflow_only or vertical_inline_note_only
                       or vertical_finish_only
                       or vertical_authored_scroll_note_only or fixed_epub_geometry_note_only or fixed_epub_selection_note_only
@@ -3262,11 +3262,11 @@ def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_as
                     install_split_apks(key, adb, splits)
             elif upgrade_to_splits:
                 raise RuntimeError("Missing split archive for upgrade")
-            # Complete both installs before the first accessibility query in these short UI checks.
-            install_options = ["--no-incremental"] if short_ui_test else []
+            # Complete installs before the first accessibility query in these UI checks.
+            install_options = ["--no-incremental"] if settle_api35_ui else []
             for apk in signed:
                 run(*adb, "install", *install_options, str(apk))
-            if short_ui_test:
+            if settle_api35_ui:
                 wait_for_test_launcher(ui, wait_for_fonts=key == "tablet35" and (
                     reader_bookmark_controls_only or large_page_note_only or cloud_browser_only or cloud_offline_sign_out_only))
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
