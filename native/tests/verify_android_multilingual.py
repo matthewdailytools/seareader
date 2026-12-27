@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shlex
 import shutil
 import socket
 import sqlite3
@@ -2428,6 +2429,20 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
         ui.button("Library Appearance", "书库外观")
         ui.button("Warm Paper", "暖纸书房")
         ui.button("Close", "关闭")
+        # A grid fallback must stay legible with a long mixed-direction title.
+        mixed_title = "دليل الميناء — Harbor reading notes 日本語"
+        mixed_fixture = assets.parent / f"{mixed_title}.txt"
+        shutil.copyfile(assets / "ar-rtl.txt", mixed_fixture)
+        try:
+            imported = ui.import_book(mixed_fixture)
+            ui.wait_for(lambda node: node.get("package") == APP and any(
+                label.startswith(mixed_title) and "TXT" in label for label in ui.labels(node)))
+            ui.shell("rm", shlex.quote(imported))
+            capture_shelf("mixed-rtl-cover")
+            print("SHELF MIXED RTL COVER PASS full title remains accessible", flush=True)
+        finally:
+            mixed_fixture.unlink(missing_ok=True)
+        ui.button("Home", "首页")
         ui.exact("Settings", "设置")
         capture_shelf("home")
         ui.button("Settings", "设置")

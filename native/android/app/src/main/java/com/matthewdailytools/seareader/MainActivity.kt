@@ -19,9 +19,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -38,6 +40,10 @@ import java.time.ZonedDateTime
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.Editable
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
 import android.text.style.RelativeSizeSpan
@@ -45,6 +51,7 @@ import android.text.style.StyleSpan
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.ClickableSpan
+import android.util.TypedValue
 import android.view.ActionMode
 import android.view.DragAndDropPermissions
 import android.view.DragEvent
@@ -3648,6 +3655,12 @@ class MainActivity : Activity() {
     private inner class ShelfCover(private val portraitHeightLimit: Int? = null) : ImageView(this@MainActivity) {
         private var book: Book? = null
         private var loading: java.util.concurrent.Future<*>? = null
+        private var showingOriginal = false
+        private val coverTitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        private val shadePaint = Paint()
 
         init {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -3665,11 +3678,42 @@ class MainActivity : Activity() {
             setMeasuredDimension(width, resolveSize(width * 3 / 2, heightMeasureSpec))
         }
 
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val title = book?.title ?: return
+            if (showingOriginal || portraitHeightLimit == null || width < dp(84) ||
+                resources.configuration.fontScale >= 1.5f || title.isBlank()) return
+            val inset = dp(6)
+            coverTitlePaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
+            val layout = StaticLayout.Builder.obtain(title, 0, title.length, coverTitlePaint, width - 2 * inset)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                .setIncludePad(false)
+                .setMaxLines(3)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .build()
+            val textTop = height - inset - layout.height
+            if (textTop < inset) return
+            val shadeTop = (textTop - dp(12)).coerceAtLeast(0)
+            shadePaint.shader = LinearGradient(0f, shadeTop.toFloat(), 0f, height.toFloat(),
+                Color.TRANSPARENT, 0xCC000000.toInt(), Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, shadeTop.toFloat(), width.toFloat(), height.toFloat(), shadePaint)
+            canvas.save()
+            canvas.translate(inset.toFloat(), textTop.toFloat())
+            layout.draw(canvas)
+            canvas.restore()
+        }
+
         fun bind(next: Book?) {
-            if (book?.id == next?.id) return
+            if (book?.id == next?.id) {
+                book = next
+                invalidate()
+                return
+            }
             loading?.cancel(false)
             loading = null
             book = next
+            showingOriginal = false
             scaleType = ScaleType.CENTER_CROP
             val index = next?.id?.take(2)?.toIntOrNull(16) ?: 0
             setImageBitmap(if (next == null || covers.isEmpty()) null else covers[index % covers.size])
@@ -3707,6 +3751,7 @@ class MainActivity : Activity() {
         }
 
         private fun showOriginal(bitmap: Bitmap) {
+            showingOriginal = true
             scaleType = ScaleType.FIT_CENTER
             setImageBitmap(bitmap)
         }
