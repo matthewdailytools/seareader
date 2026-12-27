@@ -194,6 +194,17 @@ internal static partial class ReaderStartupSpreadSmoke
             restored.GetValueOrDefault(legacyPosition)?.Note == "Legacy range without an end" &&
             restored.GetValueOrDefault(otherEncoding)?.Note == "Explicit different decoder",
             "Repeated Android and Apple restores keep five distinct TXT rows and preserve the exact local conflict winner.");
+        var reader = new MainWindow(windows, []);
+        reader.Show();
+        try
+        {
+            await (Task)Call(reader, "OpenBookAsync", book)!;
+            Invoke(Named<Button>(reader, "NotesButton"));
+            var notes = Named<ListBox>(reader, "NotesList");
+            await Wait(() => notes.IsVisible && notes.Items.Count > 0, "The native annotation panel displays restored notes", 8);
+            await CaptureParityVisual(reader, scratch, "reader-notes");
+        }
+        finally { reader.Close(); }
 
         var fresh = new LibraryStore(Path.Combine(scratch, "fresh-annotation-identity"));
         await fresh.InitializeAsync();

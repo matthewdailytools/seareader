@@ -144,7 +144,7 @@ public partial class MainWindow
         FilterLibrary(preserveSelection: true);
         await RunLibraryCloudOperationAsync(async (client, token) =>
         {
-            var sync = new CloudLibrarySync(store, client);
+            var sync = new CloudLibrarySync(store, client) { DeferReadingProgress = IsCloudBookReading };
             try
             {
                 if (!previewOnly && (forceSync || libraryCloudAutomatic) && readingWindows?.HasOpenReaders != true)
@@ -310,6 +310,8 @@ public partial class MainWindow
 
     private bool SupportsCloudShelf(bool collectionOrSeries) => !collectionOrSeries && libraryUtilityPage == LibraryUtilityPage.None &&
         librarySectionKey is LibraryHomeKey or LibraryAllKey or LibraryContinueKey or "txt" or "epub" or "pdf";
+
+    internal bool IsCloudBookReading(string sha256) => book?.Id == sha256 || readingWindows?.IsBookOpen(sha256) == true;
 
     private bool CloudBookNeedsAttention(string id) => libraryCloudTransferFailures.Contains(id) ||
         libraryCloudBookmarkAttention.Contains(id) || libraryCloudSnapshot?.Conflicts.Any(row => row.BookId == id) == true;
@@ -540,7 +542,7 @@ public partial class MainWindow
                     if (!CurrentCloudAccount(account)) { ClearLibraryCloud(); return; }
                     await store.ImportCloudBookAsync(temporary, book, account.Identity.AccountId, token);
                     if (previous is null)
-                        await new CloudLibrarySync(store, client).ApplyDownloadedBookAsync(account, book.Id, current, token);
+                        await new CloudLibrarySync(store, client) { DeferReadingProgress = IsCloudBookReading }.ApplyDownloadedBookAsync(account, book.Id, current, token);
                 }
                 finally { File.Delete(temporary); }
             }

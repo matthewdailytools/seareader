@@ -144,6 +144,7 @@ internal static partial class ReaderStartupSpreadSmoke
             PressKey(hwnd, 0x0d); // VK_RETURN submits the actual query.
             await Wait(() => Read<bool>(reader, "readerSearchFinished") && results.Items.Count >= 2,
                 "The normal TXT search fills at least two results", 5);
+            await CaptureParityVisual(reader, scratch, "reader-search");
             var resultsSource = results.ItemsSource;
             var chosenResult = results.Items[1];
             SelectLibraryItem(results, chosenResult);
@@ -250,6 +251,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 Invoke(save);
                 await Wait(() => panel.Children.OfType<TextBlock>().Single().Text.Length > 0 && settings.IsVisible,
                     "Equal translation languages keep the settings form open", 4);
+                await CaptureParityVisual(settings, scratch, "reader-settings-error");
                 choices[2].SelectedValue = "ja";
                 Invoke(save);
                 await Wait(() => !settings.IsVisible, "Reading tool settings save", 5);
@@ -447,6 +449,7 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(status.Text == "离线翻译模型缺失或损坏，请安装模型后重试。" &&
                 Named<Button>(window, "InstallButton").IsEnabled,
                 $"A missing model offers installation. Actual status: {status.Text}");
+            await CaptureParityVisual(window, scratch, "translation-model-missing");
             var statusPeer = new System.Windows.Automation.Peers.TextBlockAutomationPeer(status);
             Require(statusPeer.GetName() == status.Text &&
                 statusPeer.GetLiveSetting() == System.Windows.Automation.AutomationLiveSetting.Polite,
@@ -527,6 +530,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 var comparable = model == "jpn" ? string.Concat(recognized.Where(character => !char.IsWhiteSpace(character))) : recognized;
                 Require(comparable.Contains(phrase, StringComparison.Ordinal),
                     $"The packaged OCR engine recognizes the {model} fixture. Result: {recognized}. Status: {status.Text}");
+                await CaptureParityVisual(window, scratch, $"ocr-{model}");
                 foreach (var (code, option, message) in new[]
                 {
                     ("en", englishLabel, $"Recognized {recognized.Length} characters."),

@@ -30,7 +30,7 @@ public partial class CloudAccountWindow : Window
         this.library = library;
         client = api ?? new();
         credentials = new(library.DataDirectory);
-        sync = new(library, client);
+        sync = new(library, client) { DeferReadingProgress = owner.IsCloudBookReading };
         InitializeComponent();
         Owner = owner;
         Icon = owner.Icon;

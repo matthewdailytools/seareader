@@ -221,7 +221,7 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(ManagedWindows().Length == 2 && Handle(opened) == readerHandle && ReaderSource(opened) == here.FirstOffset,
                 $"Continue Reading now displays {percent}% for the same title at original-source offset {here.FirstOffset}.");
 
-            await VerifyHomeContinueLayout(fresh, store, manager, entries[4], entries[5], entries[6]);
+            await VerifyHomeContinueLayout(fresh, store, manager, scratch, entries[4], entries[5], entries[6]);
             await VerifyDedicatedReaderClose(ManagedWindows().Single(window => !ReferenceEquals(window, opened)),
                 opened, selected, entries[25], store, manager);
         }
@@ -442,7 +442,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 await Import("East passage", 16) };
             SelectLibraryItem(timelineSections,
                 timelineSections.Items.Cast<object>().Single(item => Read<string>(item, "Key") == "home"));
-            await VerifyHomeContinueLayout(library, store, manager, layoutBooks);
+            await VerifyHomeContinueLayout(library, store, manager, scratch, layoutBooks);
 
             async Task VerifyGoalPage(Button launcher, bool enabled)
             {
@@ -1041,7 +1041,7 @@ internal static partial class ReaderStartupSpreadSmoke
     }
 
     private static async Task VerifyHomeContinueLayout(MainWindow library, LibraryStore store,
-        object manager, params BookEntry[] featured)
+        object manager, string scratch, params BookEntry[] featured)
     {
         var list = Named<ItemsControl>(library, "LibraryContinueList");
         var wideGoal = Named<Button>(library, "LibraryFeatureGoal");
@@ -1061,6 +1061,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 ContinueProgress(library, featured[^1].Id) is { } firstCard && firstCard.Open.IsVisible &&
                 ContinueProgress(library, featured[^2].Id) is { } secondCard && secondCard.Open.IsVisible,
             "Narrow Home stacks the three most recent books and shows the compact goal", 6);
+        await CaptureParityVisual(library, scratch, "home-narrow");
 
         var first = ContinueProgress(library, featured[^1].Id)!.Value.Open;
         var second = ContinueProgress(library, featured[^2].Id)!.Value.Open;
@@ -1076,6 +1077,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 ContinueProgress(library, featured[^1].Id) is { } firstCard && firstCard.Open.IsVisible &&
                 ContinueProgress(library, featured[^2].Id) is { } secondCard && secondCard.Open.IsVisible,
             "Wide Home lays out all three books alongside the annual goal");
+        await CaptureParityVisual(library, scratch, "home-wide");
         first = ContinueProgress(library, featured[^1].Id)!.Value.Open;
         second = ContinueProgress(library, featured[^2].Id)!.Value.Open;
         Require(Math.Abs(second.TranslatePoint(default, list).Y - first.TranslatePoint(default, list).Y) < 1 &&

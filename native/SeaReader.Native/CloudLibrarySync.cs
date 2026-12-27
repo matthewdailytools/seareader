@@ -12,6 +12,7 @@ internal sealed partial class CloudLibrarySync(LibraryStore library, CloudApiCli
 {
     private static readonly SemaphoreSlim Gate = new(1);
     private readonly LibraryStore store = library;
+    internal Func<string, bool>? DeferReadingProgress { get; init; }
 
     public async Task<CloudSyncResult> SyncAsync(CloudSession session, CancellationToken token,
         CloudOperation? explicitOperation = null, CloudBookmarkChoice? bookmarkChoice = null)
@@ -21,6 +22,7 @@ internal sealed partial class CloudLibrarySync(LibraryStore library, CloudApiCli
         {
             string path = JournalPath(session);
             var journal = await LoadAsync(path, token);
+            var previousProgress = (journal.Remote?.Progress ?? []).ToDictionary(row => row.BookId, row => row.Rev, StringComparer.Ordinal);
             var account = session.Identity.AccountId;
             int sent = 0, rejected = 0;
             if (journal.Pending.Count != 0)
@@ -53,14 +55,16 @@ internal sealed partial class CloudLibrarySync(LibraryStore library, CloudApiCli
 
             var submittedPositions = deferred.Where(operation => operation.Type == "progress.set")
                 .Select(operation => operation.Id).ToHashSet();
-            int received = selected.Received + await ApplyRemoteAsync(account, remote, journal, local, submittedPositions, token);
+            int received = selected.Received + await ApplyRemoteAsync(account, remote, journal, local, submittedPositions, token, previousProgress);
             journal.Local = local;
+            foreach (string id in journal.DeferredProgressRevisions.Keys.Where(id => !remote.Progress.Any(row => row.BookId == id)).ToArray())
+                journal.DeferredProgressRevisions.Remove(id);
             journal.Remote = remote;
             foreach (var (id, bookmark) in journal.BookmarkConflicts.ToArray())
                 if (RemoteBookmark(remote, id, bookmark) is null && LocalBookmark(local, bookmark) is null)
                     journal.BookmarkConflicts.Remove(id);
             await SaveAsync(path, journal, token);
-            return new(remote, sent, received, 0, rejected, Reviews(journal, local, remote, account), selected.Stale);
+            return new(remote, sent, received, journal.DeferredProgressRevisions.Count, rejected, Reviews(journal, local, remote, account), selected.Stale);
         }
         finally { Gate.Release(); }
     }
@@ -124,7 +128,7 @@ internal sealed partial class CloudLibrarySync(LibraryStore library, CloudApiCli
                 !CloudReaderState.SamePosition(position.Anchor, previous?.Progress?.Anchor) &&
                 !remote.Conflicts.Any(conflict => conflict.BookId == id && CloudReaderState.SamePosition(position.Anchor, conflict.Anchor)))
             {
-                operations.Add(Operation("progress.set", id, baselinePosition?.Rev ?? 0,
+                operations.Add(Operation("progress.set", id, journal.DeferredProgressRevisions.GetValueOrDefault(id, baselinePosition?.Rev ?? 0),
                     Value(new { bookId = id, position.Anchor, position.Percent }), remoteBook?.RestoredAtRev));
             }
 
@@ -134,19 +138,31 @@ internal sealed partial class CloudLibrarySync(LibraryStore library, CloudApiCli
     }
 
     private async Task<int> ApplyRemoteAsync(string account, CloudSnapshot remote, Journal journal,
-        Dictionary<string, CloudLocalBook> local, HashSet<string> submittedPositions, CancellationToken token)
+        Dictionary<string, CloudLocalBook> local, HashSet<string> submittedPositions, CancellationToken token,
+        IReadOnlyDictionary<string, long>? previousProgress = null)
     {
         int received = 0;
         foreach (var row in remote.Progress)
         {
             token.ThrowIfCancellationRequested();
-            if (submittedPositions.Contains(row.BookId) || !local.TryGetValue(row.BookId, out var book) ||
-                remote.Conflicts.Any(conflict => conflict.BookId == row.BookId) ||
-                CloudReaderState.SamePosition(book.Progress?.Anchor, row.Anchor) || row.Anchor.Type != book.Book.Format ||
-                CloudReaderState.ToLocal(row.Anchor) is not { } position) continue;
+            if (!local.TryGetValue(row.BookId, out var book)) continue;
+            if (submittedPositions.Contains(row.BookId) || remote.Conflicts.Any(conflict => conflict.BookId == row.BookId) ||
+                CloudReaderState.SamePosition(book.Progress?.Anchor, row.Anchor))
+            {
+                journal.DeferredProgressRevisions.Remove(row.BookId);
+                continue;
+            }
+            if (row.Anchor.Type != book.Book.Format || CloudReaderState.ToLocal(row.Anchor) is not { } position) continue;
+            if (DeferReadingProgress?.Invoke(book.Book.Sha256) == true)
+            {
+                journal.DeferredProgressRevisions.TryAdd(row.BookId,
+                    previousProgress?.GetValueOrDefault(row.BookId) ?? 0);
+                continue;
+            }
             int? percent = row.Percent is >= 0 and <= 100 ? (int)Math.Round(row.Percent.Value) : null;
             if (!await store.ApplyCloudResumeAsync(book.Book.Sha256, book.Progress?.LocalPosition, position, percent, account)) continue;
             local[row.BookId] = book with { Progress = new CloudLocalProgress(position, row.Anchor, percent) };
+            journal.DeferredProgressRevisions.Remove(row.BookId);
             received++;
         }
 
@@ -191,7 +207,10 @@ internal sealed partial class CloudLibrarySync(LibraryStore library, CloudApiCli
                         books.TryGetValue(change.Id, out var previousBook);
                         Set(books, change);
                         if (!books.TryGetValue(change.Id, out var nextBook) || previousBook?.RestoredAtRev != nextBook.RestoredAtRev)
+                        {
                             ForgetBookTombstones(journal, change.Id);
+                            journal.DeferredProgressRevisions.Remove(change.Id);
+                        }
                         if (nextBook is null)
                         {
                             progress.Remove(change.Id);
@@ -234,7 +253,13 @@ internal sealed partial class CloudLibrarySync(LibraryStore library, CloudApiCli
             if (completed.Length == 0) break;
             sent += completed.Count(op => acknowledged[op.OpId].Status is "applied" or "unchanged");
             rejected += completed.Count(op => acknowledged[op.OpId].Status == "rejected");
-            foreach (var operation in completed) RecordBookmarkReceipt(journal, operation, acknowledged[operation.OpId]);
+            foreach (var operation in completed)
+            {
+                var receipt = acknowledged[operation.OpId];
+                if (operation.Type == "progress.set" && receipt.Status != "rejected")
+                    journal.DeferredProgressRevisions.Remove(operation.Id);
+                RecordBookmarkReceipt(journal, operation, receipt);
+            }
             journal.Pending.RemoveAll(op => completed.Any(item => item.OpId == op.OpId));
             await SaveAsync(path, journal, token);
             if (completed.Length != batch.Length) break;
@@ -278,5 +303,6 @@ internal sealed partial class CloudLibrarySync(LibraryStore library, CloudApiCli
         public List<CloudOperation> Pending { get; set; } = [];
         public Dictionary<string, BookmarkPointer> BookmarkConflicts { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, BookmarkTombstone> BookmarkTombstones { get; set; } = new(StringComparer.Ordinal);
+        public Dictionary<string, long> DeferredProgressRevisions { get; set; } = new(StringComparer.Ordinal);
     }
 }

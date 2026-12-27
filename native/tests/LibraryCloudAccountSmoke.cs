@@ -97,9 +97,119 @@ internal static partial class ReaderStartupSpreadSmoke
             Console.WriteLine("PASS The exact package round-trips a nonzero EPUB source offset and normalizes the Big5 TXT anchor.");
 
             await VerifyCloudAccountSwitch(store, anchors, session, scratch);
+            await VerifyDeferredWindowsReaderProgress(anchors, session, token, scratch);
             await VerifyIntegratedWindowsCloudShelf(scratch, credentialsType, session, token);
         }
         finally { library.Close(); }
+    }
+
+    private static async Task VerifyDeferredWindowsReaderProgress(Type anchors, object session, string token, string scratch)
+    {
+        var profile = Path.Combine(scratch, "deferred-reader-progress");
+        var store = new LibraryStore(profile);
+        await store.InitializeAsync();
+        var source = Path.Combine(scratch, "protected-reader.txt");
+        await File.WriteAllTextAsync(source, string.Concat(Enumerable.Repeat("Harbor reading sample. ", 100)));
+        var book = await store.ImportAsync(source);
+        await store.SavePositionAsync(book.Id, "{\"encoding\":\"utf-8\",\"offset\":5}");
+        using var transport = new DeferredProgressTransport(book, token);
+        var assembly = typeof(MainWindow).Assembly;
+        using var client = (IDisposable)Activator.CreateInstance(assembly.GetType("SeaReader.Native.CloudApiClient", true)!,
+            Members, null, [new Uri("https://seareader.test/"), transport], null)!;
+        var syncType = assembly.GetType("SeaReader.Native.CloudLibrarySync", true)!;
+        bool active = false;
+        object NewSync()
+        {
+            var sync = Activator.CreateInstance(syncType, Members, null, [store, client], null)!;
+            syncType.GetProperty("DeferReadingProgress", Members)!.SetValue(sync, (Func<string, bool>)(id => active && id == book.Id));
+            return sync;
+        }
+        var sync = NewSync();
+        async Task<object> RunSync()
+        {
+            var task = (Task)Call(sync, "SyncAsync", session, CancellationToken.None, null!, null!)!;
+            await task;
+            return Read<object>(task, "Result");
+        }
+        async Task<long?> Offset()
+        {
+            var anchor = anchors.GetMethod("FromLocal", Members | System.Reflection.BindingFlags.Static)!
+                .Invoke(null, ["txt", await store.GetPositionAsync(book.Id)])!;
+            return Read<long?>(anchor, "Offset");
+        }
+        await RunSync();
+        active = true;
+        transport.PeerProgress(15);
+        Require(Read<int>(await RunSync(), "Pending") == 1 && await Offset() == 5,
+            "An active reader retains its saved original anchor when a peer changes the cloud location.");
+        active = false;
+        sync = NewSync();
+        Require(Read<int>(await RunSync(), "Pending") == 0 && await Offset() == 15,
+            "A new sync instance applies the deferred anchor after the reader closes.");
+        active = true;
+        transport.PeerProgress(25);
+        Require(Read<int>(await RunSync(), "Pending") == 1 && await Offset() == 15,
+            "A second remote reading location is deferred while the reader is open.");
+        await store.SavePositionAsync(book.Id, "{\"encoding\":\"utf-8\",\"offset\":20}");
+        active = false;
+        sync = NewSync();
+        var result = await RunSync();
+        Require(transport.SubmittedRevision == 2 && await Offset() == 20 &&
+            ((Array)Read<object>(Read<object>(result, "Snapshot"), "Conflicts")).Length == 1,
+            "A local turn after a deferred remote change preserves the prior observed revision and exposes a real conflict.");
+        Console.WriteLine("PASS Active Windows reader: durable deferred position, resume after close, and concurrent revision conflict.");
+    }
+
+    private sealed class DeferredProgressTransport(BookEntry book, string token) : HttpMessageHandler
+    {
+        private string Id => "txt:" + book.Id;
+        private int offset = 5;
+        private long revision = 1;
+        private long cursor = 1;
+        private object? conflict;
+        public long? SubmittedRevision { get; private set; }
+
+        private object Progress => new { id = Id, bookId = Id, rev = revision,
+            anchor = new { type = "txt", offset, encoding = "utf-8" }, percent = 0d };
+
+        public void PeerProgress(int next) { offset = next; revision++; cursor++; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Require(request.Headers.GetValues("Cookie").Single() == "__Host-seareader=" + token, "Deferred reader uses its isolated session.");
+            string path = request.RequestUri!.AbsolutePath;
+            object body;
+            if (path == "/api/v1/sync/snapshot")
+                body = new { books = new[] { new { id = Id, bookId = Id, rev = 1, format = "txt", sha256 = book.Id,
+                    title = book.Title, author = "", hasOriginal = false } }, progress = new[] { Progress },
+                    bookmarks = Array.Empty<object>(), conflicts = Array.Empty<object>(), cursor };
+            else if (path == "/api/v1/sync/pull")
+            {
+                long since = long.Parse(request.RequestUri.Query.Split('=')[1], System.Globalization.CultureInfo.InvariantCulture);
+                var changes = new List<object>();
+                if (since < cursor)
+                {
+                    changes.Add(new { kind = "progress", id = Id, entity = Progress });
+                    if (conflict != null) changes.Add(new { kind = "conflict", id = "reader-conflict", entity = conflict });
+                }
+                body = new { changes, cursor, hasMore = false };
+            }
+            else if (path == "/api/v1/sync/push")
+            {
+                using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+                var operation = json.RootElement.GetProperty("operations").EnumerateArray().Single();
+                Require(operation.GetProperty("type").GetString() == "progress.set", "Only the user's later local turn is submitted.");
+                SubmittedRevision = operation.GetProperty("baseRev").GetInt64();
+                conflict = new { id = "reader-conflict", bookId = Id, rev = revision, anchor =
+                    operation.GetProperty("value").GetProperty("anchor").Clone(), percent = 0d,
+                    deviceName = "Native fixture", createdAt = 1L };
+                cursor++;
+                body = new { results = new[] { new { opId = operation.GetProperty("opId").GetString(), status = "conflict",
+                    code = "progress_conflict", rev = revision } } };
+            }
+            else throw new InvalidOperationException("Unexpected deferred-progress fixture request");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+        }
     }
 
     private static async Task VerifyIntegratedWindowsCloudShelf(string scratch, Type credentialsType, object session, string token)

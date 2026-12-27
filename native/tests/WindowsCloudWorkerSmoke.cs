@@ -415,6 +415,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require(AutomationProperties.GetName(item).Contains(expected, StringComparison.Ordinal) &&
                     Descendants(item).OfType<TextBlock>().Any(text => text.IsVisible && text.Text == expected),
                     "The native bookmark row displays and announces the exact synced name at the original location.");
+                await CaptureParityVisual(reader, scratch, "reader-bookmarks");
             }
             finally { reader.Close(); }
         }

@@ -641,6 +641,7 @@ public partial class MainWindow : Window
         TurnMotionMenu.Visibility = pdf is PdfBook ? Visibility.Collapsed : Visibility.Visible;
         GlossaryMenuItem.Visibility = epub is EpubDocument && pdf == null ? Visibility.Visible : Visibility.Collapsed;
         UpdateFlowButton();
+        UpdateReaderHeaderDensity(ReaderSurface.ActualWidth);
         populating = true;
         if (text != null) SelectTag(EncodingPicker, text.EncodingName);
         if (pdf != null) SelectTag(ZoomPicker, pdfZoom);

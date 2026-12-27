@@ -55,6 +55,7 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => owner.IsActive && subscriptions.IsVisible && heading.Text == "最新上架" &&
                 sections.Items.Cast<object>().Any(item => Read<string>(item, "Key") == "all"),
                 "The native Home is active and its library rail is ready", 7);
+            await CaptureParityVisual(owner, scratch, "home-dark");
             SelectLibraryItem(sections, sections.Items.Cast<object>().Single(item => Read<string>(item, "Key") == "all"));
             await Wait(() => shelf.Items.Count == books.Count, "All Books displays the seeded shelf", 7);
             await ChooseView(owner, "列表", () => Equals(shelf.Tag, "rows"));
@@ -65,13 +66,16 @@ internal static partial class ReaderStartupSpreadSmoke
             row.BringIntoView();
             await Wait(() => scroll.VerticalOffset > 100 && OriginalBookSelected(),
                 "A real selected row is visible in the scrolled All Books route", 7);
+            await CaptureParityVisual(owner, scratch, "all-books-list-dark");
             var shelfViewport = ReadShelfViewport(owner);
             var shelfTitle = heading.Text;
 
             Invoke(subscriptions);
             await Wait(() => host.IsVisible && heading.Text == "订阅", "The library rail opens Subscriptions", 6);
+            await CaptureParityVisual(owner, scratch, "subscriptions-empty");
             Invoke(downloads);
             await Wait(() => host.IsVisible && heading.Text == "下载", "The library rail opens Downloads", 6);
+            await CaptureParityVisual(owner, scratch, "downloads-empty");
             Invoke(back);
             await Wait(() => !host.IsVisible && heading.Text == shelfTitle &&
                 SameViewport(ReadShelfViewport(owner), shelfViewport) && OriginalBookSelected(),
@@ -114,6 +118,7 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => (feedLink = Descendants(catalog).OfType<Button>().FirstOrDefault(button =>
                 button.IsVisible && Equals(button.ToolTip, new Uri(origin, "book.txt").AbsoluteUri))) != null,
                 "The enclosure link is realized after the catalog template loads", 5);
+            await CaptureParityVisual(owner, scratch, "sources-catalog");
             try
             {
                 foreach (var (code, label) in new[] { ("en", "Download TXT"), ("ja", "TXT をダウンロード") })
@@ -136,6 +141,7 @@ internal static partial class ReaderStartupSpreadSmoke
             var text = Named<TextBox>(preview, "PreviewText");
             await Wait(() => text.IsVisible && text.Text.Contains(bookText) && Named<Button>(preview, "BackButton").IsKeyboardFocused,
                 "The downloaded bytes appear as text and inline Back receives focus", 6);
+            await CaptureParityVisual(owner, scratch, "download-preview");
             Require(Hosted(preview), "The download and temporary preview use the original library HWND.");
             Require((await store.ListAsync()).Count == books.Count, "Temporary reading leaves the file outside the library until import.");
 

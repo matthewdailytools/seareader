@@ -19,6 +19,20 @@ using SeaReader.Native;
 internal static partial class ReaderStartupSpreadSmoke
 {
     private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    private static async Task CaptureParityVisual(Window window, string scratch, string name)
+    {
+        window.UpdateLayout();
+        await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        var visual = (FrameworkElement)window.Content;
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(visual.ActualWidth),
+            (int)Math.Ceiling(visual.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var output = File.Create(Path.Combine(scratch, $"parity-{name}.png"));
+        encoder.Save(output);
+    }
+
     private const string SampleLine = "The harbor lamp reflected in the water as a boat passed the headland.";
 
     private sealed record Leaf(int Chapter, int FirstOffset, int? FollowingOffset, string Text, int Blocks);

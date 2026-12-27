@@ -605,6 +605,9 @@ public partial class MainWindow
             ReaderToolsButton.Focus();
         NotesButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         BookmarkListButton.Visibility = hideBookmarkList ? Visibility.Collapsed : Visibility.Visible;
+        bool cloudSupported = book?.Format is "txt" or "epub" or "pdf";
+        ReaderCloudButton.Visibility = cloudSupported && width >= 560 ? Visibility.Visible : Visibility.Collapsed;
+        ReaderCloudMenuItem.Visibility = cloudSupported ? Visibility.Visible : Visibility.Collapsed;
         UpdateReaderCaptionArrangement();
     }
 

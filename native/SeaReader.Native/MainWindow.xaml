@@ -2163,6 +2163,11 @@
                                     <TextBlock Style="{StaticResource ReaderHeaderLabel}" Text="{DynamicResource Ui.Find}"/>
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="ReaderCloudButton" Click="OnReaderAccountSync" Visibility="Collapsed"
+                                    Style="{StaticResource ReaderHeaderAction}" ToolTip="{DynamicResource Ui.CloudAccount}"
+                                    AutomationProperties.Name="{DynamicResource Ui.CloudAccount}">
+                                <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE753;"/>
+                            </Button>
                             <Button x:Name="ReaderToolsButton" Click="OnReaderTools"
                                     ContextMenuOpening="OnReaderToolsOpening" ContextMenuService.Placement="Custom"
                                     ContextMenuService.PlacementTarget="{Binding ElementName=ReaderSurface}"
@@ -2198,6 +2203,8 @@
                                                   ToolTip="{DynamicResource Ui.Copy153}"
                                                   AutomationProperties.HelpText="{DynamicResource Ui.Copy016}"/>
                                         <Separator/>
+                                        <MenuItem x:Name="ReaderCloudMenuItem" Header="{DynamicResource Ui.CloudAccount}"
+                                                  Visibility="Collapsed" Click="OnReaderAccountSync"/>
                                         <MenuItem x:Name="ReaderBookInfoMenuItem" Header="{DynamicResource Ui.BookInformation}" Tag="BookInfo" Click="OnPanelButton"
                                                   InputGestureText="Ctrl+I" AutomationProperties.AcceleratorKey="Ctrl+I"/>
                                         <MenuItem Header="{DynamicResource Ui.BookmarkList}" Tag="Bookmarks" InputGestureText="Ctrl+Shift+D" Click="OnPanelButton"/>

@@ -36,6 +36,17 @@ internal static partial class ReaderStartupSpreadSmoke
             var surface = Named<FrameworkElement>(first, "ReaderSurface");
             await Wait(() => Settled(first) && Math.Abs(surface.ActualWidth - 850) < 2 &&
                 Read<object?>(first, "textPagination") != null, "The first reader has a measured page geometry before docking", 8);
+            await CaptureParityVisual(first, scratch, "reader-light");
+            Call(first, "SetControls", true, false);
+            var cloudEntry = Named<Button>(first, "ReaderCloudButton");
+            await Wait(() => cloudEntry.IsVisible, "The reader toolbar is expanded", 5);
+            Require(cloudEntry.IsVisible && cloudEntry.IsEnabled, "The supported reader exposes the cloud account action directly.");
+            Invoke(cloudEntry);
+            CloudAccountWindow? account = null;
+            await Wait(() => (account = first.OwnedWindows.OfType<CloudAccountWindow>().FirstOrDefault(window => window.IsVisible)) is not null &&
+                Named<Button>(account, "SignIn").IsVisible, "The reader's real account action opens the unsigned-in cloud center", 12);
+            await CaptureParityVisual(account!, scratch, "reader-cloud-account");
+            account!.Close();
             var fullLane = lane.ActualWidth;
             await PinContents(first);
             var panel = Named<FrameworkElement>(first, "ContentsPanel");
@@ -44,6 +55,7 @@ internal static partial class ReaderStartupSpreadSmoke
             var detachAction = new System.Windows.Automation.Peers.ButtonAutomationPeer(Named<Button>(first, "ContentsDetachButton"));
             Require(pinAction.GetName() == "取消固定目录" && detachAction.GetName() == "在独立窗口中打开目录",
                 "The docked directory exposes distinct unpin and detach actions to Windows accessibility.");
+            await CaptureParityVisual(first, scratch, "reader-contents-dock");
 
             Call(first, "FocusReadingSurface");
             Invoke(Named<Button>(first, "RightPageEdge"));

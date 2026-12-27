@@ -75,6 +75,15 @@ public partial class MainWindow
         }
     }
 
+    private async void OnReaderAccountSync(object sender, RoutedEventArgs e)
+    {
+        if (book?.Format is not ("txt" or "epub" or "pdf") || closing) return;
+        SaveCurrentPosition();
+        await FlushPositionAsync();
+        await readingStateWrite;
+        if (!closing) OnAccountSync(sender, e);
+    }
+
     private async void OnAccountSync(object sender, RoutedEventArgs e)
     {
         if (libraryCloudOperation is not null || libraryCloudAccountDialog || closing) return;

@@ -138,8 +138,9 @@ try {
         foreach ($mode in $selected) {
             $log = Join-Path (Join-Path $work $mode) $logs[$mode]
             if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log -Destination $EvidenceDirectory -Force }
-            Get-ChildItem -LiteralPath (Join-Path $work $mode) -Filter 'cloud-shelf-*.png' -File |
-                Copy-Item -Destination $EvidenceDirectory -Force
+            Get-ChildItem -LiteralPath (Join-Path $work $mode) -File |
+                Where-Object { $_.Name -like 'cloud-shelf-*.png' -or $_.Name -like 'parity-*.png' } |
+                ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $EvidenceDirectory "$mode-$($_.Name)") -Force }
         }
     }
 }
