@@ -284,3 +284,11 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 - `python3 -B native/tests/verify_android_multilingual.py --apk release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.apk --device both --cloud-account-switch-only --cloud-shelf-evidence-dir release/device-acceptance/android-one-button-sync-bidi-final` 退出 0；手机 Android 15、平板 Android 14 顺序实装同一 APK 的临时签名副本，各 22 组云专项通过。实际原生界面验证包含目录读取、同名书籍区分、原书实际下载/打开、字节总量、冲突/故障/账号隔离、读取位置与逐项书签回执。最大字号新增测试以合成账号、混合中英日韩及阿拉伯文同名双版本验证两条实际书目任务和读取位置，清单筛选、读记授权及没有误发原书请求或读记写入均断言通过。
 - `release/device-acceptance/android-one-button-sync-bidi-final/` 两端各 7 张原生截图。目检手机和平板 `large-catalog`、`large-queue` 中版本摘要 `478bb0e6`、`c46193ee` 不再与阿拉伯词交错，原书与读记状态仍可滚动查看。手机端先成功后退出，平板独立复验亦成功，未同时运行模拟器。平板 200% 采用纵向度量布局以保证文本完整。
 - 最新 APK 变更局限同步清单的混排文字；上一候选的全页面截图（44 张）仍按其实际 SHA 标记。当前候选真实线上同账号、实体签名及最新全文冷恢复等回归仍需完成，以上为安装候选在原生模拟器及隔离服务场景的证据。
+
+
+### Apple 原生同步清单、最大字号入口及明细本地化复验
+
+- 对照 macOS 未登录清单，将 iOS 原先直接进入账户表单的路径改为独立同步清单，显示 0 项完成、登录提示及 WorkOS 登录、取消、重开浏览器和恢复登录等操作，账户设置仍独立可达。新增逐页验收断言，当前 Release 全页面复验尚待执行。原书任务明确显示上传或下载方向，同行版本标识按实际摘要区分，并以双向文本隔离保护中英日韩及阿拉伯文混排。
+- 首次英文 iPad 截图实际发现书目字段仍显示中文“书名”，且仅作者变更的回执缺少实际作者前后值；已修复双向同步明细字段本地化、作者新增/变更/清空与混排值隔离。增加作者独立变更单元回归，待独立 XCTest 执行。最大 Dynamic Type 初轮手机未显示主页同步按钮（系统工具栏溢出），随后将主操作放在独立固定原生行，各按钮保持至少 44pt 触控目标。中间测试因菜单包装节点的 `isHittable` 判定及系统菜单退出动画失败，修订后直接经实际点击、选择跟随系统、等待菜单关闭，再点击同步。未改变实际任务与服务端断言。
+- `python3 -B native/tests/verify_apple_workos.py --integrated-shelf --integrated-device both --integrated-appearance both --integrated-large-text --integrated-evidence-dir release/device-acceptance/ios-one-button-sync-20261227-accessibility-final` 实际退出 0。iOS 18.1 iPhone SE 及 iPad Pro 11-inch (M4) 分别运行亮色、暗色和最大无障碍字号深色（共六次，模拟器顺序运行）。四次标准字号均通过同名版本、书目实际 Title/Author 明细、阅读数据及书签、读记授权、单个原书真实字节下载与打开、服务器 GET 及无额外写入断言。两次最大字号通过主页直接同步、外观菜单、读记授权及实际分类筛选、混合 RTL 版本摘要，服务端无误下载或写入。保留 22 张原生截图，iPad 亮暗及最大字号、手机亮暗均已目检。隔离服务实装用于原生行为检验，真实 WorkOS 同账号待最终 Release 复验。
+- 最大字号手机前一轮截图 `iphone-se-large-dark-large-overview.png` 与 `iphone-se-large-dark-large-catalog.png` 发现 100% 及 Completed 在并列标题中断行。已进一步把紧凑窗口最大字号概览、分类标题改为纵向排列，并新增分类标题实拍。该局部视觉修订正以独立 `--integrated-large-text-only` 在两端复验，暂未标记最后视觉通过。修订范围为紧凑窗口的无障碍字号布局；最终 Release 候选、全页面与真实账户仍需复验。
