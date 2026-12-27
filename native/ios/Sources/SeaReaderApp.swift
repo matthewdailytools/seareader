@@ -1232,7 +1232,7 @@ private struct MobileShelf: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         return details {
-            cover(book).frame(width: inList ? 52 : 64)
+            cover(book, showDecorativeTitle: false).frame(width: inList ? 52 : 64)
             VStack(alignment: .leading, spacing: 6) {
                 Text(book.title).font(.headline)
                 Text(inList && !book.author.isEmpty ? "\(book.format.rawValue) · \(book.author)" : book.format.rawValue)
@@ -1952,7 +1952,7 @@ private struct MobileShelf: View {
             let layout = rows ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
                               : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             layout {
-                cover(book, titleBelowMenu: showsBookActions && !rows).frame(width: rows ? 48 : nil)
+                cover(book, showDecorativeTitle: !rows).frame(width: rows ? 48 : nil)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(book.title).font(.subheadline.bold())
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
@@ -2092,9 +2092,9 @@ private struct MobileShelf: View {
         }
     }
 
-    private func cover(_ book: MobileBook, titleBelowMenu: Bool = false) -> some View {
+    private func cover(_ book: MobileBook, showDecorativeTitle: Bool = true) -> some View {
         let fallback = Self.artwork[(Int(book.id.prefix(2), radix: 16) ?? 0) % Self.artwork.count]
-        return ShelfCover(book: book, fallback: fallback, accent: palette.accent, titleBelowMenu: titleBelowMenu)
+        return ShelfCover(book: book, fallback: fallback, accent: palette.accent, showDecorativeTitle: showDecorativeTitle)
     }
 
     private struct ShelfCover: View {
@@ -2103,7 +2103,7 @@ private struct MobileShelf: View {
         let book: MobileBook
         let fallback: UIImage?
         let accent: Color
-        let titleBelowMenu: Bool
+        let showDecorativeTitle: Bool
         @State private var original: UIImage?
 
         var body: some View {
@@ -2119,14 +2119,14 @@ private struct MobileShelf: View {
                         }
                     }
                 }
-                .overlay(alignment: titleBelowMenu ? .bottomLeading : .topLeading) {
-                    if original == nil && !dynamicTypeSize.isAccessibilitySize {
-                        Text(book.title).font(.callout.weight(.semibold)).lineLimit(3).padding(8)
+                .overlay(alignment: .bottomLeading) {
+                    if original == nil && showDecorativeTitle && !dynamicTypeSize.isAccessibilitySize {
+                        Text(book.title).font(.callout.weight(.semibold)).lineLimit(3)
+                            .minimumScaleFactor(0.8).padding(8)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .foregroundStyle(.white)
                             .background(LinearGradient(colors: [.black.opacity(0.72), .clear],
-                                                       startPoint: titleBelowMenu ? .bottom : .top,
-                                                       endPoint: titleBelowMenu ? .top : .bottom))
+                                                       startPoint: .bottom, endPoint: .top))
                     }
                 }
                 .clipShape(.rect(cornerRadius: 5))
