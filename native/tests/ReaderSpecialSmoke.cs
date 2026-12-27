@@ -115,13 +115,16 @@ internal static partial class ReaderStartupSpreadSmoke
         await store.SavePreferenceAsync("interface-language", "en");
         await store.SavePreferenceAsync("reading-page-layout", "single");
         await store.SavePreferenceAsync("txt-reading-mode", "page");
-        var resume = await RunReader(null);
-        await RunReader(resume);
+        var previousPackage = Environment.GetEnvironmentVariable("SEAREADER_WINDOWS_UPGRADE_FROM");
+        var resume = await RunReader(previousPackage ?? package, null);
+        await RunReader(package, resume);
+        if (previousPackage is not null)
+            Console.WriteLine("PASS Old portable version created the reading position and the upgraded version restored it.");
 
-        async Task<string> RunReader(string? expected)
+        async Task<string> RunReader(string readerPackage, string? expected)
         {
-            var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(package, "SeaReader.exe"))
-                { UseShellExecute = false, WorkingDirectory = package };
+            var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(readerPackage, "SeaReader.exe"))
+                { UseShellExecute = false, WorkingDirectory = readerPackage };
             start.Environment["SEAREADER_DATA_DIR"] = profile;
             start.ArgumentList.Add(book);
             using var process = System.Diagnostics.Process.Start(start)!;
