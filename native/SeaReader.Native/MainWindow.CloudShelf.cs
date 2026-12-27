@@ -34,7 +34,7 @@ public partial class MainWindow
     private HashSet<string> libraryCloudBookmarkAttention = [];
     private HashSet<string> libraryCloudTransferFailures = [];
     private string? libraryCloudTransferBook;
-    private HashSet<string> libraryCloudHomeResumeIds = [];
+    private (string Id, bool Remote)[] libraryCloudFeaturedOrder = [];
     private bool libraryCloudFailed;
     private enum LibraryCloudFilterMode { All, Local, Remote, Transferring, Attention }
     private LibraryCloudFilterMode libraryCloudFilter;
@@ -115,7 +115,8 @@ public partial class MainWindow
         libraryCloudBookmarkAttention.Clear();
         libraryCloudTransferFailures.Clear();
         libraryCloudTransferBook = null;
-        libraryCloudHomeResumeIds.Clear();
+        libraryCloudFeaturedOrder = [];
+        UpdateContinueCards(CurrentFeaturedLibraryBooks());
         libraryCloudFailed = false;
         libraryCloudFilter = LibraryCloudFilterMode.All;
         if (LibraryCloudFilter is not null) LibraryCloudFilter.SelectedIndex = 0;
@@ -191,7 +192,7 @@ public partial class MainWindow
         LibraryCloudSync.IsEnabled = false;
         LibraryCloudRefresh.IsEnabled = false;
         LibraryCloudRows.IsEnabled = false;
-        LibraryCloudResumeRows.IsEnabled = false;
+        foreach (var card in LibraryContinueList.Items.OfType<CloudResumeCard>()) card.Content.IsEnabled = false;
         UpdateLibraryCloudSummary();
         try { await work(client, operation.Token); }
         catch (OperationCanceledException) when (operation.IsCancellationRequested) { libraryCloudMessage = ""; }
@@ -231,7 +232,6 @@ public partial class MainWindow
                 LibraryCloudSync.IsEnabled = true;
                 LibraryCloudRefresh.IsEnabled = true;
                 LibraryCloudRows.IsEnabled = true;
-                LibraryCloudResumeRows.IsEnabled = true;
                 var cards = UpdateContinueCards(CurrentFeaturedLibraryBooks());
                 if (cards.Length > 0) _ = LoadLibraryResumeCardsAsync(cards, books);
                 FilterLibrary(preserveSelection: true);
@@ -297,7 +297,7 @@ public partial class MainWindow
             .Concat(remote.Select(entry => (Id: entry.BookId, Remote: true, Time: entry.LastReadingAt ?? 0)))
             .OrderByDescending(entry => entry.Time).ThenBy(entry => entry.Id, StringComparer.Ordinal)
             .Take(LibraryContinueHomeLimit).ToArray();
-        libraryCloudHomeResumeIds = featured.Where(entry => entry.Remote).Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+        libraryCloudFeaturedOrder = featured.Select(entry => (entry.Id, entry.Remote)).ToArray();
         if (featured.Length > 0)
         {
             var localIDs = featured.Where(entry => !entry.Remote).Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
@@ -355,8 +355,6 @@ public partial class MainWindow
         string? focus = Keyboard.FocusedElement is DependencyObject element &&
             LibraryCloudRows.IsKeyboardFocusWithin ? AutomationProperties.GetAutomationId(element) : null;
         LibraryCloudRows.Children.Clear();
-        LibraryCloudResumeRows.Children.Clear();
-        LibraryCloudResumePanel.Visibility = Visibility.Collapsed;
         bool supportedRoute = SupportsCloudShelf(collectionOrSeries);
         LibraryCloudPanel.Visibility = supportedRoute ? Visibility.Visible : Visibility.Collapsed;
         LibraryCloudSignedOut.Visibility = libraryCloudAccount is null ? Visibility.Visible : Visibility.Collapsed;
@@ -364,12 +362,13 @@ public partial class MainWindow
         if (!supportedRoute || libraryCloudAccount is null)
         {
             LibraryCloudFeedback.Text = "";
+            ApplyMixedResumeCards([]);
             return 0;
         }
         LibraryCloudIdentity.Text = libraryCloudAccount.Identity.Email;
         UpdateLibraryCloudSummary();
         InterfaceLanguage.SetText(LibraryCloudFeedback, libraryCloudMessage);
-        if (libraryCloudSnapshot is not { } snapshot) return 0;
+        if (libraryCloudSnapshot is not { } snapshot) { ApplyMixedResumeCards([]); return 0; }
         var progress = snapshot.Progress.ToDictionary(row => row.BookId, StringComparer.Ordinal);
         var titleCounts = snapshot.Books.GroupBy(row => row.Title).ToDictionary(group => group.Key, group => group.Count());
         var remoteCandidates = snapshot.Books.Where(row => !libraryCloudAvailable.Contains(row.Id) &&
@@ -384,17 +383,19 @@ public partial class MainWindow
         foreach (var row in remote.Take(limit)) LibraryCloudRows.Children.Add(CreateRow(row, "library-cloud-"));
         if (librarySectionKey == LibraryHomeKey && query.Length == 0)
         {
-            var continuing = remoteCandidates.Where(row => libraryCloudHomeResumeIds.Contains(row.Id)).ToArray();
-            LibraryCloudResumePanel.Visibility = continuing.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            foreach (var row in continuing)
+            var continuingIds = libraryCloudFeaturedOrder.Where(entry => entry.Remote).Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+            var continuing = remoteCandidates.Where(row => continuingIds.Contains(row.Id)).Select(row =>
             {
-                var card = CreateRow(row, "library-cloud-resume-");
-                card.Width = 240;
-                card.MaxWidth = Math.Max(160, LibrarySurface.ActualWidth - 60);
-                card.Margin = new Thickness(0, 0, 14, 6);
-                LibraryCloudResumeRows.Children.Add(card);
-            }
+                var content = CreateRow(row, "library-cloud-resume-");
+                content.Margin = new Thickness(0);
+                var card = new Border { Child = content, Padding = new Thickness(12, 9, 12, 9),
+                    CornerRadius = new CornerRadius(8), IsEnabled = libraryCloudOperation is null };
+                card.SetResourceReference(Border.BackgroundProperty, "LibraryPaper");
+                return new CloudResumeCard(row.Id, card);
+            }).ToArray();
+            ApplyMixedResumeCards(continuing);
         }
+        else ApplyMixedResumeCards([]);
         StackPanel CreateRow(CloudBook row, string idPrefix)
         {
             var title = titleCounts[row.Title] > 1 ? $"{row.Title} · {row.Sha256[..Math.Min(row.Sha256.Length, 8)]}" : row.Title;

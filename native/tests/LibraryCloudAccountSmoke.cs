@@ -126,6 +126,9 @@ internal static partial class ReaderStartupSpreadSmoke
             var panel = Named<StackPanel>(library, "LibraryCloudRows");
             await Wait(() => panel.Children.Count == 2 && Named<Button>(library, "LibraryCloudEntry").IsEnabled,
                 "Both cloud-only editions are visible in the installed native library.", 12);
+            var featured = Named<ItemsControl>(library, "LibraryContinueList");
+            await Wait(() => featured.Items.Count == 2 && Read<string>(featured.Items[0], "Id") == "txt:" + selectedId,
+                "Cloud resume cards share the home section in reading-time order.", 5);
             Button? FindDownload(string hash) => panel.Children.OfType<StackPanel>().SelectMany(row =>
                 row.Children.OfType<WrapPanel>()).SelectMany(row => row.Children.OfType<Button>())
                 .FirstOrDefault(button => System.Windows.Automation.AutomationProperties.GetAutomationId(button) ==
@@ -157,6 +160,10 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(imported.Id == selectedId && requested.SequenceEqual(new[] { selectedId }) &&
                 (await File.ReadAllBytesAsync(await store.OpenAsync(imported.Id))).SequenceEqual(selected),
                 "The installed native shelf downloaded exactly the selected SHA-verified edition.");
+            await (Task)typeof(MainWindow).GetMethod("ReloadLibraryAsync", Members)!.Invoke(library, [])!;
+            await Wait(() => featured.Items.Count == 2 && Read<BookEntry>(featured.Items[0], "Book").Id == selectedId &&
+                Read<string>(featured.Items[1], "Id") == "txt:" + otherId,
+                "Local and cloud resume cards remain in one ordered native section after download.", 8);
             await CaptureCloudShelf("cloud-shelf-after-download");
             Console.WriteLine("PASS Integrated Windows cloud shelf: two same-title editions, cancel, confirmed original and SHA-256.");
         }
@@ -196,7 +203,13 @@ internal static partial class ReaderStartupSpreadSmoke
                     id = "txt:" + id, bookId = "txt:" + id, rev = 1, format = "txt", sha256 = id, title,
                     author = "", hasOriginal = true
                 });
-                var json = JsonSerializer.Serialize(new { books, progress = Array.Empty<object>(),
+                var progress = new[] { selectedId, otherId }.Select((id, index) => new
+                {
+                    id = "txt:" + id, bookId = "txt:" + id, rev = 1,
+                    anchor = new { type = "txt", offset = 0, encoding = "utf-8" }, percent = 0,
+                    lastReadingDevice = "Fixture device", lastReadingAt = 1700000000000L - index * 1000
+                });
+                var json = JsonSerializer.Serialize(new { books, progress,
                     bookmarks = Array.Empty<object>(), conflicts = Array.Empty<object>(), cursor = 1 });
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                     { Content = new StringContent(json, Encoding.UTF8, "application/json") });

@@ -1448,8 +1448,8 @@
                                             <UniformGrid Columns="{Binding Path=(local:MainWindow.HomeFeatureColumns), RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
+                                    <ItemsControl.Resources>
+                                        <DataTemplate x:Key="LocalResumeCardTemplate">
                                             <Grid Margin="6,0,6,9"
                                                   PreviewMouseRightButtonUp="OnContinueBookOrganizer" PreviewKeyDown="OnContinueBookKeyDown">
                                                 <Button x:Name="ContinueBookOpenButton" Click="OnOpenLibraryBook" Style="{StaticResource LibraryResumeButton}"
@@ -1555,7 +1555,10 @@
                                                         AutomationProperties.Name="{local:LocalizedFormat '整理《{0}》', Value={Binding Book.Display.Title}}"/>
                                             </Grid>
                                         </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
+                                        <DataTemplate x:Key="CloudResumeCardTemplate">
+                                            <ContentPresenter Content="{Binding Content}" Margin="6,0,6,9"/>
+                                        </DataTemplate>
+                                    </ItemsControl.Resources>
                                 </ItemsControl>
                                 <Button x:Name="LibraryFeatureGoal" Grid.Column="1" Grid.Row="1" Visibility="Collapsed"
                                         Click="OnShowReadingGoals" Margin="16,0,0,9" Padding="16,12" MinHeight="111" MinWidth="220" MaxWidth="360"
@@ -1620,13 +1623,6 @@
                         </Border>
                         <Border x:Name="LibraryHomeContinueBridge" Style="{StaticResource LibraryHomeGutter}"
                                 Visibility="{Binding Visibility, ElementName=LibraryContinueSection}"/>
-                        <Border x:Name="LibraryCloudResumePanel" Visibility="Collapsed" Style="{StaticResource LibraryHomeSectionFrame}">
-                            <StackPanel>
-                                <TextBlock Text="{DynamicResource Ui.CloudContinue}" FontSize="19" FontWeight="SemiBold"
-                                           AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,6"/>
-                                <WrapPanel x:Name="LibraryCloudResumeRows"/>
-                            </StackPanel>
-                        </Border>
                         <Border x:Name="LibrarySeriesOverview" Style="{StaticResource LibraryHomeSectionFrame}"
                                 Visibility="Collapsed" Margin="0,0,0,10">
                             <StackPanel>

@@ -219,6 +219,8 @@ public partial class MainWindow
             series != null ? "系列卷册" : homeShelf ? "书架" : "书目");
         UpdateLibraryBatchActions();
         int cloudCount = RenderLibraryCloudRows(query, collection != null || IsLibrarySeriesShelf);
+        if (homeShelf && LibraryContinueList.Items.Count > 0 && LibraryContinueList.Items[0] is CloudResumeCard)
+            InterfaceLanguage.SetText(LibraryViewTitle, "继续阅读");
         int totalCount = results.Length + cloudCount;
         LibrarySeeAll.Visibility = homeShelf && totalCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (!homeShelf && cloudCount > libraryVisibleLimit) LibraryMoreButton.Visibility = Visibility.Visible;

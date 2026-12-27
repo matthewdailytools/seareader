@@ -74,6 +74,44 @@ public partial class MainWindow
         }
     }
 
+    private sealed record CloudResumeCard(string Id, FrameworkElement Content);
+
+    private sealed class ResumeCardTemplateSelector(ItemsControl owner) : DataTemplateSelector
+    {
+        public override DataTemplate SelectTemplate(object item, DependencyObject container) =>
+            (DataTemplate)owner.FindResource(item is CloudResumeCard ? "CloudResumeCardTemplate" : "LocalResumeCardTemplate");
+    }
+
+    private Button? FindResumeAction(object card)
+    {
+        if (card is LibraryResumeCard local) return FindContinueCardButton(local);
+        return LibraryContinueList.ItemContainerGenerator.ContainerFromItem(card) is ContentPresenter container
+            ? Descendant<Button>(container, button => button.IsEnabled && button.IsVisible) : null;
+    }
+
+    private void ApplyMixedResumeCards(IEnumerable<CloudResumeCard> remote)
+    {
+        var existing = LibraryContinueList.Items.Cast<object>().ToArray();
+        var local = existing.OfType<LibraryResumeCard>().ToDictionary(card => card.Book.Id, StringComparer.Ordinal);
+        var cloud = remote.ToDictionary(card => card.Id, StringComparer.Ordinal);
+        var mixed = libraryCloudFeaturedOrder.Select(entry => entry.Remote
+            ? (object?)cloud.GetValueOrDefault(entry.Id) : local.GetValueOrDefault(entry.Id))
+            .Where(card => card is not null).Cast<object>().ToArray();
+        if (mixed.Length == 0) mixed = local.Values.Cast<object>().ToArray();
+        if (existing.SequenceEqual(mixed)) return;
+        var focus = Keyboard.FocusedElement as Button;
+        var focusedLocal = focus?.DataContext as LibraryResumeCard;
+        string? focusedCloud = focus != null && LibraryContinueList.IsAncestorOf(focus)
+            ? System.Windows.Automation.AutomationProperties.GetAutomationId(focus) : null;
+        LibraryContinueList.ItemsSource = mixed;
+        LibraryContinueList.UpdateLayout();
+        if (focusedLocal != null && mixed.Contains(focusedLocal))
+            FindContinueCardButton(focusedLocal, focus!.Name)?.Focus();
+        else if (!string.IsNullOrEmpty(focusedCloud))
+            Descendant<Button>(LibraryContinueList, item => System.Windows.Automation.AutomationProperties.GetAutomationId(item) == focusedCloud)?.Focus();
+        UpdateHomeFeatureLayout(LibraryContinueSection.ActualWidth);
+    }
+
     public static readonly DependencyProperty HomeFeatureColumnsProperty = DependencyProperty.RegisterAttached(
         "HomeFeatureColumns", typeof(int), typeof(MainWindow), new PropertyMetadata(1));
 
@@ -131,8 +169,7 @@ public partial class MainWindow
         var items = LibraryContinueList.Items;
         var index = items.IndexOf(card);
         var next = index + (direction is Key.Right or Key.Down ? 1 : -1);
-        if (index >= 0 && next >= 0 && next < items.Count && items[next] is LibraryResumeCard neighbor &&
-            FindContinueCardButton(neighbor) is { } button && button.Focus()) button.BringIntoView();
+        if (index >= 0 && next >= 0 && next < items.Count && FindResumeAction(items[next]) is { } button && button.Focus()) button.BringIntoView();
     }
 
     private void RequestContinueShelfProgress(BookEntry[] shown, bool replaced)
@@ -179,6 +216,7 @@ public partial class MainWindow
 
     private LibraryResumeCard[] UpdateContinueCards(IEnumerable<BookEntry> recent)
     {
+        LibraryContinueList.ItemTemplateSelector ??= new ResumeCardTemplateSelector(LibraryContinueList);
         var existing = LibraryContinueList.Items.OfType<LibraryResumeCard>().ToArray();
         var reuse = existing.ToDictionary(card => card.Book.Id, StringComparer.Ordinal);
         var entries = recent.ToArray();
@@ -190,7 +228,7 @@ public partial class MainWindow
         for (int index = 0; index < cards.Length; index++)
         {
             cards[index].UpdateBook(entries[index]);
-            cards[index].SetCompact(cards.Length > 1);
+            cards[index].SetCompact(Math.Max(cards.Length, libraryCloudFeaturedOrder.Length) > 1);
         }
         if (!changed) return cards;
         LibraryContinueList.ItemsSource = cards;
