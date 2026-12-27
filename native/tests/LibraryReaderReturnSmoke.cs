@@ -489,9 +489,13 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require(choices.Select(item => item.Header as string).SequenceEqual(["跟随系统", "暖纸书房", "清透浅色", "墨色夜读"]),
                     "The library offers system, warm, cool and night themes in its own appearance menu.");
                 var target = choices.Single(item => Equals(item.Header, label));
+                Console.WriteLine($"Theme {label}: dispatching menu click.");
                 target.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, target));
+                Console.WriteLine($"Theme {label}: click returned; closing menu.");
                 menu.IsOpen = false;
+                Console.WriteLine($"Theme {label}: menu closed; waiting for palette animation.");
                 await Wait(() => AutomationProperties.GetItemStatus(theme) == label && ReadPalette(library) == ReadPalette(library, baseColors: true) && applied(ReadPalette(library)), $"Choosing {label} updates the actual library palette", 5);
+                Console.WriteLine($"Theme {label}: palette applied; checking navigation contrast.");
                 var rail = Named<Border>(library, "LibraryNavigationRail");
                 var sections = Named<ListBox>(library, "LibrarySections");
                 await Wait(() => rail.Background is SolidColorBrush background && sections.Foreground is SolidColorBrush foreground &&
@@ -499,6 +503,7 @@ internal static partial class ReaderStartupSpreadSmoke
                     Contrast(foreground.Color, ((SolidColorBrush)rail.FindResource("LibrarySelection")).Color) >= 4.5,
                     $"Navigation text remains readable on the {label} rail and its selected row", 5);
                 await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                Console.WriteLine($"Theme {label}: idle layout completed.");
                 return ReadPalette(library);
             }
         }

@@ -174,7 +174,9 @@ public partial class MainWindow
         var previousCloudFocus = LibraryList.IsKeyboardFocusWithin && Keyboard.FocusedElement is DependencyObject focusedElement
             ? System.Windows.Automation.AutomationProperties.GetAutomationId(focusedElement) : null;
         if (previousCloudFocus?.StartsWith("library-cloud-", StringComparison.Ordinal) != true) previousCloudFocus = null;
-        var remote = RenderLibraryCloudRows(query, collection != null || IsLibrarySeriesShelf);
+        bool collectionOrSeries = collection != null || IsLibrarySeriesShelf;
+        bool renderCloudLate = libraryCloudAccount is null || !SupportsCloudShelf(collectionOrSeries);
+        var remote = renderCloudLate ? [] : RenderLibraryCloudRows(query, collectionOrSeries);
         var merged = MergeCloudLibraryEntries(results, remote, homeShelf);
         if (!homeShelf && anchor is { } old)
         {
@@ -214,10 +216,13 @@ public partial class MainWindow
         var resume = homeShelf ? LibraryContinueList.Items.OfType<LibraryResumeCard>().Select(card => card.Book) : [];
         UpdateLibraryHomeReadingGoals(homeShelf);
         SetLibraryPreviewTargets(resume.Concat(shown).Concat(seriesCovers));
+        LibrarySeeAll.Visibility = homeShelf && merged.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LibraryViewOptionsButton.Visibility = merged.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         InterfaceLanguage.BindText(LibraryViewOptionsButton, ToolTipProperty, !IsLibrarySeriesShelf && !homeShelf && merged.Length > 1
             ? "显示方式与排序（Alt+V）" : "显示方式（Alt+V）");
         LibraryManualHint.Visibility = !IsLibrarySeriesShelf && !homeShelf && !searching && CurrentLibrarySort == "manual" && results.Length > 1
             ? Visibility.Visible : Visibility.Collapsed;
+        LibraryMoreButton.Visibility = !homeShelf && merged.Length > visible ? Visibility.Visible : Visibility.Collapsed;
         var section = LibrarySections.Items.OfType<LibrarySection>().FirstOrDefault(item => item.Key == librarySectionKey);
         var sectionLabel = section?.Label ?? "";
         if (LibraryUtilityTitle is { } utilityTitle) InterfaceLanguage.SetText(LibraryViewTitle, utilityTitle);
@@ -229,12 +234,10 @@ public partial class MainWindow
         InterfaceLanguage.SetText(LibraryCollectionTitle, searching && (collection != null || series != null) ? "搜索结果" :
             series != null ? "系列卷册" : homeShelf ? "书架" : "书目");
         UpdateLibraryBatchActions();
+        if (renderCloudLate) RenderLibraryCloudRows(query, collectionOrSeries);
         if (homeShelf && LibraryContinueList.Items.Count > 0 && LibraryContinueList.Items[0] is CloudResumeCard)
             InterfaceLanguage.SetText(LibraryViewTitle, "继续阅读");
         int totalCount = merged.Length;
-        LibrarySeeAll.Visibility = homeShelf && totalCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-        LibraryViewOptionsButton.Visibility = totalCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-        LibraryMoreButton.Visibility = !homeShelf && totalCount > visible ? Visibility.Visible : Visibility.Collapsed;
         if (totalCount < 2) InterfaceLanguage.SetText(LibraryCount, totalCount == 0 ? "" : "1 本");
         else InterfaceLanguage.SetText(LibraryCount, "{0} 本", totalCount);
         EmptyLibrary.Visibility = totalCount == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -256,7 +259,7 @@ public partial class MainWindow
         else InterfaceLanguage.SetFormattedText(LibraryEmptyMessage, () =>
             InterfaceLanguage.Format("书库中还没有 {0} 书籍。", InterfaceLanguage.Text(sectionLabel)));
         if ((replaced || restore.HasValue || displayChanged) && anchor is { } position)
-            QueueLibraryViewportRestore(position, afterViewportRestored: () =>
+            QueueLibraryViewportRestore(position, afterViewportRestored: previousCloudFocus == null ? afterViewportRestored : () =>
             {
                 if (previousCloudFocus != null && IsActive)
                 {
