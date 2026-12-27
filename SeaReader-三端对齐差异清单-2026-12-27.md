@@ -338,7 +338,7 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 | 平台 | 功能与 UI 已完成 | 原生系统/模拟器实际验证 | 自动化或隔离验证 | 剩余差异与发布阻塞 |
 |---|---|---|---|---|
 | macOS | 一键同步、独立四类清单、实际后台任务、原书、进度、书签、账户内备份授权 | 当前 DMG 两套隔离本机安装，真实 `dailyonetools@outlook.com` 双向原书、读记与清单对账通过；宽窄窗口正常 | arm64/Rosetta x86_64 各 264 项 | 正式 Developer ID 签名和公证；共享冲突历史功能 |
-| iOS/iPadOS | 首页/书架、继续阅读、书源/导入、工具、目录、搜索、标注、设定、单同步入口、原书自动打开、独立清单与回执；原生手机/平板适配及最大字号修复 | 当前源代码 Release iPhone SE/iPad 各 12 本阅读冷恢复；两端共 32 张逐页截图及亮暗、最大字号任务清单截图；iPhone 16 Pro 文件 OCR 识别与剪贴板复验通过，小屏及 iPad 的 Files 选择器专项多轮未通过；最新 Android→iPhone 原生阅读数据接力及重导通过 | `MobileCloudSyncTests` 全组退出 0；隔离服务实际下载、分类、回执和同账号不同库授权通过；设备 IPA/ZIP 结构与哈希交接通过 | 最新候选 WorkOS 原账户需重新授权（既有账号回读守卫实测未通过），线上双向原件和读记未补齐；Apple 系统翻译真实输出、正式签名、实体 iPhone/iPad、VoiceOver/分屏及实机升级待验 |
+| iOS/iPadOS | 首页/书架、继续阅读、书源/导入、工具、目录、搜索、标注、设定、单同步入口、原书自动打开、独立清单与回执；原生手机/平板适配及最大字号修复 | 当前源代码 Release iPhone SE/iPad 各 12 本阅读冷恢复；两端共 32 张逐页截图及亮暗、最大字号任务清单截图；三种设备照片 OCR、取消后保留结果及剪贴板通过；iPhone 16 Pro 文件 OCR 有通过证据，小屏及 iPad 的 Files 选择器专项多轮未通过；最新 Android→iPhone 原生阅读数据接力及重导通过 | `MobileCloudSyncTests` 全组退出 0；隔离服务实际下载、分类、回执和同账号不同库授权通过；设备 IPA/ZIP 结构与哈希交接通过 | 最新候选 WorkOS 原账户需重新授权（既有账号回读守卫实测未通过），线上双向原件和读记未补齐；Apple 系统翻译真实输出、正式签名、实体 iPhone/iPad、VoiceOver/分屏及实机升级待验 |
 | Android | 同上范围，单同步入口、独立任务分类、实际云书原件下载、账号/库隔离、混排摘要文字产品化修复 | 当前 APK 手机/平板分别 12 本全文冷恢复、48 张截图；OCR 文件与剪贴板、翻译下载与离线缓存双设备通过；当前云清单 14 张截图，上一候选 44 张全页面截图（最新变更限清单摘要混排）；当前 APK 实际阅读数据导入、导出及 iPhone 回读通过 | 当前 APK/AAB 63 项发布构建、Lint、16 KiB 检查；当前原生手机/平板各 22 组隔离云专项；包交接摘要一致 | 最新 APK 同真实账号线上往返待重新授权或稳定实体设备；正式 Android 分发签名、AAB 升级、实体设备/TalkBack |
 | Windows | 旧独立实施及原生回归具备证据 | 独立 Windows 11 本机旧候选 18 项；Windows CI 301 原生 37 项 | 主控已审计 CI 301 实际日志及工件哈希 | 远端 `4bf4b6ba` 尚无当前一键同步 WPF 阶段、真实账号及最新候选，待独立 Windows Codex 提交与审核；未合并 |
 
@@ -369,3 +369,8 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 ### 最新 Android → Apple 原生阅读数据接力通过（2026-12-28）
 
 按跨端功能验收中的 `verify_android_multilingual.py --device phone --epub-system-exchange-only --apk <当前 APK> --epub-exchange-output <scratch JSON>` → `verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --epub-exchange-only --epub-exchange-input <scratch JSON>` 同一临时目录串行复验，完整退出 0。Android 15 手机实际安装 APK `0ddb84efadfb11f0e3f5650f7ecc301dc8765abf0fa611bb9e1d811539c01f12`；验证纯文本与二进制类型 JSON 的系统导入、取消、截断/超限拒绝、重复合并不覆盖本机读记、冷重开页 7 偏移 339、连续阅读偏好及冲突计数保护。实际系统导出 Windows v1 JSON SHA-256 `3fc766d1a9a6f02902584695621c1a9613d97b28bd034eee4ce8ea5a448c69b6`。iPhone 16 Pro iOS 18.1 实装 Release 可执行文件 `f1a21cfd76a3bdf61727ef10910d06e394fc02bc206572267fca8b71e3a1a683`，同一原书校验通过；真实系统文件导入、合并/重复合并、冷重开，第一条页笔记和一个书签保留，实际重新导出的 Windows v1 JSON 保存 EPUB 连续滚动偏好、Android 阅读位置和书签所在原文章节。实际冲突预览见 `release/device-acceptance/mobile-current-epub-exchange-final/iphone-conflict-preview.png`（匹配 1 本、无法定位 0 条、跳过冲突笔记 1 条、本机数据不被覆盖）。两端模拟器严格串行并已关闭，交换的合成 JSON 与测试构建按临时目录规则清理；本次是本地文件原生实装跨端验收，线上 WorkOS 最新候选仍独立待验。
+
+
+### Apple 当前源码系统照片 OCR 三设备通过（2026-12-28）
+
+`verify_apple_ocr_files.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --photos-only` 完整退出 0。iPhone 16 Pro、iPhone SE 第三代、iPad Pro 11 英寸（M4）分别安装当前源码 Release，以实际系统照片选择 5000×3000 JPEG，识别 `SILVER LIGHTHOUSE`；打开系统 Files 后取消，实际剪贴板仍读回一致。三端数据容器扫描均无与源照片逐字节一致的副本。测试依次运行并清理隔离模拟器，原始识别、复制与取消断言全部通过。此前小屏/iPad 系统 Files 直接选图的间歇失败仍登记为待稳定系统或实体设备补验，不能用照片入口的通过替代该路径。
