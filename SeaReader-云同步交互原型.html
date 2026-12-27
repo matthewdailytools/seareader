@@ -225,14 +225,17 @@
 }
 @media(max-width:390px){.shell[data-device=phone] .content{padding-inline:12px}.shell[data-device=phone] .shelf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.shell[data-device=phone] .topbar{padding-inline:12px}.shell[data-device=phone] .cloud-label{font-size:10px}.shell[data-device=phone] .shelf-actions{flex-wrap:wrap}.shell[data-device=phone] .book-main .cover.artwork{width:39px;height:59px;flex:0 0 39px}.shell[data-device=phone] .native-list .status-col{margin-left:48px}}
 @container (max-width:335px){.shell[data-device=phone] .content{padding-inline:12px}.shell[data-device=phone] .shelf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.shell[data-device=phone] .topbar{padding-inline:12px}.shell[data-device=phone] .shelf-actions{flex-wrap:wrap}.shell[data-device=phone] .cloud-label{font-size:10px}}
+ .status-pill[aria-busy="true"] .cloud-glyph {display:inline-block;animation:rotate-sync 1.4s linear infinite;}
+@keyframes rotate-sync {to {transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.status-pill[aria-busy="true"] .cloud-glyph{animation:none}}
 </style>
 
 </head>
 <body>
-<header class="preview"><div><h1>SeaReader 云同步交互原型</h1><small>基于现有四端界面 · 云同步交互演示</small></div><div class="platforms" aria-label="预览平台">
-<button data-platform="Windows" aria-pressed="true">Windows</button><button data-platform="macOS" aria-pressed="false">macOS</button><button data-platform="iPhone" aria-pressed="false">iPhone</button><button data-platform="iPad" aria-pressed="false">iPad</button><button data-platform="Android" aria-pressed="false">Android</button></div><div class="preview-links"><a id="baseline-link" href="native/design/windows/light/home-wide.png" target="_blank">原有布局参考 ↗</a><a href="SeaReader-云同步原型调研与设计.md">调研与交互规范</a></div></header>
+<header class="preview"><div><h1>SeaReader 一键同步交互原型</h1><small>基于 macOS 当前版本 · 四端共用同步逻辑</small></div><div class="platforms" aria-label="预览平台">
+<button data-platform="Windows" aria-pressed="false">Windows</button><button data-platform="macOS" aria-pressed="true">macOS</button><button data-platform="iPhone" aria-pressed="false">iPhone</button><button data-platform="iPad" aria-pressed="false">iPad</button><button data-platform="Android" aria-pressed="false">Android</button></div><div class="preview-links"><a id="baseline-link" href="release/device-acceptance/visual-parity-20261227/macos/home-wide.png" target="_blank">macOS 布局参考 ↗</a><a href="SeaReader-云同步原型调研与设计.md">交互与后台规范</a><button class="subtle" data-online id="preview-network">模拟离线</button><button class="subtle" data-first-use>模拟首次授权</button></div></header>
 <main class="shell" id="app" data-device="desktop"><aside class="sidebar"><div class="brand"><span class="brandmark">◫</span> SeaReader</div><div><div class="navlabel">书库</div><nav class="side-nav" id="sidebar"></nav></div><footer id="sidebar-status"></footer></aside><section class="workspace"><div class="topbar" id="topbar"></div><div class="content" id="content" tabindex="-1"></div><nav class="mobilebar" id="mobilebar"></nav></section><div class="toast" id="toast" hidden role="status"></div></main>
-<p class="desktop-note">同一本书在首页、全部书籍、继续阅读、详情和云同步中心使用同一状态。</p>
+<p class="desktop-note">演示数据完全独立。点击顶部「同步」，自动处理阅读记录与符合条件的原书；点击云端书籍即可下载并继续阅读。</p>
 <dialog class="dialog" id="dialog"><div id="dialog-content"></div></dialog>
 <script>
 const data=[
@@ -243,14 +246,14 @@ const data=[
 {id:'5',title:'雾中的灯塔',author:'陈一',format:'PDF',size:12.4,local:false,original:false,cloud:true,sync:'ok',progress:15,marks:[15],color:'#a76858',chapter:'第 15 页 / 100',device:'iPad'},
 {id:'6',title:'远山笔记',author:'叶宁',format:'CBZ',size:28,local:true,original:false,cloud:false,sync:'local',progress:0,marks:[],color:'#7c8c4d',chapter:'尚未阅读',device:'本机'},
 {id:'7',title:'雨中的书店',author:'陆屿',format:'TXT',size:3.5,local:false,original:true,cloud:true,sync:'failed',error:true,progress:67,marks:[22,50],color:'#a1856c',chapter:'第三十章',device:'Windows'},
-{id:'8',title:'从北方到南方',author:'唐檀',format:'EPUB',size:5.8,local:true,original:true,cloud:true,sync:'conflict',progress:42,remoteProgress:57,marks:[30],color:'#5f7790',chapter:'第八章',device:'本机'}
+{id:'8',title:'从北方到南方',author:'唐檀',format:'EPUB',size:5.8,local:true,original:true,cloud:true,sync:'conflict',progress:72,remoteProgress:57,marks:[30],bookmarkConflict:{position:30,localLabel:'离线修改的书签名称',cloudDeleted:true},color:'#5f7790',chapter:'第八章',device:'本机'}
 ];
-const state={view:'home',id:'1',filter:'all',search:'',platform:'Windows',theme:'light',layout:'grid',category:'all',online:true,signedIn:true,auto:true,notice:'刚刚',detailBack:'home',readerBack:'home',readerTools:false};
+const state={view:'home',id:'1',filter:'all',search:'',platform:'macOS',theme:'light',layout:'grid',category:'all',online:true,signedIn:true,auto:true,notice:'刚刚',detailBack:'home',readerBack:'home',readerTools:false,consented:true,syncing:false,syncRequested:false,jobs:[],originalPolicy:'upload-open',generation:0,openRequest:null};
 const navs=[['home','⌂','首页'],['continue','▱','继续阅读'],['all','▤','全部书籍'],['series','▤','系列'],['want','♧','想读'],['finished','☑','已读完'],['EPUB','▱','EPUB'],['TXT','▤','TXT'],['PDF','▧','PDF']];
 const mobileNavs=[['home','⌂','首页'],['all','▤','书库'],['sources','⇩','书源']];
 const reference={
   Windows:'native/design/windows/light/home-wide.png',
-  macOS:'native/macos/验收/0.1.4/截图/light-home-wide.png',
+  macOS:'release/device-acceptance/visual-parity-20261227/macos/home-wide.png',
   iPhone:'native/ios/验收/2026-12-06/iPhone/home-multiple-resume.png',
   iPad:'native/ios/验收/2026-12-06/iPad/home-multiple-resume.png',
   Android:'native/android/验收/2026-12-06/手机/home-multiple-resume.png'
@@ -270,27 +273,17 @@ const cover=b=> {
 };
 const chip=(text,cls='')=>`<span class="chip ${cls}">${text}</span>`;
 const status=b=>{
- if(!state.signedIn)return chip('仅本机','local');
- if(b.transfer)return chip(b.transfer.kind==='download'?'↓ 下载中':'↑ 上传中','transfer');
- if(b.error)return chip(b.failedKind==='upload'?'! 上传失败':'! 下载失败','error');
- if(!eligible(b))return chip('仅本机 · 暂不支持同步','local');
- if(b.sync==='conflict')return chip('! 进度冲突','conflict');
- if(!b.local&&!b.original)return chip('仅云端记录','wait');
- if(!b.local&&b.original)return chip('☁ 云端原书','cloud');
- if(b.local&&!b.original)return chip('仅本机原书','local');
- return chip('✓ 已下载','');
+ if(!state.signedIn||!eligible(b))return '';
+ if(b.transfer)return chip(b.transfer.kind==='download'?'正在准备':'同步中','transfer');
+ if(b.error)return chip('稍后重试','wait');
+ if(!b.local&&!b.original)return chip('等待原设备','wait');
+ if(!b.local&&b.original)return chip('☁ 云端','cloud');
+ return '';
 };
-const metadata=b=>!state.signedIn||!eligible(b)?'':b.sync==='pending'?chip('待同步','wait'):b.sync==='conflict'?chip('待选择位置','conflict'):b.sync==='ok'?chip('阅读记录已同步'):'';
+const metadata=b=>state.signedIn&&b.sync==='pending'?chip('待同步','wait'):'';
 const transfer=b=>b.transfer?`<div class="transfer-track" aria-label="传输进度"><span style="width:${b.transfer.progress}%"></span></div><div class="transfer-copy">${(b.size*b.transfer.progress/100).toFixed(2)} / ${b.size.toFixed(2)} MB · ${b.transfer.progress}%</div>`:'';
 const progress=b=>`<div class="readingbar"><span style="width:${b.progress}%"></span></div><div class="progress-caption"><span>${b.progress===0?'未读':b.progress+'%'}</span><span>${b.marks.length} 个书签</span></div>`;
-const act=(b,context='row')=>{
- if(b.transfer)return `<button class="subtle" data-cancel="${b.id}">取消</button>`;
- if(b.sync==='conflict')return `<button class="subtle" data-conflict="${b.id}">处理冲突</button>`;
- if(b.local&&b.error&&b.failedKind==='upload')return `<button class="subtle" data-upload="${b.id}" ${state.online?'':'disabled'}>重试上传</button>`;
- if(b.local)return `<button class="${context==='card'?'primary':'subtle'}" data-read="${b.id}">${b.progress?'继续阅读':'开始阅读'}</button>`;
- if(b.original)return `<button class="primary" data-download="${b.id}" ${context==='card'?'data-open-after':''} ${state.online&&state.signedIn?'':'disabled'}>${b.error?'重试下载':context==='card'?'下载并继续':'下载原书'}</button>`;
- return `<button class="subtle" data-detail="${b.id}">查看详情</button>`;
-};
+const act=(b,context='row')=>`<button class="${context==='card'?'primary':'subtle'}" data-read="${b.id}" ${b.transfer&&b.transfer.kind==='download'?'disabled':''}>${b.transfer?.kind==='download'?'正在准备…':b.progress?'继续阅读':'开始阅读'}</button>`;
 const title=()=>({home:'首页',all:state.category==='all'?'全部书籍':({series:'系列',want:'想读',finished:'已读完',favorites:'收藏'}[state.category]||state.category),continue:'继续阅读',sync:'账户与同步',detail:'书籍详情',reader:'阅读',sources:'书源',goals:'阅读目标',settings:'设置'}[state.view]);
 const navItem=([v,i,n],mobile=false,category=false)=>`<button class="${mobile?'':'nav-item'}" ${category?'data-category':'data-nav'}="${v}" aria-current="${(category?state.view==='all'&&state.category===v:state.view===v||mobile&&v==='all'&&['detail','continue'].includes(state.view))?'page':'false'}"><span class="icon">${i}</span><span>${n}</span>${v==='sync'&&attention()?'<span class="count">'+attention()+'</span>':''}</button>`;
 function nav(mobile=false) {
@@ -298,26 +291,19 @@ function nav(mobile=false) {
   return navs.map(item=>navItem(item,false,!['home','continue','all'].includes(item[0]))).join('')+
   '<div class="nav-section">收藏</div><button class="nav-item" data-category="favorites"><span class="icon">＋</span>新建收藏</button>'+
   '<div class="nav-section">书源</div>'+navItem(['sources','◔','订阅'])+navItem(['sources','⇩','下载'])+
-  navItem(['goals','◷','阅读目标'])+navItem(['sync','☁','账户与同步']);
+  navItem(['goals','◷','阅读目标']);
 }
-const syncLabel=()=>!state.signedIn?'未登录':!state.online?'离线 · 待同步':active().length?'传输中 · '+active().length:pending()?'待同步 · '+pending():attention()?'有待处理事项':'已同步';
-function banner(){
-  if(!state.signedIn)return '<div class="cloud-inline"><span>☁ 未登录云同步</span><button class="link" data-login>登录</button></div>';
-  return `<div class="cloud-inline"><span class="cloud-state">${state.online?'☁ 云书架已连接':'☁ 当前离线'}</span><span>${state.online?'最近同步 '+state.notice+` · ${active().length} 项传输 · ${attention()+pending()} 项待处理`:'本机可读 · 联网后同步'}</span><button class="link" data-nav="sync">账户与同步 ›</button></div>`;
-}
-function row(b){return `<div class="book-row" data-book="${b.id}"><button class="book-main" data-detail="${b.id}">${cover(b)}<div class="bookcopy"><h4>${b.title}</h4><div class="meta">${b.author} · ${b.format} · ${b.size.toFixed(2)} MB</div><div class="mobile-progress">${b.progress?b.progress+'%':'未读'} · ${b.marks.length} 个书签</div></div></button><div class="progress-cell">${progress(b)}</div><div class="status-col">${status(b)}${metadata(b)}${transfer(b)}${state.signedIn&&eligible(b)&&b.local&&!b.original&&!b.transfer&&!b.error?`<button class="link" data-upload="${b.id}" ${state.online?'':'disabled'}>↑ 上传原书</button>`:''}</div><div class="operation">${act(b)}<button aria-label="${b.title}书籍操作" data-menu="${b.id}" class="more">···</button></div></div>`;}
-function gridCard(b){
-  const coverAction=b.local&&b.sync!=='conflict'?'data-read':'data-detail';
-  return `<article class="shelf-book" data-book="${b.id}">
-    <button class="shelf-cover" ${coverAction}="${b.id}" aria-label="${b.title}">${cover(b)}${!b.local&&b.original?'<span class="cover-cloud" title="云端原书">☁↓</span>':''}</button>
-    <h4><button data-detail="${b.id}">${b.title}</button></h4>
-    <div class="shelf-meta"><span class="format-badge">${b.format}</span> ${b.author}</div>
+const syncLabel=()=>!state.signedIn?'登录后同步':!state.online?'离线 · 改动已保存':state.syncing||active().length||state.jobs.length?'正在同步…':pending()||data.some(b=>b.sync==='conflict')?'有待同步内容':data.some(b=>b.error)?'阅读记录已同步 · 部分原书待处理':data.some(b=>b.local&&eligible(b)&&!b.original&&!b.backupExcluded&&state.consented&&state.originalPolicy==='upload-open')?'有待同步内容':'已同步';
+function syncButton(){return `<button class="status-pill ${!state.online?'offline':''}" data-sync aria-label="同步" aria-busy="${state.syncing||active().length>0}"><span class="cloud-glyph">${state.syncing||active().length?'↻':'☁'}</span><span>同步</span></button>`;}
+function banner(){return `<div class="cloud-inline" role="status"><span class="cloud-state">${syncLabel()}</span>${state.signedIn&&state.online&&syncLabel()==='已同步'?`<span>最近同步 ${state.notice}</span>`:''}</div>`;}
+
+function row(b){return `<div class="book-row" data-book="${b.id}"><button class="book-main" data-read="${b.id}">${cover(b)}<div class="bookcopy"><h4>${b.title}</h4><div class="meta">${b.author} · ${b.format}</div><div class="mobile-progress">${b.progress?b.progress+'%':'未读'} · ${b.marks.length} 个书签</div></div></button><div class="progress-cell">${progress(b)}</div><div class="status-col">${status(b)}${metadata(b)}${transfer(b)}</div><div class="operation"><button aria-label="${b.title}书籍操作" data-menu="${b.id}" class="more">···</button></div></div>`;}
+function gridCard(b){return `<article class="shelf-book" data-book="${b.id}">
+    <button class="shelf-cover" data-read="${b.id}" aria-label="${b.title}">${cover(b)}${!b.local&&b.original?'<span class="cover-cloud" title="云端书籍">☁</span>':''}</button>
+    <h4><button data-read="${b.id}">${b.title}</button></h4><div class="shelf-meta"><span class="format-badge">${b.format}</span> ${b.author}</div>
     <div class="shelf-reading">${b.progress?'在读 · '+b.progress+'%':'未读'}${b.marks.length?' · '+b.marks.length+' 个书签':''}</div>
-    <div class="shelf-status">${status(b)}${metadata(b)}</div>${transfer(b)}
-    <div class="shelf-actions">${b.transfer||!b.local||b.sync==='conflict'?act(b):''}${state.signedIn&&eligible(b)&&b.local&&!b.original&&!b.transfer&&!b.error?`<button class="link" data-upload="${b.id}" ${state.online?'':'disabled'}>↑ 上传原书</button>`:''}
-    <button class="more" data-menu="${b.id}" aria-label="${b.title}书籍操作">···</button></div>
-  </article>`;
-}
+    <div class="shelf-status">${status(b)}${metadata(b)}</div>${transfer(b)}<div class="shelf-actions"><button class="more" data-menu="${b.id}" aria-label="${b.title}书籍操作">···</button></div></article>`;}
+
 function list(items){
   if(!items.length)return '<div class="empty">没有符合条件的书籍</div>';
   return state.layout==='grid'?`<div class="shelf-grid">${items.map(gridCard).join('')}</div>`:
@@ -330,7 +316,8 @@ function categoryBooks(){
   return visible().filter(b=>state.category==='all'||state.category==='series'||state.category==='favorites'&&b.favorite||state.category==='want'&&(b.wantToRead||b.progress===0)||state.category==='finished'&&b.progress===100||b.format===state.category);
 }
 function filtered(){return categoryBooks().filter(b=>({all:true,local:b.local,cloud:!b.local&&b.cloud,transfers:!!b.transfer,attention:b.error||b.sync==='conflict'||b.sync==='pending'}[state.filter])&&(b.title+b.author+b.format).toLowerCase().includes(state.search.toLowerCase()));}
-function filterbar(){return `<div class="list-toolbar"><div class="filters">${[['all','全部'],['local','本机可读'],['cloud','仅云端'],['transfers','传输中'],['attention','待处理']].map(([v,n])=>`<button data-filter="${v}" aria-pressed="${state.filter===v}">${n}</button>`).join('')}</div><input class="search" id="search" placeholder="搜索书籍" aria-label="搜索书籍" value="${state.search.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')}">${layoutControl()}</div>`;}
+function filterbar(){return `<div class="list-toolbar"><input class="search" id="search" placeholder="搜索书籍" aria-label="搜索书籍" value="${state.search.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')}">${layoutControl()}</div>`;}
+
 function renderHome(){
   const books=visible();
   return `<section class="home-resume"><div class="resume-section"><div class="section-title"><h3>继续阅读</h3><button class="link" data-nav="continue">全部续读 ›</button></div><div class="continue-grid">${books.filter(b=>b.progress>0&&b.progress<100&&!b.hiddenContinue).slice(0,2).map(card).join('')}</div></div>${goalCard()}</section><section class="home-shelf"><div class="section-title"><h3>书架 <small>${books.length} 本</small></h3><div class="shelf-tools"><button class="link" data-nav="all">查看全部</button>${layoutControl()}</div></div>${banner()}${list(books)}</section>`;
@@ -345,13 +332,14 @@ function renderContinue(){return `<div class="section-title"><h3>继续阅读</h
 function renderSources(){return `<div class="section-title"><h3>书源</h3></div><div class="source-tabs"><button class="subtle">订阅</button><button class="subtle">下载</button></div><div class="empty">订阅 RSS / OPDS，查看下载队列。</div>`;}
 function renderGoals(){return `<div class="section-title"><h3>阅读目标</h3></div><div class="detail-card"><h3>今日 12 / 20 分钟</h3><div class="readingbar"><span style="width:60%"></span></div><h3>今年读完 1 / 12 本</h3><div class="readingbar"><span style="width:8%"></span></div></div>`;}
 function renderSettings(){return `<div class="section-title"><h3>设置</h3></div><div class="detail-card"><div class="settingsline"><div><b>账户与同步</b><small>${syncLabel()}</small></div><button class="link" data-nav="sync">打开 ›</button></div><div class="settingsline"><div><b>书库外观</b></div><select id="theme-select" aria-label="书库外观"><option value="light" ${state.theme==='light'?'selected':''}>暖纸书房</option><option value="cool" ${state.theme==='cool'?'selected':''}>清透浅色</option><option value="dark" ${state.theme==='dark'?'selected':''}>墨色夜读</option></select></div></div>`;}
-function renderDetail(){const b=get(state.id);return `<div class="section-title"><button class="link" data-back>← 返回书库</button>${status(b)}</div><div class="detail-card detail-hero">${cover(b)}<div class="bookcopy"><h2>${b.title}</h2><p>${b.author} · ${b.format} · ${b.size.toFixed(2)} MB</p>${progress(b)}<div class="actions">${act(b)}${eligible(b)&&b.local&&!b.original&&state.signedIn?`<button class="subtle" data-upload="${b.id}" ${state.online?'':'disabled'}>上传原书</button>`:''}</div></div></div><div class="detail-grid"><div class="detail-card"><h3>云同步</h3><div class="inline"><span>书目与阅读记录</span>${metadata(b)||chip('仅本机','local')}</div><p>最近阅读设备：${b.device} · ${b.chapter}</p><div class="settingsline"><div><b>私有原书</b><small>${b.original?'已存于云端，仅账号设备可下载':b.local?'本机文件 · 尚未上传':'原设备尚未上传文件'}</small></div>${b.original?chip('已上传'):' '}</div><p>${b.local?'本机已保留完整文件，可离线阅读。':'当前设备没有原书。下载完成后可继续阅读。'}</p>${transfer(b)}${b.original&&b.local?`<button class="link" data-remove-local="${b.id}">移除本机下载</button> <button class="link" data-remove-cloud="${b.id}">移除云端原书</button>`:''}</div><div class="detail-card"><h3>书签 · ${b.marks.length}</h3><ul class="bookmarks">${b.marks.map(p=>`<li><span>阅读位置 ${p}%</span><span class="chip">已保存</span></li>`).join('')||'<li>暂无书签</li>'}</ul><button class="link" data-nav="sync">查看同步状态 →</button></div></div>`;}
-function renderSync(){return `<div class="heading"><div><h2>云同步中心</h2><p>${state.signedIn?'读者账号 · reader@example.test':'尚未登录'} · ${state.platform}</p></div><button class="primary" data-sync ${state.online&&state.signedIn?'':'disabled'}>立即同步</button></div>${banner()}<div class="center-summary"><div class="metric"><small>本机可读</small><strong>${visible().filter(b=>b.local).length}</strong></div><div class="metric"><small>云端原书</small><strong>${state.signedIn?data.filter(b=>b.original).length:0}</strong></div><div class="metric"><small>待处理</small><strong>${state.signedIn?attention()+pending():0}</strong></div></div><div class="center-box"><div class="detail-card"><h3>传输任务</h3>${state.signedIn?data.filter(b=>b.transfer||b.error).map(b=>`<div class="queue-entry">${cover(b)}<div class="bookcopy"><h4>${b.title}</h4>${status(b)}${transfer(b)}</div>${act(b)}</div>`).join('')||'<p>暂无传输任务</p>':'<p>登录后管理传输任务</p>'}</div><div class="detail-card"><h3>待处理事项</h3>${state.signedIn?data.filter(b=>b.sync==='pending'||b.sync==='conflict').map(b=>`<div class="settingsline"><div><b>${b.title}</b><small>${b.sync==='conflict'?'检测到两个阅读位置':'阅读数据待提交'}</small></div>${b.sync==='conflict'?`<button class="subtle" data-conflict="${b.id}">核对位置</button>`:`<button class="subtle" data-sync>同步</button>`}</div>`).join('')||'<p>阅读记录已同步</p>':'<p>登录后查看</p>'}</div><div class="detail-card"><h3>同步设置</h3><div class="settingsline"><div><b>云端原书空间</b><small>${state.signedIn?quotaUsed().toFixed(2):'0'} / 250 MiB · 单本上限 25 MiB</small></div><div style="width:90px" class="transfer-track"><span style="width:${state.signedIn?quotaUsed()/2.5:0}%"></span></div></div><div class="settingsline"><div><b>自动同步阅读数据</b><small>打开应用、退出阅读器与联网恢复时提交记录</small></div><button class="toggle" aria-label="自动同步阅读数据" aria-pressed="${state.auto}" data-auto></button></div><div class="settingsline"><div><b>私有原书上传</b><small>默认由你逐本确认，下载继续阅读不影响本机已有原书</small></div>${chip('按书确认','local')}</div><div class="settingsline"><div><b>连接状态（演示）</b><small>模拟断网与恢复联网</small></div><button class="toggle" aria-label="联网状态" aria-pressed="${state.online}" data-online></button></div><div class="settingsline"><div><b>已登录设备</b><small>${state.signedIn?'Windows · macOS · iPhone · Android':'无活动会话'}</small></div><button class="subtle" data-account>${state.signedIn?'退出登录':'登录'}</button></div></div></div>`;}
+function renderDetail(){const b=get(state.id);return `<div class="section-title"><button class="link" data-back>← 返回书库</button>${status(b)}</div><div class="detail-card detail-hero">${cover(b)}<div class="bookcopy"><h2>${b.title}</h2><p>${b.author} · ${b.format}</p>${progress(b)}<div class="actions">${act(b)}</div></div></div><div class="detail-grid"><div class="detail-card"><h3>阅读记录</h3><p>最近阅读设备：${b.device} · ${b.chapter}</p>${b.history?.length?`<details><summary>历史阅读位置</summary>${b.history.map((x,i)=>`<div class="settingsline"><span>${x.device} · ${x.progress}%</span><button class="link" data-restore-position="${b.id}" data-history-index="${i}">恢复此位置</button></div>`).join('')}<p>已保留，以便需要时找回。</p></details>`:''}<p>${b.local?'可离线阅读':b.original?'首次打开时自动下载':'等待原设备同步原书'}</p>${transfer(b)}<details><summary>存储与离线阅读</summary><p>${b.size.toFixed(2)} MiB · ${b.original?'云端已保存原书':b.local?'本机原书已保存':'仅有云端阅读记录'}</p>${b.local&&b.original?`<button class="link" data-remove-local="${b.id}">移除本机下载</button>`:''}${b.original?` <button class="link" data-remove-cloud="${b.id}">移除云端文件</button>`:''}</details></div><div class="detail-card"><h3>书签 · ${b.marks.length}</h3><ul class="bookmarks">${b.marks.map(p=>`<li><span>阅读位置 ${p}%</span></li>`).join('')||'<li>暂无书签</li>'}</ul>${b.bookmarkHistory?.length?`<details><summary>书签历史</summary>${b.bookmarkHistory.map((x,i)=>`<div class="settingsline"><span>阅读位置 ${x.position}% · ${x.localLabel}</span><button class="link" data-restore-mark="${b.id}" data-history-index="${i}">恢复书签</button></div>`).join('')}</details>`:''}</div></div>`;}
+function renderSync(){return `<div class="heading"><div><h2>账户</h2><p>${state.signedIn?'读者账号 · reader@example.test':'尚未登录'}</p></div><button class="subtle" data-account>${state.signedIn?'退出登录':'登录'}</button></div>${banner()}<div class="detail-card"><div class="settingsline"><div><b>云同步</b><small>阅读记录自动同步，云端书籍打开时自动下载。</small></div></div><div class="settingsline"><div><b>原书备份</b><small>${state.consented?'已授权本机书籍备份':'等待首次授权'}</small></div></div><details><summary>同步详情</summary><p>云端空间 ${quotaUsed().toFixed(2)} / 250 MiB</p><p>${state.jobs.length+active().length} 项传输等待或进行中</p>${data.filter(b=>b.error||b.history?.length).map(b=>`<div class="settingsline"><div><b>${b.title}</b><small>${b.error?b.errorReason||'暂未完成，已保留本机数据':'历史阅读位置已保留'}</small></div><button class="link" data-detail="${b.id}">查看详情</button></div>`).join('')||'<p>暂无异常</p>'}</details></div>`;}
+
 function renderReader(){
   const b=get(state.id);
   const firstPage=`<article class="reader-page"><h2>${b.chapter}</h2><p>午后的海面微微发亮，船只顺着潮汐回到港口。远处的灯塔静静矗立，像是一封尚未寄出的信。</p><p>她合上手中的地图，听见风吹过木窗。每一次重新出发，都从记忆里那条小小的路开始。</p><p>天色渐暗，她在书页上留下一枚书签。</p></article>`;
   const secondPage='<article class="reader-page second-page"><p>潮水退去，露出码头的旧石阶。她沿着海边慢慢走，想起曾经在这里度过的时光。</p><p>远处的渔船归来，孩子们在岸上招手。山坡上的灯盏逐一亮起，如同散落在暮色里的星星。</p><p>她展开那封信，信纸上写着从未忘记的约定。</p></article>';
-  return `<div class="reader native-reader"><div class="reader-tools" ${state.readerTools?'':'hidden'}><button class="tool" data-back>← 返回书库</button><span class="reader-tool-label">目录 · 书签 · 排版</span><button class="subtle" data-mark="${b.id}">${b.marks.includes(b.progress)?'✓ 已添加书签':'＋ 书签'}</button><button class="link" data-nav="sync">${state.online?'☁ '+syncLabel():'☁ 离线'}</button></div>
+  return `<div class="reader native-reader"><div class="reader-tools" ${state.readerTools?'':'hidden'}><button class="tool" data-back>← 返回书库</button><span class="reader-tool-label">目录 · 书签 · 排版</span><button class="subtle" data-mark="${b.id}">${b.marks.includes(b.progress)?'✓ 已添加书签':'＋ 书签'}</button><span class="reader-tool-label" role="status">${syncLabel()}</span></div>
     <div class="reader-spread">${firstPage}${secondPage}</div>
     <div class="reader-footer"><button class="tool" data-page="-1" aria-label="上一页">‹</button><span class="reader-position">阅读进度 ${b.progress}% · ${b.marks.length} 个书签</span><button class="tool" data-page="1" aria-label="下一页">›</button><button class="subtle" data-reader-tools>${state.readerTools?'隐藏工具':'显示工具'}</button></div>
   </div>`;
@@ -367,8 +355,10 @@ function render({keepScroll=false}={}){
   $('#sidebar').innerHTML=nav();
   $('#mobilebar').innerHTML=nav(true);
   const tabs=state.platform==='iPad'?'<nav class="ipad-tabs">'+nav(true)+'</nav>':'';
-  const cloudButton=`<button class="status-pill ${!state.online?'offline':''}" data-nav="sync" aria-label="账户与同步"><span class="cloud-glyph">☁</span><span class="cloud-label">${syncLabel()}</span></button>`;
-  $('#topbar').innerHTML=state.view==='reader'?`<button class="tool" data-back>← 返回书库</button><span class="reader-title">${get(state.id).title}</span><button class="tool" data-reader-tools>${state.readerTools?'隐藏工具':'显示工具'}</button>`:`${state.platform==='iPad'?tabs:`<h2>${title()}</h2>`}<div class="top-actions">${desktop?'<button class="tool" data-nav="goals">◷ 60%</button><button class="tool" data-note="导入文件">⇩ <span>导入</span></button><button class="tool" data-nav="all">⌕ <span>搜索</span></button><button class="tool" data-nav="settings">◐ <span>外观</span></button>':''}${cloudButton}<button class="tool" data-nav="settings" aria-label="设置">⚙ <span>设置</span></button></div>`;
+  const cloudButton=syncButton();
+  $('#preview-network').textContent=state.online?'模拟离线':'恢复联网';
+  $('#topbar').innerHTML=state.view==='reader'?`<button class="tool" data-back>← 返回书库</button><span class="reader-title">${get(state.id).title}</span>${cloudButton}<button class="tool" data-reader-tools>${state.readerTools?'隐藏工具':'显示工具'}</button>`:`${state.platform==='iPad'?tabs:`<h2>${title()}</h2>`}<div class="top-actions">${desktop?'<button class="tool" data-nav="goals">◷ 60%</button><button class="tool" data-note="导入文件">⇩ <span>导入</span></button><button class="tool" data-nav="all">⌕ <span>搜索</span></button><button class="tool" data-nav="settings">◐ <span>外观</span></button>':''}${cloudButton}<button class="tool" data-nav="settings" aria-label="设置">⚙ <span>设置</span></button></div>`;
+
   $('#sidebar-status').innerHTML='';
   content.innerHTML=(mobile&&state.platform==='iPad'?'<h2 class="ipad-title">'+title()+'</h2>':'')+({home:renderHome,all:renderAll,continue:renderContinue,sync:renderSync,detail:renderDetail,reader:renderReader,sources:renderSources,goals:renderGoals,settings:renderSettings}[state.view])();
   content.scrollTop=keepScroll?scroll:0;
@@ -376,9 +366,58 @@ function render({keepScroll=false}={}){
 }
 function go(view,preserve=false){state.view=view;if(view==='reader')state.readerTools=false;if(view==='all'&&!preserve){state.category='all';state.filter='all';state.search=''}render();}
 function dialog(title,body,confirm,onConfirm,extra=''){const d=$('#dialog');$('#dialog-content').innerHTML=`<h3>${title}</h3><p>${body}</p>${extra}<menu><button class="subtle" id="cancel-dialog">取消</button><button class="primary" id="confirm-dialog">${confirm}</button></menu>`;$('#cancel-dialog').onclick=()=>d.close();$('#confirm-dialog').onclick=()=>{d.close();onConfirm()};d.showModal();}
-function transferStart(b,kind,openAfter=false){if(!state.online||!state.signedIn||b.transfer)return; if(kind==='download'&&!b.original)return;b.error=false;b.transfer={kind,progress:0,openAfter,origin:state.view};render({keepScroll:true});}
-function sync(){if(!state.online||!state.signedIn)return;data.forEach(b=>{if(b.local&&eligible(b)&&b.sync==='pending'){b.cloud=true;b.sync='ok'}});state.notice='刚刚';render({keepScroll:true});toast('阅读记录已同步');}
-function changed(b){if(eligible(b)){b.sync='pending';if(state.auto&&state.online&&state.signedIn){b.cloud=true;b.sync='ok';state.notice='刚刚'}}b.device='本机';}
+function enqueue(b,kind,openAfter=false){
+ if(!state.signedIn||kind==='download'&&!b.original)return;
+ if(b.transfer){if(b.transfer.kind===kind&&openAfter){b.transfer.openAfter=true;b.transfer.origin=state.view;}return;}
+ const existing=state.jobs.find(job=>job.id===b.id&&job.kind===kind);
+ if(existing){existing.openAfter||=openAfter;return;}
+ const job={id:b.id,kind,progress:0,openAfter,origin:state.view};
+ if(openAfter)state.jobs.unshift(job);else state.jobs.push(job);
+ pump();
+}
+function pump(){
+ if(!state.online||!state.signedIn||active().length||!state.jobs.length)return;
+ const job=state.jobs.shift(),b=get(job.id);
+ if(job.kind==='upload'&&(b.original||b.backupExcluded||!b.local||!eligible(b))){pump();return;}
+ if(job.kind==='upload'&&(b.size>25||quotaUsed()+b.size>250)){b.error=true;b.errorReason=b.size>25?'原书超过 25 MiB，保留本机原书':'云空间不足，保留本机原书';pump();return;}
+ if(job.kind==='download'&&(!b.original||b.local)){if(b.local&&job.openAfter&&state.openRequest===b.id)openBook(b);pump();return;}
+ b.error=false;delete b.errorReason;b.transfer=job;
+}
+function openBook(b){state.openRequest=null;state.readerBack=state.view;state.id=b.id;go('reader');}
+function readBook(b){
+ if(b.local){openBook(b);return;}
+ if(!state.signedIn){go('sync');return;}
+ if(!b.original){toast('请在保存原书的设备点击同步。');return;}
+ state.openRequest=b.id;enqueue(b,'download',true);render({keepScroll:true});if(!state.online)toast('联网后自动准备这本书');
+}
+function sync({manual=true}={}){
+ if(!state.signedIn){if(manual)go('sync');return;}
+ if(!state.online){state.syncRequested=true;render({keepScroll:true});if(manual)toast('改动已保存，联网后自动同步');return;}
+ if(!state.consented&&state.originalPolicy==='upload-open'&&manual){dialog('开启原书备份','首次开启后，本机支持的原书将自动备份到你的私有云空间。其他设备打开书籍时自动下载。','开启并同步',()=>{state.consented=true;sync()});return;}
+ if(state.syncing){state.syncRequested=true;return;}
+ state.syncing=true;state.syncRequested=false;const generation=state.generation;render({keepScroll:true});
+ setTimeout(()=>{
+  if(generation!==state.generation)return;
+  if(!state.online||!state.signedIn){state.syncing=false;state.syncRequested=state.signedIn;render({keepScroll:true});return;}
+  for(const b of data){
+   if(!eligible(b))continue;
+   if(b.sync==='conflict'){
+    b.history??=[]; b.history.push({progress:b.progress,device:b.device});
+    if(state.view==='reader'&&state.id===b.id){b.history.push({progress:b.remoteProgress,device:'其他设备'});b.deferredProgress=b.remoteProgress;}
+    else {b.progress=b.remoteProgress;b.device='其他设备';}
+    b.sync='ok';
+   }
+   if(b.bookmarkConflict){const conflict=b.bookmarkConflict;b.bookmarkHistory??=[];b.bookmarkHistory.push(conflict);if(conflict.cloudDeleted)b.marks=b.marks.filter(p=>p!==conflict.position);delete b.bookmarkConflict;}
+   if(b.local&&b.sync==='pending'){b.cloud=true;b.sync='ok';}
+   if(b.local&&!b.original&&!b.backupExcluded&&state.consented&&state.originalPolicy==='upload-open')enqueue(b,'upload');
+   if(b.error&&!b.local&&b.original&&manual)enqueue(b,'download');
+  }
+  state.syncing=false;state.notice='刚刚';pump();render({keepScroll:true});
+  if(state.syncRequested){state.syncRequested=false;sync({manual:false});}
+ },650);
+}
+function changed(b){if(eligible(b)){if(b.sync==='conflict'){b.history??=[];b.history.push({progress:b.remoteProgress,device:'其他设备'});}b.sync='pending';if(state.auto)sync({manual:false});}b.device='本机';}
+
 function bookMenu(b) {
   const modal=$('#dialog');
   $('#dialog-content').innerHTML=`<h3>${b.title}</h3><div class="book-menu">
@@ -389,35 +428,39 @@ function bookMenu(b) {
     <button data-reading-state="${b.id}" data-value="favorite">加入收藏</button>
     ${b.progress>0?'<button data-reading-state="'+b.id+'" data-value="hide">从继续阅读隐藏</button>':''}
     <div class="menu-divider"></div>
-    ${b.transfer?`<button data-cancel="${b.id}">取消传输</button>`:b.local?state.signedIn&&eligible(b)&&!b.original?`<button data-upload="${b.id}" ${state.online?'':'disabled'}>上传私有原书</button>`:b.original?`<button data-remove-local="${b.id}">移除本机下载</button><button data-remove-cloud="${b.id}" ${state.online?'':'disabled'}>移除云端原书</button>`:'':b.original?`<button data-download="${b.id}" ${state.online&&state.signedIn?'':'disabled'}>下载原书</button>`:'<p>仅云端记录</p>'}
+    ${b.local&&b.original?`<button data-remove-local="${b.id}">移除本机下载</button>`:''}
+
     <button id="close-book-menu">取消</button>
   </div>`;
   modal.showModal();
   $('#close-book-menu').onclick=()=>modal.close();
 }
-function conflict(b){dialog('选择阅读位置',`《${b.title}》在本机和其他设备上有不同的进度。请确认后继续阅读。`,'使用选中位置',()=>{const option=document.querySelector('input[name=position]:checked');if(option?.value==='cloud')b.progress=b.remoteProgress;b.sync='ok';render({keepScroll:true});toast('阅读位置已同步')},`<div class="settingsline"><label><input name="position" type="radio" value="local" checked> 本机 · ${b.progress}%</label></div><div class="settingsline"><label><input name="position" type="radio" value="cloud"> 云端 · ${b.remoteProgress}%</label></div>`);}
-function toggleOnline(){state.online=!state.online;if(!state.online)data.forEach(b=>{if(b.transfer){b.failedKind=b.transfer.kind;b.transfer=null;b.error=true}});else if(state.auto)sync();render({keepScroll:true});}
+function toggleOnline(){state.online=!state.online;if(state.online){pump();sync({manual:false});}render({keepScroll:true});}
+
 document.addEventListener('click',e=>{const button=e.target.closest('button');if(!button||button.disabled)return;const d=button.dataset;
 if(d.menu){bookMenu(get(d.menu));return;}
 if(button.closest('.book-menu')&&button.id!=='close-book-menu')$('#dialog').close();
 if(d.readingState){const b=get(d.readingState);if(d.value==='want')b.wantToRead=true;if(d.value==='finished'){b.progress=100;changed(b);}if(d.value==='favorite')b.favorite=true;if(d.value==='hide')b.hiddenContinue=true;render({keepScroll:true});return;}
 if(d.platform){state.platform=d.platform;document.querySelectorAll('[data-platform]').forEach(el=>el.setAttribute('aria-pressed',String(el===button)));$('#app').dataset.device=d.platform==='iPad'?'tablet':['iPhone','Android'].includes(d.platform)?'phone':'desktop';render();return;}
 if(d.nav){go(d.nav);return;}if(d.category){state.category=d.category;state.view='all';state.filter='all';state.search='';render();return;}if(d.note){toast('当前原型保留'+d.note+'位置');return;}if(d.filter){state.filter=d.filter;render({keepScroll:true});return;}
-if(d.detail){state.detailBack=state.view;state.id=d.detail;go('detail');return;}if(d.read){state.readerBack=state.view;state.id=d.read;go('reader');return;}if('back'in d){go(state.view==='reader'?state.readerBack:state.detailBack,true);return;}
-if(d.download){transferStart(get(d.download),'download','openAfter' in d);return;}if(d.cancel){const b=get(d.cancel);b.transfer=null;b.error=false;b.failedKind=null;render({keepScroll:true});toast('已取消传输');return;}
-if(d.upload){const b=get(d.upload);if(b.size>25||quotaUsed()+b.size>250){toast('云端空间不足或原书超过 25 MiB');return;}dialog('上传私有原书',`将《${b.title}》(${b.format} · ${b.size} MB) 上传到你的云书架，仅同账号设备可以下载。`,'确认上传',()=>transferStart(b,'upload'));return;}
+if(d.detail){state.detailBack=state.view;state.id=d.detail;go('detail');return;}if(d.read){readBook(get(d.read));return;}if('back'in d){if(state.view==='reader'){const b=get(state.id);if(b.deferredProgress!==undefined){if(b.sync!=='pending')b.progress=b.deferredProgress;delete b.deferredProgress;}}go(state.view==='reader'?state.readerBack:state.detailBack,true);return;}
+
 if(d.removeLocal){const b=get(d.removeLocal);dialog('移除本机下载',`《${b.title}》保留在云端，阅读进度和书签继续保留。`,'移除下载',()=>{b.local=false;render()});return;}
-if(d.removeCloud){const b=get(d.removeCloud);dialog('移除云端原书',`其他设备将无法再次下载《${b.title}》，本机文件和阅读记录保留。`,'移除云端原书',()=>{b.original=false;render()});return;}
-if(d.conflict){conflict(get(d.conflict));return;}if('sync'in d){sync();return;}if('auto'in d){state.auto=!state.auto;if(state.auto)sync();render({keepScroll:true});return;}if('online'in d){toggleOnline();return;}
-if('login'in d){state.signedIn=true;go('sync');return;}
-if('account'in d){if(state.signedIn)dialog('退出登录','将隐藏当前账号的云端书架并取消传输，本机自行导入的书籍保留。','退出登录',()=>{state.signedIn=false;data.forEach(b=>b.transfer=null);go('home')});else{state.signedIn=true;go('sync')}return;}
+if(d.removeCloud){const b=get(d.removeCloud);dialog('移除云端文件','仅移除云端原书，保留本机文件和阅读记录。之后自动同步不会重新上传本书。','移除云端文件',()=>{b.original=false;b.backupExcluded=true;b.error=false;b.transfer=null;state.jobs=state.jobs.filter(job=>job.id!==b.id);pump();render({keepScroll:true});});return;}
+if('sync'in d){sync();return;}if('online'in d){toggleOnline();return;}
+if('firstUse'in d){state.consented=false;state.originalPolicy='upload-open';toast('下次点击同步将展示首次备份授权');render({keepScroll:true});return;}
+if('account'in d){if(state.signedIn)dialog('退出登录','云书架将在本机隐藏，已导入的本机书籍和记录会保留。','退出登录',()=>{state.generation++;state.signedIn=false;state.syncing=false;state.jobs=[];state.openRequest=null;data.forEach(b=>b.transfer=null);go('home')});else{state.generation++;state.signedIn=true;state.consented=false;go('home');sync()}return;}
+
+if(d.restorePosition){const b=get(d.restorePosition),saved=b.history[Number(d.historyIndex)];if(saved){b.history.push({progress:b.progress,device:b.device});b.progress=saved.progress;changed(b);render({keepScroll:true});}return;}
+if(d.restoreMark){const b=get(d.restoreMark),saved=b.bookmarkHistory[Number(d.historyIndex)];if(saved&&!b.marks.includes(saved.position)){b.marks.push(saved.position);changed(b);render({keepScroll:true});}return;}
 if('readerTools'in d){state.readerTools=!state.readerTools;render({keepScroll:true});return;}
 if(d.mark){const b=get(d.mark);if(b.marks.includes(b.progress))b.marks=b.marks.filter(p=>p!==b.progress);else b.marks.push(b.progress);changed(b);render();return;}
 if(d.page){const b=get(state.id);b.progress=Math.min(100,Math.max(0,b.progress+Number(d.page)*3));changed(b);render();return;}
 });
 document.addEventListener('input',e=>{if(e.target.id==='search'){state.search=e.target.value;$('#booklist').innerHTML=list(filtered());}});
 document.addEventListener('change',e=>{if(e.target.id==='layout'){state.layout=e.target.value;render({keepScroll:true});}if(e.target.id==='theme-select'){state.theme=e.target.value;render({keepScroll:true});}});
-setInterval(()=>{if(!active().length||!state.online||!state.signedIn)return;let completed=[],openBook=null;for(const b of active()){b.transfer.progress=Math.min(100,b.transfer.progress+8);if(b.transfer.progress===100){if(b.transfer.kind==='download'){b.local=true;b.accountBound=true;if(b.transfer.openAfter&&state.view===b.transfer.origin)openBook=b;}else{b.original=true;b.cloud=true;}b.transfer=null;completed.push(b.title);}}if(openBook){state.readerBack=state.view;state.id=openBook.id;go('reader');}else render({keepScroll:true});if(completed.length)toast(completed.join('、')+' · 传输完成');},600);
+setInterval(()=>{if(!state.online||!state.signedIn)return;pump();if(!active().length)return;for(const b of active()){b.transfer.progress=Math.min(100,b.transfer.progress+15);if(b.transfer.progress===100){const job=b.transfer;b.transfer=null;if(job.kind==='download'){b.local=true;b.accountBound=true;if(job.openAfter&&state.openRequest===b.id&&state.view===job.origin){openBook(b);return;}}else{b.original=true;b.cloud=true;}state.notice='刚刚';pump();}}render({keepScroll:true});},400);
+
 render();
 </script>
 </body>
