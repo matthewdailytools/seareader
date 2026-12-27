@@ -256,3 +256,18 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 ### Android 全页回归与未登录状态视觉修正
 
 上一候选 `d0e49515…` 的手机 `--shelf-layout-only` 实际退出 0，完整 22 张实装截图 `android-one-button-sync-parity-phone/`。标准字号及 200% 的三主题列数、收藏变更、列表/封面、系统文件导入取消、混合 RTL 全书名无障碍及首页、设置、书源、下载空态、阅读器、原生账户、目录、搜索、书签笔记、翻译、OCR 等页面取证成功。目检 `phone-home.png`、`phone-ink-dark-large.png` 及 macOS `visual-parity-20261227/macos/home-narrow.png`；主要原生控件尺寸、备用封面、阅读目标和云入口符合相同产品视觉语言，依据设备尺寸适配。`phone-reader-sync-queue-signed-out.png` 查出未登录时错误使用等待同步标题且展示空分类；当前 macOS `MacSyncQueueView` 明确使用「登录后查看同步清单」且未登录隐藏任务分类。已据此修正 Android 的三语标题与未登录分类显示，保留真实账户登录入口。新候选 `release/android/c51ee3afe6dd-be883a7602fe/` 发布构建 63 项、Lint、系统分享和 16 KiB 原生库对齐通过，APK `c51ee3afe6dd85311defc5b0fe976320d7e894d22797e7b8298bf2c760e1f1b6`、AAB `be883a7602fe6b9b281bc7ad71f977fe229f44fbb97e7d9aedc0e2689866d038` 的清单已独立核对。已用该 APK 启动双设备全页复测，旧候选 44 组同步证据仍归属 `d0e49515…`，新包不得直接继承通过标签。
+
+### Windows 独立迁移交接定位（主控只读审核）
+
+以已验收 macOS `d836fb2c`、Apple 原生阶段 `61384f68`、Android 原生阶段 `14409f38` 的产品行为为依据，Windows 专属实现仍由 Windows Codex 在自己的分支处理。当前 WPF 源码逐点定位如下，供独立阶段取证及主控复核使用：
+
+| 页面 / 行为 | Windows 现有入口与差异 | 新版阶段的验收点 |
+|---|---|---|
+| 首页和全部书籍 | `native/SeaReader.Native/MainWindow.xaml` `LibraryCloudEntry`、`LibraryCloudPanel`、`LibraryCloudFilter`、`LibraryCloudActions`；`MainWindow.LibraryWorkflow.cs` `OnAccountSync` 仍打开 `CloudAccountWindow.ShowDialog()` | 主要同步入口触发一次后台同步并打开主窗口内同步清单；状态摘要点击只查看清单，取消书库上的云端筛选及重复读记同步入口；登录与细部账户管理由清单独立入口进入 |
+| 续读/云书 | `MainWindow.CloudShelf.cs` `TransferLibraryOriginalAsync` 与 `MainWindow.Library.cs` 已有混排和版本识别，仍走旧的显式传输流程 | 云书点击直接加入匹配原件的下载任务，通过字节与 SHA 校验后自动打开；显示最新设备和可恢复原文位置；同名版本区分，失败/取消可重试，返回原书架或阅读页位置 |
+| 阅读器 | `MainWindow.LibraryWorkflow.cs` `OnReaderAccountSync` 先保存位置和等待读记写入，随后旧账户弹窗 | 保留现有保存/刷新屏障，将目的地切换至独立清单；返回原文不销毁正在阅读的文档；活跃阅读远端定位继续保护 |
+| 后台明细 | `CloudLibrarySync.cs` `SyncAsync`、`DrainAsync`、`ApplyRemoteAsync`，现有 journal 持久化 Pending `OpId` 与服务器 receipt；`CloudApiClient.cs` `UploadOriginalAsync` / `DownloadOriginalAsync` 支持原书流和验证 | 向 UI 暴露真实操作 ID、四类明细、待发/进行中/已完成/待处理、服务端回执和实际落地情况；确认保存后再显示完成，失败重试使用原 UUID；原书传输真实字节和摘要、独立上传/下载，不伪造聚合状态 |
+| 账户备份/错误 | `CloudLibrarySync.cs` `JournalPath` 已按账号哈希在 `store.DataDirectory` 内区分 journal；`MainWindow.CloudShelf.cs` 旧自动读记偏好 `cloud-automatic-reading-sync` | 新增当前账号、书库内原书备份授权及显式移除排除；未授权只同步读记，授权后自动备份本机可读原书；处理离线、账号切换、配额、缺失或损坏原件、触发重复及已有进度/书签冲突；保留私有页笔记 |
+| 视觉与验收 | `MainWindow.xaml` 现有主题资源和原生响应式 WPF 布局；CI 301 旧证据已核查 | 根据 Mac 宽窄窗口、Apple/Android 适配截图与最新原型生成当前 Windows 实际窗口证据；至少清单概览、四类、0/0 未登录、同名版本、文件 100%、错误/冲突、阅读器返回及全页面对照；核对中文英文日文界面、韩文及 RTL 正文、亮暗、DPI/大字号与窗口缩放。必须在最新原生 Windows 候选完成构建、回归与线上账号接力并记录包 SHA、分支提交、实际系统、测试日志与未执行项目。 |
+
+本段是独立端的定位及验收交接，没有修改 Windows 专属代码或历史。新同步清单完成后，请 Windows 端推送独立阶段并给出 GitHub CI/本机日志和候选 ZIP 摘要，主控依据相同基线审核后再合并。
