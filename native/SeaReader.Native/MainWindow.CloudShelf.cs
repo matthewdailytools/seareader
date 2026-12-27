@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -191,7 +192,7 @@ public partial class MainWindow
         LibraryCloudAutomatic.IsEnabled = false;
         LibraryCloudSync.IsEnabled = false;
         LibraryCloudRefresh.IsEnabled = false;
-        LibraryCloudRows.IsEnabled = false;
+        foreach (var card in LibraryList.Items.OfType<LibraryCloudShelfCard>()) card.SetEnabled(false);
         foreach (var card in LibraryContinueList.Items.OfType<CloudResumeCard>()) card.Content.IsEnabled = false;
         UpdateLibraryCloudSummary();
         try { await work(client, operation.Token); }
@@ -231,7 +232,7 @@ public partial class MainWindow
                 LibraryCloudAutomatic.IsEnabled = true;
                 LibraryCloudSync.IsEnabled = true;
                 LibraryCloudRefresh.IsEnabled = true;
-                LibraryCloudRows.IsEnabled = true;
+                foreach (var card in LibraryList.Items.OfType<LibraryCloudShelfCard>()) card.SetEnabled(true);
                 var cards = UpdateContinueCards(CurrentFeaturedLibraryBooks());
                 if (cards.Length > 0) _ = LoadLibraryResumeCardsAsync(cards, books);
                 FilterLibrary(preserveSelection: true);
@@ -353,12 +354,9 @@ public partial class MainWindow
         if (!closing) FilterLibrary(preserveSelection: true);
     }
 
-    private int RenderLibraryCloudRows(string query, bool collectionOrSeries)
+    private LibraryCloudShelfCard[] RenderLibraryCloudRows(string query, bool collectionOrSeries)
     {
-        if (LibraryCloudRows is null) return 0;
-        string? focus = Keyboard.FocusedElement is DependencyObject element &&
-            LibraryCloudRows.IsKeyboardFocusWithin ? AutomationProperties.GetAutomationId(element) : null;
-        LibraryCloudRows.Children.Clear();
+        if (LibraryCloudPanel is null) return [];
         bool supportedRoute = SupportsCloudShelf(collectionOrSeries);
         LibraryCloudPanel.Visibility = supportedRoute ? Visibility.Visible : Visibility.Collapsed;
         LibraryCloudSignedOut.Visibility = libraryCloudAccount is null ? Visibility.Visible : Visibility.Collapsed;
@@ -367,12 +365,12 @@ public partial class MainWindow
         {
             LibraryCloudFeedback.Text = "";
             ApplyMixedResumeCards([]);
-            return 0;
+            return [];
         }
         LibraryCloudIdentity.Text = libraryCloudAccount.Identity.Email;
         UpdateLibraryCloudSummary();
         InterfaceLanguage.SetText(LibraryCloudFeedback, libraryCloudMessage);
-        if (libraryCloudSnapshot is not { } snapshot) { ApplyMixedResumeCards([]); return 0; }
+        if (libraryCloudSnapshot is not { } snapshot) { ApplyMixedResumeCards([]); return []; }
         var progress = snapshot.Progress.ToDictionary(row => row.BookId, StringComparer.Ordinal);
         var titleCounts = snapshot.Books.GroupBy(row => row.Title).ToDictionary(group => group.Key, group => group.Count());
         var remoteCandidates = snapshot.Books.Where(row => !libraryCloudAvailable.Contains(row.Id) &&
@@ -383,8 +381,11 @@ public partial class MainWindow
             .OrderByDescending(row => progress.GetValueOrDefault(row.Id)?.LastReadingAt ?? 0)
             .ThenBy(row => row.Title, StringComparer.CurrentCultureIgnoreCase).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
         var remote = remoteCandidates.Where(row => MatchesLibraryCloudFilter(row.Id, local: false, collectionOrSeries)).ToArray();
-        int limit = librarySectionKey == LibraryHomeKey && query.Length == 0 ? LibraryHomeLimit : libraryVisibleLimit;
-        foreach (var row in remote.Take(limit)) LibraryCloudRows.Children.Add(CreateRow(row, "library-cloud-"));
+        bool grid = CurrentLibraryDisplay != LibraryRowsMode;
+        var remoteCards = remote.Select(row => new LibraryCloudShelfCard(row, progress.GetValueOrDefault(row.Id),
+            snapshot.Bookmarks.Count(mark => mark.BookId == row.Id), CloudBookNeedsAttention(row.Id),
+            libraryCloudForeign.Contains(row.Sha256), titleCounts[row.Title] > 1, grid,
+            libraryCloudOperation is null, () => CreateRow(row, "library-cloud-", grid))).ToArray();
         if (librarySectionKey == LibraryHomeKey && query.Length == 0)
         {
             var continuingIds = libraryCloudFeaturedOrder.Where(entry => entry.Remote).Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
@@ -394,23 +395,34 @@ public partial class MainWindow
                 content.Margin = new Thickness(0);
                 var card = new Border { Child = content, Padding = new Thickness(12, 9, 12, 9),
                     CornerRadius = new CornerRadius(8), IsEnabled = libraryCloudOperation is null };
-                card.SetResourceReference(Border.BackgroundProperty, "LibraryPaper");
+                card.Style = (Style)LibrarySurface.FindResource("LibraryCloudResumeSurface");
                 return new CloudResumeCard(row.Id, card);
             }).ToArray();
             ApplyMixedResumeCards(continuing);
         }
         else ApplyMixedResumeCards([]);
-        StackPanel CreateRow(CloudBook row, string idPrefix)
+        StackPanel CreateRow(CloudBook row, string idPrefix, bool shelfGrid = false)
         {
             var content = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
-            var header = new DockPanel { LastChildFill = true, Margin = new Thickness(9, 8, 9, 0) };
+            var header = new DockPanel { LastChildFill = true, Margin = new Thickness(8, 7, 8, 0) };
             var glyph = new System.Windows.Shapes.Path { Data = (Geometry)LibrarySurface.FindResource("SeaReaderBookGlyph"),
                 StrokeThickness = 1.5, Stretch = Stretch.Uniform, Width = 22, Height = 20 };
             glyph.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "LibraryQuiet");
             var cover = new Border { Child = glyph, Width = 48, Height = 72, CornerRadius = new CornerRadius(5),
                 Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top };
             cover.SetResourceReference(Border.BackgroundProperty, "LibraryRecent");
-            DockPanel.SetDock(cover, Dock.Left);
+            if (shelfGrid)
+            {
+                cover.Width = double.NaN;
+                cover.Margin = new Thickness(0, 0, 0, 7);
+                var size = new MultiBinding { Converter = (IMultiValueConverter)LibrarySurface.FindResource("ShelfDimensions"),
+                    ConverterParameter = "height" };
+                size.Bindings.Add(new Binding(nameof(ActualWidth)) { Source = LibraryList });
+                size.Bindings.Add(new Binding(nameof(Tag)) { Source = LibrarySurface });
+                cover.SetBinding(HeightProperty, size);
+                DockPanel.SetDock(cover, Dock.Top);
+            }
+            else DockPanel.SetDock(cover, Dock.Left);
             header.Children.Add(cover);
             var labels = new StackPanel();
             var heading = new TextBlock { Text = row.Title, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
@@ -425,7 +437,8 @@ public partial class MainWindow
             }
             header.Children.Add(labels);
             content.Children.Add(header);
-            content.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "LibraryPaper");
+            if (!shelfGrid && idPrefix == "library-cloud-")
+                content.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "LibraryPaper");
             var facts = new List<string> { row.Format.ToUpperInvariant(), row.Author,
                 InterfaceLanguage.Text(row.HasOriginal ? "仅云端" : "仅云端记录") };
             if (CloudBookNeedsAttention(row.Id)) facts.Add(InterfaceLanguage.Text("待处理"));
@@ -450,7 +463,8 @@ public partial class MainWindow
             }
             if (row.HasOriginal && !libraryCloudForeign.Contains(row.Sha256))
             {
-                var actions = new WrapPanel { Margin = new Thickness(9, 4, 9, 4) };
+                System.Windows.Controls.Panel actions = shelfGrid ? new StackPanel() : new WrapPanel();
+                actions.Margin = new Thickness(8, 4, 8, 4);
                 actions.Children.Add(CreateCloudAction("下载原书", idPrefix + "download-" + row.Sha256,
                     () => TransferLibraryOriginalAsync(row, CloudFileAction.Download)));
                 actions.Children.Add(CreateCloudAction("下载并阅读", idPrefix + "read-" + row.Sha256,
@@ -459,13 +473,7 @@ public partial class MainWindow
             }
             return content;
         }
-        if (!string.IsNullOrEmpty(focus))
-        {
-            var button = LibraryCloudRows.Children.OfType<StackPanel>().SelectMany(row => row.Children.OfType<WrapPanel>())
-                .SelectMany(row => row.Children.OfType<Button>()).FirstOrDefault(item => AutomationProperties.GetAutomationId(item) == focus);
-            button?.Focus();
-        }
-        return remote.Length;
+        return remoteCards;
     }
 
     private Button CreateCloudAction(string title, string automationId, Func<Task> action)

@@ -234,14 +234,15 @@ internal static partial class ReaderStartupSpreadSmoke
         library.Show();
         try
         {
-            var panel = Named<StackPanel>(library, "LibraryCloudRows");
-            await Wait(() => panel.Children.Count == 2 && Named<Button>(library, "LibraryCloudEntry").IsEnabled,
+            var shelf = Named<LibraryBookList>(library, "LibraryList");
+            object[] RemoteCards() => shelf.Items.Cast<object>().Where(item => item.GetType().Name == "LibraryCloudShelfCard").ToArray();
+            await Wait(() => RemoteCards().Length == 2 && Named<Button>(library, "LibraryCloudEntry").IsEnabled,
                 "Both cloud-only editions are visible in the installed native library.", 12);
             var featured = Named<ItemsControl>(library, "LibraryContinueList");
-            await Wait(() => featured.Items.Count == 2 && Read<string>(featured.Items[0], "Id") == "txt:" + selectedId,
+            await Wait(() => featured.Items.Count == 2 && Read<string>(featured.Items[0], "Id") == "txt:" + otherId,
                 "Cloud resume cards share the home section in reading-time order.", 5);
-            Button? FindDownload(string hash) => panel.Children.OfType<StackPanel>().SelectMany(row =>
-                row.Children.OfType<WrapPanel>()).SelectMany(row => row.Children.OfType<Button>())
+            Button? FindDownload(string hash) => RemoteCards().Select(card => Read<StackPanel>(card, "Content"))
+                .SelectMany(row => row.Children.OfType<Panel>()).SelectMany(row => row.Children.OfType<Button>())
                 .FirstOrDefault(button => System.Windows.Automation.AutomationProperties.GetAutomationId(button) ==
                     "library-cloud-download-" + hash);
             var filter = Named<ComboBox>(library, "LibraryCloudFilter");
@@ -253,12 +254,14 @@ internal static partial class ReaderStartupSpreadSmoke
             automatic.ApplyTemplate();
             Require(automatic.Template.FindName("LibraryCheckSurface", automatic) is Border,
                 "The automatic-sync toggle follows the library checkbox style.");
+            shelf.SelectAll();
+            Require(shelf.SelectedItems.Count == 0, "Cloud-only records cannot enter local multi-selection.");
             await CaptureCloudShelf("cloud-shelf-all");
             filter.SelectedIndex = 1;
-            Require(panel.Children.Count == 0, "The local-only filter hides both cloud-only versions.");
+            Require(RemoteCards().Length == 0, "The local-only filter hides both cloud-only versions.");
             await CaptureCloudShelf("cloud-shelf-local-empty");
             filter.SelectedIndex = 2;
-            Require(panel.Children.Count == 2, "The cloud-only filter retains both independent editions.");
+            Require(RemoteCards().Length == 2, "The cloud-only filter retains both independent editions.");
             filter.SelectedIndex = 0;
             var target = FindDownload(selectedId);
             Require(target is not null && FindDownload(otherId) is not null && (await store.ListAsync()).Count == 0,
@@ -280,11 +283,21 @@ internal static partial class ReaderStartupSpreadSmoke
                 (await File.ReadAllBytesAsync(await store.OpenAsync(imported.Id))).SequenceEqual(selected),
                 "The installed native shelf downloaded exactly the selected SHA-verified edition.");
             await (Task)typeof(MainWindow).GetMethod("ReloadLibraryAsync", Members)!.Invoke(library, [])!;
-            await Wait(() => featured.Items.Count == 2 && Read<BookEntry>(featured.Items[0], "Book").Id == selectedId &&
-                Read<string>(featured.Items[1], "Id") == "txt:" + otherId,
+            await Wait(() => featured.Items.Count == 2 && Read<string>(featured.Items[0], "Id") == "txt:" + otherId &&
+                featured.Items[1].GetType().Name == "LibraryResumeCard" && Read<BookEntry>(featured.Items[1], "Book").Id == selectedId,
                 "Local and cloud resume cards remain in one ordered native section after download.", 8);
-            Require(Read<BookEntry>(featured.Items[0], "Book").CloudEdition == selectedId[..8],
+            Require(Read<BookEntry>(featured.Items[1], "Book").CloudEdition == selectedId[..8],
                 "The local resume card keeps the selected edition's distinguishing digest visible.");
+            Require(shelf.Items.Count == 2 && shelf.Items[0] is BookEntry fresh && fresh.Id == selectedId,
+                "Recently added local editions are first on Home while cloud editions share the same grid.");
+            shelf.SelectAll();
+            Require(shelf.SelectedItems.Count == 1 && shelf.SelectedItem is BookEntry selectedBook && selectedBook.Id == selectedId,
+                "Selecting all mixed entries selects only the local edition.");
+            var sections = Named<ListBox>(library, "LibrarySections");
+            SelectLibraryItem(sections, sections.Items.Cast<object>().Single(item => Read<string>(item, "Key") == "all"));
+            await Wait(() => shelf.Items.Count == 2 && Read<string>(shelf.Items[0], "Id") == "cloud:txt:" + otherId &&
+                shelf.Items[1] is BookEntry local && local.Id == selectedId && FindDownload(otherId) is not null,
+                "All Books interleaves local and cloud-only cards by the shared recent reading order.", 8);
             await CaptureCloudShelf("cloud-shelf-after-download");
             Console.WriteLine("PASS Integrated Windows cloud shelf: two same-title editions, cancel, confirmed original and SHA-256.");
         }
@@ -328,7 +341,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 {
                     id = "txt:" + id, bookId = "txt:" + id, rev = 1,
                     anchor = new { type = "txt", offset = 0, encoding = "utf-8" }, percent = 0,
-                    lastReadingDevice = "Fixture device", lastReadingAt = 1700000000000L - index * 1000
+                    lastReadingDevice = "Fixture device", lastReadingAt = index == 0 ? 1700000000000L : DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds()
                 });
                 var json = JsonSerializer.Serialize(new { books, progress,
                     bookmarks = Array.Empty<object>(), conflicts = Array.Empty<object>(), cursor = 1 });

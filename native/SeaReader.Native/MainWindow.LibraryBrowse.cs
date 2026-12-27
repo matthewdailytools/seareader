@@ -184,6 +184,7 @@ public partial class MainWindow
                 return item.DataContext switch
                 {
                     BookEntry book => position with { FirstBook = book.Id, FirstIndex = index, FirstItemTop = top },
+                    LibraryCloudShelfCard cloud => position with { FirstBook = cloud.Id, FirstIndex = index, FirstItemTop = top },
                     LibrarySeriesCard card => position with { FirstSeries = card.Key, FirstIndex = index, FirstItemTop = top },
                     _ => position
                 };
@@ -217,6 +218,7 @@ public partial class MainWindow
                 var anchor = list.Items.Cast<object>().FirstOrDefault(value => value switch
                 {
                     BookEntry book => book.Id == anchorId,
+                    LibraryCloudShelfCard cloud => cloud.Id == anchorId,
                     LibrarySeriesCard card => card.Key == anchorId,
                     _ => false
                 }) ?? list.Items[Math.Clamp(position.FirstIndex, 0, list.Items.Count - 1)];

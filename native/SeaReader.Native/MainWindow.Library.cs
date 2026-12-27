@@ -171,13 +171,27 @@ public partial class MainWindow
         LibrarySeriesBackButton.Visibility = series != null ? Visibility.Visible : Visibility.Collapsed;
         var seriesCovers = showSeriesOverview ? RefreshLibrarySeriesCards(query, anchor) : [];
         var displayChanged = ApplyLibraryShelfDisplay();
-        if (!homeShelf && anchor is { } old) IncludeSavedLibraryBooks(results, old);
+        var previousCloudFocus = LibraryList.IsKeyboardFocusWithin && Keyboard.FocusedElement is DependencyObject focusedElement
+            ? System.Windows.Automation.AutomationProperties.GetAutomationId(focusedElement) : null;
+        if (previousCloudFocus?.StartsWith("library-cloud-", StringComparison.Ordinal) != true) previousCloudFocus = null;
+        var remote = RenderLibraryCloudRows(query, collection != null || IsLibrarySeriesShelf);
+        var merged = MergeCloudLibraryEntries(results, remote, homeShelf);
+        if (!homeShelf && anchor is { } old)
+        {
+            IncludeSavedLibraryBooks(results, old);
+            var selected = old.SelectedBooks?.ToHashSet(StringComparer.Ordinal);
+            int first = Array.FindIndex(merged, item => ShelfEntryId(item) == old.FirstBook && old.FirstBook != null);
+            int last = selected == null ? -1 : Array.FindLastIndex(merged, item => item is BookEntry book && selected.Contains(book.Id));
+            if (Math.Max(first, last) >= libraryVisibleLimit)
+                libraryVisibleLimit = (Math.Max(first, last) / LibraryPageSize + 1) * LibraryPageSize;
+        }
         int visible = homeShelf ? LibraryHomeLimit : libraryVisibleLimit;
-        var shown = results.Take(visible).ToArray();
+        var visibleEntries = merged.Take(visible).ToArray();
+        var shown = visibleEntries.OfType<BookEntry>().ToArray();
         bool timeline = UsesFinishedTimeline;
         bool replaced = libraryRenderedLanguage != InterfaceLanguage.Current ||
             timeline != (LibraryList.ItemsSource is ListCollectionView) ||
-            !LibraryList.Items.OfType<BookEntry>().SequenceEqual(shown);
+            !LibraryList.Items.Cast<object>().SequenceEqual(visibleEntries, ShelfPresentationComparer.Instance);
         libraryRenderedLanguage = InterfaceLanguage.Current;
         LibraryList.ShowFinishedDates = IsFinishedLibraryShelf;
         LibraryList.ShowResumeProgress = IsContinueLibraryShelf;
@@ -186,7 +200,7 @@ public partial class MainWindow
             if (preserveSelection && anchor is { FocusedBook: null } browse &&
                 ReadLibraryFocusedBook()?.DataContext is BookEntry focusedBook)
                 anchor = browse with { FocusedBook = focusedBook.Id };
-            UpdateLibraryCards(shown, anchor, timeline);
+            UpdateLibraryCards(shown, anchor, timeline, remote.Length > 0 ? visibleEntries : null);
         }
         else if (restore is { } saved) RestoreLibrarySelection(shown, saved);
         if (IsContinueLibraryShelf) RequestContinueShelfProgress(shown, replaced);
@@ -200,13 +214,10 @@ public partial class MainWindow
         var resume = homeShelf ? LibraryContinueList.Items.OfType<LibraryResumeCard>().Select(card => card.Book) : [];
         UpdateLibraryHomeReadingGoals(homeShelf);
         SetLibraryPreviewTargets(resume.Concat(shown).Concat(seriesCovers));
-        LibrarySeeAll.Visibility = homeShelf && results.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        LibraryViewOptionsButton.Visibility = results.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        InterfaceLanguage.BindText(LibraryViewOptionsButton, ToolTipProperty, !IsLibrarySeriesShelf && !homeShelf && results.Length > 1
+        InterfaceLanguage.BindText(LibraryViewOptionsButton, ToolTipProperty, !IsLibrarySeriesShelf && !homeShelf && merged.Length > 1
             ? "显示方式与排序（Alt+V）" : "显示方式（Alt+V）");
         LibraryManualHint.Visibility = !IsLibrarySeriesShelf && !homeShelf && !searching && CurrentLibrarySort == "manual" && results.Length > 1
             ? Visibility.Visible : Visibility.Collapsed;
-        LibraryMoreButton.Visibility = !homeShelf && results.Length > visible ? Visibility.Visible : Visibility.Collapsed;
         var section = LibrarySections.Items.OfType<LibrarySection>().FirstOrDefault(item => item.Key == librarySectionKey);
         var sectionLabel = section?.Label ?? "";
         if (LibraryUtilityTitle is { } utilityTitle) InterfaceLanguage.SetText(LibraryViewTitle, utilityTitle);
@@ -218,12 +229,12 @@ public partial class MainWindow
         InterfaceLanguage.SetText(LibraryCollectionTitle, searching && (collection != null || series != null) ? "搜索结果" :
             series != null ? "系列卷册" : homeShelf ? "书架" : "书目");
         UpdateLibraryBatchActions();
-        int cloudCount = RenderLibraryCloudRows(query, collection != null || IsLibrarySeriesShelf);
         if (homeShelf && LibraryContinueList.Items.Count > 0 && LibraryContinueList.Items[0] is CloudResumeCard)
             InterfaceLanguage.SetText(LibraryViewTitle, "继续阅读");
-        int totalCount = results.Length + cloudCount;
+        int totalCount = merged.Length;
         LibrarySeeAll.Visibility = homeShelf && totalCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (!homeShelf && cloudCount > libraryVisibleLimit) LibraryMoreButton.Visibility = Visibility.Visible;
+        LibraryViewOptionsButton.Visibility = totalCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LibraryMoreButton.Visibility = !homeShelf && totalCount > visible ? Visibility.Visible : Visibility.Collapsed;
         if (totalCount < 2) InterfaceLanguage.SetText(LibraryCount, totalCount == 0 ? "" : "1 本");
         else InterfaceLanguage.SetText(LibraryCount, "{0} 本", totalCount);
         EmptyLibrary.Visibility = totalCount == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -245,7 +256,57 @@ public partial class MainWindow
         else InterfaceLanguage.SetFormattedText(LibraryEmptyMessage, () =>
             InterfaceLanguage.Format("书库中还没有 {0} 书籍。", InterfaceLanguage.Text(sectionLabel)));
         if ((replaced || restore.HasValue || displayChanged) && anchor is { } position)
-            QueueLibraryViewportRestore(position, afterViewportRestored: afterViewportRestored);
+            QueueLibraryViewportRestore(position, afterViewportRestored: () =>
+            {
+                if (previousCloudFocus != null && IsActive)
+                {
+                    var action = LibraryList.Items.OfType<LibraryCloudShelfCard>().SelectMany(card =>
+                        ((StackPanel)card.Content).Children.OfType<System.Windows.Controls.Panel>())
+                        .SelectMany(panel => panel.Children.OfType<Button>()).FirstOrDefault(button =>
+                            System.Windows.Automation.AutomationProperties.GetAutomationId(button) == previousCloudFocus);
+                    if (action is { IsVisible: true, IsEnabled: true }) action.Focus();
+                }
+                afterViewportRestored?.Invoke();
+            });
+    }
+
+    private static string ShelfEntryId(object entry) => entry switch
+    {
+        BookEntry book => book.Id,
+        LibraryCloudShelfCard cloud => cloud.Id,
+        _ => ""
+    };
+
+    private object[] MergeCloudLibraryEntries(BookEntry[] local, LibraryCloudShelfCard[] remote, bool home)
+    {
+        var merged = local.Cast<object>().Concat(remote).ToArray();
+        if (remote.Length == 0) return merged;
+        var sort = home ? "recent" : CurrentLibrarySort;
+        var comparer = StringComparer.CurrentCultureIgnoreCase;
+        string Title(object entry) => entry is BookEntry book ? book.Display.Title : ((LibraryCloudShelfCard)entry).Book.Title;
+        string Author(object entry) => entry is BookEntry book ? book.Display.Author : ((LibraryCloudShelfCard)entry).Book.Author;
+        string Format(object entry) => entry is BookEntry book ? book.Format : ((LibraryCloudShelfCard)entry).Book.Format;
+        long ReadingTime(object entry) => entry is BookEntry book
+            ? Math.Max(book.ImportedAt, Math.Max(book.OpenedAt ?? 0, book.CloudReadingAt)) : ((LibraryCloudShelfCard)entry).Progress?.LastReadingAt ?? 0;
+        long Imported(object entry) => entry is BookEntry book ? book.ImportedAt : 0;
+        long Arrival(object entry) => home && entry is BookEntry { IsNewlyShelved: true } book ? book.ImportedAt : 0;
+        return sort switch
+        {
+            "manual" or FinishDateOrder => merged,
+            "title" => merged.OrderBy(Title, comparer).ToArray(),
+            "author" => merged.OrderBy(entry => string.IsNullOrWhiteSpace(Author(entry)))
+                .ThenBy(Author, comparer).ThenBy(Title, comparer).ToArray(),
+            "format" => merged.OrderBy(Format, StringComparer.OrdinalIgnoreCase).ThenBy(Title, comparer).ToArray(),
+            _ => merged.OrderByDescending(Arrival).ThenByDescending(ReadingTime).ThenByDescending(Imported).ToArray()
+        };
+    }
+
+    private sealed class ShelfPresentationComparer : IEqualityComparer<object>
+    {
+        internal static readonly ShelfPresentationComparer Instance = new();
+        public new bool Equals(object? left, object? right) => left is LibraryCloudShelfCard a && right is LibraryCloudShelfCard b
+            ? a.SamePresentation(b) : object.Equals(left, right);
+        public int GetHashCode(object value) => ShelfEntryId(value).GetHashCode(StringComparison.Ordinal);
     }
 
     private static bool IsNewShelfArrival(long importedAt, long now) =>
@@ -266,7 +327,7 @@ public partial class MainWindow
         recentShelfExpiryTimer.Start();
     }
 
-    private void UpdateLibraryCards(BookEntry[] shown, LibraryBrowsePosition? selection, bool timeline)
+    private void UpdateLibraryCards(BookEntry[] shown, LibraryBrowsePosition? selection, bool timeline, object[]? mixed = null)
     {
         if (timeline)
         {
@@ -274,7 +335,7 @@ public partial class MainWindow
             view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(BookEntry.FinishedMonth)));
             LibraryList.ItemsSource = view;
         }
-        else LibraryList.ItemsSource = shown;
+        else LibraryList.ItemsSource = mixed ?? shown;
         if (selection is { } saved) RestoreLibrarySelection(shown, saved);
     }
 

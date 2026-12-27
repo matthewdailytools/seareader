@@ -657,6 +657,14 @@
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
+                <Style x:Key="LibraryCloudResumeSurface" TargetType="Border">
+                    <Setter Property="Background" Value="{DynamicResource LibraryPaper}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="light">
+                            <Setter Property="Background" Value="Transparent"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
                 <Style x:Key="LibraryResumeProgress" TargetType="ProgressBar">
                     <Setter Property="Height" Value="3"/>
                     <Setter Property="Margin" Value="0,6,0,0"/>
@@ -1063,6 +1071,24 @@
                                 Width="32" Height="30" VerticalAlignment="Center" Margin="1,0,7,0"/>
                     </Grid>
                 </DataTemplate>
+                <DataTemplate x:Key="LibraryCloudShelfGridItem">
+                    <Grid>
+                        <Grid.Width>
+                            <MultiBinding Converter="{StaticResource ShelfDimensions}">
+                                <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType={x:Type local:LibraryBookList}}"/>
+                                <Binding Path="Tag" ElementName="LibrarySurface"/>
+                            </MultiBinding>
+                        </Grid.Width>
+                        <ContentPresenter Content="{Binding Content}"/>
+                    </Grid>
+                </DataTemplate>
+                <DataTemplate x:Key="LibraryCloudShelfRowItem">
+                    <ContentPresenter Content="{Binding Content}"/>
+                </DataTemplate>
+                <local:LibraryShelfTemplateSelector x:Key="LibraryShelfGridSelector"
+                    LocalTemplate="{StaticResource LibraryShelfGridItem}" RemoteTemplate="{StaticResource LibraryCloudShelfGridItem}"/>
+                <local:LibraryShelfTemplateSelector x:Key="LibraryShelfRowSelector"
+                    LocalTemplate="{StaticResource LibraryShelfRowItem}" RemoteTemplate="{StaticResource LibraryCloudShelfRowItem}"/>
                 </ResourceDictionary>
             </Grid.Resources>
             <Grid.ColumnDefinitions>
@@ -1847,11 +1873,11 @@
                                     <ListBox.Style>
                                         <Style TargetType="ListBox">
                                             <Setter Property="ItemsPanel" Value="{StaticResource LibraryShelfGridPanel}"/>
-                                            <Setter Property="ItemTemplate" Value="{StaticResource LibraryShelfGridItem}"/>
+                                            <Setter Property="ItemTemplateSelector" Value="{StaticResource LibraryShelfGridSelector}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="rows">
                                                     <Setter Property="ItemsPanel" Value="{StaticResource LibraryShelfRowsPanel}"/>
-                                                    <Setter Property="ItemTemplate" Value="{StaticResource LibraryShelfRowItem}"/>
+                                                    <Setter Property="ItemTemplateSelector" Value="{StaticResource LibraryShelfRowSelector}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -1947,7 +1973,6 @@
                                         </Style>
                                     </ListBox.ItemContainerStyle>
                                 </local:LibraryBookList>
-                                <StackPanel x:Name="LibraryCloudRows" Margin="0,6,0,0"/>
                                 <Button x:Name="LibraryMoreButton" Content="{DynamicResource Ui.ShowMore}" HorizontalAlignment="Left" Visibility="Collapsed"
                                         Style="{StaticResource LibraryButton}" Click="OnLibraryMore" Margin="0,3,0,0"/>
                                 <Border x:Name="EmptyLibrary" Visibility="Collapsed" CornerRadius="10" Padding="18,17"

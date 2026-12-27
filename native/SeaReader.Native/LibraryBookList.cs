@@ -22,6 +22,48 @@ public sealed class ShelfDimensions : IMultiValueConverter
         throw new NotSupportedException();
 }
 
+internal sealed class LibraryCloudShelfCard(CloudBook book, CloudProgress? progress, int bookmarkCount,
+    bool attention, bool foreign, bool duplicateTitle, bool grid, bool enabled, Func<FrameworkElement> content)
+{
+    private FrameworkElement? rendered;
+    internal CloudBook Book { get; } = book;
+    internal CloudProgress? Progress { get; } = progress;
+    internal int BookmarkCount { get; } = bookmarkCount;
+    internal bool Attention { get; } = attention;
+    internal bool Foreign { get; } = foreign;
+    internal bool DuplicateTitle { get; } = duplicateTitle;
+    internal bool Grid { get; } = grid;
+    internal bool Enabled { get; private set; } = enabled;
+    public string Id => "cloud:" + Book.Id;
+    public string Title => Book.Title;
+    public FrameworkElement Content => rendered ??= CreateContent();
+
+    private FrameworkElement CreateContent()
+    {
+        var element = content();
+        element.IsEnabled = Enabled;
+        return element;
+    }
+
+    internal void SetEnabled(bool value)
+    {
+        Enabled = value;
+        if (rendered != null) rendered.IsEnabled = value;
+    }
+
+    internal bool SamePresentation(LibraryCloudShelfCard other) => Book == other.Book && Progress == other.Progress &&
+        BookmarkCount == other.BookmarkCount && Attention == other.Attention && Foreign == other.Foreign &&
+        DuplicateTitle == other.DuplicateTitle && Grid == other.Grid && Enabled == other.Enabled;
+}
+
+public sealed class LibraryShelfTemplateSelector : DataTemplateSelector
+{
+    public DataTemplate? LocalTemplate { get; set; }
+    public DataTemplate? RemoteTemplate { get; set; }
+    public override DataTemplate? SelectTemplate(object item, DependencyObject container) =>
+        item is LibraryCloudShelfCard ? RemoteTemplate : LocalTemplate;
+}
+
 public sealed class LibraryBookList : ListBox
 {
     public static readonly DependencyProperty ShowFinishedDatesProperty = DependencyProperty.Register(
@@ -44,6 +86,33 @@ public sealed class LibraryBookList : ListBox
     internal BookEntry? SelectionAnchor => AnchorItem as BookEntry;
 
     protected override DependencyObject GetContainerForItemOverride() => new BookItem();
+
+    protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
+    {
+        base.PrepareContainerForItemOverride(element, item);
+        if (element is ListBoxItem container && item is LibraryCloudShelfCard card)
+        {
+            container.Focusable = false;
+            System.Windows.Automation.AutomationProperties.SetName(container, card.Title);
+        }
+    }
+
+    protected override void ClearContainerForItemOverride(DependencyObject element, object item)
+    {
+        if (element is ListBoxItem container && item is LibraryCloudShelfCard)
+        {
+            container.ClearValue(FocusableProperty);
+            container.ClearValue(System.Windows.Automation.AutomationProperties.NameProperty);
+        }
+        base.ClearContainerForItemOverride(element, item);
+    }
+
+    protected override void OnSelectionChanged(SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.OfType<LibraryCloudShelfCard>().Any())
+            SelectBooks(SelectedItems.OfType<BookEntry>().ToArray(), SelectionAnchor);
+        base.OnSelectionChanged(e);
+    }
 
     internal void SelectBooks(IEnumerable<BookEntry> books, BookEntry? anchor = null)
     {
@@ -68,5 +137,10 @@ public sealed class LibraryBookList : ListBox
     private sealed class BookItem : ListBoxItem
     {
         internal void SelectFromCard(MouseButtonEventArgs e) => base.OnMouseLeftButtonDown(e);
+        protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+        {
+            if (DataContext is LibraryCloudShelfCard) return;
+            base.OnMouseLeftButtonDown(e);
+        }
     }
 }
