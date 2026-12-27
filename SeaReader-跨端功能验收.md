@@ -11181,3 +11181,11 @@ iOS 上轮 51 项加此项，共 52 项实际执行通过。此项验证本地�
 - 同提交 [Windows R1 原生反向读取](https://github.com/matthewdailytools/seareader/actions/runs/51994220472) 的 Windows 导出、Apple/Android 实际原生读回三项任务均成功。四客户端临时账号接力在 Windows 客户端代码完成后再次退出 0。
 - 正式线上同一真实账号验收仍需 Windows 与两个移动系统的浏览器授权。物理设备专项、Apple Developer 正式签名及主应用/分享扩展 provisioning、Android 正式发布密钥、桌面正式签名与 macOS 公证均由发布方安排。现有 macOS 双实装真实账号的原书、进度及书签结果已通过。听书冻结。
 - 同提交 [移动端完整 Release 回归 51994220559](https://github.com/matthewdailytools/seareader/actions/runs/51994220559) 最终四项任务全部成功：Android 手机与平板 Release 打包、lint、六语言冷启动复读；iPhone 16 Pro 与 iPad Pro 11-inch M4 原生 Release XCTest 套件和六语言原生 UI 阅读及冷启动恢复。此为本机云同步专项之外的完整发布回归证据。
+
+### 真实线上候选跨端接力（2026-12-27）
+
+- 从最终 macOS DMG 复制至独立临时主目录实际运行，主程序 SHA-256 `618830dd464859f99fd0ce93697721b04fb2abceebd71917e3f1ceb6170afcea`；操作者授权系统钥匙串后，恢复既有真实 WorkOS 账号。仅对合成测试书 `SeaReader QA Native Shelf 20261227` 操作，原件 SHA-256 `83b864459b0e8d25791527ade43f35cf9192f0b82e5987c1372ca0babc682e18`（42,060 字节）。下载续读到原文偏移 4,058，翻页到 5,416，添加书签，远端最新修订 4，书签为 1,323／4,058／5,416，待发队列零。
+- iPhone SE（iOS 18.1）从同一候选源码编译 Release 模拟器应用并实际安装；初次无临时签名的版本提示钥匙串不可访问，按既有模拟器验收方式对应用及分享扩展临时签名并重装后恢复钥匙串。操作者在 Safari 完成真实 GitHub／WorkOS 授权，返回应用时短暂网络重试后正常兑换，应用内核对相同账号。首页继续阅读直接下载合成书，确认框显示当前账号与指定书名，原件 SHA-256 完全一致，`library.json` 原文位置 5,416（第 13／98 页），三枚书签完整。翻至 15／98 页、原文偏移 5,979，新增书签，返回书架自动同步。iPhone 的线上回执修订 5，书签 1,323／4,058／5,416／5,979，待发队列零。
+- macOS 自动读回新书签，已有阅读窗口仍打开时按保护规则暂缓进度；明确关闭测试书阅读窗口后，本地 SQLite 读回位置 5,979 及四枚相同书签，完成真实双向读写。个人书籍和三条原有进度冲突均未操作。
+- Android 最终候选的临时签名 APK 实际安装和启动成功。初次使用旧 QA 模拟器的临时可写层时应用签名不匹配，重新独立安装通过；旧模拟器配置 `hw.keyboard=no` 导致操作者无法键盘输入，关闭该临时会话并按 scratch 规则创建独立 Android 15 / Pixel 6 模拟器，`hw.keyboard=yes`、系统识别物理键盘设备，重装同一候选 APK。现场宿主直连 staging GET 出现间歇性 TCP/TLS 超时，复用宿主已有 HTTP 代理（仅设置此临时 Android 实例），应用成功打开真实 WorkOS 页面；浏览器一次 WorkOS 超时后刷新恢复。Android 真实账号授权和数据接力待后续结果。
+- 本轮操作者确认暂时没有 Windows 可交互宿主，Windows 线上账号授权与实装互操作随后验收；正式签名、实体设备及听书保持原范围。
