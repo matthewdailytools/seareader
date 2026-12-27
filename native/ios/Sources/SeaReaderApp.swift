@@ -454,7 +454,7 @@ private struct MobileShelf: View {
     }
 
     private func readerContent(_ presentation: ReaderPresentation) -> some View {
-        MobileReader(item: .book(presentation.book), shelfTheme: theme, preparedText: presentation.preparedText)
+        MobileReader(item: .book(presentation.book), shelfTheme: theme, preparedText: presentation.preparedText, cloudModel: cloud)
             .environmentObject(library).environmentObject(goals)
             .onAppear { cloud.setOpenBook(presentation.book.id, in: cloudWindow) }
             .onDisappear { cloud.setOpenBook(nil, in: cloudWindow) }
@@ -573,7 +573,7 @@ private struct MobileShelf: View {
         return KeyboardShortcut("f")
     }
 
-    private var shelfContent: some View {
+    private var shelfTabs: some View {
         TabView(selection: $selectedTab) {
             NavigationStack {
                 ScrollView {
@@ -626,6 +626,14 @@ private struct MobileShelf: View {
             if tab != 2 { lastCatalogPath = Data() }
             if tab != 1 { shelfSelection = nil }
         }
+        .onChange(of: cloud.identity?.accountId) { _, _ in
+            homeCloudFilter = .all
+            libraryCloudFilter = .all
+        }
+    }
+
+    private var shelfContent: some View {
+        shelfTabs
         .onChange(of: library.books.map(\.imported)) { shelfDate = .now }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             shelfDate = .now
@@ -1724,7 +1732,6 @@ private struct MobileShelf: View {
         }
         .font(.caption)
         .foregroundStyle(palette.accent(for: contrast))
-        .onChange(of: cloud.identity?.accountId) { _, _ in selection.wrappedValue = .all }
     }
 
     @ViewBuilder private func cloudShelfActions(selection: Binding<CloudShelfFilter>) -> some View {
@@ -1765,16 +1772,25 @@ private struct MobileShelf: View {
         let layout = rows ? AnyLayout(HStackLayout(alignment: .center, spacing: 12))
                           : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
         return layout {
-            Image(systemName: "book.closed")
-                .font(.largeTitle)
-                .foregroundStyle(.secondary)
-                .frame(width: rows ? 48 : nil, height: rows ? 68 : 100)
-                .frame(maxWidth: rows ? nil : .infinity)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            RoundedRectangle(cornerRadius: 8)
+                .fill(.quaternary)
+                .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                .overlay {
+                    Image(systemName: "book.closed")
+                        .font(.largeTitle).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                .frame(width: rows ? 48 : nil, height: rows ? 72 : nil)
             VStack(alignment: .leading, spacing: 5) {
                 let duplicateTitle = cloud.shelf.filter { $0.title == book.title }.count > 1
-                Text(duplicateTitle ? book.title + " · " + String(book.sha256.prefix(8)) : book.title)
-                    .font(.subheadline.bold()).lineLimit(2)
+                Text(book.title)
+                    .font(.subheadline.bold()).lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if duplicateTitle {
+                    Text(String(book.sha256.prefix(8)))
+                        .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("shelf-edition-" + book.sha256)
+                }
                 Text([book.author, book.format.rawValue.uppercased()].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
                 Label(LocalizedStringKey(book.hasOriginal ? "仅云端" : "仅云端记录"), systemImage: "icloud")
@@ -1811,6 +1827,7 @@ private struct MobileShelf: View {
                                 Image(systemName: "icloud.and.arrow.down")
                                 Text("下载原书", tableName: "MobileCloud").font(.caption)
                                     .multilineTextAlignment(.center)
+                                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                             }
                             .frame(maxWidth: .infinity, minHeight: 44)
                         }
@@ -1823,6 +1840,7 @@ private struct MobileShelf: View {
                     } label: {
                         Text("下载并阅读").font(rows ? .subheadline : .caption)
                             .multilineTextAlignment(.center)
+                            .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.borderless)
@@ -1882,6 +1900,11 @@ private struct MobileShelf: View {
                                         Label("本机可读", systemImage: "checkmark.circle")
                                             .font(.caption2).foregroundStyle(.secondary)
                                         if let remote = cloud.shelf.first(where: { $0.id == book.cloudID }) {
+                                            if cloud.shelf.filter({ $0.title == remote.title }).count > 1 {
+                                                Text(String(remote.sha256.prefix(8)))
+                                                    .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                                    .accessibilityIdentifier("shelf-edition-" + remote.sha256)
+                                            }
                                             Text(LocalizedStringKey(remote.hasOriginal ? "云端已有原书" : "待上传原书"))
                                                 .font(.caption2).foregroundStyle(.secondary)
                                         }
@@ -2329,6 +2352,8 @@ struct MobileReader: View {
     let item: MobileReadingItem
     let shelfTheme: ShelfTheme
     var preparedText: MobilePreparedText? = nil
+    var cloudModel: MobileCloudSync? = nil
+    @State private var showingReaderCloud = false
     var initialPreviewPosition: MobilePreviewPosition? = nil
     var onPreviewPosition: ((MobilePreviewPosition) -> Void)? = nil
     var onImportPreview: ((MobilePreviewPosition) async throws -> Void)? = nil
@@ -2884,6 +2909,15 @@ struct MobileReader: View {
         .sheet(item: $readerSheet, onDismiss: readerPanelDismissed) { value in
             readerPanel(value)
         }
+        .sheet(isPresented: $showingReaderCloud) {
+            if let cloudModel {
+                NavigationStack {
+                    MobileCloudAccountView(canOpenBooks: false) { _ in }
+                        .environmentObject(cloudModel).environmentObject(library)
+                        .toolbar { Button("完成") { showingReaderCloud = false } }
+                }
+            }
+        }
         .sheet(item: $illustrationDetail) { request in
             MobileIllustrationDetail(request: request)
                 .presentationDetents([.large])
@@ -2947,6 +2981,14 @@ struct MobileReader: View {
                     readerControl("查找", symbol: "magnifyingglass", compact: true) { panel = .find }
                     .keyboardShortcut(panel == nil && !importingPreview ? KeyboardShortcut("f") : nil)
                     .disabled(importingPreview)
+                }
+                if let cloudModel, let id = item.book?.cloudID {
+                    readerControl("账户与同步", symbol: cloudModel.networkReachable == false ? "icloud.slash" : "icloud", compact: true) {
+                        saveReaderPosition()
+                        showingReaderCloud = true
+                    }
+                    .accessibilityIdentifier("reader-cloud-sync")
+                    .accessibilityValue(Text(LocalizedStringKey(readerCloudStatus(cloudModel, id: id))))
                 }
                 let closeToolsShortcut = tools && !viewport.showsDockedContents && panel == nil
                     ? KeyboardShortcut(.escape, modifiers: []) : nil
@@ -3424,13 +3466,22 @@ struct MobileReader: View {
         .accessibilityLabel(title)
     }
 
+    private func readerCloudStatus(_ cloud: MobileCloudSync, id: String) -> String {
+        guard cloud.identity != nil else { return "账户与同步" }
+        if cloud.networkReachable == false { return "离线 · 待同步" }
+        if cloud.attentionBookIDs.contains(id) { return "待处理" }
+        if cloud.busy { return "正在同步" }
+        if cloud.readingSyncNeedsRetry { return "同步需要重试" }
+        return cloud.lastReadingSync != nil ? "已同步" : "账户与同步"
+    }
+
     private var isCounting: Bool {
-        scene == .active && item.book != nil && panel == nil && goals.enabled &&
+        scene == .active && item.book != nil && panel == nil && !showingReaderCloud && goals.enabled &&
         document.map { !$0.format.hasPDFPages || goals.countPDF } == true
     }
 
     private var canHoldReadingDisplay: Bool {
-        keepReadingDisplayAwake && scene == .active && panel == nil && document != nil && !closingReader &&
+        keepReadingDisplayAwake && scene == .active && panel == nil && !showingReaderCloud && document != nil && !closingReader &&
         !importingPreview && previewImportError == nil
     }
 

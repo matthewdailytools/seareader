@@ -382,6 +382,12 @@ final class MobileCloudAccountTests: XCTestCase {
         }
         defer { app.terminate() }
         app.launch()
+        func capture(_ name: String) {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = "CloudShelf-" + name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
         XCTAssertTrue(app.buttons["shelf-cloud-account"].firstMatch.waitForExistence(timeout: 30))
         let library = app.buttons["Library"].firstMatch
         XCTAssertTrue(library.waitForExistence(timeout: 20), app.debugDescription)
@@ -390,15 +396,21 @@ final class MobileCloudAccountTests: XCTestCase {
         let second = app.descendants(matching: .any)["shelf-cloud-" + other].firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(second.exists)
+        for digest in [selected, other] {
+            let edition = app.staticTexts["shelf-edition-" + digest].firstMatch
+            XCTAssertTrue(edition.exists && edition.label == String(digest.prefix(8)), app.debugDescription)
+        }
         let filter = app.descendants(matching: .any)["library-cloud-filter"].firstMatch
         XCTAssertTrue(filter.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.descendants(matching: .any)["library-cloud-summary"].firstMatch.exists)
+        capture("all")
         filter.tap()
         let localOnly = app.buttons["Available on this device"].firstMatch
         XCTAssertTrue(localOnly.waitForExistence(timeout: 10), app.debugDescription)
         localOnly.tap()
         XCTAssertTrue(target.waitForNonExistence(timeout: 10))
         XCTAssertFalse(second.exists)
+        capture("local-empty")
         filter.tap()
         let cloudOnly = app.buttons["Cloud only"].firstMatch
         XCTAssertTrue(cloudOnly.waitForExistence(timeout: 10), app.debugDescription)
@@ -423,6 +435,7 @@ final class MobileCloudAccountTests: XCTestCase {
         XCTAssertTrue(target.waitForNonExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(second.exists)
         XCTAssertTrue(app.staticTexts["Available on this device"].firstMatch.waitForExistence(timeout: 10))
+        capture("downloaded")
         print("APPLE_INTEGRATED_CLOUD_SHELF_PASS")
     }
 

@@ -151,12 +151,16 @@ def main():
                         help="Cancel and confirm downloads of same-title editions on isolated iPhone SE and iPad using loopback")
     parser.add_argument("--integrated-device", choices=("both", "iphone-se", "ipad"), default="both",
                         help="Limit a retry of the integrated shelf to one simulator")
+    parser.add_argument("--integrated-evidence-dir", type=Path,
+                        help="Export synthetic integrated shelf screenshots to a new directory")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
     parser.add_argument("--preflight", action="store_true",
                         help="Open and cancel the hosted sign-in form without supplying an identity")
     parser.add_argument("--stage", choices=("both", "publish", "retrieve"), default="both",
                         help="Rerun only the selected stage against the same environment")
     args = parser.parse_args()
+    if args.integrated_evidence_dir is not None and (not args.integrated_shelf or args.integrated_evidence_dir.exists()):
+        parser.error("--integrated-evidence-dir requires --integrated-shelf and a new directory")
     if args.integrated_device != "both" and not args.integrated_shelf:
         parser.error("--integrated-device requires --integrated-shelf")
     if args.replace_from_ref is not None and (not args.session_recovery or not args.replace_from_ref.strip()):
@@ -197,6 +201,23 @@ def main():
             label, device_type = qa.DEVICES[key]
             with qa.booted_simulator(f"SeaReader Cloud Review {label}", device_type, args.runtime) as device:
                 verify(device, key, app, plan, sample, work)
+        if args.integrated_evidence_dir is not None:
+            import json
+            import shutil
+            evidence = work / "integrated-evidence"
+            evidence.mkdir()
+            for key in devices:
+                attachments = work / f"{key}-attachments"
+                subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", str(work / f"{key}.xcresult"),
+                                "--output-path", str(attachments)], check=True, capture_output=True)
+                manifest = json.loads((attachments / "manifest.json").read_text())
+                for name in ("all", "local-empty", "downloaded"):
+                    files = [attachments / item["exportedFileName"] for test in manifest for item in test["attachments"]
+                             if item["suggestedHumanReadableName"].startswith(f"CloudShelf-{name}")]
+                    if len(files) != 1 or files[0].suffix.lower() != ".png":
+                        raise RuntimeError(f"Expected one screenshot for {key} {name}")
+                    shutil.copyfile(files[0], evidence / f"{key}-{name}.png")
+            shutil.copytree(evidence, args.integrated_evidence_dir)
         if args.session_recovery:
             label, device_type = qa.DEVICES["iphone-se"]
             with qa.booted_simulator(f"SeaReader Cloud Review {label} restored", device_type, args.runtime) as device:

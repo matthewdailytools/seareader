@@ -14,6 +14,7 @@ extension MobileCloudSync {
 }
 
 struct MobileCloudAccountView: View {
+    var canOpenBooks = true
     let openBook: (MobileBook) -> Void
     @Environment(\.scenePhase) private var scenePhase
     @AccessibilityFocusState(for: .voiceOver) private var focusedAction: MobileCloudSync.AccountAction?
@@ -507,7 +508,7 @@ struct MobileCloudAccountView: View {
                                 _ = await cloud.verifyLocalOriginal(local, for: book)
                             }
                     } else if cloud.isLocalOriginal(localBooks[book.sha256], for: book) {
-                        if let account = cloud.identity {
+                        if canOpenBooks, let account = cloud.identity {
                             Button {
                                 guard !cloud.busy, cloud.identity == account, cloud.shelf.contains(book),
                                       let local = cloud.localBook(for: book) else { return }
