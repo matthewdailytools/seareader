@@ -168,3 +168,9 @@
 - 主控负责 macOS、iOS/iPadOS、Android 的剩余发布阻断及统一验收文档。Windows 专属实现由 Windows Codex 维护。收到阶段推送后核对来源分支、基点、变更范围、原生截图、命令结果、实际安装版本及签名/未签名包 SHA-256；共享协议或兼容修订按跨端验收验证。只有确认可合并的阶段才整合，不覆盖任何上游历史。
 - Android 最新 APK `54da02fc8e2a…` 在 API 35 手机两次分别实际安装：`--translation-only` 退出 0，未缓存提示、下载、日语下载、禁用 Wi-Fi/移动数据后的缓存与日语缓存翻译五个阶段全部通过；`--image-ocr-files-only` 退出 0，空白与损坏图片均出现错误并禁用复制，正常图片实际识别文本与前台剪贴板读回一致。两项串行执行，均检查签名后 payload 与候选一致。
 - 同一最新 APK 已在隔离 API 34 手机两次打开真实 WorkOS 浏览器登录流程。第一次准备完毕后暂未收到授权，关闭并清理模拟器后才执行上述专项。用户稍后表示未看到模拟器，专项完成后单独重新启动可见实例，真实账号最新包读回仍需授权。
+
+#### Windows 独立分支第一次审核
+
+- 已获取 `origin/codex/windows-native-acceptance`，阶段头 `fcdd46db`，与主控分支的共同基点 `0e3c3ef8`。四个新增提交 `e9b32f39`、`a9fd5c92`、`cbd954ae`、`fcdd46db` 共变更 4 个文件，只有三份 Windows 本机诊断/验收文档和 Windows CI 触发条件，没有 Windows 产品源码变更或跨端协议变更。
+- 审核了该分支的 `Windows-acceptance-2026-12-27-R23.md`、`Windows-acceptance-2026-12-27-build.md`、`Windows-acceptance-2026-12-27-desktop.md`。历史 R23 归档 184884530 字节，SHA-256 `4e7525ed56e6e59db7dcef936539b60c42b81cec4827cceee26dab8c15371e5a`，2069 个成员及 ZIP 完整性通过；它对应历史 `c5e4e35f`，无法作为本轮 `0e3c3ef8` 候选。缓存 .NET 10.0.404 恢复编译但源码含未提交修改，托管探针停在 CreateDesktop 错误 5，四项功能断言未运行。包 smoke 停在样书 API 超时。没有实际新 UI 截图、签名安装、真实账号或新候选摘要证据。
+- 工作流 `fcdd46db` 仅添加独立分支触发条件和同等的完整候选回归及证据上传配置，未降低断言。其 [CI 52072919513](https://github.com/matthewdailytools/seareader/actions/runs/52072919513) 已启动。暂不合并阶段，待最新确切源码、候选及证据可复现后再复核；此前主控的 `7cf2ada5` 原生 CI 37/37 仅对应此前版本。
