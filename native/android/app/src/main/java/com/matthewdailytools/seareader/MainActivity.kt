@@ -328,6 +328,7 @@ class MainActivity : Activity() {
     private var appearanceViewport: ShelfViewport? = null
     private var shelfScroll: ListView? = null
     private var shelfItems = emptyList<Book>()
+    private var shelfEntryIDs = emptyList<String>()
     private var shelfSeriesKeys = emptyList<String>()
     private var shelfOpeningReorders: (Book) -> Boolean = { false }
     private var shelfColumns = 1
@@ -1506,19 +1507,19 @@ class MainActivity : Activity() {
         val list = shelfScroll ?: return pendingVolumeViewport
         val first = list.firstVisiblePosition
         val firstChild = list.getChildAt(0) ?: return null
-        if (first == 0 || shelfItems.isEmpty()) {
+        if (first == 0 || shelfEntryIDs.isEmpty()) {
             return ShelfViewport(first, firstChild.top, shelfSeriesKeys.getOrNull(first - 1), openingBookId)
         }
         val firstIndex = (first - 1) * shelfColumns
-        if (firstIndex !in shelfItems.indices) return ShelfViewport(first, firstChild.top, null, openingBookId)
+        if (firstIndex !in shelfEntryIDs.indices) return ShelfViewport(first, firstChild.top, null, openingBookId)
         val excluded = openingBookId?.let { id -> shelfItems.firstOrNull { it.id == id } }
             ?.takeIf(shelfOpeningReorders)?.id
-        val anchor = shelfItems.subList(firstIndex, minOf(shelfItems.size, firstIndex + shelfColumns))
-            .firstOrNull { it.id != excluded }
-        if (anchor != null) return ShelfViewport(first, firstChild.top, anchor.id, openingBookId)
-        val next = shelfItems.getOrNull(firstIndex + shelfColumns)
+        val anchor = shelfEntryIDs.subList(firstIndex, minOf(shelfEntryIDs.size, firstIndex + shelfColumns))
+            .firstOrNull { it != excluded }
+        if (anchor != null) return ShelfViewport(first, firstChild.top, anchor, openingBookId)
+        val next = shelfEntryIDs.getOrNull(firstIndex + shelfColumns)
         val nextView = list.getChildAt(1)
-        return if (next != null && nextView != null) ShelfViewport(first + 1, nextView.top, next.id, openingBookId)
+        return if (next != null && nextView != null) ShelfViewport(first + 1, nextView.top, next, openingBookId)
             else ShelfViewport(first, firstChild.top, null, openingBookId)
     }
 
@@ -1645,21 +1646,88 @@ class MainActivity : Activity() {
             .sortedWith(compareByDescending<CloudShelfBook> { it.lastReadingAt ?: 0L }.thenBy { it.book.title })
     }
 
-    private fun remoteBookRow(item: CloudShelfBook, beforeAction: () -> Unit = {}): View = column().apply {
-        setPadding(dp(12), dp(10), dp(12), dp(10))
-        setBackground(rounded(palette.paper, 14))
+    private sealed interface ShelfGridEntry {
+        val id: String
+        val title: String
+        val author: String
+        val format: String
+        data class Local(val book: Book) : ShelfGridEntry {
+            override val id get() = book.id
+            override val title get() = book.title
+            override val author get() = book.author
+            override val format get() = book.format.uppercase()
+        }
+        data class Remote(val book: CloudShelfBook) : ShelfGridEntry {
+            override val id get() = "cloud:" + book.book.id
+            override val title get() = book.book.title
+            override val author get() = book.book.author.orEmpty()
+            override val format get() = book.book.id.substringBefore(':').uppercase()
+        }
+    }
+
+    private fun orderShelfEntries(local: List<Book>, remote: List<CloudShelfBook>, sort: LibrarySort, now: Long): List<ShelfGridEntry> {
+        val merged: List<ShelfGridEntry> = local.map { ShelfGridEntry.Local(it) } + remote.map { ShelfGridEntry.Remote(it) }
+        if (remote.isEmpty() || sort == LibrarySort.MANUAL || sort == LibrarySort.FINISHED) return merged
+        fun readingTime(entry: ShelfGridEntry) = when (entry) {
+            is ShelfGridEntry.Local -> maxOf(entry.book.imported, cloudReadTime(entry.book))
+            is ShelfGridEntry.Remote -> entry.book.lastReadingAt ?: 0L
+        }
+        fun arrival(entry: ShelfGridEntry) = if (tab == 0 && entry is ShelfGridEntry.Local && ShelfArrivals.isNew(entry.book, now)) entry.book.imported else 0L
+        val collation = java.text.Collator.getInstance()
+        return when (sort) {
+            LibrarySort.RECENT -> merged.sortedWith(compareByDescending<ShelfGridEntry>(::arrival).thenByDescending(::readingTime))
+            LibrarySort.TITLE -> merged.sortedWith(compareBy(collation, ShelfGridEntry::title))
+            LibrarySort.AUTHOR -> merged.sortedWith(compareBy<ShelfGridEntry> { it.author.isBlank() }.then(compareBy(collation, ShelfGridEntry::author)))
+            LibrarySort.FORMAT -> merged.sortedWith(compareBy(collation, ShelfGridEntry::format))
+            else -> merged
+        }
+    }
+
+    private fun remoteBookRow(item: CloudShelfBook, beforeAction: () -> Unit = {}, shelfCoverHeight: Int? = null,
+                              shelfRows: Boolean = false): View = column().apply {
+        val isShelf = shelfCoverHeight != null
+        setPadding(dp(if (isShelf) 3 else 12), dp(if (isShelf) 0 else 10), dp(if (isShelf) 3 else 12), dp(10))
+        if (!isShelf) setBackground(rounded(palette.paper, 14))
+        val labels = if (isShelf && shelfRows) column() else this
+        if (isShelf) {
+            val placeholder = object : FrameLayout(this@MainActivity) {
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    val width = View.MeasureSpec.getSize(widthMeasureSpec)
+                    val height = minOf(dp(checkNotNull(shelfCoverHeight)), (width * 1.5f).roundToInt())
+                    super.onMeasure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                }
+            }.apply {
+                background = rounded(palette.paper, 8)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                val iconSize = dp(if (shelfRows) 24 else 40)
+                addView(ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_navigation_library)
+                    imageTintList = ColorStateList.valueOf(palette.accent)
+                }, FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
+            }
+            if (shelfRows) addView(row().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(placeholder, LinearLayout.LayoutParams(dp(44), -2))
+                labels.setPadding(dp(12), 0, 0, 0)
+                addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            }) else addView(placeholder, LinearLayout.LayoutParams(-1, -2))
+        }
         val sameTitle = cloudAccountPanel.value.integratedShelf?.books.orEmpty()
             .count { it.book.title == item.book.title } > 1
         val title = if (sameTitle) item.book.title + " · " + item.book.id.substringAfter(':').take(8) else item.book.title
-        addView(label(title, 17, bold = true))
-        addView(label(listOfNotNull(item.book.author, item.book.id.substringBefore(':').uppercase(),
+        labels.addView(label(if (isShelf) item.book.title else title, if (isShelf) 15 else 17, bold = true).apply {
+            if (isShelf && sameTitle) contentDescription = title
+        })
+        if (isShelf && sameTitle) labels.addView(label(item.book.id.substringAfter(':').take(8), 12))
+        labels.addView(label(listOfNotNull(item.book.author, item.book.id.substringBefore(':').uppercase(),
             getString(if (item.book.original) R.string.cloud_only else R.string.cloud_shelf_waiting))
             .filter(String::isNotBlank).joinToString(" · "), 14))
         val device = item.lastReadingDevice
         val time = item.lastReadingAt?.let { android.text.format.DateUtils.getRelativeTimeSpanString(it).toString() }
         val reading = listOfNotNull(item.percent?.let { "${it.toInt()}%" }, device, time).joinToString(" · ")
-        if (reading.isNotEmpty()) addView(label(reading, 14))
-        if (item.bookmarks.isNotEmpty()) addView(label(getString(R.string.cloud_bookmark_count, item.bookmarks.size), 12))
+        if (reading.isNotEmpty()) labels.addView(label(reading, 14))
+        if (item.bookmarks.isNotEmpty()) labels.addView(label(getString(R.string.cloud_bookmark_count, item.bookmarks.size), 12))
         val snapshot = cloudAccountPanel.value.integratedShelf
         if (item.book.original && snapshot != null && item.book.id !in snapshot.originals.foreign) {
             addView(button(getString(R.string.cloud_download_original)) {
@@ -1805,10 +1873,8 @@ class MainActivity : Activity() {
             )
             for ((title, icon, action) in controls) {
                 when {
-                    stackedActions -> actions.addView(button(getString(title), action).apply {
-                        minimumWidth = 0
-                        minWidth = 0
-                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    stackedActions -> actions.addView(readerIcon(getString(title), icon, action),
+                        LinearLayout.LayoutParams(0, dp(48), 1f))
                     headerWidth < 440 -> actions.addView(readerIcon(getString(title), icon, action),
                         LinearLayout.LayoutParams(dp(48), dp(48)))
                     else -> actions.addView(button(getString(title), action))
@@ -1880,6 +1946,7 @@ class MainActivity : Activity() {
                 // EPUB metadata reloads. A second recreation can capture it too.
                 pendingVolumeViewport = viewport
                 shelfItems = emptyList()
+                shelfEntryIDs = emptyList()
                 list.addView(label(getString(R.string.series_loading), 16))
                 addLibraryContent(content, ScrollView(this).apply { addView(list) }, sidebarWidth)
                 addNavigation(content)
@@ -1931,6 +1998,7 @@ class MainActivity : Activity() {
             }
             shelfScroll = seriesList
             shelfItems = emptyList()
+            shelfEntryIDs = emptyList()
             shelfSeriesKeys = matching.map(SeriesShelf::key)
             shelfColumns = 1
             addLibraryContent(content, seriesList, sidebarWidth)
@@ -2009,6 +2077,7 @@ class MainActivity : Activity() {
             wideShelf -> 180
             else -> 144
         }
+        val entries = orderShelfEntries(filteredLocal, filteredRemote, if (tab == 0) LibrarySort.RECENT else currentSort, now)
         val scroll = ListView(this).apply {
             divider = null
             setItemsCanFocus(true)
@@ -2017,13 +2086,9 @@ class MainActivity : Activity() {
             list.setPadding(0, dp(8), 0, dp(4))
             list.layoutParams = AbsListView.LayoutParams(-1, -2)
             addHeaderView(list, null, false)
-            if (filteredRemote.isNotEmpty()) addFooterView(column().apply {
-                layoutParams = AbsListView.LayoutParams(-1, -2)
-                for (item in filteredRemote) addView(remoteBookRow(item))
-            }, null, false)
             adapter = object : BaseAdapter() {
-                override fun getCount() = (filteredLocal.size + columns - 1) / columns
-                override fun getItem(position: Int) = filteredLocal[position * columns]
+                override fun getCount() = (entries.size + columns - 1) / columns
+                override fun getItem(position: Int) = entries[position * columns]
                 override fun getItemId(position: Int) = position.toLong()
                 override fun isEnabled(position: Int) = false
 
@@ -2036,17 +2101,28 @@ class MainActivity : Activity() {
                         }
                     }
                     repeat(columns) { column ->
-                        val card = line.getChildAt(column) as ShelfCard
-                        val book = filteredLocal.getOrNull(position * columns + column)
-                        card.visibility = if (book == null) View.INVISIBLE else View.VISIBLE
-                        if (book == null) card.clear() else card.bind(book, showArrivals && ShelfArrivals.isNew(book, now))
+                        val entry = entries.getOrNull(position * columns + column)
+                        val existing = line.getChildAt(column)
+                        val card = when (entry) {
+                            is ShelfGridEntry.Remote -> remoteBookRow(entry.book, shelfCoverHeight = coverHeight, shelfRows = rows)
+                            else -> (existing as? ShelfCard ?: ShelfCard(rows, coverHeight)).apply {
+                                val book = (entry as? ShelfGridEntry.Local)?.book
+                                if (book == null) clear() else bind(book, showArrivals && ShelfArrivals.isNew(book, now))
+                            }
+                        }
+                        if (card !== existing) {
+                            line.removeViewAt(column)
+                            line.addView(card, column, LinearLayout.LayoutParams(0, -2, 1f))
+                        }
+                        card.visibility = if (entry == null) View.INVISIBLE else View.VISIBLE
                     }
                     return line
                 }
             }
         }
         shelfScroll = scroll
-        shelfItems = filteredLocal
+        shelfItems = entries.mapNotNull { (it as? ShelfGridEntry.Local)?.book }
+        shelfEntryIDs = entries.map(ShelfGridEntry::id)
         shelfOpeningReorders = when {
             tab == 0 -> { book -> !ShelfArrivals.isNew(book, now) }
             inSeries -> { _ -> false }
@@ -2056,7 +2132,7 @@ class MainActivity : Activity() {
         shelfColumns = columns
         addLibraryContent(content, scroll, sidebarWidth)
         if (viewport != null) {
-            val index = viewport.anchorId?.let { id -> filteredLocal.indexOfFirst { it.id == id } } ?: -1
+            val index = viewport.anchorId?.let(shelfEntryIDs::indexOf) ?: -1
             val position = if (index >= 0) index / columns + 1 else viewport.row
             scroll.setSelectionFromTop(position.coerceIn(0, scroll.count - 1), viewport.top)
         }
@@ -2082,7 +2158,7 @@ class MainActivity : Activity() {
                     if (requested == null) return@post
                     fun visibleCard(bookId: String?): ShelfCard? {
                         if (bookId == null) return null
-                        val index = shelfItems.indexOfFirst { it.id == bookId }
+                        val index = shelfEntryIDs.indexOf(bookId)
                         if (index < 0) return null
                         val position = index / shelfColumns + 1 - scroll.firstVisiblePosition
                         if (position !in 0 until scroll.childCount) return null
@@ -2306,8 +2382,10 @@ class MainActivity : Activity() {
             val statusText = listOfNotNull(reread, cloudStatus,
                 remote?.let { getString(if (it.book.original) R.string.cloud_original_in_cloud_short else R.string.cloud_local_only) },
                 remote?.lastReadingDevice).joinToString(" · ")
-            status.text = statusText
-            status.visibility = if (statusText.isEmpty()) View.GONE else View.VISIBLE
+            val edition = remote?.takeIf { row -> cloud?.books.orEmpty().count { it.book.title == row.book.title } > 1 }
+                ?.book?.id?.substringAfter(':')?.take(8)
+            status.text = listOfNotNull(edition, statusText.takeIf(String::isNotEmpty)).joinToString("\n")
+            status.visibility = if (status.text.isEmpty()) View.GONE else View.VISIBLE
             contentDescription = if (isArrival) {
                 getString(R.string.arrival_book_description, book.title, book.format, arrival.text)
             } else "${book.title}，${book.format}"
@@ -2863,7 +2941,7 @@ class MainActivity : Activity() {
         switchMainTab(1)
         if (imported.isNotEmpty()) {
             // Title and manual ordering may put even a fresh import far below the fold.
-            val index = shelfItems.indexOfFirst { it.id in imported }
+            val index = shelfEntryIDs.indexOfFirst { it in imported }
             if (index >= shelfColumns) shelfScroll?.let { list ->
                 list.setSelectionFromTop(index / shelfColumns + list.headerViewsCount, 0)
             }
@@ -4504,6 +4582,7 @@ class MainActivity : Activity() {
                     sourceScroll = null
                     catalogDownloadRows.clear()
                     shelfItems = emptyList()
+                    shelfEntryIDs = emptyList()
                     current = readerBook
                     cloudAccountPanel.value.protectReadingBook(readerBook?.cloudId)
                     if (book != null && encodingSwitch != null && encodingSwitches.remove(book.id, encodingSwitch)) {
@@ -10528,7 +10607,7 @@ class MainActivity : Activity() {
                 getString(R.string.cool_light), getString(R.string.ink_dark)), preferences.getInt("theme", 0)) { dialog, index ->
                 val visible = captureShelf()
                 val previous = appearanceViewport
-                val previousIndex = previous?.anchorId?.let { id -> shelfItems.indexOfFirst { it.id == id } } ?: -1
+                val previousIndex = previous?.anchorId?.let(shelfEntryIDs::indexOf) ?: -1
                 // A previous theme may have regrouped earlier books into the anchor's row.
                 val viewport = if (visible != null && previous != null && previousIndex >= 0 &&
                     previousIndex / shelfColumns + 1 == visible.row && previous.top == visible.top

@@ -322,8 +322,8 @@ class LibraryTestRunner : Instrumentation() {
                         verifyMultilingualCloudAnchors(targetContext, context.assets),
 
                         verifyDeferredReaderCloudProgress(targetContext),
-                        verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
                         verifyIntegratedCloudShelf(targetContext, ::exerciseIntegratedShelf),
+                        verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
                         verifyCloudShelfRecreation(targetContext, ::exerciseCloudShelfRecreation),
                         verifyCloudShelfReader(targetContext, ::exerciseCloudShelfReader),
                         verifyCloudShelfTransfers(targetContext, ::exerciseCloudShelfTransfers),
@@ -2356,11 +2356,25 @@ class LibraryTestRunner : Instrumentation() {
                 chooseVisibleReaderOption(activity.getString(R.string.cloud_originals))
                 val blocked = activity.getString(R.string.cloud_original_other_account, "TXT · $blockedTitle")
                 val allowed = activity.getString(R.string.cloud_upload_title, "TXT · $allowedTitle")
-                val blockedRow = waitForAccessibilityNode(blocked) { it.isVisibleToUser && it.text?.toString() == blocked }
-                check(!blockedRow.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                var allowedRow: AccessibilityNodeInfo? = waitForAccessibilityNode(allowed) {
-                    it.isVisibleToUser && it.text?.toString() == allowed
+                fun transferRow(label: String, direction: Int): AccessibilityNodeInfo {
+                    fun scroll(node: AccessibilityNodeInfo?): Boolean {
+                        if (node == null) return false
+                        if (node.isScrollable && node.performAction(direction)) return true
+                        return (0 until node.childCount).any { scroll(node.getChild(it)) }
+                    }
+                    repeat(30) {
+                        val root = uiAutomation.rootInActiveWindow
+                        root?.findAccessibilityNodeInfosByText(label)?.firstOrNull {
+                            it.isVisibleToUser && it.text?.toString() == label
+                        }?.let { return it }
+                        scroll(root)
+                        SystemClock.sleep(300)
+                    }
+                    return waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.toString() == label }
                 }
+                val blockedRow = transferRow(blocked, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                check(!blockedRow.isEnabled && !blockedRow.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                var allowedRow: AccessibilityNodeInfo? = transferRow(allowed, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
                 while (allowedRow != null && !allowedRow.isClickable) allowedRow = allowedRow.parent
                 check(allowedRow?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
                 val confirmation = activity.getString(R.string.cloud_upload_confirmation, "TXT · $allowedTitle", email)
@@ -2674,6 +2688,14 @@ class LibraryTestRunner : Instrumentation() {
             confirmDialog(action, "android:id/button1")
             waitForReaderView(activity, "integrated original downloaded", attempts = 200) { view ->
                 view.takeIf { library.books().singleOrNull()?.id?.startsWith(selected) == true && activity.hasWindowFocus() }
+            }
+            reveal(cancelledTitle) { true }
+            clickAccessibilityNode(activity.getString(R.string.library))
+            val orderField = MainActivity::class.java.getDeclaredField("shelfEntryIDs").apply { isAccessible = true }
+            waitForReaderView(activity, "mixed recent shelf order") { view ->
+                val ids = orderField.get(activity) as List<*>
+                view.takeIf { ids.size == 2 && ids[0].toString().startsWith("cloud:txt:$cancelled") &&
+                    ids[1].toString().startsWith(selected) }
             }
             reveal(cancelledTitle) { true }
             capture("downloaded")

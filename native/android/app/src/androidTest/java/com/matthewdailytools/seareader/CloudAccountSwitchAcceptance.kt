@@ -440,7 +440,7 @@ internal fun verifyCloudAccountSwitch(context: Context, removeCloudColumns: (SQL
     val shared = SwitchBook("Shared local original", "旧字體 한국어 日本語 العربية. ".repeat(40))
     val downloaded = SwitchBook("Account A downloaded", "Account A cloud original. ".repeat(30))
     val recovery = SwitchBook("Account A restored", "Missing original restored from A. ".repeat(40))
-    val expires = System.currentTimeMillis() + 120_000
+    val expires = System.currentTimeMillis() + 600_000
     val first = CloudSession(CloudIdentity("test-account-a", "test-device-a", "a@example.test", null), "a".repeat(64), expires)
     val second = CloudSession(CloudIdentity("test-account-b", "test-device-b", "b@example.test", null), "b".repeat(64), expires)
     val ownerA = sha256OfCloudString(first.identity.accountId)
@@ -651,7 +651,7 @@ internal fun verifyDeferredReaderCloudProgress(context: Context): String {
         sessionStore.save(owner)
         server.accountA.seed(book, original = true, progress = 5)
         Library(scratch, name, File(directory, "books")).use { library ->
-            val local = library.importCloudBook(book.cloudOriginal, book.bytes.inputStream(), owner.accountKey)
+            val local = library.importCloudBook(book.cloudOriginal, book.bytes.inputStream(), sha256OfCloudString(owner.identity.accountId))
             val api = CloudApiClient(server::connect)
             var sync = CloudLibrarySync(scratch, library, api)
             sync.synchronize(owner)
@@ -696,7 +696,8 @@ internal fun verifyIntegratedCloudShelf(context: Context,
     try {
         store.save(owner)
         server.accountA.seed(selected, original = true)
-        server.accountA.seed(cancelled, original = true)
+        server.accountA.seed(cancelled, original = true, progress = 4,
+            lastReadingAt = System.currentTimeMillis() + 3_600_000)
         Library(scratch, name, File(directory, "books")).use { library ->
             exercise(scratch, library, CloudApiClient(server::connect), selected.sha256.take(8), cancelled.sha256.take(8))
             val imported = library.books().single()
@@ -1844,11 +1845,13 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
         private var resetPull = false
 
         fun seed(book: SwitchBook, original: Boolean = false, progress: Int? = null, bookmarks: List<Int> = emptyList(),
-                 labels: Map<Int, String> = emptyMap(), title: String = book.title, author: String = "") {
+                 labels: Map<Int, String> = emptyMap(), title: String = book.title, author: String = "", lastReadingAt: Long? = null) {
             books[book.id] = JSONObject().put("id", book.id).put("format", book.format).put("sha256", book.sha256)
                 .put("title", title).put("author", author).put("hasOriginal", original).put("rev", 1)
             if (original) originals[book.id] = book.bytes
-            if (progress != null) positions[book.id] = position(book.id, book.id, progress)
+            if (progress != null) positions[book.id] = position(book.id, book.id, progress).apply {
+                if (lastReadingAt != null) put("lastReadingAt", lastReadingAt)
+            }
             for (offset in bookmarks) {
                 val id = CloudReadingAnchor.Txt(offset, "utf-8").bookmarkId(book.id)
                 marks[id] = position(id, book.id, offset).put("label", labels[offset].orEmpty())

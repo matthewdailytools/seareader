@@ -2281,11 +2281,12 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
     samples = {sample["name"]: sample for sample in json.loads((assets / "manifest.json").read_text())}
     for name in ("zh-hans", "en", "ko"):
         for extension in ("txt", "epub"):
-            ui.shell("rm", ui.import_book(assets / f"{name}.{extension}"))
+            imported = ui.import_book(assets / f"{name}.{extension}")
             title = name if extension == "txt" else samples[name]["title"]
             kind = extension.upper()
             ui.wait_for(lambda node: node.get("package") == APP and any(
                 label.startswith(title) and kind in label for label in ui.labels(node)))
+            ui.shell("rm", imported)
     density = int(re.findall(r"density:\s*(\d+)", ui.shell("wm", "density"))[-1])
     minimum = 48 * density / 160
     themes = (("Warm Paper", "暖纸书房"), ("Cool Light", "清透浅色"), ("Ink Dark", "墨色夜读"))
@@ -2483,10 +2484,16 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
         ui.exact("Source language", "源语言")
         capture_shelf("translation")
         ui.shell("input", "keyevent", "KEYCODE_BACK")
+        # Android Back collapses the expanded reader tools before leaving the book.
         ui.button("Back", "返回")
+        destination = ui.exact("Library", "书库", "Back", "返回")
+        if any(label in ("Back", "返回") for label in ui.labels(destination)):
+            ui.tap(destination)
+        ui.exact("Library", "书库")
         pdf = assets.parent / "mobile-duplicate-page-labels.pdf"
-        ui.shell("rm", ui.import_book(pdf))
+        imported = ui.import_book(pdf)
         ui.open_book(pdf.stem, "PDF")
+        ui.shell("rm", imported)
         reader_tool("OCR")
         ui.exact("Recognition Language", "识别语言")
         capture_shelf("ocr")
@@ -3198,7 +3205,8 @@ def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_as
             print(f"Testing {key} {version}", flush=True)
             short_ui_test = version == "android-35" and (
                 page_roundtrip or spread_roundtrip or cloud_browser_only or cloud_offline_sign_out_only or
-                shelf_sidebar_only or reading_goals_only or annual_goals_only or home_shortcuts_assets is not None or cloud_account_switch_only or
+                shelf_sidebar_only or reading_goals_only or annual_goals_only or home_shortcuts_assets is not None or
+                shelf_layout_assets is not None or cloud_account_switch_only or
                 catalog_offline_only or shelf_arrival_expiry_only or
                 continuous_source_sync_only or chapter_reading_order_only or directory_scroll_only or
                 catalog_refresh_position_only or catalog_return_focus_only or catalog_download_actions_only or download_faults_only or

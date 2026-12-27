@@ -899,6 +899,13 @@ internal class CloudAccountPanel(
             val rows = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, labels) {
                 override fun areAllItemsEnabled() = blocked.isEmpty()
                 override fun isEnabled(position: Int) = position in books.indices
+                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                    val enabled = isEnabled(position)
+                    return super.getView(position, convertView, parent).apply {
+                        isEnabled = enabled
+                        alpha = if (enabled) 1f else 0.65f
+                    }
+                }
             }
             showAccountDialog(picker.setAdapter(rows) { _, index ->
                 val (book, action) = books.getOrNull(index) ?: return@setAdapter
