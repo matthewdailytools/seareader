@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using SeaReader.Native;
@@ -244,6 +245,14 @@ internal static partial class ReaderStartupSpreadSmoke
                 .FirstOrDefault(button => System.Windows.Automation.AutomationProperties.GetAutomationId(button) ==
                     "library-cloud-download-" + hash);
             var filter = Named<ComboBox>(library, "LibraryCloudFilter");
+            filter.ApplyTemplate();
+            var toggle = (ToggleButton)filter.Template.FindName("TransferFormatToggle", filter);
+            Require(Equals(toggle.Background, Named<Grid>(library, "LibrarySurface").FindResource(filter.IsMouseOver ? "LibrarySelection" : "LibraryPaper")),
+                "The cloud filter uses the same paper surface as the download-format picker.");
+            var automatic = Named<CheckBox>(library, "LibraryCloudAutomatic");
+            automatic.ApplyTemplate();
+            Require(automatic.Template.FindName("LibraryCheckSurface", automatic) is Border,
+                "The automatic-sync toggle follows the library checkbox style.");
             await CaptureCloudShelf("cloud-shelf-all");
             filter.SelectedIndex = 1;
             Require(panel.Children.Count == 0, "The local-only filter hides both cloud-only versions.");

@@ -23,10 +23,23 @@ internal static partial class ReaderStartupSpreadSmoke
     {
         window.UpdateLayout();
         await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-        var visual = (FrameworkElement)window.Content;
-        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(visual.ActualWidth),
-            (int)Math.Ceiling(visual.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
+        var visual = VisualTreeHelper.GetChild(window, 0) as FrameworkElement ?? (FrameworkElement)window.Content;
+        var width = (int)Math.Ceiling(visual.ActualWidth);
+        var height = (int)Math.Ceiling(visual.ActualHeight);
+        var area = new Rect(0, 0, width, height);
+        var canvas = new DrawingVisual();
+        using (var drawing = canvas.RenderOpen())
+        {
+            drawing.DrawRectangle(window.Background ?? SystemColors.WindowBrush, null, area);
+            var content = new VisualBrush(visual) { ViewboxUnits = BrushMappingMode.Absolute,
+                Viewbox = area, Stretch = Stretch.Fill };
+            drawing.DrawRectangle(content, null, area);
+        }
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(canvas);
+        var corner = new byte[4];
+        bitmap.CopyPixels(new Int32Rect(0, 0, 1, 1), corner, 4, 0);
+        Require(corner[3] == 255, "Native screenshot retains the actual window background.");
         var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
         using var output = File.Create(Path.Combine(scratch, $"parity-{name}.png"));

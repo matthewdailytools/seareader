@@ -368,6 +368,10 @@
               TextElement.Foreground="{DynamicResource LibraryInk}" SizeChanged="OnLibrarySizeChanged"
               IsVisibleChanged="OnLibraryVisibilityChanged">
             <Grid.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.MergedDictionaries>
+                        <ResourceDictionary Source="LibraryControls.xaml"/>
+                    </ResourceDictionary.MergedDictionaries>
                 <SolidColorBrush x:Key="LibraryCanvas" Color="#F3EFE6"/>
                 <SolidColorBrush x:Key="LibraryPaper" Color="#FFFDF7"/>
                 <SolidColorBrush x:Key="LibraryInk" Color="#262F28"/>
@@ -1059,6 +1063,7 @@
                                 Width="32" Height="30" VerticalAlignment="Center" Margin="1,0,7,0"/>
                     </Grid>
                 </DataTemplate>
+                </ResourceDictionary>
             </Grid.Resources>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="LibraryRailColumn" Width="200"/>
@@ -1807,7 +1812,7 @@
                                                    FontSize="12" Foreground="{DynamicResource LibraryQuiet}" Visibility="Collapsed"/>
                                         <ComboBox x:Name="LibraryCloudFilter" SelectedIndex="0" SelectionChanged="OnLibraryCloudFilter"
                                                   AutomationProperties.AutomationId="library-cloud-filter"
-                                                  AutomationProperties.Name="{DynamicResource Ui.CloudFilter}" MinHeight="32" MinWidth="110" Margin="0,0,8,4"
+                                                  AutomationProperties.Name="{DynamicResource Ui.CloudFilter}" Style="{StaticResource LibraryFormatPicker}" MinHeight="32" MinWidth="110" Margin="0,0,8,4"
                                                   Background="{DynamicResource LibraryPaper}" Foreground="{DynamicResource LibraryInk}"
                                                   BorderBrush="{DynamicResource LibraryRule}" Padding="7,3">
                                             <ComboBoxItem Content="{DynamicResource Ui.CloudFilterAll}"/>
@@ -1817,7 +1822,7 @@
                                             <ComboBoxItem Content="{DynamicResource Ui.CloudFilterAttention}"/>
                                         </ComboBox>
                                         <CheckBox x:Name="LibraryCloudAutomatic" Content="{DynamicResource Ui.CloudAuto}"
-                                                  VerticalAlignment="Center" Margin="0,0,12,0"
+                                                  VerticalAlignment="Center" Margin="0,0,12,0" Style="{StaticResource LibraryCheckBox}"
                                                   Checked="OnLibraryCloudAutomatic" Unchecked="OnLibraryCloudAutomatic"/>
                                         <Button x:Name="LibraryCloudSync" Content="{DynamicResource Ui.CloudSyncNow}"
                                                 Click="OnLibraryCloudSync" Style="{StaticResource LibraryButton}" Margin="0,0,6,4"/>
