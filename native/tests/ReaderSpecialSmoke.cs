@@ -115,13 +115,25 @@ internal static partial class ReaderStartupSpreadSmoke
         await store.SavePreferenceAsync("interface-language", "en");
         await store.SavePreferenceAsync("reading-page-layout", "single");
         await store.SavePreferenceAsync("txt-reading-mode", "page");
+        var previous = Environment.GetEnvironmentVariable("SEAREADER_WINDOWS_UPGRADE_FROM");
+        if (previous != null)
+        {
+            var original = Path.Combine(previous, "SeaReader.dll");
+            var current = Path.Combine(package, "SeaReader.dll");
+            using var a = File.OpenRead(original);
+            using var b = File.OpenRead(current);
+            Require(!System.Security.Cryptography.SHA256.HashData(a).SequenceEqual(
+                System.Security.Cryptography.SHA256.HashData(b)), "The upgrade uses distinct application builds.");
+        }
         var resume = await RunReader(null);
         await RunReader(resume);
+        if (previous != null) Console.WriteLine("PASS Cross-version page restored");
 
         async Task<string> RunReader(string? expected)
         {
-            var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(package, "SeaReader.exe"))
-                { UseShellExecute = false, WorkingDirectory = package };
+            var directory = expected is null ? previous ?? package : package;
+            var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(directory, "SeaReader.exe"))
+                { UseShellExecute = false, WorkingDirectory = directory };
             start.Environment["SEAREADER_DATA_DIR"] = profile;
             start.ArgumentList.Add(book);
             using var process = System.Diagnostics.Process.Start(start)!;

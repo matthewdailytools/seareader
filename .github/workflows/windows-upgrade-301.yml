@@ -1,0 +1,57 @@
+name: Windows portable upgrade 5335e9d3 to fcdd46db
+on:
+  push:
+    branches: [codex/windows-native-acceptance]
+    paths: [.github/workflows/windows-upgrade-301.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upgrade:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          lfs: true
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.404'
+      - name: Verify two archived builds and resume the same book
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $root = Join-Path $env:RUNNER_TEMP ('upgrade-' + [guid]::NewGuid())
+          $logs = Join-Path $env:RUNNER_TEMP 'upgrade-evidence'
+          New-Item -ItemType Directory -Path $root,$logs | Out-Null
+          try {
+            $env:TEMP = $env:TMP = $env:TMPDIR = $root
+            function Expand-VerifiedReader($run, $revision, $digest, $label) {
+              $target = Join-Path $root $label
+              gh run download $run -n "SeaReader-Windows11-x64-$revision" -D $target
+              $zip = Join-Path $target 'SeaReader-Windows11-x64.zip'
+              $hash = (Get-FileHash -LiteralPath $zip).Hash
+              if ($hash -ne $digest) { throw "Unexpected $label digest $hash" }
+              "$revision $hash" | Tee-Object -FilePath "$logs/digests.log" -Append
+              [IO.Compression.ZipFile]::ExtractToDirectory($zip, "$target/app")
+            }
+            Expand-VerifiedReader 52053451038 '5335e9d3390ddb061951de8f4ce5f5577dcaec2e' 'b960dc4566d00c69ab640b44780071d49358fa6abb9173d2060fcda981ac4a6d' old
+            Expand-VerifiedReader 52072919513 'fcdd46dbd4bb15dadeea602d531238649b760228' 'd65baf0cb45b73ca3be6294605a23c3f8733cd8e1619742244373baaeb4e537c' new
+            Remove-Item Env:GH_TOKEN
+            $env:SEAREADER_WINDOWS_UPGRADE_FROM = "$root/old/app"
+            ./native/tests/Check-Windows.ps1 -PackageDirectory "$root/new/app" -EvidenceDirectory $logs -Modes installed-resume
+            if (!(Select-String -Path "$logs/installed-resume.log" -SimpleMatch 'PASS Cross-version page restored' -Quiet)) { throw 'Missing upgrade confirmation' }
+          } finally {
+            Remove-Item -LiteralPath $root -Recurse -Force
+          }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: windows-upgrade-301-evidence
+          path: ${{ runner.temp }}/upgrade-evidence
+          retention-days: 7
