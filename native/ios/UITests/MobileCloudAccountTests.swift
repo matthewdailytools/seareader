@@ -435,6 +435,12 @@ final class MobileCloudAccountTests: XCTestCase {
         XCTAssertTrue(target.waitForNonExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(second.exists)
         XCTAssertTrue(app.staticTexts["Available on this device"].firstMatch.waitForExistence(timeout: 10))
+        let localCard = app.buttons["shelf-local-" + selected].firstMatch
+        XCTAssertTrue(localCard.waitForExistence(timeout: 10), app.debugDescription)
+        let cloudFrame = second.frame, localFrame = localCard.frame
+        XCTAssertTrue(cloudFrame.minY < localFrame.minY - 12 ||
+                      (abs(cloudFrame.minY - localFrame.minY) <= 12 && cloudFrame.minX < localFrame.minX),
+                      "A more recently read cloud-only edition must precede the local edition in the same native grid")
         capture("downloaded")
         print("APPLE_INTEGRATED_CLOUD_SHELF_PASS")
     }

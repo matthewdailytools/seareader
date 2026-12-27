@@ -881,7 +881,7 @@ private struct MobileShelf: View {
         let remote = cloudOnlyBooks(query: searching ? homeQuery : "").filter {
             searching || cloud.shelfProgress[$0.id] != nil
         }
-        let entries = searching ? books.map(ResumeEntry.local) + remote.map(ResumeEntry.remote) : resumeEntries
+        let entries = searching ? books.map(ShelfEntry.local) + remote.map(ShelfEntry.remote) : resumeEntries
         let list = List(entries) { entry in
             switch entry {
             case .local(let book):
@@ -1074,7 +1074,7 @@ private struct MobileShelf: View {
         }
     }
 
-    private enum ResumeEntry: Identifiable {
+    private enum ShelfEntry: Identifiable {
         case local(MobileBook)
         case remote(SeaReaderCloudBook)
 
@@ -1088,12 +1088,60 @@ private struct MobileShelf: View {
             if case .local(let book) = self { return book }
             return nil
         }
+        var title: String {
+            switch self { case .local(let book): book.title; case .remote(let book): book.title }
+        }
+        var author: String {
+            switch self { case .local(let book): book.author; case .remote(let book): book.author }
+        }
+        var formatName: String {
+            switch self { case .local(let book): book.format.rawValue.uppercased(); case .remote(let book): book.format.rawValue.uppercased() }
+        }
     }
 
-    private var resumeEntries: [ResumeEntry] {
-        let local = continuingBooks.map(ResumeEntry.local)
-        let remote = cloudOnlyBooks().filter { cloud.shelfProgress[$0.id] != nil }.map(ResumeEntry.remote)
-        func date(_ entry: ResumeEntry) -> Date {
+    private func orderedShelfEntries(local: [MobileBook], remote: [SeaReaderCloudBook], tab: Int) -> [ShelfEntry] {
+        let merged = local.map(ShelfEntry.local) + remote.map(ShelfEntry.remote)
+        let sort: MobileShelfSort = tab == 0 ? .recent : activeShelfSort.wrappedValue
+        guard !remote.isEmpty, sort != .manual, sort != .finished else { return merged }
+        func readingDate(_ entry: ShelfEntry) -> Date {
+            switch entry {
+            case .local(let book):
+                max(book.imported, book.opened ?? .distantPast,
+                    book.cloudID.flatMap { cloud.shelfProgress[$0]?.readingDate } ?? .distantPast)
+            case .remote(let book):
+                cloud.shelfProgress[book.id]?.readingDate ?? .distantPast
+            }
+        }
+        let ranks = Dictionary(uniqueKeysWithValues: merged.enumerated().map { ($0.element.id, $0.offset) })
+        return merged.sorted { lhs, rhs in
+            switch sort {
+            case .recent:
+                if tab == 0 {
+                    let leftNew = lhs.localBook?.isNewArrival(at: shelfDate) == true
+                    let rightNew = rhs.localBook?.isNewArrival(at: shelfDate) == true
+                    if leftNew != rightNew { return leftNew }
+                    if leftNew, let left = lhs.localBook, let right = rhs.localBook, left.imported != right.imported {
+                        return left.imported > right.imported
+                    }
+                }
+                let left = readingDate(lhs), right = readingDate(rhs)
+                if left != right { return left > right }
+            case .title, .author, .format:
+                let left = sort == .author ? lhs.author : sort == .format ? lhs.formatName : lhs.title
+                let right = sort == .author ? rhs.author : sort == .format ? rhs.formatName : rhs.title
+                if sort == .author && left.isEmpty != right.isEmpty { return !left.isEmpty }
+                let order = left.localizedStandardCompare(right)
+                if order != .orderedSame { return order == .orderedAscending }
+            case .manual, .finished: break
+            }
+            return ranks[lhs.id, default: 0] < ranks[rhs.id, default: 0]
+        }
+    }
+
+    private var resumeEntries: [ShelfEntry] {
+        let local = continuingBooks.map(ShelfEntry.local)
+        let remote = cloudOnlyBooks().filter { cloud.shelfProgress[$0.id] != nil }.map(ShelfEntry.remote)
+        func date(_ entry: ShelfEntry) -> Date {
             switch entry {
             case .local(let book):
                 max(book.opened ?? .distantPast, book.cloudID.flatMap { cloud.shelfProgress[$0]?.readingDate } ?? .distantPast)
@@ -1109,7 +1157,7 @@ private struct MobileShelf: View {
 
     private var homeReadingOverview: some View {
         let continuing = resumeEntries
-        let featured = continuing.isEmpty ? homeResumeBooks(continuing: []).map(ResumeEntry.local)
+        let featured = continuing.isEmpty ? homeResumeBooks(continuing: []).map(ShelfEntry.local)
             : Array(continuing.prefix(3))
         let expanded = homeOverviewWidth >= (dynamicTypeSize.isAccessibilitySize ? 820 : 660)
         let goalWidth = min(340, max(260, homeOverviewWidth * 0.34))
@@ -1130,7 +1178,7 @@ private struct MobileShelf: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { homeOverviewWidth = $0 }
     }
 
-    private func homeContinueSection(_ books: [ResumeEntry], hasMore: Bool, isReading: Bool, width: CGFloat) -> some View {
+    private func homeContinueSection(_ books: [ShelfEntry], hasMore: Bool, isReading: Bool, width: CGFloat) -> some View {
         let cardWidth = width > 0
             ? min(width, books.count == 1 ? width : min(300, width - 40))
             : 280
@@ -1875,94 +1923,101 @@ private struct MobileShelf: View {
                 let column = rows ? GridItem(.flexible(), spacing: 14)
                     : palette.coverGridColumn(accessibilitySize: dynamicTypeSize.isAccessibilitySize)
                 LazyVGrid(columns: [column], alignment: .leading, spacing: rows ? 12 : 18) {
-                    ForEach(local) { book in
-                        let selecting = tab == 1 && shelfSelection != nil
-                        let selected = selecting && shelfSelection?.contains(book.id) == true
-                        Button {
-                            if selecting, var selection = shelfSelection {
-                                if !selection.insert(book.id).inserted { selection.remove(book.id) }
-                                shelfSelection = selection
-                            } else {
-                                openBook(book)
-                            }
-                        } label: {
-                            let layout = rows ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
-                                              : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                            layout {
-                                cover(book, titleBelowMenu: showsBookActions && !rows).frame(width: rows ? 48 : nil)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(book.title).font(.subheadline.bold())
-                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
-                                        .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
-                                    Text([book.author, book.format.rawValue].filter { !$0.isEmpty }.joined(separator: " · "))
-                                        .font(.caption).foregroundStyle(.secondary).lineLimit(rows ? 2 : 1)
-                                    if cloud.identity != nil, book.cloudID != nil, library.isOriginalAvailable(book) {
-                                        Label("本机可读", systemImage: "checkmark.circle")
-                                            .font(.caption2).foregroundStyle(.secondary)
-                                        if let remote = cloud.shelf.first(where: { $0.id == book.cloudID }) {
-                                            if cloud.shelf.filter({ $0.title == remote.title }).count > 1 {
-                                                Text(String(remote.sha256.prefix(8)))
-                                                    .font(.caption2.monospaced()).foregroundStyle(.secondary)
-                                                    .accessibilityIdentifier("shelf-edition-" + remote.sha256)
-                                            }
-                                            Text(LocalizedStringKey(remote.hasOriginal ? "云端已有原书" : "待上传原书"))
-                                                .font(.caption2).foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    if let seriesID, shelfFilter == .series,
-                                       let label = book.series?.first(where: { $0.key == seriesID })?.position?.label {
-                                        Text("第 \(label) 卷").font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    if showArrivals && book.isNewArrival(at: shelfDate) {
-                                        Text("今日上架").font(.caption2.weight(.semibold)).foregroundStyle(palette.accent(for: contrast))
-                                    }
-                                    if !book.rereadStatus.isEmpty {
-                                        Text(book.rereadStatus).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .padding(.trailing, rows && showsBookActions ? 44 : 0)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
+                    ForEach(orderedShelfEntries(local: local, remote: remote, tab: tab)) { entry in
+                        switch entry {
+                        case .local(let book):
+                            localShelfCard(book, tab: tab, rows: rows, showArrivals: showArrivals, showsBookActions: showsBookActions)
+                        case .remote(let book):
+                            cloudShelfCard(book, rows: rows)
+                                .id(entry.id)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                        .accessibilityFocused($shelfAccessibilityFocus, equals: .book(tab: tab, bookID: book.id))
-                        .contextMenu { if !selecting { bookActions(for: book) } }
-                        .overlay(alignment: rows ? .trailing : .topTrailing) {
-                            if selecting {
-                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                    .font(.title2.weight(.semibold))
-                                    .foregroundStyle(palette.accent(for: contrast))
-                                    .frame(width: 44, height: 44)
-                                    .background(.regularMaterial, in: Circle().inset(by: 5))
-                                    .allowsHitTesting(false)
-                                    .accessibilityHidden(true)
-                            } else if showsBookActions {
-                                Menu {
-                                    bookActions(for: book)
-                                } label: {
-                                    Image(systemName: "ellipsis")
-                                        .font(.system(size: 16, weight: .semibold))
-                                        .foregroundStyle(.primary)
-                                        .frame(width: 44, height: 44)
-                                        .background(.regularMaterial, in: Circle().inset(by: 5))
-                                        .contentShape(Rectangle())
-                                }
-                                .accessibilityLabel("《\(book.title)》的操作")
-                            }
-                        }
-                        .id(book.id)
-                    }
-                    ForEach(remote) { book in
-                        cloudShelfCard(book, rows: rows)
-                            .id("cloud:" + book.id)
                     }
                 }
                 .scrollTargetLayout()
             }
         }
+    }
+
+    private func localShelfCard(_ book: MobileBook, tab: Int, rows: Bool, showArrivals: Bool, showsBookActions: Bool) -> some View {
+        let selecting = tab == 1 && shelfSelection != nil
+        let selected = selecting && shelfSelection?.contains(book.id) == true
+        return Button {
+            if selecting, var selection = shelfSelection {
+                if !selection.insert(book.id).inserted { selection.remove(book.id) }
+                shelfSelection = selection
+            } else {
+                openBook(book)
+            }
+        } label: {
+            let layout = rows ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+                              : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            layout {
+                cover(book, titleBelowMenu: showsBookActions && !rows).frame(width: rows ? 48 : nil)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(book.title).font(.subheadline.bold())
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+                        .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
+                    Text([book.author, book.format.rawValue].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(rows ? 2 : 1)
+                    if cloud.identity != nil, book.cloudID != nil, library.isOriginalAvailable(book) {
+                        Label("本机可读", systemImage: "checkmark.circle")
+                            .font(.caption2).foregroundStyle(.secondary)
+                        if let remote = cloud.shelf.first(where: { $0.id == book.cloudID }) {
+                            if cloud.shelf.filter({ $0.title == remote.title }).count > 1 {
+                                Text(String(remote.sha256.prefix(8)))
+                                    .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("shelf-edition-" + remote.sha256)
+                            }
+                            Text(LocalizedStringKey(remote.hasOriginal ? "云端已有原书" : "待上传原书"))
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    if let seriesID, shelfFilter == .series,
+                       let label = book.series?.first(where: { $0.key == seriesID })?.position?.label {
+                        Text("第 \(label) 卷").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if showArrivals && book.isNewArrival(at: shelfDate) {
+                        Text("今日上架").font(.caption2.weight(.semibold)).foregroundStyle(palette.accent(for: contrast))
+                    }
+                    if !book.rereadStatus.isEmpty {
+                        Text(book.rereadStatus).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.trailing, rows && showsBookActions ? 44 : 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("shelf-local-" + book.id)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityFocused($shelfAccessibilityFocus, equals: .book(tab: tab, bookID: book.id))
+        .contextMenu { if !selecting { bookActions(for: book) } }
+        .overlay(alignment: rows ? .trailing : .topTrailing) {
+            if selecting {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(palette.accent(for: contrast))
+                    .frame(width: 44, height: 44)
+                    .background(.regularMaterial, in: Circle().inset(by: 5))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            } else if showsBookActions {
+                Menu {
+                    bookActions(for: book)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 44, height: 44)
+                        .background(.regularMaterial, in: Circle().inset(by: 5))
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("《\(book.title)》的操作")
+            }
+        }
+        .id(book.id)
     }
 
     @ViewBuilder

@@ -86,11 +86,14 @@ final class ParityPageTests: XCTestCase {
         tap(button("完成"))
         showTool("翻译")
         XCTAssertTrue(app.navigationBars["翻译"].firstMatch.waitForExistence(timeout: 12))
-        XCTAssertTrue(button("源语言").waitForExistence(timeout: 12), app.debugDescription)
-        XCTAssertTrue(button("目标语言").isHittable, app.debugDescription)
-        XCTAssertTrue(button("翻译").isHittable, app.debugDescription)
+        let sourceLanguage = app.descendants(matching: .any)["translation-source-language"].firstMatch
+        let targetLanguage = app.descendants(matching: .any)["translation-target-language"].firstMatch
+        let translate = button("translation-run")
+        XCTAssertTrue(sourceLanguage.waitForExistence(timeout: 12) && sourceLanguage.isHittable, app.debugDescription)
+        XCTAssertTrue(targetLanguage.isHittable, app.debugDescription)
+        XCTAssertTrue(translate.isHittable, app.debugDescription)
         capture("translation")
-        tap(button("翻译"))
+        tap(translate)
         XCTAssertTrue(app.staticTexts["此模拟器无法运行 Apple 系统翻译，请在设备上使用。"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
         capture("translation-unavailable")
         closePanel()

@@ -65,12 +65,15 @@ struct MobileTranslationPanel: View {
                 Picker("源语言", selection: $source) {
                     ForEach(MobileTranslationInput.Language.allCases) { Text($0.name).tag($0) }
                 }
+                .accessibilityIdentifier("translation-source-language")
                 Picker("目标语言", selection: $target) {
                     ForEach(MobileTranslationInput.Language.allCases) { Text($0.name).tag($0) }
                 }
+                .accessibilityIdentifier("translation-target-language")
             }.disabled(request != nil)
             Section {
                 Button("翻译", action: begin).disabled(request != nil)
+                    .accessibilityIdentifier("translation-run")
                 if request != nil {
                     ProgressView()
                     Button("取消") { request = nil; status = String(localized: "已取消。") }

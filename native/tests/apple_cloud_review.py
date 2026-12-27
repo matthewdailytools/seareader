@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import parse_qs, urlsplit
 import uuid
+import time
 
 import verify_apple_multilingual as qa
 
@@ -124,6 +125,9 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
     earlier = books[0]["id"]
     position = dict(id=earlier, bookId=earlier, rev=1, percent=37.5,
                     anchor=dict(type="txt", offset=46, encoding="utf-8"))
+    if integrated:
+        # Simulate a peer whose most recent reading timestamp is newer than this device's import time.
+        position["lastReadingAt"] = time.time_ns() // 1_000_000 + 3_600_000
     marks = [dict(id=key, bookId=earlier, rev=1, label=label, anchor=dict(type="txt", offset=offset, encoding="utf-8"))
              for key, label, offset in [("a", "", 83), ("z", "海港 · 항구 · ميناء", 23)]]
     requests = []
