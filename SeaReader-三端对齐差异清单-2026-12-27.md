@@ -319,3 +319,8 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 ### Android 最新 APK 多语言全文阅读双设备通过
 
 `verify_android_multilingual.py --apk release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.apk --device both --cold-only` 在阶段 `61004410` 的稳定性调整后完整退出 0。手机 Android 15、平板 Android 14 各 12/12，合计 24 次实际原生阅读冷启动恢复；保留 `release/device-acceptance/android-current-multilingual-final/` 的 48 张开启/恢复截图。实际目检平板日文竖排末页及阿拉伯文双页、手机阿拉伯文恢复页，末页标记可见，页码和原书章节正常。平板轮询期间亦有 UIAutomation 空根节点，最终自动恢复并通过所有原断言。候选 APK 摘要与本阶段之前的云专项一致，未变更产品源码。正式签名真机、最新真实 WorkOS 往返仍独立待验。
+
+
+### Android 当前候选 OCR 双设备实装复验
+
+`verify_android_multilingual.py --apk release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.apk --device both --image-ocr-files-only` 退出 0，实际手机 Android 15、平板 Android 14 先后实装同一 APK，测试包构建 43 项执行成功。两端均验证从系统 Files 选图，空白和损坏图片分别显示错误、禁止复制，正常图像实际 OCR 和前台剪贴板读回一致。UIAutomation 期间有暂时空根节点警告，重试后通过全部断言。候选 APK SHA-256 `0ddb84efadfb11f0e3f5650f7ecc301dc8765abf0fa611bb9e1d811539c01f12`，临时签名后的 payload 和 16 KiB ZIP 对齐通过。此为原生模拟器端到端验证，实体摄像头等真机项目仍待验。
