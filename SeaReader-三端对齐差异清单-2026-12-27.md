@@ -329,3 +329,33 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 ### Android 最终候选翻译双设备实装复验
 
 `verify_android_multilingual.py --apk release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.apk --device both --translation-only` 退出 0。Android 15 手机、Android 14 平板各 5 阶段，合计 10 个 PASS（未缓存、实际中文模型下载、日文模型下载、断网中文/日文模型缓存）。两端在 `No active default network` 后完成缓存翻译断言。当前候选原 APK SHA-256、临时签名 payload 和 16 KiB ZIP 对齐仍验证通过；测试包 43 项构建成功。此次为原生模拟器实际下载模型及真实离线翻译输出验证。正式签名、实体设备及最新真实账号云同步仍待验。
+
+
+## 当前候选验收汇总（2026-12-28）
+
+此表以当日实际复核的归档和各自验收阶段为准。产品基线仍为 macOS `d836fb2c`，听书保持冻结。
+
+| 平台 | 功能与 UI 已完成 | 原生系统/模拟器实际验证 | 自动化或隔离验证 | 剩余差异与发布阻塞 |
+|---|---|---|---|---|
+| macOS | 一键同步、独立四类清单、实际后台任务、原书、进度、书签、账户内备份授权 | 当前 DMG 两套隔离本机安装，真实 `dailyonetools@outlook.com` 双向原书、读记与清单对账通过；宽窄窗口正常 | arm64/Rosetta x86_64 各 264 项 | 正式 Developer ID 签名和公证；共享冲突历史功能 |
+| iOS/iPadOS | 首页/书架、继续阅读、书源/导入、工具、目录、搜索、标注、设定、单同步入口、原书自动打开、独立清单与回执；原生手机/平板适配及最大字号修复 | 当前源代码 Release iPhone SE/iPad 各 12 本阅读冷恢复；两端共 32 张逐页截图及亮暗、最大字号任务清单截图；iPhone 16 Pro 文件 OCR 识别与剪贴板复验通过，小屏 Files 导入复验仍在进行 | `MobileCloudSyncTests` 全组退出 0；隔离服务实际下载、分类、回执和同账号不同库授权通过；设备 IPA/ZIP 结构与哈希交接通过 | 最新候选 WorkOS 原账户需重新授权（既有账号回读守卫实测未通过），线上双向原件和读记未补齐；Apple 系统翻译真实输出、正式签名、实体 iPhone/iPad、VoiceOver/分屏及实机升级待验 |
+| Android | 同上范围，单同步入口、独立任务分类、实际云书原件下载、账号/库隔离、混排摘要文字产品化修复 | 当前 APK 手机/平板分别 12 本全文冷恢复、48 张截图；OCR 文件与剪贴板、翻译下载与离线缓存双设备通过；当前云清单 14 张截图，上一候选 44 张全页面截图（最新变更限清单摘要混排） | 当前 APK/AAB 63 项发布构建、Lint、16 KiB 检查；当前原生手机/平板各 22 组隔离云专项；包交接摘要一致 | 最新 APK 同真实账号线上往返待重新授权或稳定实体设备；正式 Android 分发签名、AAB 升级、实体设备/TalkBack |
+| Windows | 旧独立实施及原生回归具备证据 | 独立 Windows 11 本机旧候选 18 项；Windows CI 301 原生 37 项 | 主控已审计 CI 301 实际日志及工件哈希 | 远端 `4bf4b6ba` 尚无当前一键同步 WPF 阶段、真实账号及最新候选，待独立 Windows Codex 提交与审核；未合并 |
+
+### 当前候选归档复核
+
+| 文件 | SHA-256 |
+|---|---|
+| [macOS DMG](release/macos/SeaReader-macOS.dmg) | `b71a0e1866ef0e4a7c08160469130fb0f18f3265fcb863da6110eb82b999b84a` |
+| [iOS IPA](release/ios/SeaReader-unsigned.ipa) | `f43aabc8278f43ff448602daca126155a629091954770c8e64345b2b3b6d0d53` |
+| [iOS 应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) | `725909cb65f3a724d4ad6e66b7d1f9ccf4a81ac500836c88b779bb5eb02c82c7` |
+| [Android APK](release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.apk) | `0ddb84efadfb11f0e3f5650f7ecc301dc8765abf0fa611bb9e1d811539c01f12` |
+| [Android AAB](release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.aab) | `4a57a2e52f24993d803e45436ae8b67e89562f1c49ebabb52734c97245924750` |
+
+以上五份归档均于 12 月 28 日重新执行 SHA-256，匹配最新交接表。Windows 独立候选 CI 301 采用前文已审计的哈希及工件 ID，不作为当前 UI 基线候选。正式发布仍需上述缺口收口；原型中冲突历史持久恢复是共享协议及产品能力缺口，当前四端必须继续保留安全的待处理候选。历史真实三端接力证据保留对应旧包身份，当前真实 macOS 双安装完成全链路。
+
+### 需用户或独立 Windows 端协作
+
+- iPhone 最新候选已有安装记录，恢复 WorkOS 域账号需要用户浏览器授权。Android 最新候选在稳定设备上按同一账号重新授权，分别验证 macOS→移动端和移动端→macOS 的原书、位置、书签及清单实际任务。线上测试只使用合成样书。
+- 本机 `security find-identity -v -p codesigning` 实际 0 个有效签名身份，`xcrun devicectl list devices` 无连接设备并报告 CoreDevice provider 未找到。需要 Apple 签名身份及实体 iPhone/iPad，Android 正式签名及实体设备。
+- Windows Codex 提交当前 Mac 一键同步版本的 WPF 修复、候选哈希与本机证据。主控在远端更新后审核差异和结果，再决定正常合并。
