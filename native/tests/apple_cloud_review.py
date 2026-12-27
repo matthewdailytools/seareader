@@ -103,13 +103,15 @@ def verify_fixed_resume(device, key, app, plan, sample, work):
     print(f"{key} PDF and fixed EPUB cold resume cards and readers on page 2 of 2", flush=True)
 
 
-def verify_original_download(device, key, app, plan, sample, work, *, browse=False, integrated=False):
+def verify_original_download(device, key, app, plan, sample, work, *, browse=False, integrated=False, large_text=False):
     qa.sim("install", device, str(app))
     identity = dict(accountId=str(uuid.uuid4()), deviceId="simulator", email="reader@example.test")
     original = sample.read_bytes()
     selected = hashlib.sha256(original).hexdigest()
     cancelled = hashlib.sha256(original + b"\nEarlier edition.").hexdigest()
-    books = [dict(id=f"txt:{digest}", bookId=f"txt:{digest}", rev=1, title=sample.stem, author="", format="txt",
+    title = "Harbor · 海港 · 港の本 · 항구 · الميناء" if integrated else sample.stem
+    books = [dict(id=f"txt:{digest}", bookId=f"txt:{digest}", rev=1, title=title,
+                  author="Harbor QA · 海港 · ميناء" if integrated else "", format="txt",
                   sha256=digest, hasOriginal=True) for digest in (cancelled, selected)]
     path = f"/api/v1/books/txt:{selected}/original"
     failures = ["quota_exceeded", "upload_in_progress"] if browse else []
@@ -207,7 +209,7 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
 
     try:
         log = run_account_test(device, key, plan, work, Fixture, identity,
-            "testIntegratedCloudShelf" if integrated else "testConfirmOriginalDownload", {
+            "testIntegratedCloudQueueLargeText" if large_text else "testIntegratedCloudShelf" if integrated else "testConfirmOriginalDownload", {
                 "SEAREADER_DOWNLOAD_SHA256": selected, "SEAREADER_DOWNLOAD_CANCEL_SHA256": cancelled,
                 "SEAREADER_BROWSE_FIRST": "1" if browse else "0",
                 **({"SEAREADER_INTEGRATED_SHA256": selected} if integrated else {}),
@@ -217,6 +219,11 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
         raise
     if integrated:
         transfer_requests = [(method, route, code) for method, route, code in requests if "/original" in route]
+        if large_text:
+            if transfer_requests or any(method != "GET" for method, _, _ in requests) or "APPLE_INTEGRATED_LARGE_QUEUE_PASS" not in log.read_text():
+                raise RuntimeError(f"{key} large-text queue must remain read-only: {requests}")
+            print(f"{key} large-text queue verified version labels and read-only filtering", flush=True)
+            return
         if transfer_requests != [("GET", path, 200)] or "APPLE_INTEGRATED_CLOUD_SHELF_PASS" not in log.read_text():
             raise RuntimeError(f"{key} integrated shelf did not transfer precisely the confirmed edition: {requests}")
         if any(method != "GET" for method, _, _ in requests):

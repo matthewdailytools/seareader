@@ -558,3 +558,6 @@
 "自动备份原书" = "Automatically Back Up Originals";
 "将支持的本机原书备份至当前账号的私有云空间，其他设备打开时自动下载。" = "Back up supported local originals to this account’s private storage. Other devices download them when opened.";
 "请在拥有原书的设备同步" = "Sync from the device with the original";
+
+"登录后可以同步 TXT、EPUB 与 PDF 的书架、阅读进度和书签。" = "Sign in to sync your shelf, reading progress, and bookmarks for TXT, EPUB, and PDF.";
+"登录后查看同步清单" = "Sign in to view sync tasks";

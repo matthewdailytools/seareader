@@ -417,7 +417,16 @@ final class MobileCloudAccountTests: XCTestCase {
         app.buttons["sync-queue-back"].firstMatch.tap()
         app.buttons["shelf-cloud-account"].firstMatch.tap()
         let taskID = "sync-queue-task-pull:book:txt:" + selected + ":1"
-        XCTAssertTrue(app.descendants(matching: .any)[taskID].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        let catalogTask = app.descendants(matching: .any)[taskID].firstMatch
+        XCTAssertTrue(catalogTask.waitForExistence(timeout: 20), app.debugDescription)
+        for (field, value) in [("Title", "Harbor · 海港"), ("Author", "Harbor QA · 海港")] {
+            let detail = catalogTask.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", field + " ·", value)).firstMatch
+            XCTAssertTrue(detail.waitForExistence(timeout: 10), catalogTask.debugDescription)
+        }
+        for digest in [selected, other] {
+            let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", String(digest.prefix(8)), "الميناء")).firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+        }
         capture("sync-queue")
         let readingOnly = app.buttons["Sync Reading Data Only"].firstMatch
         XCTAssertTrue(readingOnly.waitForExistence(timeout: 10))
@@ -449,6 +458,8 @@ final class MobileCloudAccountTests: XCTestCase {
         let originals = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Originals")).firstMatch
         XCTAssertTrue(originals.waitForExistence(timeout: 10), app.debugDescription)
         originals.tap()
+        let direction = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Cloud → Device", "Download Original")).firstMatch
+        XCTAssertTrue(direction.waitForExistence(timeout: 10), app.debugDescription)
         let bytes = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", " B", "100%")).firstMatch
         XCTAssertTrue(bytes.waitForExistence(timeout: 10), app.debugDescription)
         if !bytes.isHittable { app.swipeUp(velocity: .slow) }
@@ -456,6 +467,162 @@ final class MobileCloudAccountTests: XCTestCase {
         capture("file-task")
         app.buttons["sync-queue-back"].firstMatch.tap()
         print("APPLE_INTEGRATED_CLOUD_SHELF_PASS")
+    }
+
+    func testExistingHostedAccountReadback() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let email = env["SEAREADER_EXISTING_ACCOUNT_EMAIL"],
+              let digest = env["SEAREADER_EXISTING_ACCOUNT_BOOK_SHA256"],
+              let title = env["SEAREADER_EXISTING_ACCOUNT_BOOK_TITLE"] else {
+            throw XCTSkip("Run on the isolated, already authorized online QA simulator")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-resumeOnLaunch", "NO",
+                               "-mobileReaderLayout", "单页", "-cloudAutomaticReadingSync", "NO"]
+        defer { app.terminate() }
+        app.launch()
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 20), element.debugDescription, file: file, line: line)
+            element.tap()
+        }
+        // Verify the retained identity before explicitly syncing or touching any test book.
+        let settings = app.buttons["Settings"].firstMatch
+        if !settings.isHittable { tap(app.buttons["Home"].firstMatch) }
+        tap(settings)
+        let accountEntry = app.buttons["Account and Cloud Sync"].firstMatch
+        for _ in 0..<5 where !accountEntry.isHittable { app.swipeUp(velocity: .slow) }
+        tap(accountEntry)
+        guard app.staticTexts.matching(NSPredicate(format: "label == %@", email)).firstMatch.waitForExistence(timeout: 30) else {
+            print("APPLE_EXISTING_ACCOUNT_AUTH_REQUIRED")
+            throw XCTSkip("The retained QA session is unavailable or does not match the authorized account")
+        }
+        print("APPLE_EXISTING_ACCOUNT_READY")
+        tap(app.navigationBars.buttons.firstMatch)
+        tap(app.buttons["Done"].firstMatch)
+        tap(app.buttons["shelf-cloud-account"].firstMatch)
+        XCTAssertTrue(app.descendants(matching: .any)["sync-queue-page"].firstMatch.waitForExistence(timeout: 20))
+        tap(app.buttons["sync-queue-back"].firstMatch)
+        tap(app.buttons["Library"].firstMatch)
+        let search = app.searchFields.firstMatch
+        if !search.isHittable { app.swipeDown(velocity: .slow) }
+        tap(search)
+        search.typeText(title + "\n")
+        let remote = app.buttons["shelf-cloud-" + digest].firstMatch
+        XCTAssertTrue(remote.waitForExistence(timeout: 30), "The specified synthetic cloud-only original was not available")
+        tap(remote)
+        XCTAssertTrue(app.buttons["reader-cloud-sync"].firstMatch.waitForExistence(timeout: 60), app.debugDescription)
+        let next = app.buttons["Next Page"].firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 35) && next.isEnabled, app.debugDescription)
+        next.tap()
+        tap(app.buttons["Reading Tools"].firstMatch)
+        tap(app.buttons["Annotations"].firstMatch)
+        let add = app.buttons["Add Bookmark"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 20) && add.isEnabled, "The next synthetic page must not already have a bookmark")
+        add.tap()
+        XCTAssertTrue(app.buttons["Remove Bookmark"].firstMatch.waitForExistence(timeout: 10))
+        tap(app.buttons["Done"].firstMatch)
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "ExistingAccount-SyntheticBook-Reader"
+        attachment.lifetime = .keepAlways
+        self.add(attachment)
+        tap(app.buttons["reader-cloud-sync"].firstMatch)
+        XCTAssertTrue(app.descendants(matching: .any)["sync-queue-page"].firstMatch.waitForExistence(timeout: 20))
+        let filter = app.buttons["sync-queue-filter"].firstMatch
+        for (category, action) in [("Reading Progress", "Update Reading Position"), ("Bookmarks", "Add Bookmark")] {
+            for _ in 0..<5 where !filter.isHittable { app.swipeDown(velocity: .slow) }
+            for _ in 0..<5 where !filter.isHittable { app.swipeUp(velocity: .slow) }
+            tap(filter)
+            tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", category)).firstMatch)
+            let task = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier BEGINSWITH %@", "sync-queue-task-"))
+                .containing(NSPredicate(format: "label CONTAINS %@", title))
+                .containing(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Device → Cloud", action))
+                .containing(NSPredicate(format: "label == %@", "Completed")).firstMatch
+            for _ in 0..<10 where !task.exists {
+                app.swipeUp(velocity: .slow)
+            }
+            XCTAssertTrue(task.waitForExistence(timeout: 60), app.debugDescription)
+        }
+        print("APPLE_EXISTING_ACCOUNT_SYNTHETIC_BOOK_SYNC_PASS " + digest)
+    }
+
+    func testIntegratedCloudQueueLargeText() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let selected = env["SEAREADER_INTEGRATED_SHA256"],
+              let other = env["SEAREADER_DOWNLOAD_CANCEL_SHA256"] else {
+            throw XCTSkip("Run verify_apple_workos.py --integrated-shelf --integrated-large-text")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO",
+                               "-cloudAutomaticReadingSync", "NO"]
+        app.launchEnvironment["SEAREADER_LIVE_WORKOS_QA"] = "1"
+        for key in ["SEAREADER_REVIEW_FIXTURE_ACCOUNT", "SEAREADER_REVIEW_FIXTURE_PORT"] {
+            app.launchEnvironment[key] = try XCTUnwrap(env[key])
+        }
+        defer { app.terminate() }
+        app.launch()
+        func reveal(_ element: XCUIElement) {
+            for attempt in 0..<20 {
+                if element.exists && element.isHittable { return }
+                if attempt < 10 { app.swipeUp(velocity: .slow) }
+                else { app.swipeDown(velocity: .slow) }
+            }
+            XCTAssertTrue(element.exists && element.isHittable, app.debugDescription)
+        }
+        func capture(_ name: String) {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = "CloudShelf-" + name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        let sync = app.buttons["shelf-cloud-account"].firstMatch
+        XCTAssertTrue(sync.waitForExistence(timeout: 30), app.debugDescription)
+        for control in ["shelf-cloud-account", "home-import", "home-search", "Settings"] {
+            let button = app.buttons[control].firstMatch
+            let reachable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in button.exists && button.isHittable }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [reachable], timeout: 10), .completed,
+                           "Missing visible Home action: \(control). \(app.debugDescription)")
+        }
+        let appearance = app.buttons["home-appearance"].firstMatch
+        XCTAssertTrue(appearance.waitForExistence(timeout: 10) && appearance.frame.width >= 44, app.debugDescription)
+        // SwiftUI exposes Menu as a wrapper with an inner native button. Exercise the visible target.
+        if appearance.isHittable { appearance.tap() }
+        else { appearance.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        let system = app.buttons["System"].firstMatch
+        XCTAssertTrue(system.waitForExistence(timeout: 10), app.debugDescription)
+        system.tap()
+        XCTAssertTrue(system.waitForNonExistence(timeout: 10), app.debugDescription)
+        let syncReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in sync.exists && sync.isHittable }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [syncReady], timeout: 10), .completed, app.debugDescription)
+        capture("large-home")
+        sync.tap()
+        let firstTask = app.descendants(matching: .any)["sync-queue-task-pull:book:txt:" + selected + ":1"].firstMatch
+        XCTAssertTrue(firstTask.waitForExistence(timeout: 30), app.debugDescription)
+        capture("large-overview")
+        let readingOnly = app.buttons["Sync Reading Data Only"].firstMatch
+        reveal(readingOnly)
+        readingOnly.tap()
+        XCTAssertTrue(readingOnly.waitForNonExistence(timeout: 10), app.debugDescription)
+        let filter = app.buttons["sync-queue-filter"].firstMatch
+        reveal(filter)
+        filter.tap()
+        let catalog = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Book Entries")).firstMatch
+        XCTAssertTrue(catalog.waitForExistence(timeout: 10), app.debugDescription)
+        catalog.tap()
+        let heading = app.staticTexts["Book Entries"].firstMatch
+        reveal(heading)
+        capture("large-catalog-header")
+        for digest in [other, selected] {
+            let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                              String(digest.prefix(8)), "الميناء")).firstMatch
+            reveal(title)
+        }
+        capture("large-catalog")
+        app.buttons["sync-queue-back"].firstMatch.tap()
+        XCTAssertTrue(sync.waitForExistence(timeout: 10), app.debugDescription)
+        print("APPLE_INTEGRATED_LARGE_QUEUE_PASS")
     }
 
     func testConfirmOriginalDownload() throws {

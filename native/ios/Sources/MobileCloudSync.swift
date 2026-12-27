@@ -373,7 +373,8 @@ final class MobileCloudSync: ObservableObject {
 
     private func originalTask(_ book: SeaReaderCloudBook, uploading: Bool, status: MobileSyncTask.Status) {
         putTask(.init(id: (uploading ? "upload:" : "download:") + book.id, bookID: book.id,
-                      category: .original, title: book.title, action: uploading ? "本机 → 云端" : "云端 → 本机",
+                      category: .original, title: book.title,
+                      action: uploading ? "本机 → 云端 · 上传原书" : "云端 → 本机 · 下载原书",
                       details: [book.format.rawValue.uppercased()], status: status))
     }
 
@@ -556,7 +557,7 @@ final class MobileCloudSync: ObservableObject {
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
                 guard self.identity?.accountId == account else { return }
             }
-            // An automatic run synchronizes metadata only. Originals require confirmation.
+            // Original backup follows the current account’s saved consent.
             if self.automaticSyncEnabled { await self.synchronize() }
             else { await self.refreshShelf() }
         }
@@ -1287,6 +1288,13 @@ final class MobileCloudSync: ObservableObject {
         return location + " · " + (percent / 100).formatted(.percent.precision(.fractionLength(0...1)))
     }
 
+    private func taskFieldChange(_ field: String, from previous: String?, to current: String) -> String? {
+        guard (previous ?? "") != current else { return nil }
+        let before = previous.flatMap { $0.isEmpty ? nil : $0 } ?? "—"
+        let after = current.isEmpty ? "—" : current
+        return "\(NSLocalizedString(field, comment: "")) · \u{2068}\(before)\u{2069} → \u{2068}\(after)\u{2069}"
+    }
+
     private func operationTask(_ op: SeaReaderCloudOperation, ledger: MobileCloudLedger,
                                status: MobileSyncTask.Status) -> MobileSyncTask {
         let remote = ledger.remote
@@ -1301,8 +1309,8 @@ final class MobileCloudSync: ObservableObject {
         case .book:
             let old = remote?.books[id]
             action = old == nil ? "新增书目" : "更新书目"
-            if let name = op.value?.title, old?.title != name { details.append("书名 · \(old?.title ?? "—") → \(name)") }
-            if let author = op.value?.author, (old?.author ?? "") != author { details.append("作者 · \(old?.author ?? "—") → \(author)") }
+            if let name = op.value?.title, let change = taskFieldChange("书名", from: old?.title, to: name) { details.append(change) }
+            if let author = op.value?.author, let change = taskFieldChange("作者", from: old?.author, to: author) { details.append(change) }
         case .progress:
             category = .progress
             action = op.type == .progressResolve ? "处理冲突" : "更新阅读位置"
@@ -1335,10 +1343,11 @@ final class MobileCloudSync: ObservableObject {
         }
         for (id, book) in pulled.books {
             let old = previous?.books[id]
-            if old?.title != book.title || (old?.author ?? "") != book.author {
+            let details = [taskFieldChange("书名", from: old?.title, to: book.title),
+                           taskFieldChange("作者", from: old?.author, to: book.author)].compactMap { $0 }
+            if !details.isEmpty {
                 record("pull:book:" + id + ":\(book.rev)", bookID: id, category: .catalog,
-                       action: old == nil ? "新增云端书目" : "更新云端书目",
-                       details: ["书名 · \(old?.title ?? "—") → \(book.title)"])
+                       action: old == nil ? "新增云端书目" : "更新云端书目", details: details)
             }
             if !book.hasOriginal && localBook(for: book) == nil {
                 putTask(.init(id: "missing:" + id, bookID: id, category: .original, title: book.title,

@@ -569,40 +569,48 @@ private struct MobileShelf: View {
     private var shelfTabs: some View {
         TabView(selection: $selectedTab) {
             NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        homeReadingOverview
-                        homeShelfHeading
-                        cloudShelfControls()
-                        bookshelf(MobileBook.homeShelf(sorted, at: shelfDate), tab: 0, showArrivals: true)
-                    }.padding(20)
+                VStack(spacing: 0) {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        HStack(spacing: 8) {
+                            homeImportAction
+                            homeSearchAction
+                            Spacer(minLength: 0)
+                            homeAppearanceAction
+                            cloudEntry
+                            homeSettingsAction
+                        }
+                        .labelStyle(.iconOnly)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 4)
+                        .background(palette.background)
+                    }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            homeReadingOverview
+                            homeShelfHeading
+                            cloudShelfControls()
+                            bookshelf(MobileBook.homeShelf(sorted, at: shelfDate), tab: 0, showArrivals: true)
+                        }.padding(20)
+                    }
+                    .scrollPosition(id: $homeBookAtTop, anchor: .top)
+                    .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.25) { visibleHomeBookIDs = $0 }
                 }
-                .scrollPosition(id: $homeBookAtTop, anchor: .top)
-                .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.25) { visibleHomeBookIDs = $0 }
                 .background(palette.background)
                 .navigationTitle("首页")
+                .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .automatic)
                 .toolbar {
-                    ToolbarItemGroup(placement: .topBarLeading) {
-                        Button("导入文件", systemImage: "plus", action: chooseBooks)
-                            .disabled(working)
-                            .accessibilityIdentifier("home-import")
-                        Button("搜索书库", systemImage: "magnifyingglass") {
-                            homeQuery = ""
-                            homeList = .search
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        ToolbarItemGroup(placement: .topBarLeading) {
+                            homeImportAction
+                            homeSearchAction
                         }
-                        .keyboardShortcut(homeSearchShortcut)
-                        .accessibilityIdentifier("home-search")
-                    }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        Menu { libraryAppearancePicker } label: {
-                            Image(systemName: "paintpalette")
-                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        ToolbarItemGroup(placement: .topBarTrailing) {
+                            homeAppearanceAction
+                            cloudEntry
+                            homeSettingsAction
                         }
-                        .accessibilityLabel("书库外观")
-                        .accessibilityValue(Text(LocalizedStringKey(theme.rawValue)))
-                        .accessibilityIdentifier("home-appearance")
-                        cloudEntry
-                        Button("设置", systemImage: "gearshape") { settings = true }
                     }
                 }
             }
@@ -1042,6 +1050,45 @@ private struct MobileShelf: View {
             let imported = await library.importSharedBatches(in: directory)
             if reader == nil { finishImport(imported, shared: true) }
         }
+    }
+
+    private func homeActionLabel(_ title: LocalizedStringKey, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? 44 : nil,
+                   minHeight: dynamicTypeSize.isAccessibilitySize ? 44 : nil)
+            .contentShape(Rectangle())
+    }
+
+    private var homeImportAction: some View {
+        Button(action: chooseBooks) { homeActionLabel("导入文件", icon: "plus") }
+            .disabled(working)
+            .accessibilityIdentifier("home-import")
+    }
+
+    private var homeSearchAction: some View {
+        Button {
+            homeQuery = ""
+            homeList = .search
+        } label: { homeActionLabel("搜索书库", icon: "magnifyingglass") }
+        .keyboardShortcut(homeSearchShortcut)
+        .accessibilityIdentifier("home-search")
+    }
+
+    private var homeAppearanceAction: some View {
+        Menu { libraryAppearancePicker } label: {
+            Image(systemName: "paintpalette")
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? 44 : nil,
+                       minHeight: dynamicTypeSize.isAccessibilitySize ? 44 : nil)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("书库外观")
+        .accessibilityValue(Text(LocalizedStringKey(theme.rawValue)))
+        .accessibilityIdentifier("home-appearance")
+    }
+
+    private var homeSettingsAction: some View {
+        Button { settings = true } label: { homeActionLabel("设置", icon: "gearshape") }
     }
 
     @ViewBuilder private var homeShelfHeading: some View {
@@ -1769,6 +1816,7 @@ private struct MobileShelf: View {
         } label: {
             Image(systemName: cloud.identity == nil ? "cloud" : "icloud")
                 .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel("同步")
         .accessibilityIdentifier("shelf-cloud-account")

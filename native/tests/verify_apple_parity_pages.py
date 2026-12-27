@@ -33,7 +33,7 @@ def main():
     evidence = args.evidence_dir
     evidence.mkdir(parents=True)
     pages = ("home", "library", "import", "sources", "downloads-empty", "settings", "reader", "reader-tools",
-             "contents", "search", "bookmarks-notes", "translation", "translation-unavailable", "ocr", "reader-cloud-account")
+             "contents", "search", "bookmarks-notes", "translation", "translation-unavailable", "ocr", "reader-sync-queue", "reader-cloud-account")
     devices = ("iphone-se", "ipad") if args.device == "both" else (args.device,)
     for key in devices:
         label, device_type = qa.DEVICES[key]

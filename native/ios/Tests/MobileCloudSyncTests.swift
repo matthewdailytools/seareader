@@ -5,6 +5,40 @@ import XCTest
 
 @MainActor
 final class MobileCloudSyncTests: XCTestCase {
+    func testCloudAuthorOnlyChangesRecordTheActualFieldAndClearedValue() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let credential = await relay.savedCredential
+        try credentials.save(credential)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: MobileLibrary(directory: directory), client: client)
+        await relay.seedOriginal(Data("A cloud book with an updated author.".utf8))
+        let initial = await relay.snapshot
+        let id = try XCTUnwrap(initial.books.first?.id)
+        await mobile.prepare()
+        await mobile.synchronize()
+        try await relay.changeBookAuthor(id, author: "Harbor QA")
+        await mobile.synchronize()
+        let added = try XCTUnwrap(mobile.syncTasks.first { $0.id == "pull:book:" + id + ":2" })
+        XCTAssertEqual(added.status, .done)
+        XCTAssertEqual(added.details.count, 1)
+        XCTAssertTrue(added.details[0].hasPrefix(NSLocalizedString("作者", comment: "") + " ·"))
+        XCTAssertTrue(added.details[0].contains("Harbor QA"))
+        XCTAssertFalse(added.details[0].contains("Private cloud sample"))
+        try await relay.changeBookAuthor(id, author: "")
+        await mobile.synchronize()
+        let removed = try XCTUnwrap(mobile.syncTasks.first { $0.id == "pull:book:" + id + ":3" })
+        XCTAssertEqual(removed.status, .done)
+        XCTAssertEqual(removed.details.count, 1)
+        XCTAssertTrue(removed.details[0].contains("Harbor QA\u{2069} → \u{2068}—"))
+    }
+
     func testReadingPositionChoicesOnlyApplyToTheVersionsShown() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -2853,6 +2887,15 @@ private actor MockMobileCloud {
         books[id] = book
         originals["/api/v1/books/\(id)/original"] = bytes
         events.append(.init(kind: .book, id: id, entity: .book(book)))
+    }
+
+    func changeBookAuthor(_ id: String, author: String) throws {
+        let prior = try XCTUnwrap(books[id])
+        let updated = SeaReaderCloudBook(id: id, bookId: prior.bookId, rev: prior.rev + 1, format: prior.format,
+                                        sha256: prior.sha256, title: prior.title, author: author,
+                                        hasOriginal: prior.hasOriginal, restoredAtRev: prior.restoredAtRev)
+        books[id] = updated
+        events.append(.init(kind: .book, id: id, entity: .book(updated)))
     }
 
     func addReadingFromAnotherDevice(bookID: String) {

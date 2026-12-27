@@ -757,11 +757,19 @@ struct MobileSyncQueueView: View {
     var canOpenBooks = true
     @EnvironmentObject private var cloud: MobileCloudSync
     @State private var filter: MobileSyncTask.Category?
+    @Environment(\.scenePhase) private var scenePhase
+    @AccessibilityFocusState(for: .voiceOver) private var focusedAction: MobileCloudSync.AccountAction?
+    @State private var pendingFocus: MobileCloudSync.AccountAction?
+    private var readyFocus: MobileCloudSync.AccountAction? {
+        guard scenePhase == .active, !cloud.busy || cloud.signingIn else { return nil }
+        return pendingFocus
+    }
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    private var tasks: [MobileSyncTask] { cloud.syncTasks }
+    private var tasks: [MobileSyncTask] { cloud.identity == nil ? [] : cloud.syncTasks }
     private func count(_ status: MobileSyncTask.Status) -> Int { tasks.filter { $0.status == status }.count }
     private var title: String {
+        if cloud.identity == nil { return "登录后查看同步清单" }
         if cloud.networkReachable == false { return "离线 · 待同步" }
         if cloud.busy || count(.active) > 0 { return "正在同步" }
         if cloud.readingSyncNeedsRetry { return "同步需要重试" }
@@ -770,72 +778,134 @@ struct MobileSyncQueueView: View {
     }
 
     var body: some View {
-        Group {
-            if cloud.identity == nil {
-                MobileCloudAccountView(canOpenBooks: canOpenBooks, openBook: openBook)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        overview
-                        if cloud.originalBackupEnabled == nil { consent }
-                        Picker("同步任务", selection: $filter) {
-                            Text("\(NSLocalizedString("全部", comment: "")) \(tasks.count)").tag(MobileSyncTask.Category?.none)
-                            ForEach(MobileSyncTask.Category.allCases) { category in
-                                Text("\(NSLocalizedString(category.rawValue, tableName: "MobileCloud", comment: "")) \(tasks.filter { $0.category == category }.count)")
-                                    .tag(Optional(category))
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .accessibilityIdentifier("sync-queue-filter")
-                        if tasks.isEmpty {
-                            ContentUnavailableView("暂无同步任务", systemImage: "checkmark.icloud")
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                overview
+                if cloud.identity == nil {
+                    signedOut
+                } else {
+                    if cloud.originalBackupEnabled == nil { consent }
+                    Picker("同步任务", selection: $filter) {
+                        Text("\(NSLocalizedString("全部", comment: "")) \(tasks.count)").tag(MobileSyncTask.Category?.none)
                         ForEach(MobileSyncTask.Category.allCases) { category in
-                            if filter == nil || filter == category {
-                                let rows = tasks.filter { $0.category == category }
-                                if !rows.isEmpty { group(category, rows: rows) }
-                            }
+                            Text("\(NSLocalizedString(category.rawValue, tableName: "MobileCloud", comment: "")) \(tasks.filter { $0.category == category }.count)")
+                                .tag(Optional(category))
                         }
                     }
-                    .padding()
-                    .frame(maxWidth: 780)
-                    .frame(maxWidth: .infinity)
-                }
-                .background(Color(uiColor: .systemGroupedBackground))
-                .navigationTitle("同步清单")
-                .navigationBarTitleDisplayMode(.inline)
-                .accessibilityIdentifier("sync-queue-page")
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink {
-                            MobileCloudAccountView(canOpenBooks: canOpenBooks, openBook: openBook)
-                        } label: {
-                            Text("账户", tableName: "MobileCloud")
-                        }.accessibilityIdentifier("sync-queue-account")
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("sync-queue-filter")
+                    if tasks.isEmpty {
+                        ContentUnavailableView("暂无同步任务", systemImage: "checkmark.icloud")
+                    }
+                    ForEach(MobileSyncTask.Category.allCases) { category in
+                        if filter == nil || filter == category {
+                            let rows = tasks.filter { $0.category == category }
+                            if !rows.isEmpty { group(category, rows: rows) }
+                        }
                     }
                 }
             }
+            .padding()
+            .frame(maxWidth: 780)
+            .frame(maxWidth: .infinity)
         }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("同步清单")
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("sync-queue-page")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button(action: close) { Label("返回", systemImage: "chevron.left") }
                     .accessibilityIdentifier("sync-queue-back")
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    MobileCloudAccountView(canOpenBooks: canOpenBooks, openBook: openBook)
+                } label: {
+                    Text("账户", tableName: "MobileCloud")
+                }.accessibilityIdentifier("sync-queue-account")
+                    .accessibilityFocused($focusedAction, equals: .sync)
+            }
         }
+        .onDisappear { cloud.discardQueuedReopen() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { cloud.discardQueuedReopen() }
+        }
+        .onChange(of: cloud.accountAction) { _, action in pendingFocus = action }
+        .task(id: readyFocus) {
+            guard let action = readyFocus else { return }
+            await Task.yield()
+            guard !Task.isCancelled, readyFocus == action, cloud.accountAction == action else { return }
+            focusedAction = action
+            pendingFocus = nil
+        }
+    }
+
+    private var signedOut: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("登录后可以同步 TXT、EPUB 与 PDF 的书架、阅读进度和书签。")
+                .fixedSize(horizontal: false, vertical: true)
+            if cloud.signingIn {
+                ProgressView {
+                    Text("等待 WorkOS 登录", tableName: "MobileCloud")
+                }
+                if cloud.browserURL != nil {
+                    Button {
+                        Task { await cloud.reopenBrowser() }
+                    } label: {
+                        Text("重新打开登录网页", tableName: "MobileCloud")
+                    }.disabled(cloud.reopeningBrowser)
+                        .accessibilityFocused($focusedAction, equals: .reopen)
+                }
+                Button(role: .cancel) { cloud.cancelSignIn() } label: {
+                    Text("取消登录", tableName: "MobileCloud")
+                }.accessibilityFocused($focusedAction, equals: .cancel)
+            } else if cloud.sessionRecovery == .remove {
+                Button(role: .destructive) { Task { await cloud.signOut() } } label: {
+                    Text("退出登录", tableName: "MobileCloud")
+                }.disabled(cloud.busy)
+                    .accessibilityFocused($focusedAction, equals: .signOut)
+            } else if cloud.canRecoverSession {
+                Button { Task { await cloud.prepare() } } label: {
+                    Text("重试恢复登录", tableName: "MobileCloud")
+                }.buttonStyle(.borderedProminent).disabled(cloud.busy)
+                    .accessibilityFocused($focusedAction, equals: .retry)
+            } else {
+                Button { cloud.signIn() } label: {
+                    Text("使用 WorkOS 登录或注册", tableName: "MobileCloud")
+                }.buttonStyle(.borderedProminent).disabled(cloud.busy)
+                    .accessibilityIdentifier("cloud-workos-sign-in")
+                    .accessibilityFocused($focusedAction, equals: .signIn)
+            }
+            if let message = cloud.message {
+                Text(message.title).font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+        .task { await cloud.prepare() }
     }
 
     private var overview: some View {
         VStack(alignment: .leading, spacing: 9) {
             let percentage = tasks.isEmpty ? 0 : Int(Double(count(.done)) * 100 / Double(tasks.count))
-            HStack(alignment: .top) {
+            let summary = VStack(alignment: .leading, spacing: 6) {
+                Text(LocalizedStringKey(title)).font(.headline)
+                Text("\(count(.done)) / \(tasks.count) \(NSLocalizedString("已完成", comment: ""))")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            let percent = Text("\(percentage)%").font(.title2.bold().monospacedDigit()).foregroundStyle(.tint)
+            if dynamicType.isAccessibilitySize && horizontalSizeClass == .compact {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(LocalizedStringKey(title)).font(.headline)
-                    Text("\(count(.done)) / \(tasks.count) \(NSLocalizedString("已完成", comment: ""))")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    summary
+                    if !tasks.isEmpty { percent }
                 }
-                Spacer(minLength: 6)
-                if !tasks.isEmpty {
-                    Text("\(percentage)%").font(.title2.bold().monospacedDigit()).foregroundStyle(.tint)
+            } else {
+                HStack(alignment: .top) {
+                    summary
+                    Spacer(minLength: 6)
+                    if !tasks.isEmpty { percent }
                 }
             }
             if !tasks.isEmpty { ProgressView(value: Double(count(.done)), total: Double(tasks.count)) }
@@ -873,17 +943,29 @@ struct MobileSyncQueueView: View {
     }
 
     private func group(_ category: MobileSyncTask.Category, rows: [MobileSyncTask]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(LocalizedStringKey(category.rawValue), tableName: "MobileCloud").font(.headline)
-                Spacer()
-                Text("\(rows.filter { $0.status == .done }.count) / \(rows.count) \(NSLocalizedString("已完成", comment: ""))")
-                    .font(.caption).foregroundStyle(.secondary)
+        let editions = Dictionary(grouping: tasks, by: \.title).mapValues { Set($0.map(\.bookID)) }
+        return VStack(alignment: .leading, spacing: 8) {
+            let heading = Text(LocalizedStringKey(category.rawValue), tableName: "MobileCloud").font(.headline)
+            let completion = Text("\(rows.filter { $0.status == .done }.count) / \(rows.count) \(NSLocalizedString("已完成", comment: ""))")
+                .font(.caption).foregroundStyle(.secondary)
+            if dynamicType.isAccessibilitySize && horizontalSizeClass == .compact {
+                VStack(alignment: .leading, spacing: 4) {
+                    heading
+                    completion
+                }
+            } else {
+                HStack {
+                    heading
+                    Spacer()
+                    completion
+                }
             }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(rows) { task in
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(task.title).font(.headline).fixedSize(horizontal: false, vertical: true)
+                        let digest = task.bookID.split(separator: ":").last?.prefix(8) ?? ""
+                        let title = (editions[task.title]?.count ?? 0) > 1 ? "\u{2068}\(task.title)\u{2069} · \u{2066}\(digest)\u{2069}" : task.title
+                        Text(title).font(.headline).fixedSize(horizontal: false, vertical: true)
                         Text(LocalizedStringKey(task.status.rawValue)).font(.caption)
                             .foregroundStyle(task.status == .done ? Color.green : Color.secondary)
                         Text(task.action.components(separatedBy: " · ").map {
@@ -904,6 +986,7 @@ struct MobileSyncQueueView: View {
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("sync-queue-task-" + task.id)
                     if task.id != rows.last?.id { Divider() }
                 }

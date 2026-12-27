@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 
@@ -153,6 +154,13 @@ def main():
                         help="Limit a retry of the integrated shelf to one simulator")
     parser.add_argument("--integrated-evidence-dir", type=Path,
                         help="Export synthetic integrated shelf screenshots to a new directory")
+    parser.add_argument("--integrated-appearance", choices=("light", "dark", "both"), default=None,
+                        help="Apply one or both system appearances to the integrated shelf simulators")
+    large = parser.add_mutually_exclusive_group()
+    large.add_argument("--integrated-large-text", action="store_true",
+                       help="Additionally verify the integrated queue at maximum accessibility text size")
+    large.add_argument("--integrated-large-text-only", action="store_true",
+                       help="Recheck only the maximum accessibility text size on the selected simulators")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
     parser.add_argument("--preflight", action="store_true",
                         help="Open and cancel the hosted sign-in form without supplying an identity")
@@ -163,6 +171,8 @@ def main():
         parser.error("--integrated-evidence-dir requires --integrated-shelf and a new directory")
     if args.integrated_device != "both" and not args.integrated_shelf:
         parser.error("--integrated-device requires --integrated-shelf")
+    if (args.integrated_appearance is not None or args.integrated_large_text or args.integrated_large_text_only) and not args.integrated_shelf:
+        parser.error("Appearance and large-text options require --integrated-shelf")
     if args.replace_from_ref is not None and (not args.session_recovery or not args.replace_from_ref.strip()):
         parser.error("--replace-from-ref requires --session-recovery and a non-empty revision")
     local = args.progress_review or args.bookmark_review or args.session_recovery or args.original_download or args.browse_original or args.fixed_resume or args.integrated_shelf
@@ -197,27 +207,48 @@ def main():
         else:
             verify = verify_bookmark_review
         devices = ("iphone-se", "ipad") if args.integrated_device == "both" else (args.integrated_device,)
-        for key in devices:
-            label, device_type = qa.DEVICES[key]
+        appearances = ("light", "dark") if args.integrated_appearance == "both" else (args.integrated_appearance,)
+        runs = [(device_key, appearance, f"{device_key}-{appearance}" if len(appearances) > 1 else device_key, False)
+                for device_key in devices for appearance in appearances]
+        if args.integrated_large_text_only:
+            runs = []
+        if args.integrated_large_text or args.integrated_large_text_only:
+            runs = [(device_key, "dark", f"{device_key}-large-dark", True) for device_key in devices] + runs
+        for device_key, appearance, key, large_text in runs:
+            label, device_type = qa.DEVICES[device_key]
             with qa.booted_simulator(f"SeaReader Cloud Review {label}", device_type, args.runtime) as device:
-                verify(device, key, app, plan, sample, work)
-        if args.integrated_evidence_dir is not None:
-            import json
-            import shutil
-            evidence = work / "integrated-evidence"
-            evidence.mkdir()
-            for key in devices:
+                if appearance is not None:
+                    qa.sim("ui", device, "appearance", appearance)
+                    if qa.sim("ui", device, "appearance") != appearance:
+                        raise RuntimeError(f"{label} did not retain {appearance} appearance")
+                    print(f"{label} system appearance {appearance}", flush=True)
+                if large_text:
+                    category = "accessibility-extra-extra-extra-large"
+                    qa.sim("ui", device, "content_size", category)
+                    if qa.sim("ui", device, "content_size") != category:
+                        raise RuntimeError(f"{label} did not retain maximum accessibility text size")
+                    verify(device, key, app, plan, sample, work, large_text=True)
+                else:
+                    verify(device, key, app, plan, sample, work)
+            if args.integrated_evidence_dir is not None:
+                import json
+                import shutil
                 attachments = work / f"{key}-attachments"
                 subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", str(work / f"{key}.xcresult"),
                                 "--output-path", str(attachments)], check=True, capture_output=True)
                 manifest = json.loads((attachments / "manifest.json").read_text())
-                for name in ("all", "sync-queue", "downloaded", "file-task"):
+                names = ("large-home", "large-overview", "large-catalog-header", "large-catalog") if large_text else ("all", "sync-queue", "downloaded", "file-task")
+                screenshots = {}
+                for name in names:
                     files = [attachments / item["exportedFileName"] for test in manifest for item in test["attachments"]
-                             if item["suggestedHumanReadableName"].startswith(f"CloudShelf-{name}")]
+                             if re.match(rf"^CloudShelf-{re.escape(name)}(?:[_.]|$)", item["suggestedHumanReadableName"])]
                     if len(files) != 1 or files[0].suffix.lower() != ".png":
                         raise RuntimeError(f"Expected one screenshot for {key} {name}")
-                    shutil.copyfile(files[0], evidence / f"{key}-{name}.png")
-            shutil.copytree(evidence, args.integrated_evidence_dir)
+                    screenshots[name] = files[0]
+                # Publish evidence from completed profiles before beginning the next simulator.
+                args.integrated_evidence_dir.mkdir(parents=True, exist_ok=True)
+                for name, file in screenshots.items():
+                    shutil.copyfile(file, args.integrated_evidence_dir / f"{key}-{name}.png")
         if args.session_recovery:
             label, device_type = qa.DEVICES["iphone-se"]
             with qa.booted_simulator(f"SeaReader Cloud Review {label} restored", device_type, args.runtime) as device:
