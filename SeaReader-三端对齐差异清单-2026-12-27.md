@@ -275,3 +275,12 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 ### Android 最终全页面复验及未登录视觉修正（cddfdcfe）
 
 最新 `c51ee3afe6dd85311defc5b0fe976320d7e894d22797e7b8298bf2c760e1f1b6` APK 对应阶段 `cddfdcfe`。`python3 -B native/tests/verify_android_multilingual.py --apk release/android/c51ee3afe6dd-be883a7602fe/SeaReader-Android-unsigned.apk --device both --shelf-layout-only --shelf-evidence-dir release/device-acceptance/android-one-button-sync-parity-final` 实际退出 0，手机 API 35 与平板 API 34 同一候选先后实装。`PARITY PAGE EVIDENCE PASS` 两端、三主题标准/200% 六组布局每端、收藏与列表/封面/系统导入取消、混合 RTL 书名完整可访问、平板 1700px 缩窄及侧栏菜单通过。保留两端各 22 张实际原生页面证据（共 44 张）；目检 `*-reader-sync-queue-signed-out.png`，明确提示 Sign in to view sync tasks、未登录不再显示分类及空任务，保留账号登录按钮；与 macOS 同状态一致。手机两列/平板四列统计，仍保留全页清单。旧候选 `android-one-button-sync-parity-phone/phone-reader-sync-queue-signed-out.png` 作为修复前代表证据保留，其余旧版手机截图由最新全页取证替代后清理。最新候选已通过 APK/AAB 哈希与全页验证；新增 200% 深色混合 RTL 的真实任务清单及云专项正在实装复验，仍待同一真实账号、实际签名真机与发布门槛。
+
+
+### Android 深色、大字号和混合语言任务清单最终复验（149bb4e3）
+
+- 上一候选在手机 200% 字号深色主题下通过云专项断言，但实际 `phone-large-catalog.png` 出现阿拉伯文与八位版本摘要交错；平板在异步刷新期间点按失效，Instrumentation 退出 1。保留原始异常截图 `release/device-acceptance/android-one-button-sync-accessibility-final/phone-large-catalog.png`，其余六张手机中间截图由下轮实装截图替代。修正标题和版本标识双向文本隔离，平板入口复验等候真实目录刷新结束后再以无障碍动作点击，仍验证实际任务、筛选及回执。
+- 最新候选目录 `release/android/0ddb84efadfb-4a57a2e52f24/`。APK SHA-256 `0ddb84efadfb11f0e3f5650f7ecc301dc8765abf0fa611bb9e1d811539c01f12`；AAB SHA-256 `4a57a2e52f24993d803e45436ae8b67e89562f1c49ebabb52734c97245924750`。`python3 -B native/android/check.py --package-release` 成功，63 项构建任务执行，Release lint、系统分享入口、APK/AAB 四个原生库 16 KiB ELF 对齐及独立 SHA-256 复核均通过。
+- `python3 -B native/tests/verify_android_multilingual.py --apk release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.apk --device both --cloud-account-switch-only --cloud-shelf-evidence-dir release/device-acceptance/android-one-button-sync-bidi-final` 退出 0；手机 Android 15、平板 Android 14 顺序实装同一 APK 的临时签名副本，各 22 组云专项通过。实际原生界面验证包含目录读取、同名书籍区分、原书实际下载/打开、字节总量、冲突/故障/账号隔离、读取位置与逐项书签回执。最大字号新增测试以合成账号、混合中英日韩及阿拉伯文同名双版本验证两条实际书目任务和读取位置，清单筛选、读记授权及没有误发原书请求或读记写入均断言通过。
+- `release/device-acceptance/android-one-button-sync-bidi-final/` 两端各 7 张原生截图。目检手机和平板 `large-catalog`、`large-queue` 中版本摘要 `478bb0e6`、`c46193ee` 不再与阿拉伯词交错，原书与读记状态仍可滚动查看。手机端先成功后退出，平板独立复验亦成功，未同时运行模拟器。平板 200% 采用纵向度量布局以保证文本完整。
+- 最新 APK 变更局限同步清单的混排文字；上一候选的全页面截图（44 张）仍按其实际 SHA 标记。当前候选真实线上同账号、实体签名及最新全文冷恢复等回归仍需完成，以上为安装候选在原生模拟器及隔离服务场景的证据。
