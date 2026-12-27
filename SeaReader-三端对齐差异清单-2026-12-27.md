@@ -324,3 +324,8 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 ### Android 当前候选 OCR 双设备实装复验
 
 `verify_android_multilingual.py --apk release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.apk --device both --image-ocr-files-only` 退出 0，实际手机 Android 15、平板 Android 14 先后实装同一 APK，测试包构建 43 项执行成功。两端均验证从系统 Files 选图，空白和损坏图片分别显示错误、禁止复制，正常图像实际 OCR 和前台剪贴板读回一致。UIAutomation 期间有暂时空根节点警告，重试后通过全部断言。候选 APK SHA-256 `0ddb84efadfb11f0e3f5650f7ecc301dc8765abf0fa611bb9e1d811539c01f12`，临时签名后的 payload 和 16 KiB ZIP 对齐通过。此为原生模拟器端到端验证，实体摄像头等真机项目仍待验。
+
+
+### Android 最终候选翻译双设备实装复验
+
+`verify_android_multilingual.py --apk release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.apk --device both --translation-only` 退出 0。Android 15 手机、Android 14 平板各 5 阶段，合计 10 个 PASS（未缓存、实际中文模型下载、日文模型下载、断网中文/日文模型缓存）。两端在 `No active default network` 后完成缓存翻译断言。当前候选原 APK SHA-256、临时签名 payload 和 16 KiB ZIP 对齐仍验证通过；测试包 43 项构建成功。此次为原生模拟器实际下载模型及真实离线翻译输出验证。正式签名、实体设备及最新真实账号云同步仍待验。
