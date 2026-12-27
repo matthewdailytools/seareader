@@ -2744,14 +2744,16 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-26 两端重新从当前应用源码构建（包含 `b466e0bc` 的 Windows 固定 EPUB 物理页映射修复）。Apple 通用设备 Release 构建和归档校验通过；Android Release lint、16 KB ZIP 对齐、两个归档各四个原生库的 ELF 校验通过。Android 回退候选为 `baac503accd1-298d5d98b164`。本次归档仍未正式签名，最新原生运行回归与签名真机验收分别记录。
 
-2026-12-27 最新候选 Apple 包包含 `221825d1` 的紧凑缩略图与备用封面书名视觉修复以及此前 `fbbefe3b` 的翻译面板修复，Android 包包含 `d6fb3655` 的备用封面书名及 `03b63d3a` 的云端与本机书架封面几何修复；Android 直接回退候选 `54da02fc8e2a-0178912102fd` 保留，线上真实三端验收包 `cc2cb3443f4e-e287a73e4e5c` 显式固定。设备包仍未正式签名。
+2026-12-27 前一轮候选 Apple 包包含 `221825d1` 的紧凑缩略图与备用封面书名视觉修复以及此前 `fbbefe3b` 的翻译面板修复，Android 包包含 `d6fb3655` 的备用封面书名及 `03b63d3a` 的云端与本机书架封面几何修复；Android 直接回退候选 `54da02fc8e2a-0178912102fd` 保留，线上真实三端验收包 `cc2cb3443f4e-e287a73e4e5c` 显式固定。设备包仍未正式签名。
+
+2026-12-27 晚间 Android 已更新至 `149bb4e3` 一键同步与混合 RTL 版本摘要修复候选，手机和平板同一 APK 各 22 组原生云专项通过；回退候选为 `c51ee3afe6dd-be883a7602fe`，线上早期验收候选 `cc2cb3443f4e-e287a73e4e5c` 按原记录固定。Apple 表中仍为此前构建的未签名设备归档，新的同步清单正在原生模拟器复验，待完成后重新打包。具体分阶段证据见 [三端对齐差异清单](SeaReader-三端对齐差异清单-2026-12-27.md)。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `7fef9836a1073771550505e810eeb980dae40c143a0957be95ea77c131afb57c` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `67f22d18d839a41d0092263d039a8338bdd2acd294affc216e05c806fc1514c5` |
-| Android 直接安装候选 | `release/android/bc0d9f96f5dd-1c6a9f51c9bd/SeaReader-Android-unsigned.apk` | `bc0d9f96f5dd99c90bdfdb81f57188d2c23aeef6d005bc9fd56027bc7a0a9bc7` |
-| Android 分发候选 | `release/android/bc0d9f96f5dd-1c6a9f51c9bd/SeaReader-Android-unsigned.aab` | `1c6a9f51c9bd3cb2aefbfee75f0fc754262db23ed419f0c2c67233e5b847d669` |
+| Android 直接安装候选 | `release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.apk` | `0ddb84efadfb11f0e3f5650f7ecc301dc8765abf0fa611bb9e1d811539c01f12` |
+| Android 分发候选 | `release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.aab` | `4a57a2e52f24993d803e45436ae8b67e89562f1c49ebabb52734c97245924750` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
