@@ -138,6 +138,8 @@ try {
         foreach ($mode in $selected) {
             $log = Join-Path (Join-Path $work $mode) $logs[$mode]
             if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log -Destination $EvidenceDirectory -Force }
+            Get-ChildItem -LiteralPath (Join-Path $work $mode) -Filter 'cloud-shelf-*.png' -File |
+                Copy-Item -Destination $EvidenceDirectory -Force
         }
     }
 }

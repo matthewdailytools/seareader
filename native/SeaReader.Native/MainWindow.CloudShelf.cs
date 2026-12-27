@@ -29,6 +29,16 @@ public partial class MainWindow
     private bool libraryCloudSyncing;
     private TaskCompletionSource? libraryCloudIdle;
     private string libraryCloudMessage = "";
+    private DateTimeOffset? libraryCloudLastSync;
+    private int libraryCloudPending;
+    private HashSet<string> libraryCloudBookmarkAttention = [];
+    private HashSet<string> libraryCloudTransferFailures = [];
+    private string? libraryCloudTransferBook;
+    private HashSet<string> libraryCloudHomeResumeIds = [];
+    private bool libraryCloudFailed;
+    private enum LibraryCloudFilterMode { All, Local, Remote, Transferring, Attention }
+    private LibraryCloudFilterMode libraryCloudFilter;
+
     private string? rejectedLibraryCloudToken;
     private Func<CloudApiClient> libraryCloudClientFactory = () => new CloudApiClient();
 
@@ -100,6 +110,15 @@ public partial class MainWindow
         libraryCloudAvailable.Clear();
         libraryCloudForeign.Clear();
         libraryCloudMessage = "";
+        libraryCloudLastSync = null;
+        libraryCloudPending = 0;
+        libraryCloudBookmarkAttention.Clear();
+        libraryCloudTransferFailures.Clear();
+        libraryCloudTransferBook = null;
+        libraryCloudHomeResumeIds.Clear();
+        libraryCloudFailed = false;
+        libraryCloudFilter = LibraryCloudFilterMode.All;
+        if (LibraryCloudFilter is not null) LibraryCloudFilter.SelectedIndex = 0;
         if (!closing) FilterLibrary(preserveSelection: true);
     }
 
@@ -133,18 +152,27 @@ public partial class MainWindow
                     var result = await sync.SyncAsync(account, token);
                     if (!CurrentCloudAccount(account)) { ClearLibraryCloud(); return; }
                     await PublishCloudSnapshotAsync(account, result.Snapshot, token);
+                    libraryCloudLastSync = DateTimeOffset.Now;
+                    libraryCloudPending = result.Pending;
+                    libraryCloudBookmarkAttention = result.BookmarkReviews.Select(review => review.BookId).ToHashSet(StringComparer.Ordinal);
+                    libraryCloudFailed = false;
                     libraryCloudMessage = result.Pending > 0 || result.Rejected > 0 ||
                         result.Snapshot.Conflicts.Length > 0 || result.BookmarkReviews.Length > 0
                         ? "有变更尚未完成，可再次同步查看。" : "";
                     if (result.Received > 0) await ReloadAfterCloudChangeAsync();
                 }
-                else await PublishCloudSnapshotAsync(account, await client.SnapshotAsync(account, token), token);
+                else
+                {
+                    await PublishCloudSnapshotAsync(account, await client.SnapshotAsync(account, token), token);
+                    libraryCloudFailed = false;
+                }
             }
             catch (Exception error) when (error is HttpRequestException or IOException)
             {
                 var cached = await sync.CachedSnapshotAsync(account, token);
                 if (cached is not null && CurrentCloudAccount(account))
                     await PublishCloudSnapshotAsync(account, cached, token);
+                libraryCloudFailed = true;
                 libraryCloudMessage = "云同步暂未完成，请重试。";
             }
         });
@@ -164,6 +192,7 @@ public partial class MainWindow
         LibraryCloudRefresh.IsEnabled = false;
         LibraryCloudRows.IsEnabled = false;
         LibraryCloudResumeRows.IsEnabled = false;
+        UpdateLibraryCloudSummary();
         try { await work(client, operation.Token); }
         catch (OperationCanceledException) when (operation.IsCancellationRequested) { libraryCloudMessage = ""; }
         catch (CloudApiException error) when (error.Status == HttpStatusCode.Unauthorized || error.Message == "session_changed")
@@ -175,6 +204,8 @@ public partial class MainWindow
             UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException or InvalidOperationException)
         {
             System.Diagnostics.Trace.TraceWarning("Cloud library operation: {0}", error.GetType().Name);
+            if (libraryCloudTransferBook is { } transfer) libraryCloudTransferFailures.Add(transfer);
+            else libraryCloudFailed = true;
             libraryCloudMessage = error.Message switch
             {
                 "original_too_large" => "原书超过 25 MiB，无法上传。",
@@ -188,6 +219,7 @@ public partial class MainWindow
         finally
         {
             libraryCloudOperation = null;
+            libraryCloudTransferBook = null;
             libraryCloudSyncing = false;
             libraryCloudIdle?.TrySetResult();
             libraryCloudIdle = null;
@@ -200,17 +232,8 @@ public partial class MainWindow
                 LibraryCloudRefresh.IsEnabled = true;
                 LibraryCloudRows.IsEnabled = true;
                 LibraryCloudResumeRows.IsEnabled = true;
-                if (libraryCloudSnapshot != null)
-                {
-                    var continuing = books.Where(CanContinueLibraryBook).Select(WithCloudState)
-                        .OrderByDescending(entry => Math.Max(entry.OpenedAt ?? 0, entry.CloudReadingAt)).ToArray();
-                    libraryContinueCount = continuing.Length + libraryCloudSnapshot.Progress.Count(row => !libraryCloudAvailable.Contains(row.BookId));
-                    if (continuing.Length > 0)
-                    {
-                        var cards = UpdateContinueCards(continuing.Take(LibraryContinueHomeLimit));
-                        if (cards.Length > 0) _ = LoadLibraryResumeCardsAsync(cards, books);
-                    }
-                }
+                var cards = UpdateContinueCards(CurrentFeaturedLibraryBooks());
+                if (cards.Length > 0) _ = LoadLibraryResumeCardsAsync(cards, books);
                 FilterLibrary(preserveSelection: true);
             }
         }
@@ -249,12 +272,81 @@ public partial class MainWindow
         if (libraryCloudAccount is null || CloudBookFor(entry) is not { } book || !libraryCloudAvailable.Contains(book.Id))
             return entry with { CloudStatus = "", CloudReadingAt = 0 };
         var progress = libraryCloudSnapshot?.Progress.FirstOrDefault(row => row.BookId == book.Id);
+        int bookmarkCount = libraryCloudSnapshot?.Bookmarks.Count(row => row.BookId == book.Id) ?? 0;
         return entry with
         {
-            CloudStatus = InterfaceLanguage.Text("本机可读") + " · " +
+            CloudStatus = string.Join(" · ", new[] { InterfaceLanguage.Text("本机可读"),
                 InterfaceLanguage.Text(book.HasOriginal ? "云端已有原书" : "待上传原书"),
+                progress?.LastReadingDevice ?? "",
+                bookmarkCount > 0 ? InterfaceLanguage.Format("{0} 个书签", bookmarkCount) : "",
+                CloudBookNeedsAttention(book.Id) ? InterfaceLanguage.Text("待处理") : "" }.Where(value => value.Length > 0)),
             CloudReadingAt = progress?.LastReadingAt ?? 0
         };
+    }
+
+    private IEnumerable<BookEntry> CurrentFeaturedLibraryBooks()
+    {
+        var local = books.Where(entry => CanContinueLibraryBook(entry) &&
+            (CloudBookFor(entry) is not { } remote || libraryCloudAvailable.Contains(remote.Id)))
+            .Select(WithCloudState).OrderByDescending(entry => Math.Max(entry.OpenedAt ?? 0, entry.CloudReadingAt)).ToArray();
+        var snapshot = libraryCloudSnapshot;
+        CloudProgress[] remote = snapshot is null ? [] : snapshot.Progress.Where(progress =>
+            !libraryCloudAvailable.Contains(progress.BookId) && snapshot.Books.Any(book => book.Id == progress.BookId)).ToArray();
+        libraryContinueCount = local.Length + remote.Length;
+        var featured = local.Select(entry => (Id: entry.Id, Remote: false, Time: Math.Max(entry.OpenedAt ?? 0, entry.CloudReadingAt)))
+            .Concat(remote.Select(entry => (Id: entry.BookId, Remote: true, Time: entry.LastReadingAt ?? 0)))
+            .OrderByDescending(entry => entry.Time).ThenBy(entry => entry.Id, StringComparer.Ordinal)
+            .Take(LibraryContinueHomeLimit).ToArray();
+        libraryCloudHomeResumeIds = featured.Where(entry => entry.Remote).Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+        if (featured.Length > 0)
+        {
+            var localIDs = featured.Where(entry => !entry.Remote).Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+            return local.Where(entry => localIDs.Contains(entry.Id));
+        }
+        return books.Where(entry => entry.OpenedAt == null && !entry.ContinueHidden && entry.ReadingState != LibraryReadingState.Finished &&
+            (CloudBookFor(entry) is not { } book || libraryCloudAvailable.Contains(book.Id)))
+            .OrderByDescending(entry => entry.ImportedAt).Take(1);
+    }
+
+    private bool SupportsCloudShelf(bool collectionOrSeries) => !collectionOrSeries && libraryUtilityPage == LibraryUtilityPage.None &&
+        librarySectionKey is LibraryHomeKey or LibraryAllKey or LibraryContinueKey or "txt" or "epub" or "pdf";
+
+    private bool CloudBookNeedsAttention(string id) => libraryCloudTransferFailures.Contains(id) ||
+        libraryCloudBookmarkAttention.Contains(id) || libraryCloudSnapshot?.Conflicts.Any(row => row.BookId == id) == true;
+
+    private bool MatchesLibraryCloudFilter(string? id, bool local, bool collectionOrSeries)
+    {
+        if (libraryCloudAccount is null || !SupportsCloudShelf(collectionOrSeries)) return true;
+        return libraryCloudFilter switch
+        {
+            LibraryCloudFilterMode.Local => local,
+            LibraryCloudFilterMode.Remote => !local && id is not null,
+            LibraryCloudFilterMode.Transferring => id is not null && id == libraryCloudTransferBook,
+            LibraryCloudFilterMode.Attention => id is not null && CloudBookNeedsAttention(id),
+            _ => true
+        };
+    }
+
+    private void UpdateLibraryCloudSummary()
+    {
+        if (LibraryCloudSummary is null) return;
+        int attention = libraryCloudSnapshot?.Books.Count(row => CloudBookNeedsAttention(row.Id)) ?? 0;
+        string state = libraryCloudTransferBook is not null ? "正在传输原书…" : libraryCloudOperation is not null ? "正在同步" :
+            libraryCloudFailed ? "云同步暂未完成，请重试。" : attention + libraryCloudPending > 0 ? "待处理" :
+            libraryCloudLastSync is not null ? "已同步" : "账号与同步";
+        var parts = new List<string> { InterfaceLanguage.Text(state) };
+        if (libraryCloudLastSync is { } last) parts.Add(last.ToLocalTime().ToString("t"));
+        if (attention + libraryCloudPending > 0) parts.Add(InterfaceLanguage.Format("{0} 项待处理", attention + libraryCloudPending));
+        LibraryCloudSummary.Text = string.Join(" · ", parts);
+    }
+
+    private void OnLibraryCloudFilter(object sender, SelectionChangedEventArgs e)
+    {
+        if (LibraryCloudFilter is null || LibraryCloudFilter.SelectedIndex < 0) return;
+        var filter = (LibraryCloudFilterMode)LibraryCloudFilter.SelectedIndex;
+        if (libraryCloudFilter == filter) return;
+        libraryCloudFilter = filter;
+        if (!closing) FilterLibrary(preserveSelection: true);
     }
 
     private int RenderLibraryCloudRows(string query, bool collectionOrSeries)
@@ -265,27 +357,34 @@ public partial class MainWindow
         LibraryCloudRows.Children.Clear();
         LibraryCloudResumeRows.Children.Clear();
         LibraryCloudResumePanel.Visibility = Visibility.Collapsed;
-        bool supportedRoute = !collectionOrSeries && librarySectionKey is LibraryHomeKey or LibraryAllKey or LibraryContinueKey
-            or "txt" or "epub" or "pdf";
-        LibraryCloudPanel.Visibility = libraryCloudAccount is not null && supportedRoute ? Visibility.Visible : Visibility.Collapsed;
-        if (LibraryCloudPanel.Visibility != Visibility.Visible) return 0;
-        LibraryCloudIdentity.Text = libraryCloudAccount?.Identity.Email ?? "";
+        bool supportedRoute = SupportsCloudShelf(collectionOrSeries);
+        LibraryCloudPanel.Visibility = supportedRoute ? Visibility.Visible : Visibility.Collapsed;
+        LibraryCloudSignedOut.Visibility = libraryCloudAccount is null ? Visibility.Visible : Visibility.Collapsed;
+        LibraryCloudActions.Visibility = libraryCloudAccount is null ? Visibility.Collapsed : Visibility.Visible;
+        if (!supportedRoute || libraryCloudAccount is null)
+        {
+            LibraryCloudFeedback.Text = "";
+            return 0;
+        }
+        LibraryCloudIdentity.Text = libraryCloudAccount.Identity.Email;
+        UpdateLibraryCloudSummary();
         InterfaceLanguage.SetText(LibraryCloudFeedback, libraryCloudMessage);
         if (libraryCloudSnapshot is not { } snapshot) return 0;
         var progress = snapshot.Progress.ToDictionary(row => row.BookId, StringComparer.Ordinal);
         var titleCounts = snapshot.Books.GroupBy(row => row.Title).ToDictionary(group => group.Key, group => group.Count());
-        var remote = snapshot.Books.Where(row => !libraryCloudAvailable.Contains(row.Id) &&
+        var remoteCandidates = snapshot.Books.Where(row => !libraryCloudAvailable.Contains(row.Id) &&
             (librarySectionKey is LibraryHomeKey or LibraryAllKey or LibraryContinueKey || row.Format == librarySectionKey) &&
             (librarySectionKey != LibraryContinueKey || progress.ContainsKey(row.Id)) &&
             (query.Length == 0 || row.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
                 row.Author.Contains(query, StringComparison.CurrentCultureIgnoreCase)))
             .OrderByDescending(row => progress.GetValueOrDefault(row.Id)?.LastReadingAt ?? 0)
             .ThenBy(row => row.Title, StringComparer.CurrentCultureIgnoreCase).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
+        var remote = remoteCandidates.Where(row => MatchesLibraryCloudFilter(row.Id, local: false, collectionOrSeries)).ToArray();
         int limit = librarySectionKey == LibraryHomeKey && query.Length == 0 ? LibraryHomeLimit : libraryVisibleLimit;
         foreach (var row in remote.Take(limit)) LibraryCloudRows.Children.Add(CreateRow(row, "library-cloud-"));
         if (librarySectionKey == LibraryHomeKey && query.Length == 0)
         {
-            var continuing = remote.Where(row => progress.ContainsKey(row.Id)).Take(LibraryContinueHomeLimit).ToArray();
+            var continuing = remoteCandidates.Where(row => libraryCloudHomeResumeIds.Contains(row.Id)).ToArray();
             LibraryCloudResumePanel.Visibility = continuing.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             foreach (var row in continuing)
             {
@@ -300,11 +399,13 @@ public partial class MainWindow
         {
             var title = titleCounts[row.Title] > 1 ? $"{row.Title} · {row.Sha256[..Math.Min(row.Sha256.Length, 8)]}" : row.Title;
             var content = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+            content.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "LibraryPaper");
             var heading = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
             AutomationProperties.SetAutomationId(heading, idPrefix + row.Sha256);
             content.Children.Add(heading);
             var facts = new List<string> { row.Format.ToUpperInvariant(), row.Author,
-                InterfaceLanguage.Text(row.HasOriginal ? "仅云端" : "待上传原书") };
+                InterfaceLanguage.Text(row.HasOriginal ? "仅云端" : "仅云端记录") };
+            if (CloudBookNeedsAttention(row.Id)) facts.Add(InterfaceLanguage.Text("待处理"));
             if (progress.TryGetValue(row.Id, out var reading))
             {
                 if (reading.Percent is double percent) facts.Add($"{percent:0.#}%");
@@ -314,8 +415,16 @@ public partial class MainWindow
             }
             var bookmarkCount = snapshot.Bookmarks.Count(mark => mark.BookId == row.Id);
             if (bookmarkCount > 0) facts.Add($"{InterfaceLanguage.Text("云端书签")} {bookmarkCount}");
-            content.Children.Add(new TextBlock { Text = string.Join(" · ", facts.Where(value => value.Length > 0)),
-                FontSize = 12, TextWrapping = TextWrapping.Wrap });
+            var details = new TextBlock { Text = string.Join(" · ", facts.Where(value => value.Length > 0)),
+                FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            details.SetResourceReference(TextBlock.ForegroundProperty, "LibraryQuiet");
+            content.Children.Add(details);
+            if (progress.TryGetValue(row.Id, out var state) && state.Percent is double percentValue)
+            {
+                var bar = new ProgressBar { Height = 5, Margin = new Thickness(0, 5, 0, 5), Maximum = 100,
+                    Value = Math.Clamp(percentValue, 0, 100), Style = (Style)LibrarySurface.FindResource("LibraryResumeProgress") };
+                content.Children.Add(bar);
+            }
             if (row.HasOriginal && !libraryCloudForeign.Contains(row.Sha256))
             {
                 var actions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
@@ -389,7 +498,9 @@ public partial class MainWindow
             if (!CurrentCloudAccount(account)) { ClearLibraryCloud(); return; }
             var current = await client.SnapshotAsync(account, token);
             if (!current.Books.Contains(book)) { await PublishCloudSnapshotAsync(account, current, token); return; }
+            libraryCloudTransferBook = book.Id;
             libraryCloudMessage = "正在传输原书…";
+            UpdateLibraryCloudSummary();
             InterfaceLanguage.SetText(LibraryCloudFeedback, libraryCloudMessage);
             var previous = await store.GetBookEntryAsync(book.Sha256);
             if (action is CloudFileAction.Upload or CloudFileAction.Evict or CloudFileAction.RemoveCloud)
@@ -436,6 +547,7 @@ public partial class MainWindow
             if (!CurrentCloudAccount(account)) { ClearLibraryCloud(); return; }
             await PublishCloudSnapshotAsync(account, await client.SnapshotAsync(account, token), token);
             await ReloadAfterCloudChangeAsync();
+            libraryCloudTransferFailures.Remove(book.Id);
             libraryCloudMessage = "原书传输完成。";
             if (action == CloudFileAction.Read && await store.GetBookEntryAsync(book.Sha256) is { } local && !closing)
                 await OpenLibraryBookAsync(local);

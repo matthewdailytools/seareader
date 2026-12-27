@@ -1488,6 +1488,12 @@
                                                             </TextBlock>
                                                             <TextBlock Text="{Binding Location}" Margin="0,5,0,0"
                                                                        Foreground="{DynamicResource LibraryQuiet}" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding Book.CloudStatus}" FontSize="11" Foreground="{DynamicResource LibraryQuiet}"
+                                                                       TextWrapping="Wrap" Margin="0,3,0,0">
+                                                                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Book.CloudStatus}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                                                </Style.Triggers></Style></TextBlock.Style>
+                                                            </TextBlock>
                                                             <Grid Margin="0,8,0,0">
                                                                 <Grid.Style>
                                                                     <Style TargetType="Grid">
@@ -1781,9 +1787,25 @@
                                 <TextBlock x:Name="LibraryManualHint" Visibility="Collapsed" Margin="0,0,0,8" FontSize="12"
                                            Text="{DynamicResource Ui.Copy032}" Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap"/>
                                 <StackPanel x:Name="LibraryCloudPanel" Visibility="Collapsed" Margin="0,0,0,10">
-                                    <WrapPanel>
-                                        <TextBlock x:Name="LibraryCloudIdentity" VerticalAlignment="Center" Margin="0,0,12,0"
-                                                   FontSize="12" Foreground="{DynamicResource LibraryQuiet}"/>
+                                    <Button x:Name="LibraryCloudSignedOut" Content="{DynamicResource Ui.CloudSignInLibrary}"
+                                            Click="OnAccountSync" Style="{StaticResource LibraryButton}" HorizontalAlignment="Left"
+                                            Visibility="Collapsed" Margin="0,0,0,6"/>
+                                    <WrapPanel x:Name="LibraryCloudActions">
+                                        <TextBlock x:Name="LibraryCloudSummary" VerticalAlignment="Center" Margin="0,0,12,4"
+                                                   FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LibraryAccent}"
+                                                   TextWrapping="Wrap" AutomationProperties.AutomationId="library-cloud-summary"
+                                                   AutomationProperties.LiveSetting="Polite"/>
+                                        <TextBlock x:Name="LibraryCloudIdentity" VerticalAlignment="Center" Margin="0,0,12,4"
+                                                   FontSize="12" Foreground="{DynamicResource LibraryQuiet}" Visibility="Collapsed"/>
+                                        <ComboBox x:Name="LibraryCloudFilter" SelectedIndex="0" SelectionChanged="OnLibraryCloudFilter"
+                                                  AutomationProperties.AutomationId="library-cloud-filter"
+                                                  AutomationProperties.Name="{DynamicResource Ui.CloudFilter}" MinHeight="32" MinWidth="110" Margin="0,0,8,4">
+                                            <ComboBoxItem Content="{DynamicResource Ui.CloudFilterAll}"/>
+                                            <ComboBoxItem Content="{DynamicResource Ui.CloudLocal}"/>
+                                            <ComboBoxItem Content="{DynamicResource Ui.CloudOnly}"/>
+                                            <ComboBoxItem Content="{DynamicResource Ui.CloudFilterTransferring}"/>
+                                            <ComboBoxItem Content="{DynamicResource Ui.CloudFilterAttention}"/>
+                                        </ComboBox>
                                         <CheckBox x:Name="LibraryCloudAutomatic" Content="{DynamicResource Ui.CloudAuto}"
                                                   VerticalAlignment="Center" Margin="0,0,12,0"
                                                   Checked="OnLibraryCloudAutomatic" Unchecked="OnLibraryCloudAutomatic"/>
@@ -1796,7 +1818,6 @@
                                     </WrapPanel>
                                     <TextBlock x:Name="LibraryCloudFeedback" TextWrapping="Wrap" FontSize="12"
                                                Foreground="{DynamicResource LibraryQuiet}" AutomationProperties.LiveSetting="Polite"/>
-                                    <StackPanel x:Name="LibraryCloudRows" Margin="0,6,0,0"/>
                                 </StackPanel>
                                 <local:LibraryBookList x:Name="LibraryList" BorderThickness="0" Background="Transparent" SelectionMode="Extended"
                                          SelectionChanged="OnLibraryBookSelectionChanged"
@@ -1911,6 +1932,7 @@
                                         </Style>
                                     </ListBox.ItemContainerStyle>
                                 </local:LibraryBookList>
+                                <StackPanel x:Name="LibraryCloudRows" Margin="0,6,0,0"/>
                                 <Button x:Name="LibraryMoreButton" Content="{DynamicResource Ui.ShowMore}" HorizontalAlignment="Left" Visibility="Collapsed"
                                         Style="{StaticResource LibraryButton}" Click="OnLibraryMore" Margin="0,3,0,0"/>
                                 <Border x:Name="EmptyLibrary" Visibility="Collapsed" CornerRadius="10" Padding="18,17"

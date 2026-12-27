@@ -87,13 +87,7 @@ public partial class MainWindow
         RefreshLibraryRoutes(sections);
 
         var snapshot = books;
-        var inProgress = snapshot.Where(CanContinueLibraryBook).OrderByDescending(entry => entry.OpenedAt).ToArray();
-        libraryContinueCount = inProgress.Length;
-        var featured = inProgress.Length > 0
-            ? inProgress.Take(LibraryContinueHomeLimit)
-            : snapshot.Where(entry => entry.OpenedAt == null && !entry.ContinueHidden && entry.ReadingState != LibraryReadingState.Finished)
-                .OrderByDescending(entry => entry.ImportedAt).Take(1);
-        var recent = UpdateContinueCards(featured);
+        var recent = UpdateContinueCards(CurrentFeaturedLibraryBooks());
         RefreshLibraryRouteContent(preserveSelection: true);
         PruneLibraryBrowsePositions(sections);
         if (recent.Length > 0) _ = LoadLibraryResumeCardsAsync(recent, snapshot);
@@ -154,6 +148,7 @@ public partial class MainWindow
         if (collection == null && !IsLibrarySeriesShelf)
             matches = matches.Where(entry => CloudBookFor(entry) is not { } remote ||
                 libraryCloudAvailable.Contains(remote.Id) || libraryCloudForeign.Contains(entry.Id));
+        matches = matches.Where(entry => MatchesLibraryCloudFilter(CloudBookFor(entry)?.Id, local: true, collection != null || IsLibrarySeriesShelf));
         matches = matches.Select(WithCloudState);
         if (!homeShelf && !IsLibrarySeriesShelf) matches = OrderLibraryEntries(matches);
         else if (homeShelf) matches = matches.OrderByDescending(entry => Math.Max(entry.OpenedAt ?? 0, entry.CloudReadingAt))
@@ -230,9 +225,11 @@ public partial class MainWindow
         if (totalCount < 2) InterfaceLanguage.SetText(LibraryCount, totalCount == 0 ? "" : "1 本");
         else InterfaceLanguage.SetText(LibraryCount, "{0} 本", totalCount);
         EmptyLibrary.Visibility = totalCount == 0 ? Visibility.Visible : Visibility.Collapsed;
-        LibraryEmptyImport.Visibility = !IsLibrarySeriesShelf && !searching && (collection != null ||
+        bool cloudFiltered = libraryCloudAccount is not null && SupportsCloudShelf(collection != null || IsLibrarySeriesShelf) &&
+            libraryCloudFilter != LibraryCloudFilterMode.All;
+        LibraryEmptyImport.Visibility = !cloudFiltered && !IsLibrarySeriesShelf && !searching && (collection != null ||
             librarySectionKey is not (LibraryContinueKey or LibraryWantKey or LibraryFinishedKey)) ? Visibility.Visible : Visibility.Collapsed;
-        var emptyMessage = searching ? "没有匹配的书籍。" : collection != null
+        var emptyMessage = searching || cloudFiltered ? "没有匹配的书籍。" : collection != null
             ? "导入书籍，或通过其他书卡上的更多菜单加入收藏。"
             : librarySectionKey switch
             {

@@ -130,6 +130,14 @@ internal static partial class ReaderStartupSpreadSmoke
                 row.Children.OfType<WrapPanel>()).SelectMany(row => row.Children.OfType<Button>())
                 .FirstOrDefault(button => System.Windows.Automation.AutomationProperties.GetAutomationId(button) ==
                     "library-cloud-download-" + hash);
+            var filter = Named<ComboBox>(library, "LibraryCloudFilter");
+            await CaptureCloudShelf("cloud-shelf-all");
+            filter.SelectedIndex = 1;
+            Require(panel.Children.Count == 0, "The local-only filter hides both cloud-only versions.");
+            await CaptureCloudShelf("cloud-shelf-local-empty");
+            filter.SelectedIndex = 2;
+            Require(panel.Children.Count == 2, "The cloud-only filter retains both independent editions.");
+            filter.SelectedIndex = 0;
             var target = FindDownload(selectedId);
             Require(target is not null && FindDownload(otherId) is not null && (await store.ListAsync()).Count == 0,
                 "Same-title editions are independent and browsing imports no originals.");
@@ -149,12 +157,27 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(imported.Id == selectedId && requested.SequenceEqual(new[] { selectedId }) &&
                 (await File.ReadAllBytesAsync(await store.OpenAsync(imported.Id))).SequenceEqual(selected),
                 "The installed native shelf downloaded exactly the selected SHA-verified edition.");
+            await CaptureCloudShelf("cloud-shelf-after-download");
             Console.WriteLine("PASS Integrated Windows cloud shelf: two same-title editions, cancel, confirmed original and SHA-256.");
         }
         finally
         {
             credentialsType.GetMethod("Clear", Members)!.Invoke(credentials, []);
             library.Close();
+        }
+
+        async Task CaptureCloudShelf(string name)
+        {
+            library.UpdateLayout();
+            await library.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            var visual = (FrameworkElement)library.Content;
+            var image = new RenderTargetBitmap((int)Math.Ceiling(visual.ActualWidth),
+                (int)Math.Ceiling(visual.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            image.Render(visual);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            using var output = File.Create(Path.Combine(scratch, name + ".png"));
+            encoder.Save(output);
         }
     }
 
