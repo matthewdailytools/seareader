@@ -2746,12 +2746,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-27 前一轮候选 Apple 包包含 `221825d1` 的紧凑缩略图与备用封面书名视觉修复以及此前 `fbbefe3b` 的翻译面板修复，Android 包包含 `d6fb3655` 的备用封面书名及 `03b63d3a` 的云端与本机书架封面几何修复；Android 直接回退候选 `54da02fc8e2a-0178912102fd` 保留，线上真实三端验收包 `cc2cb3443f4e-e287a73e4e5c` 显式固定。设备包仍未正式签名。
 
-2026-12-27 晚间 Android 已更新至 `149bb4e3` 一键同步与混合 RTL 版本摘要修复候选，手机和平板同一 APK 各 22 组原生云专项通过；回退候选为 `c51ee3afe6dd-be883a7602fe`，线上早期验收候选 `cc2cb3443f4e-e287a73e4e5c` 按原记录固定。Apple 表中仍为此前构建的未签名设备归档，新的同步清单正在原生模拟器复验，待完成后重新打包。具体分阶段证据见 [三端对齐差异清单](SeaReader-三端对齐差异清单-2026-12-27.md)。
+2026-12-27 晚间 Android 已更新至 `149bb4e3` 一键同步与混合 RTL 版本摘要修复候选，手机和平板同一 APK 各 22 组原生云专项通过；回退候选为 `c51ee3afe6dd-be883a7602fe`，线上早期验收候选 `cc2cb3443f4e-e287a73e4e5c` 按原记录固定。Apple 已从 `c4ee9d17` 应用源码重新生成未签名 iOS 0.1.0（1）设备归档，主应用及分享扩展 arm64/iOS 18.0、同一 App Group、10 种文档类型、三种界面语言以及 IPA/ZIP 20 个应用文件一致性均通过。当前原生模拟器同步专项、最大字号和全页面验收通过，多语言全文回归正在执行，真实账号待重新授权。具体分阶段证据见 [三端对齐差异清单](SeaReader-三端对齐差异清单-2026-12-27.md)。
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `7fef9836a1073771550505e810eeb980dae40c143a0957be95ea77c131afb57c` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `67f22d18d839a41d0092263d039a8338bdd2acd294affc216e05c806fc1514c5` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `f43aabc8278f43ff448602daca126155a629091954770c8e64345b2b3b6d0d53` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `725909cb65f3a724d4ad6e66b7d1f9ccf4a81ac500836c88b779bb5eb02c82c7` |
 | Android 直接安装候选 | `release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.apk` | `0ddb84efadfb11f0e3f5650f7ecc301dc8765abf0fa611bb9e1d811539c01f12` |
 | Android 分发候选 | `release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.aab` | `4a57a2e52f24993d803e45436ae8b67e89562f1c49ebabb52734c97245924750` |
 
