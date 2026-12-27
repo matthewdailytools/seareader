@@ -22,6 +22,7 @@ public sealed record BookEntry(string Id, string Title, string Format, long? Ope
     public bool IsNewlyShelved { get; init; }
     public string FormatLabel => Format.ToUpperInvariant();
     public string CloudStatus { get; init; } = "";
+    public string CloudEdition { get; init; } = "";
     internal long CloudReadingAt { get; init; }
     public string? SeriesVolumePosition { get; init; }
     public Func<string> ReadingLabelFormatter => () => ReadingLabel;

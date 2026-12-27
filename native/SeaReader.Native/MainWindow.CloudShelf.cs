@@ -270,11 +270,13 @@ public partial class MainWindow
     private BookEntry WithCloudState(BookEntry entry)
     {
         if (libraryCloudAccount is null || CloudBookFor(entry) is not { } book || !libraryCloudAvailable.Contains(book.Id))
-            return entry with { CloudStatus = "", CloudReadingAt = 0 };
+            return entry with { CloudStatus = "", CloudEdition = "", CloudReadingAt = 0 };
         var progress = libraryCloudSnapshot?.Progress.FirstOrDefault(row => row.BookId == book.Id);
         int bookmarkCount = libraryCloudSnapshot?.Bookmarks.Count(row => row.BookId == book.Id) ?? 0;
         return entry with
         {
+            CloudEdition = libraryCloudSnapshot?.Books.Count(row => row.Title == book.Title) > 1
+                ? book.Sha256[..Math.Min(book.Sha256.Length, 8)] : "",
             CloudStatus = string.Join(" · ", new[] { InterfaceLanguage.Text("本机可读"),
                 InterfaceLanguage.Text(book.HasOriginal ? "云端已有原书" : "待上传原书"),
                 progress?.LastReadingDevice ?? "",
@@ -400,12 +402,30 @@ public partial class MainWindow
         else ApplyMixedResumeCards([]);
         StackPanel CreateRow(CloudBook row, string idPrefix)
         {
-            var title = titleCounts[row.Title] > 1 ? $"{row.Title} · {row.Sha256[..Math.Min(row.Sha256.Length, 8)]}" : row.Title;
             var content = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
-            content.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "LibraryPaper");
-            var heading = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+            var header = new DockPanel { LastChildFill = true, Margin = new Thickness(9, 8, 9, 0) };
+            var glyph = new System.Windows.Shapes.Path { Data = (Geometry)LibrarySurface.FindResource("SeaReaderBookGlyph"),
+                StrokeThickness = 1.5, Stretch = Stretch.Uniform, Width = 22, Height = 20 };
+            glyph.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "LibraryQuiet");
+            var cover = new Border { Child = glyph, Width = 48, Height = 72, CornerRadius = new CornerRadius(5),
+                Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top };
+            cover.SetResourceReference(Border.BackgroundProperty, "LibraryRecent");
+            DockPanel.SetDock(cover, Dock.Left);
+            header.Children.Add(cover);
+            var labels = new StackPanel();
+            var heading = new TextBlock { Text = row.Title, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
             AutomationProperties.SetAutomationId(heading, idPrefix + row.Sha256);
-            content.Children.Add(heading);
+            labels.Children.Add(heading);
+            if (titleCounts[row.Title] > 1)
+            {
+                var edition = new TextBlock { Text = row.Sha256[..Math.Min(row.Sha256.Length, 8)], FontSize = 11,
+                    FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
+                edition.SetResourceReference(TextBlock.ForegroundProperty, "LibraryQuiet");
+                labels.Children.Add(edition);
+            }
+            header.Children.Add(labels);
+            content.Children.Add(header);
+            content.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "LibraryPaper");
             var facts = new List<string> { row.Format.ToUpperInvariant(), row.Author,
                 InterfaceLanguage.Text(row.HasOriginal ? "仅云端" : "仅云端记录") };
             if (CloudBookNeedsAttention(row.Id)) facts.Add(InterfaceLanguage.Text("待处理"));
@@ -421,16 +441,16 @@ public partial class MainWindow
             var details = new TextBlock { Text = string.Join(" · ", facts.Where(value => value.Length > 0)),
                 FontSize = 12, TextWrapping = TextWrapping.Wrap };
             details.SetResourceReference(TextBlock.ForegroundProperty, "LibraryQuiet");
-            content.Children.Add(details);
+            labels.Children.Add(details);
             if (progress.TryGetValue(row.Id, out var state) && state.Percent is double percentValue)
             {
                 var bar = new ProgressBar { Height = 5, Margin = new Thickness(0, 5, 0, 5), Maximum = 100,
                     Value = Math.Clamp(percentValue, 0, 100), Style = (Style)LibrarySurface.FindResource("LibraryResumeProgress") };
-                content.Children.Add(bar);
+                labels.Children.Add(bar);
             }
             if (row.HasOriginal && !libraryCloudForeign.Contains(row.Sha256))
             {
-                var actions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+                var actions = new WrapPanel { Margin = new Thickness(9, 4, 9, 4) };
                 actions.Children.Add(CreateCloudAction("下载原书", idPrefix + "download-" + row.Sha256,
                     () => TransferLibraryOriginalAsync(row, CloudFileAction.Download)));
                 actions.Children.Add(CreateCloudAction("下载并阅读", idPrefix + "read-" + row.Sha256,

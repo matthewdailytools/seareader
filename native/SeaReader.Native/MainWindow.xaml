@@ -628,6 +628,15 @@
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
+                <Style x:Key="LibraryCloudEditionText" TargetType="TextBlock">
+                    <Setter Property="FontSize" Value="10"/>
+                    <Setter Property="FontFamily" Value="Consolas"/>
+                    <Setter Property="Foreground" Value="{DynamicResource LibraryQuiet}"/>
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                    <Style.Triggers>
+                        <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                    </Style.Triggers>
+                </Style>
                 <Style x:Key="LibraryResumeButton" TargetType="Button" BasedOn="{StaticResource LibraryRailButton}">
                     <Setter Property="Margin" Value="0"/>
                     <Setter Property="Padding" Value="12,9"/>
@@ -902,6 +911,7 @@
                                 <TextBlock Text="{Binding Display.Title}" Margin="0,8,0,3" TextWrapping="NoWrap"
                                            FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Style="{StaticResource LibraryShelfSeriesVolume}" Margin="0,0,0,2"/>
+                                <TextBlock Text="{Binding CloudEdition}" Style="{StaticResource LibraryCloudEditionText}"/>
                                 <TextBlock Text="{Binding CloudStatus}" FontSize="10" Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
@@ -1017,6 +1027,7 @@
                                                    Foreground="{DynamicResource LibraryOnAccent}"/>
                                     </Border>
                                     <TextBlock Style="{StaticResource LibraryShelfSeriesVolume}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{Binding CloudEdition}" Style="{StaticResource LibraryCloudEditionText}"/>
                                     <TextBlock Text="{Binding CloudStatus}" FontSize="11" Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
@@ -1488,6 +1499,7 @@
                                                             </TextBlock>
                                                             <TextBlock Text="{Binding Location}" Margin="0,5,0,0"
                                                                        Foreground="{DynamicResource LibraryQuiet}" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding Book.CloudEdition}" Style="{StaticResource LibraryCloudEditionText}"/>
                                                             <TextBlock Text="{Binding Book.CloudStatus}" FontSize="11" Foreground="{DynamicResource LibraryQuiet}"
                                                                        TextWrapping="Wrap" Margin="0,3,0,0">
                                                                 <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
@@ -1795,7 +1807,9 @@
                                                    FontSize="12" Foreground="{DynamicResource LibraryQuiet}" Visibility="Collapsed"/>
                                         <ComboBox x:Name="LibraryCloudFilter" SelectedIndex="0" SelectionChanged="OnLibraryCloudFilter"
                                                   AutomationProperties.AutomationId="library-cloud-filter"
-                                                  AutomationProperties.Name="{DynamicResource Ui.CloudFilter}" MinHeight="32" MinWidth="110" Margin="0,0,8,4">
+                                                  AutomationProperties.Name="{DynamicResource Ui.CloudFilter}" MinHeight="32" MinWidth="110" Margin="0,0,8,4"
+                                                  Background="{DynamicResource LibraryPaper}" Foreground="{DynamicResource LibraryInk}"
+                                                  BorderBrush="{DynamicResource LibraryRule}" Padding="7,3">
                                             <ComboBoxItem Content="{DynamicResource Ui.CloudFilterAll}"/>
                                             <ComboBoxItem Content="{DynamicResource Ui.CloudLocal}"/>
                                             <ComboBoxItem Content="{DynamicResource Ui.CloudOnly}"/>
@@ -2086,6 +2100,11 @@
                                     <TextBlock Style="{StaticResource ReaderHeaderLabel}" Text="{DynamicResource Ui.Notes}"/>
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="ReaderCloudButton" Click="OnReaderAccountSync" Visibility="Collapsed"
+                                    Style="{StaticResource ReaderHeaderAction}" ToolTip="{DynamicResource Ui.CloudAccount}"
+                                    AutomationProperties.Name="{DynamicResource Ui.CloudAccount}">
+                                <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE753;"/>
+                            </Button>
                           </StackPanel>
                         </Border>
                     </StackPanel>
@@ -2162,11 +2181,6 @@
                                     <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE721;"/>
                                     <TextBlock Style="{StaticResource ReaderHeaderLabel}" Text="{DynamicResource Ui.Find}"/>
                                 </StackPanel>
-                            </Button>
-                            <Button x:Name="ReaderCloudButton" Click="OnReaderAccountSync" Visibility="Collapsed"
-                                    Style="{StaticResource ReaderHeaderAction}" ToolTip="{DynamicResource Ui.CloudAccount}"
-                                    AutomationProperties.Name="{DynamicResource Ui.CloudAccount}">
-                                <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE753;"/>
                             </Button>
                             <Button x:Name="ReaderToolsButton" Click="OnReaderTools"
                                     ContextMenuOpening="OnReaderToolsOpening" ContextMenuService.Placement="Custom"

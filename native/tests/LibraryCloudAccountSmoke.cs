@@ -274,6 +274,8 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => featured.Items.Count == 2 && Read<BookEntry>(featured.Items[0], "Book").Id == selectedId &&
                 Read<string>(featured.Items[1], "Id") == "txt:" + otherId,
                 "Local and cloud resume cards remain in one ordered native section after download.", 8);
+            Require(Read<BookEntry>(featured.Items[0], "Book").CloudEdition == selectedId[..8],
+                "The local resume card keeps the selected edition's distinguishing digest visible.");
             await CaptureCloudShelf("cloud-shelf-after-download");
             Console.WriteLine("PASS Integrated Windows cloud shelf: two same-title editions, cancel, confirmed original and SHA-256.");
         }
