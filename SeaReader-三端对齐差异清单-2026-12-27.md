@@ -271,3 +271,7 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 | 视觉与验收 | `MainWindow.xaml` 现有主题资源和原生响应式 WPF 布局；CI 301 旧证据已核查 | 根据 Mac 宽窄窗口、Apple/Android 适配截图与最新原型生成当前 Windows 实际窗口证据；至少清单概览、四类、0/0 未登录、同名版本、文件 100%、错误/冲突、阅读器返回及全页面对照；核对中文英文日文界面、韩文及 RTL 正文、亮暗、DPI/大字号与窗口缩放。必须在最新原生 Windows 候选完成构建、回归与线上账号接力并记录包 SHA、分支提交、实际系统、测试日志与未执行项目。 |
 
 本段是独立端的定位及验收交接，没有修改 Windows 专属代码或历史。新同步清单完成后，请 Windows 端推送独立阶段并给出 GitHub CI/本机日志和候选 ZIP 摘要，主控依据相同基线审核后再合并。
+
+### Android 最终全页面复验及未登录视觉修正（cddfdcfe）
+
+最新 `c51ee3afe6dd85311defc5b0fe976320d7e894d22797e7b8298bf2c760e1f1b6` APK 对应阶段 `cddfdcfe`。`python3 -B native/tests/verify_android_multilingual.py --apk release/android/c51ee3afe6dd-be883a7602fe/SeaReader-Android-unsigned.apk --device both --shelf-layout-only --shelf-evidence-dir release/device-acceptance/android-one-button-sync-parity-final` 实际退出 0，手机 API 35 与平板 API 34 同一候选先后实装。`PARITY PAGE EVIDENCE PASS` 两端、三主题标准/200% 六组布局每端、收藏与列表/封面/系统导入取消、混合 RTL 书名完整可访问、平板 1700px 缩窄及侧栏菜单通过。保留两端各 22 张实际原生页面证据（共 44 张）；目检 `*-reader-sync-queue-signed-out.png`，明确提示 Sign in to view sync tasks、未登录不再显示分类及空任务，保留账号登录按钮；与 macOS 同状态一致。手机两列/平板四列统计，仍保留全页清单。旧候选 `android-one-button-sync-parity-phone/phone-reader-sync-queue-signed-out.png` 作为修复前代表证据保留，其余旧版手机截图由最新全页取证替代后清理。最新候选已通过 APK/AAB 哈希与全页验证；新增 200% 深色混合 RTL 的真实任务清单及云专项正在实装复验，仍待同一真实账号、实际签名真机与发布门槛。

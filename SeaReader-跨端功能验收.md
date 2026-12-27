@@ -11237,3 +11237,7 @@ Apple 原生源码阶段 `61384f68` 已推送。按 `d836fb2c` macOS 实装基�
 #### Android 一键同步原型迁移（2026-12-27）
 
 Android 原生源码阶段 `14409f38` 按当前 macOS 清单和原型实现单入口、阅读器原位返回、四类实际任务、版本标识、分类计数、原书自动备份同意及排除、云书点击自动下载。发布候选 APK `d0e49515e1330ce96252a37865e365d30e596073874b5aff3e32f50a2434282a`、AAB `3a6fc02fd0f81be6470c2882bf59f741c48e16ecf0945212e374dea712909270`，构建 63 项、Lint、系统分享及 4 个原生库 16 KiB 对齐通过。`verify_android_multilingual.py --apk release/android/d0e49515e133-3a6fc02fd0f8/SeaReader-Android-unsigned.apk --cloud-account-switch-only --device both --cloud-shelf-evidence-dir release/device-acceptance/android-one-button-sync-20261227-final` 实际退出 0。手机 API 35 与平板 API 34 各 22 组，共 44 组通过；最终 10 张实装截图已目检。分类筛选原书任务显示 1/1 完成、实际 768 B，合成测试服务验证一次原件 GET、实际 UUID 回执、同意后上传、显式删除不自动回补、进度及书签、账号书库隔离等。当前证据为模拟器及隔离服务，最新全页、大小字/主题/RTL、实际真实账号、正式签名真机和 AAB 分发升级仍独立待验。详见 [三端差异清单](SeaReader-三端对齐差异清单-2026-12-27.md)。
+
+#### Android 未登录状态与最终全页面复验（2026-12-27）
+
+`cddfdcfe` 对齐 macOS 未登录同步清单语义，新 APK `c51ee3afe6dd85311defc5b0fe976320d7e894d22797e7b8298bf2c760e1f1b6`、AAB `be883a7602fe6b9b281bc7ad71f977fe229f44fbb97e7d9aedc0e2689866d038` 打包 63 项、Release lint、系统分享、16 KiB 原生库及哈希通过。实际按新 APK 串行安装 Android 15 手机、Android 14 平板执行 `--shelf-layout-only --device both --shelf-evidence-dir release/device-acceptance/android-one-button-sync-parity-final` 退出 0。共 44 张原生截图，两端三主题标准/200%、混合 RTL、收藏及导入、主要页面、阅读器同期登录入口和云账户回退；平板缩窄及侧栏适配。目检修复前后未登录截图后确认新页面标题正确、无未登录分类。最新候选云读记及大字号深色实际任务过滤复验仍单列运行，线上 WorkOS 真实账号往返及签名真机待验。
