@@ -390,6 +390,23 @@ final class MobileCloudAccountTests: XCTestCase {
         let second = app.descendants(matching: .any)["shelf-cloud-" + other].firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(second.exists)
+        let filter = app.descendants(matching: .any)["library-cloud-filter"].firstMatch
+        XCTAssertTrue(filter.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.descendants(matching: .any)["library-cloud-summary"].firstMatch.exists)
+        filter.tap()
+        let localOnly = app.buttons["Available on this device"].firstMatch
+        XCTAssertTrue(localOnly.waitForExistence(timeout: 10), app.debugDescription)
+        localOnly.tap()
+        XCTAssertTrue(target.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(second.exists)
+        filter.tap()
+        let cloudOnly = app.buttons["Cloud only"].firstMatch
+        XCTAssertTrue(cloudOnly.waitForExistence(timeout: 10), app.debugDescription)
+        cloudOnly.tap()
+        XCTAssertTrue(target.waitForExistence(timeout: 10))
+        XCTAssertTrue(second.exists)
+        filter.tap()
+        app.buttons["All"].firstMatch.tap()
         let download = app.buttons.matching(NSPredicate(format: "identifier IN %@ AND label == %@",
             ["shelf-download-" + selected, "shelf-cloud-" + selected], "Download Original")).firstMatch
         if !download.isHittable { app.swipeUp() }

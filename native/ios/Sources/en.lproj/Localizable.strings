@@ -523,3 +523,21 @@
 "自动同步阅读数据" = "Automatically sync reading data";
 "云端已有原书" = "Original in cloud";
 "待上传原书" = "Original upload pending";
+
+"全部" = "All";
+"传输中" = "Transferring";
+"仅云端记录" = "Cloud record only";
+"正在登录" = "Signing in";
+"离线 · 待同步" = "Offline · Pending sync";
+"原书传输中" = "Transferring original";
+"正在同步" = "Syncing";
+"同步需要重试" = "Sync needs retry";
+"账户与同步" = "Account and Sync";
+"已同步" = "Synced";
+"云同步筛选" = "Cloud filter";
+"登录后可同步书架和阅读记录" = "Sign in to sync your library and reading records";
+"立即同步" = "Sync Now";
+"%lld 项待处理" = "%lld items need attention";
+"%lld 个书签" = "%lld bookmarks";
+"切换当前页书签" = "Toggle current page bookmark";
+"书签列表" = "Bookmarks";

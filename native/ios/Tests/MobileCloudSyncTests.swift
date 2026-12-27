@@ -412,6 +412,9 @@ final class MobileCloudSyncTests: XCTestCase {
                 remote.bookmarks.first?.label == "Synced bookmark"
         }
         try await waitUntil { !mobile.busy }
+        XCTAssertNotNil(mobile.lastReadingSync)
+        XCTAssertTrue(mobile.pendingReadingBookIDs.isEmpty)
+        XCTAssertFalse(mobile.readingSyncNeedsRetry)
         mobile.setAutomaticSyncEnabled(false)
         library.update(book.id) { $0.sourcePosition = ReadingPosition(offset: 23) }
         try await Task.sleep(for: .seconds(3))
