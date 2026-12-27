@@ -678,6 +678,40 @@ internal fun verifyDeferredReaderCloudProgress(context: Context): String {
     }
 }
 
+internal fun verifyIntegratedCloudQueueLarge(context: Context,
+    exercise: (Context, Library, CloudApiClient, String, String) -> Unit): String {
+    val name = "cloud-queue-large-" + UUID.randomUUID()
+    val directory = File(context.cacheDir, name).apply { check(mkdir()) }
+    val scratch = object : ContextWrapper(context) {
+        override fun getNoBackupFilesDir(): File = directory
+        override fun getCacheDir(): File = directory
+    }
+    val expires = System.currentTimeMillis() + 600_000
+    val owner = CloudSession(CloudIdentity("large-queue", "phone", "a@example.test", null), "a".repeat(64), expires)
+    val other = CloudSession(CloudIdentity("other", "tablet", "b@example.test", null), "b".repeat(64), expires)
+    val server = SwitchServer(owner, other)
+    val first = SwitchBook("Harbor · 海港 · 港の本 · 항구 · الميناء", "First reading sample. ".repeat(40))
+    val second = SwitchBook(first.title, "Other reading sample. ".repeat(40))
+    val sessions = CloudSessionStore(scratch)
+    try {
+        sessions.save(owner)
+        server.accountA.seed(first, original = true)
+        server.accountA.seed(second, original = true, progress = 4)
+        Library(scratch, name, File(directory, "books")).use { library ->
+            exercise(scratch, library, CloudApiClient(server::connect), first.sha256.take(8), second.sha256.take(8))
+            check(library.books().isEmpty())
+            check(server.accountA.originalRequests.isEmpty() && server.accountA.writes.isEmpty() && server.accountB.requestCount == 0)
+            check(CloudLibrarySync(scratch, library, CloudApiClient(server::connect)).backupEnabled(owner) == false)
+        }
+        return "PASS: Android integrated sync queue at 200% dark theme distinguishes mixed RTL editions and filters real catalog tasks"
+    } finally {
+        sessions.clear(owner)
+        sessions.clear(other)
+        scratch.deleteDatabase(name)
+        directory.deleteRecursively()
+    }
+}
+
 internal fun verifyIntegratedCloudShelf(context: Context,
     exercise: (Context, Library, CloudApiClient, String, String) -> Unit): String {
     val name = "cloud-integrated-" + UUID.randomUUID()

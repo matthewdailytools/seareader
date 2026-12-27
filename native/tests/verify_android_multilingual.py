@@ -3358,8 +3358,10 @@ def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_as
                     raise RuntimeError(f"{key} did not preserve the active reader's observed cloud revision")
                 if "PASS: integrated native cloud shelf kept same-title editions separate and downloaded one confirmed original" not in output:
                     raise RuntimeError(f"{key} did not verify the integrated cloud shelf")
+                if "PASS: Android integrated sync queue at 200% dark theme distinguishes mixed RTL editions and filters real catalog tasks" not in output:
+                    raise RuntimeError(f"{key} did not verify the accessibility-size sync queue")
                 if cloud_shelf_evidence is not None:
-                    for name in ("all", "sync-queue", "file-task", "downloaded", "downloaded-list"):
+                    for name in ("all", "sync-queue", "file-task", "downloaded", "downloaded-list", "large-queue", "large-catalog"):
                         screenshot = subprocess.check_output([*adb, "exec-out", "cat", f"/sdcard/Download/seareader-cloud-shelf-{name}.png"])
                         if not screenshot.startswith(b"\x89PNG\r\n\x1a\n"):
                             raise RuntimeError(f"Missing {key} cloud shelf screenshot: {name}")

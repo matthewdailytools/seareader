@@ -1737,7 +1737,7 @@ class MainActivity : Activity() {
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                     tag = "sync-queue-task-" + task.id
                     val title = if ((editionsByTitle[task.title]?.size ?: 0) > 1)
-                        task.title + " · " + task.bookId.substringAfter(':').take(8) else task.title
+                        "\u2068${task.title}\u2069 · \u2066${task.bookId.substringAfter(':').take(8)}\u2069" else task.title
                     addView(label(title, 16, true))
                     val direction = if (task.id.startsWith("pull:") || task.id.startsWith("apply:") ||
                         task.action == CloudSyncTask.Action.DOWNLOAD) R.string.cloud_queue_from_cloud else R.string.cloud_queue_to_cloud

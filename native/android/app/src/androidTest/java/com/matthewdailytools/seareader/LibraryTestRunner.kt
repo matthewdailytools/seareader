@@ -323,6 +323,7 @@ class LibraryTestRunner : Instrumentation() {
 
                         verifyDeferredReaderCloudProgress(targetContext),
                         verifyIntegratedCloudShelf(targetContext, ::exerciseIntegratedShelf),
+                        verifyIntegratedCloudQueueLarge(targetContext, ::exerciseIntegratedQueueLarge),
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns, ::exerciseOriginalsPanel),
                         verifyCloudShelfRecreation(targetContext, ::exerciseCloudShelfRecreation),
                         verifyCloudShelfReader(targetContext, ::exerciseCloudShelfReader),
@@ -2608,6 +2609,102 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
+    private fun exerciseIntegratedQueueLarge(storage: Context, library: Library, api: CloudApiClient,
+                                             first: String, second: String) {
+        fun settings(command: String): String = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            uiAutomation.executeShellCommand("settings $command")
+        ).use { it.readBytes().toString(Charsets.UTF_8).trim() }
+        val previousScale = settings("get system font_scale").toFloatOrNull()
+        val originalScale = targetContext.resources.configuration.fontScale
+        val preferences = storage.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val previousTheme = preferences.all["theme"] as? Int
+        val previousAutomatic = preferences.all["cloudAutomaticReadingSync"] as? Boolean
+        fun awaitScale(scale: Float) {
+            repeat(100) {
+                waitForIdleSync()
+                if (targetContext.resources.configuration.fontScale == scale) return
+                SystemClock.sleep(100)
+            }
+            error("Expected system font scale $scale, found ${targetContext.resources.configuration.fontScale}")
+        }
+        preferences.edit().putInt("theme", 3).putBoolean("cloudAutomaticReadingSync", false).commit()
+        settings("put system font_scale 2.0")
+        try {
+            awaitScale(2f)
+            withTransferShelf(library) { activity ->
+                check(activity.resources.configuration.fontScale == 2f)
+                val field = MainActivity::class.java.getDeclaredField("cloudAccountPanel").apply { isAccessible = true }
+                val original = field.get(activity) as Lazy<*>
+                val panel = CloudAccountPanel(activity, library, api, storage, integratedEnabled = true,
+                    libraryChanged = activity::refreshTransferredBooks)
+                try {
+                    runOnMainSync { field.set(activity, lazyOf(panel)); panel.refreshIntegratedShelf() }
+                    waitForReaderView(activity, "large dark shelf catalog refresh complete") { view ->
+                        view.takeIf { !panel.integratedBusy && panel.integratedShelf?.books?.size == 2 }
+                    }
+                    val sync = activity.getString(R.string.cloud_sync)
+                    var opened = false
+                    repeat(5) {
+                        if (!opened) {
+                            opened = waitForAccessibilityNode(sync) { it.isVisibleToUser && it.isEnabled && it.isClickable }
+                                .performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                            if (!opened) SystemClock.sleep(150)
+                        }
+                    }
+                    check(opened) { "The visible sync toolbar action could not be clicked" }
+                    waitForReaderView(activity, "large dark queue real catalog tasks") { view ->
+                        view.takeIf { panel.queueTasks().count { it.category == CloudSyncTask.Category.CATALOG && it.status == CloudSyncTask.Status.DONE } == 2 }
+                    }
+                    waitForIdleSync()
+                    fun capture(name: String) {
+                        android.os.ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(
+                            "screencap -p /sdcard/Download/seareader-cloud-shelf-$name.png"
+                        )).use { it.readBytes() }
+                    }
+                    capture("large-queue")
+                    fun reveal(label: String, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
+                        fun scroll(node: AccessibilityNodeInfo?, direction: Int): Boolean {
+                            if (node == null) return false
+                            if (node.isScrollable && node.className == "android.widget.ScrollView" && node.performAction(direction)) return true
+                            return (0 until node.childCount).any { scroll(node.getChild(it), direction) }
+                        }
+                        repeat(30) { attempt ->
+                            val root = uiAutomation.rootInActiveWindow
+                            root?.findAccessibilityNodeInfosByText(label)?.firstOrNull { it.refresh() && it.isVisibleToUser && predicate(it) }?.let { return it }
+                            scroll(root, if (attempt < 15) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                            SystemClock.sleep(160)
+                        }
+                        return waitForAccessibilityNode(label) { it.isVisibleToUser && predicate(it) }
+                    }
+                    val consent = activity.getString(R.string.cloud_queue_reading_only)
+                    check(reveal(consent) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    waitForReaderView(activity, "large queue reading-only consent saved") { view ->
+                        view.takeIf { panel.backupConsent() == false }
+                    }
+                    val all = activity.getString(R.string.cloud_filter_all) + " " + panel.queueTasks().size
+                    check(reveal(all) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    val catalog = activity.getString(R.string.cloud_queue_catalog) + " 2"
+                    chooseVisibleReaderOption(catalog)
+                    reveal(catalog) { it.isClickable }
+                    for (digest in listOf(first, second)) {
+                        reveal(digest) { it.text?.toString()?.contains("الميناء") == true }
+                    }
+                    capture("large-catalog")
+                    clickAccessibilityNode(activity.getString(R.string.back))
+                } finally {
+                    runOnMainSync { field.set(activity, original); panel.close() }
+                }
+            }
+        } finally {
+            preferences.edit().apply {
+                if (previousTheme == null) remove("theme") else putInt("theme", previousTheme)
+                if (previousAutomatic == null) remove("cloudAutomaticReadingSync") else putBoolean("cloudAutomaticReadingSync", previousAutomatic)
+            }.commit()
+            if (previousScale == null) settings("delete system font_scale") else settings("put system font_scale $previousScale")
+            awaitScale(originalScale)
+        }
+    }
+
     private fun exerciseIntegratedShelf(storage: Context, library: Library, api: CloudApiClient,
                                         selected: String, cancelled: String) = withTransferShelf(library) { activity ->
         val readingPreferences = storage.getSharedPreferences("reading", Context.MODE_PRIVATE)
@@ -2662,8 +2759,8 @@ class LibraryTestRunner : Instrumentation() {
             waitForReaderView(activity, "real catalog tasks") { view ->
                 view.takeIf { panel.queueTasks().count { it.category == CloudSyncTask.Category.CATALOG && it.status == CloudSyncTask.Status.DONE } == 2 }
             }
-            reveal(selectedTitle) { true }
-            reveal(cancelledTitle) { true }
+            reveal(selected) { it.text?.toString()?.contains("Shared edition") == true }
+            reveal(cancelled) { it.text?.toString()?.contains("Shared edition") == true }
             capture("sync-queue")
             reveal(activity.getString(R.string.cloud_queue_reading_only)) { it.isClickable }
             clickAccessibilityNode(activity.getString(R.string.cloud_queue_reading_only))
@@ -2689,7 +2786,7 @@ class LibraryTestRunner : Instrumentation() {
             reveal(originals) { it.isClickable }
             val bytes = library.file(library.books().single()).length()
             reveal("$bytes / $bytes B · 100%") { true }
-            reveal(selectedTitle) { true }
+            reveal(selected) { it.text?.toString()?.contains("Shared edition") == true }
             capture("file-task")
             clickAccessibilityNode(activity.getString(R.string.back))
             val libraryLabel = activity.getString(R.string.library)
