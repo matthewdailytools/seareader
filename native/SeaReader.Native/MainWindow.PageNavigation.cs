@@ -414,9 +414,40 @@ public partial class MainWindow
 
     private void FinishPageSeek(bool focusReader, SearchPageRequest? search)
     {
-        if (search != null) CloseReaderPanel(focus: false, cancelSearch: false);
-        ClosePageJump();
-        if (focusReader) FocusReadingSurface();
+        var body = focusReader && text != null && pdf == null && !HasVerticalEpub ? ActiveTextList : null;
+        var viewport = body == null ? null : Descendant<ScrollViewer>(body);
+        var horizontal = viewport?.HorizontalOffset ?? 0;
+        var vertical = viewport?.VerticalOffset ?? 0;
+        var wasMoving = moving;
+        if (body != null)
+        {
+            // Returning focus from the page editor must not scroll to the old text caret.
+            moving = true;
+            body.RequestBringIntoView += SuppressScroll;
+        }
+        try
+        {
+            if (search != null) CloseReaderPanel(focus: false, cancelSearch: false);
+            ClosePageJump();
+            if (focusReader) FocusReadingSurface();
+            if (body != null && viewport != null)
+            {
+                body.UpdateLayout();
+                if (Math.Abs(viewport.HorizontalOffset - horizontal) > .1 || Math.Abs(viewport.VerticalOffset - vertical) > .1)
+                {
+                    viewport.ScrollToHorizontalOffset(horizontal);
+                    viewport.ScrollToVerticalOffset(vertical);
+                    body.UpdateLayout();
+                }
+            }
+        }
+        finally
+        {
+            if (body != null) body.RequestBringIntoView -= SuppressScroll;
+            moving = wasMoving;
+        }
+
+        static void SuppressScroll(object sender, RequestBringIntoViewEventArgs e) => e.Handled = true;
     }
 
     private ReaderLocation CaptureNavigationLocation() => text == null || HasVerticalEpub ? CaptureReaderLocation() :

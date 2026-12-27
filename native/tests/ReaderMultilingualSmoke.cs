@@ -878,8 +878,11 @@ internal static partial class ReaderStartupSpreadSmoke
                         {
                             Call(reader, "OnShowGoToPage", Named<Button>(reader, "ReaderFolio"), new RoutedEventArgs());
                             Require(numberBox.IsVisible, $"{key} opens the numeric page dialog.");
+                            Require(searchParser.Invoke(null, [digits]) is int, $"{key} accepts the localized page number {digits}.");
                             numberBox.Text = digits;
                             await (Task)Call(reader, "SeekEnteredPageAsync")!;
+                            await Wait(() => !numberBox.IsVisible && body.IsKeyboardFocusWithin,
+                                $"{key} returns focus to the actual reading surface after jumping to {digits}.", 5);
                         }
                         var viewport = Read<ScrollViewer>(reader, "textScroll");
                         var sizes = new[] { new Size(500, 510), new Size(760, 690), new Size(720, 630) };
