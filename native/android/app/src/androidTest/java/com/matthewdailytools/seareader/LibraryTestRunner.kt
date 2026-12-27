@@ -2698,7 +2698,38 @@ class LibraryTestRunner : Instrumentation() {
                     ids[1].toString().startsWith(selected) }
             }
             reveal(cancelledTitle) { true }
+            fun verifyMixedCoverGeometry(rows: Boolean) {
+                waitForReaderView(activity, "mixed native ${if (rows) "list thumbnails" else "portrait covers"} share the same measured dimensions") { view ->
+                    if (view !is ListView) return@waitForReaderView null
+                    val covers = mutableListOf<View>()
+                    fun collect(child: View) {
+                        if (!child.isShown) return
+                        if (child.javaClass.simpleName == "ShelfCover" && child.width > 0 && child.height > 0)
+                            covers.add(child)
+                        if (child is ViewGroup) for (index in 0 until child.childCount) collect(child.getChildAt(index))
+                    }
+                    collect(view)
+                    if (covers.size != 2) return@waitForReaderView null
+                    val (remoteCover, localCover) = covers
+                    val density = activity.resources.displayMetrics.density
+                    val sameSize = remoteCover.width == localCover.width && remoteCover.height == localCover.height
+                    val correctSize = if (rows) {
+                        remoteCover.width == (44 * density).roundToInt() && remoteCover.height == (66 * density).roundToInt()
+                    } else {
+                        kotlin.math.abs(remoteCover.height * 2 - remoteCover.width * 3) <= 2
+                    }
+                    view.takeIf { sameSize && correctSize }
+                }
+            }
+            verifyMixedCoverGeometry(rows = false)
             capture("downloaded")
+            clickAccessibilityNode(activity.getString(R.string.display))
+            clickAccessibilityNode(activity.getString(R.string.library_switch_to_list))
+            verifyMixedCoverGeometry(rows = true)
+            capture("downloaded-list")
+            clickAccessibilityNode(activity.getString(R.string.display))
+            clickAccessibilityNode(activity.getString(R.string.library_switch_to_covers))
+            verifyMixedCoverGeometry(rows = false)
         } finally {
             runOnMainSync {
                 panel.close()

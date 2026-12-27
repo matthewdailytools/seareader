@@ -1690,28 +1690,18 @@ class MainActivity : Activity() {
         if (!isShelf) setBackground(rounded(palette.paper, 14))
         val labels = if (isShelf && shelfRows) column() else this
         if (isShelf) {
-            val placeholder = object : FrameLayout(this@MainActivity) {
-                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                    val width = View.MeasureSpec.getSize(widthMeasureSpec)
-                    val height = minOf(dp(checkNotNull(shelfCoverHeight)), (width * 1.5f).roundToInt())
-                    super.onMeasure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
-                }
-            }.apply {
-                background = rounded(palette.paper, 8)
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                val iconSize = dp(if (shelfRows) 24 else 40)
-                addView(ImageView(this@MainActivity).apply {
-                    setImageResource(R.drawable.ic_navigation_library)
-                    imageTintList = ColorStateList.valueOf(palette.accent)
-                }, FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
+            val placeholder = ShelfCover(portraitHeightLimit = if (shelfRows) null else dp(checkNotNull(shelfCoverHeight))).apply {
+                background = rounded(palette.paper, 5)
+                setImageResource(R.drawable.ic_navigation_library)
+                imageTintList = ColorStateList.valueOf(palette.accent)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
             }
             if (shelfRows) addView(row().apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(placeholder, LinearLayout.LayoutParams(dp(44), -2))
+                addView(placeholder, LinearLayout.LayoutParams(dp(44), dp(checkNotNull(shelfCoverHeight))))
                 labels.setPadding(dp(12), 0, 0, 0)
                 addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-            }) else addView(placeholder, LinearLayout.LayoutParams(-1, -2))
+            }) else addView(placeholder, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
         }
         val sameTitle = cloudAccountPanel.value.integratedShelf?.books.orEmpty()
             .count { it.book.title == item.book.title } > 1

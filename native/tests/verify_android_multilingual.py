@@ -3339,7 +3339,7 @@ def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_as
                 if "PASS: integrated native cloud shelf kept same-title editions separate and downloaded one confirmed original" not in output:
                     raise RuntimeError(f"{key} did not verify the integrated cloud shelf")
                 if cloud_shelf_evidence is not None:
-                    for name in ("all", "local-empty", "downloaded"):
+                    for name in ("all", "local-empty", "downloaded", "downloaded-list"):
                         screenshot = subprocess.check_output([*adb, "exec-out", "cat", f"/sdcard/Download/seareader-cloud-shelf-{name}.png"])
                         if not screenshot.startswith(b"\x89PNG\r\n\x1a\n"):
                             raise RuntimeError(f"Missing {key} cloud shelf screenshot: {name}")
