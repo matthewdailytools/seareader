@@ -17,6 +17,7 @@ def main():
     parser.add_argument("--device", choices=("both", "iphone-se", "ipad"), default="both")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
     parser.add_argument("--evidence-dir", type=Path, required=True)
+    parser.add_argument("--reading", action="store_true", help="Also run the existing six-language Release reading regression on the same build")
     args = parser.parse_args()
     if args.evidence_dir.exists():
         parser.error("The evidence directory must be new")
@@ -32,7 +33,7 @@ def main():
     evidence = args.evidence_dir
     evidence.mkdir(parents=True)
     pages = ("home", "library", "import", "sources", "downloads-empty", "settings", "reader", "reader-tools",
-             "contents", "search", "bookmarks-notes", "translation", "ocr", "reader-cloud-account")
+             "contents", "search", "bookmarks-notes", "translation", "translation-unavailable", "ocr", "reader-cloud-account")
     devices = ("iphone-se", "ipad") if args.device == "both" else (args.device,)
     for key in devices:
         label, device_type = qa.DEVICES[key]
@@ -55,6 +56,12 @@ def main():
                 if len(files) != 1 or files[0].suffix.lower() != ".png":
                     raise RuntimeError(f"Missing unique {key} screenshot: {name}")
                 shutil.copyfile(files[0], evidence / f"{key}-{name}.png")
+    if args.reading:
+        multilingual = sorted(path for path in samples.iterdir() if path.suffix in (".txt", ".epub"))
+        if len(multilingual) != 12:
+            raise RuntimeError("Expected twelve multilingual original files")
+        qa.verify_runtime(args.runtime, devices, app, plan, multilingual, work, "reading",
+                          reader_evidence=evidence / "multilingual")
 
 
 if __name__ == "__main__":

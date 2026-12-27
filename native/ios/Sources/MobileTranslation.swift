@@ -47,6 +47,7 @@ struct MobileTranslationPanel: View {
     @State private var output = ""
     @State private var status = ""
     @State private var request: Request?
+    @ScaledMetric(relativeTo: .body) private var editorHeight = 140.0
     @AppStorage("mobileTranslationSource") private var source = MobileTranslationInput.Language.english
     @AppStorage("mobileTranslationTarget") private var target = MobileTranslationInput.Language.chinese
 
@@ -58,7 +59,9 @@ struct MobileTranslationPanel: View {
     var body: some View {
         Form {
             Section("原文") {
-                TextEditor(text: $input).frame(minHeight: 100).accessibilityLabel("原文")
+                TextEditor(text: $input)
+                    .frame(height: min(editorHeight, 240))
+                    .accessibilityLabel("原文")
                 Picker("源语言", selection: $source) {
                     ForEach(MobileTranslationInput.Language.allCases) { Text($0.name).tag($0) }
                 }

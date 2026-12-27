@@ -4933,8 +4933,8 @@ struct MobileReader: View {
             }
         }
         // Keep the directory's viewport stable while restoring a row near the end.
-        .presentationDetents(value == .contents || value == .text || value == .marks || value == .glossary || value == .definition ||
-                             (dynamicType.isAccessibilitySize && [.find, .ocr, .translate, .progress, .footnote].contains(value))
+        .presentationDetents(value == .contents || value == .text || value == .marks || value == .glossary || value == .definition || value == .translate ||
+                             (dynamicType.isAccessibilitySize && [.find, .ocr, .progress, .footnote].contains(value))
                              ? [.large] : [.medium, .large])
         .interactiveDismissDisabled(requestedEncoding != nil || (value == .marks && hasPageDraft))
     }
