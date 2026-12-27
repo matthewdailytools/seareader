@@ -729,11 +729,11 @@ actor SeaReaderCloudClient {
         return results
     }
 
-    func uploadOriginal(_ bytes: Data, for bookId: String) async throws -> SeaReaderCloudBook {
+    func uploadOriginal(_ bytes: Data, for bookId: String, progress: DownloadProgress? = nil) async throws -> SeaReaderCloudBook {
         guard bytes.count <= Self.maximumOriginalBytes else { throw SeaReaderCloudError.originalTooLarge }
         let digest = try Self.digest(in: bookId)
         guard !bytes.isEmpty, seaReaderCloudSHA256(bytes) == digest else { throw SeaReaderCloudError.originalMismatch }
-        let (body, _) = try await authorized("PUT", path: ["books", bookId, "original"], body: bytes, original: true)
+        let (body, _) = try await authorized("PUT", path: ["books", bookId, "original"], body: bytes, original: true, progress: progress)
         return try decodeOriginalMutation(body, bookId: bookId)
     }
 
@@ -811,7 +811,14 @@ actor SeaReaderCloudClient {
             request.setValue(credential.identity.deviceId, forHTTPHeaderField: "X-SeaReader-Device")
         }
         let (bytes, response): (Data, HTTPURLResponse)
-        if let progress, let downloadTransport {
+        if method == "PUT", let progress, downloadTransport != nil, let body {
+            var uploadRequest = request
+            uploadRequest.httpBody = nil
+            let observer = SeaReaderCloudUploadObserver(progress: progress)
+            let (data, rawResponse) = try await Self.secureSession.upload(for: uploadRequest, from: body, delegate: observer)
+            guard let result = rawResponse as? HTTPURLResponse else { throw SeaReaderCloudError.invalidResponse }
+            (bytes, response) = (data, result)
+        } else if let progress, let downloadTransport {
             (bytes, response) = try await downloadTransport(request, progress)
         } else {
             (bytes, response) = try await transport(request)
@@ -938,6 +945,23 @@ actor SeaReaderCloudClient {
         }
         if succeeded { await progress(data.count, total) }
         return (data, response)
+    }
+}
+
+private final class SeaReaderCloudUploadObserver: NSObject, URLSessionTaskDelegate, Sendable {
+    let progress: SeaReaderCloudClient.DownloadProgress
+    init(progress: @escaping SeaReaderCloudClient.DownloadProgress) { self.progress = progress }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+                    totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        guard let sent = Int(exactly: totalBytesSent) else { return }
+        let expected = totalBytesExpectedToSend > 0 ? Int(exactly: totalBytesExpectedToSend) : nil
+        Task { await progress(sent, expected) }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }
 

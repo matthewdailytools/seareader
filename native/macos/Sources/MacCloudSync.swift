@@ -283,11 +283,31 @@ enum MacLibraryCloudFilter: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
+struct MacSyncTask: Identifiable {
+    enum Category: String, CaseIterable, Identifiable {
+        case catalog = "书目", original = "原书", progress = "阅读进度", bookmark = "书签"
+        var id: String { rawValue }
+    }
+    enum Status: String {
+        case queued = "等待", active = "进行中", done = "已完成", blocked = "待处理", failed = "同步失败"
+    }
+    let id: String
+    let bookID: String
+    let category: Category
+    let title: String
+    let action: String
+    let details: [String]
+    var status: Status
+    var reason: String? = nil
+    var bytes: Int? = nil
+    var total: Int? = nil
+}
+
 @MainActor
 final class MacCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired, browserUnavailable
-        case originalUploaded, originalDownloaded, originalDownloadCancelled, originalDownloadFailed, originalRemoved, localDownloadRemoved, originalTooLarge, originalMismatch, originalActionBusy, storage
+        case originalUploaded, originalDownloaded, originalDownloadCancelled, originalDownloadFailed, originalRemoved, localDownloadRemoved, originalTooLarge, originalQuotaExceeded, originalMismatch, originalActionBusy, storage
         case signOutUnconfirmed, signOutStorageFailed, bookmarkChanged, deviceRevoked, deviceRequestFailed
         var title: String {
             switch self {
@@ -311,7 +331,8 @@ final class MacCloudSync: ObservableObject {
             case .originalDownloadFailed: "原书下载失败，请重试。"
             case .originalRemoved: "云端原书已移除。"
             case .localDownloadRemoved: "本机下载已移除，云端原书和阅读记录已保留。"
-            case .originalTooLarge: "原书超过 25 MB，无法上传。"
+            case .originalTooLarge: "原书超过 25 MiB，保留本机文件。"
+            case .originalQuotaExceeded: "云空间不足，保留本机原书。"
             case .originalMismatch: "原书校验失败，文件未导入或上传。"
             case .originalActionBusy: "另一项原书操作正在等待，请稍后重试。"
             case .storage: "无法保存同步状态，请检查书库位置和磁盘空间。"
@@ -357,6 +378,101 @@ final class MacCloudSync: ObservableObject {
         let unavailable: Bool
         let marks: [ReadingMark]
         let encoding: ReaderTextEncoding
+    }
+
+    @Published private(set) var syncTasks: [MacSyncTask] = []
+    @Published private(set) var originalBackupEnabled: Bool?
+    private var manualSyncRequested = false
+    private var backupTask: Task<Void, Never>?
+    private var downloadCallbacks: [String: (LibraryBook) -> Void] = [:]
+    private var downloadQueue: [SeaReaderCloudBook] = []
+    private var backupExclusions = Set<String>()
+    private var automaticUploadFailures = Set<String>()
+    private var transferLease = UUID()
+
+    private func putTask(_ task: MacSyncTask) {
+        if let index = syncTasks.firstIndex(where: { $0.id == task.id }) {
+            syncTasks[index] = task
+        } else { syncTasks.append(task) }
+    }
+
+    private func updateTask(_ id: String, status: MacSyncTask.Status, reason: String? = nil,
+                            bytes: Int? = nil, total: Int? = nil) {
+        guard let index = syncTasks.firstIndex(where: { $0.id == id }) else { return }
+        syncTasks[index].status = status
+        syncTasks[index].reason = reason
+        if let bytes { syncTasks[index].bytes = bytes }
+        if let total { syncTasks[index].total = total }
+    }
+
+    private func fileTask(_ id: String, title: String, upload: Bool, status: MacSyncTask.Status,
+                          reason: String? = nil) {
+        let key = (upload ? "upload:" : "download:") + id
+        putTask(.init(id: key, bookID: id, category: .original, title: title,
+                      action: upload ? "本机 → 云端" : "云端 → 本机",
+                      details: [id.components(separatedBy: ":").first?.uppercased() ?? ""],
+                      status: status, reason: reason))
+    }
+
+    private func backupKey(_ account: String) -> String { "cloudOriginalBackup." + account }
+    private func exclusionKey(_ account: String) -> String { "cloudOriginalExclusions." + account }
+
+    func setOriginalBackupEnabled(_ enabled: Bool) {
+        guard let account = identity?.accountId else { return }
+        defaults.set(enabled, forKey: backupKey(account))
+        originalBackupEnabled = enabled
+        if enabled { requestSynchronization() }
+        else {
+            syncTasks.removeAll { $0.id.hasPrefix("upload:") && $0.status == .queued }
+        }
+    }
+
+    func requestSynchronization() {
+        guard identity != nil else { return }
+        if syncingReadingData { return }
+        automaticUploadFailures.removeAll()
+        manualSyncRequested = true
+        refreshRequested = true
+        if !busy, confirmedOriginalAction == nil, networkReachable != false {
+            Task { await self.synchronize() }
+        }
+    }
+
+    private func scheduleOriginalBackup(account: String) {
+        guard identity?.accountId == account, originalBackupEnabled == true, backupTask == nil else { return }
+        let books = store.books.filter { book in
+            guard let id = book.cloudID else { return false }
+            return book.visibleToCloudAccount(account) && store.hasLocalOriginal(book)
+                && shelfByID[id]?.hasOriginal == false && !backupExclusions.contains(id)
+                && !automaticUploadFailures.contains(id)
+        }
+        guard !books.isEmpty else { return }
+        for book in books {
+            if let id = book.cloudID { fileTask(id, title: book.title, upload: true, status: .queued) }
+        }
+        backupTask = Task {
+            defer { backupTask = nil; scheduleLibraryRefresh() }
+            for book in books {
+                guard !Task.isCancelled, identity?.accountId == account, originalBackupEnabled == true,
+                      networkReachable != false else { return }
+                guard let id = book.cloudID else { continue }
+                while busy || confirmedOriginalAction != nil || originalDownloadTask != nil {
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                    guard identity?.accountId == account, originalBackupEnabled == true,
+                          networkReachable != false else { return }
+                }
+                guard shelfByID[id]?.hasOriginal == false, !backupExclusions.contains(id) else {
+                    syncTasks.removeAll { $0.id == "upload:" + id && $0.status == .queued }
+                    continue
+                }
+                await uploadOriginal(for: book, confirmedAccount: account)
+                if transferFailures[id] != nil { automaticUploadFailures.insert(id) }
+                // Give pending reading data priority between files.
+                if refreshRequested, automaticSyncEnabled || manualSyncRequested {
+                    await synchronize()
+                }
+            }
+        }
     }
 
     @Published private(set) var identity: SeaReaderCloudIdentity?
@@ -487,7 +603,7 @@ final class MacCloudSync: ObservableObject {
             self.automaticTask = nil
             guard !self.busy, self.confirmedOriginalAction == nil, self.identity != nil, self.networkReachable != false else { return }
             self.refreshRequested = false
-            if self.automaticSyncEnabled { await self.synchronize() }
+            if self.automaticSyncEnabled || self.manualSyncRequested { await self.synchronize() }
             else { await self.refreshShelf() }
         }
     }
@@ -573,6 +689,9 @@ final class MacCloudSync: ObservableObject {
     private func activate(_ account: SeaReaderCloudIdentity) throws {
         let ledger = try readLedger(account.accountId)
         identity = account
+        originalBackupEnabled = defaults.object(forKey: backupKey(account.accountId)) as? Bool
+        backupExclusions = Set(defaults.stringArray(forKey: exclusionKey(account.accountId)) ?? [])
+        for operation in ledger.pending { putTask(operationTask(operation, ledger: ledger, status: .queued)) }
         updateLedgerDisplay(ledger)
         show(ledger.remote)
         bookmarkReviews = reviews(ledger, account: account.accountId)
@@ -624,6 +743,16 @@ final class MacCloudSync: ObservableObject {
     private func clearAccount() {
         devices = nil
         identity = nil
+        syncTasks = []
+        originalBackupEnabled = nil
+        backupExclusions = []
+        automaticUploadFailures = []
+        transferLease = UUID()
+        manualSyncRequested = false
+        backupTask?.cancel()
+        downloadCallbacks = [:]
+        downloadQueue = []
+        originalDownloadTask?.cancel()
         deferredReaders = 0
         unavailable = []
         bookmarkReviews = []
@@ -775,6 +904,9 @@ final class MacCloudSync: ObservableObject {
     func synchronize(resolving resolution: Resolution? = nil) async {
         guard let account = identity?.accountId else { return }
         guard !busy, confirmedOriginalAction == nil else { return }
+        guard networkReachable != false else { return }
+        let shouldRetryFiles = manualSyncRequested
+        manualSyncRequested = false
         automaticTask?.cancel()
         automaticTask = nil
         refreshRequested = false
@@ -786,6 +918,14 @@ final class MacCloudSync: ObservableObject {
         }
         if identity?.accountId == account && message != .complete && message != .attention {
             readingSyncFailed = true
+        } else if identity?.accountId == account {
+            if shouldRetryFiles {
+                let failed = syncTasks.filter { $0.id.hasPrefix("download:") && $0.status == .failed }
+                for task in failed {
+                    if let book = shelfByID[task.bookID], book.hasOriginal { startOriginalDownload(book, confirmedAccount: account) }
+                }
+            }
+            scheduleOriginalBackup(account: account)
         }
     }
 
@@ -836,6 +976,9 @@ final class MacCloudSync: ObservableObject {
 
     func uploadOriginal(for local: LibraryBook, confirmedAccount account: String) async {
         guard let id = local.cloudID else { return }
+        if identity?.accountId == account, busy, confirmedOriginalAction == nil {
+            fileTask(id, title: local.title, upload: true, status: .queued)
+        }
         await withConfirmedOriginal(id, account: account) {
             await performOriginalUpload(for: local, account: account)
         }
@@ -845,14 +988,20 @@ final class MacCloudSync: ObservableObject {
         guard let id = local.cloudID, identity?.accountId == account, !busy,
               let current = store.books.first(where: { $0.id == local.id && $0.cloudID == id }),
               current.visibleToCloudAccount(account), store.hasLocalOriginal(current) else { return }
+        let lease = UUID()
+        transferLease = lease
         transferBookID = id
+        fileTask(id, title: current.title, upload: true, status: .active)
         uploadingOriginal = true
         transferFailures.removeValue(forKey: id)
         defer {
             uploadingOriginal = false
             transferBookID = nil
+            transferLease = UUID()
             if identity?.accountId == account, let message, message != .originalUploaded {
                 transferFailures[id] = message
+                let blocked = [.originalTooLarge, .originalQuotaExceeded, .originalMismatch].contains(message)
+                updateTask("upload:" + id, status: blocked ? .blocked : .failed, reason: message.title)
             }
         }
         await perform {
@@ -874,8 +1023,14 @@ final class MacCloudSync: ObservableObject {
                 }
                 return bytes
             }.value
-            let updated = try await client.uploadOriginal(data, for: cloud.id)
+            updateTask("upload:" + id, status: .active, bytes: 0, total: data.count)
+            let updated = try await client.uploadOriginal(data, for: cloud.id) { [weak self] sent, total in
+                await self?.updateUploadProgress(id: id, account: account, lease: lease, sent: sent, total: total)
+            }
             try rememberOriginal(updated, account: account)
+            backupExclusions.remove(id)
+            defaults.set(Array(backupExclusions), forKey: exclusionKey(account))
+            updateTask("upload:" + id, status: .done, bytes: data.count, total: data.count)
             message = .originalUploaded
         }
     }
@@ -885,13 +1040,39 @@ final class MacCloudSync: ObservableObject {
         guard let account = identity?.accountId, confirmedAccount == nil || confirmedAccount == account,
               let current = shelfByID[book.id], current.hasOriginal,
               current.sha256 == book.sha256, !downloadBlocked(current),
-              !busy, confirmedOriginalAction == nil, originalDownloadTask == nil else { return }
+              localBook(for: current) == nil else { return }
+        if let openAfterDownload { downloadCallbacks[current.id] = openAfterDownload }
+        if transferBookID == current.id || downloadQueue.contains(where: { $0.id == current.id }) { return }
+        fileTask(current.id, title: current.title, upload: false, status: .queued)
+        if openAfterDownload != nil { downloadQueue.insert(current, at: 0) }
+        else { downloadQueue.append(current) }
+        startQueuedDownloads(account: account)
+    }
+
+    private func startQueuedDownloads(account: String) {
+        guard originalDownloadTask == nil else { return }
         originalDownloadTask = Task {
-            defer { originalDownloadTask = nil }
-            guard identity?.accountId == account else { return }
-            await download(current)
-            if identity?.accountId == account, message == .originalDownloaded, let local = localBook(for: current) {
-                openAfterDownload?(local)
+            defer {
+                originalDownloadTask = nil
+                if identity?.accountId == account, !downloadQueue.isEmpty { startQueuedDownloads(account: account) }
+            }
+            while !downloadQueue.isEmpty, identity?.accountId == account, !Task.isCancelled {
+                while busy || confirmedOriginalAction != nil || networkReachable == false {
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                    guard identity?.accountId == account else { return }
+                }
+                guard !downloadQueue.isEmpty else { return }
+                let requested = downloadQueue.removeFirst()
+                guard let current = shelfByID[requested.id], current.hasOriginal, !downloadBlocked(current) else {
+                    updateTask("download:" + requested.id, status: .blocked, reason: "云端原书已不可用")
+                    downloadCallbacks.removeValue(forKey: requested.id)
+                    continue
+                }
+                if localBook(for: current) == nil { await download(current) }
+                if identity?.accountId == account, let local = localBook(for: current) {
+                    downloadCallbacks[current.id]?(local)
+                }
+                downloadCallbacks.removeValue(forKey: current.id)
             }
         }
     }
@@ -905,13 +1086,22 @@ final class MacCloudSync: ObservableObject {
         guard let account = identity?.accountId, localBook(for: book) == nil else { return }
         guard book.hasOriginal, !downloadBlocked(book), !busy else { return }
         let restoringLocalRecord = store.books.contains { $0.cloudID == book.id && !store.hasLocalOriginal($0) }
+        let lease = UUID()
+        transferLease = lease
         transferBookID = book.id
+        fileTask(book.id, title: book.title, upload: false, status: .active)
         transferFailures.removeValue(forKey: book.id)
         defer {
             transferBookID = nil
+            transferLease = UUID()
             if identity?.accountId == account, let message,
                ![.originalDownloaded, .originalDownloadCancelled, .attention].contains(message) {
                 transferFailures[book.id] = message
+                if syncTasks.first(where: { $0.id == "download:" + book.id })?.status != .done {
+                    updateTask("download:" + book.id, status: .failed, reason: message.title)
+                }
+            } else if identity?.accountId == account, message == .originalDownloadCancelled {
+                updateTask("download:" + book.id, status: .blocked, reason: Message.originalDownloadCancelled.title)
             }
         }
         await perform(failure: .originalDownloadFailed) {
@@ -922,7 +1112,7 @@ final class MacCloudSync: ObservableObject {
             let data: Data
             do {
                 data = try await client.downloadOriginal(for: book.id) { [weak self] received, expected in
-                    await self?.updateOriginalProgress(received: received, expected: expected)
+                    await self?.updateOriginalProgress(received: received, expected: expected, lease: lease, account: account)
                 }
                 try Task.checkCancellation()
             } catch {
@@ -943,6 +1133,7 @@ final class MacCloudSync: ObservableObject {
             guard imported.visibleToCloudAccount(account), imported.cloudID == book.id else {
                 throw SeaReaderCloudError.originalMismatch
             }
+            updateTask("download:" + book.id, status: .done, bytes: data.count, total: data.count)
             message = .originalDownloaded
             if imported.cloudOriginalAccount == account || restoringLocalRecord {
                 var ledger = try readLedger(account)
@@ -956,6 +1147,8 @@ final class MacCloudSync: ObservableObject {
                 if remote.books[book.id] != nil {
                     ledger.observed[book.id] = applied.observed
                     try save(ledger, account: account)
+                    recordAppliedReading(bookID: book.id, title: book.title, before: capture.local,
+                                         after: applied.observed, remote: remote)
                 }
                 // The refresh is display-only here: the reconciliation cursor
                 // remains unchanged until a full synchronization consumes it.
@@ -971,9 +1164,19 @@ final class MacCloudSync: ObservableObject {
         }
     }
 
-    private func updateOriginalProgress(received: Int, expected: Int?) {
+    private func updateOriginalProgress(received: Int, expected: Int?, lease: UUID, account: String) {
+        guard identity?.accountId == account, transferLease == lease, downloadingOriginal else { return }
         originalBytesReceived = received
         originalBytesExpected = expected
+        if let id = transferBookID, downloadingOriginal {
+            updateTask("download:" + id, status: .active, bytes: received, total: expected)
+        }
+    }
+
+    private func updateUploadProgress(id: String, account: String, lease: UUID, sent: Int, total: Int?) {
+        guard identity?.accountId == account, transferLease == lease, uploadingOriginal, transferBookID == id else { return }
+        let previous = syncTasks.first { $0.id == "upload:" + id }?.bytes ?? 0
+        updateTask("upload:" + id, status: .active, bytes: max(previous, sent), total: total)
     }
 
     func removeOriginal(_ book: SeaReaderCloudBook, confirmedAccount: String? = nil) async {
@@ -984,6 +1187,9 @@ final class MacCloudSync: ObservableObject {
             await perform {
                 let updated = try await client.deleteOriginal(for: book.id)
                 try rememberOriginal(updated, account: account)
+                backupExclusions.insert(book.id)
+                defaults.set(Array(backupExclusions), forKey: exclusionKey(account))
+                syncTasks.removeAll { $0.id == "upload:" + book.id && $0.status != .done }
                 message = .originalRemoved
             }
         }
@@ -1053,8 +1259,9 @@ final class MacCloudSync: ObservableObject {
             case .originalTooLarge: message = .originalTooLarge
             case .originalMismatch: message = .originalMismatch
             case .keychain: message = .storage
-            case .server(let status, _):
-                if status == 429 { message = .rateLimited }
+            case .server(let status, let code):
+                if code == "quota_exceeded" { message = .originalQuotaExceeded }
+                else if status == 429 { message = .rateLimited }
                 else { message = failure }
             default: message = failure
             }
@@ -1143,6 +1350,11 @@ final class MacCloudSync: ObservableObject {
             if result.unavailable { unavailable.insert(id) }
         }
 
+        let pulled = remote
+        for (id, book) in remote.books where previous?.books[id]?.hasOriginal == true && !book.hasOriginal {
+            backupExclusions.insert(id)
+        }
+        defaults.set(Array(backupExclusions), forKey: exclusionKey(account))
         ledger.remote = remote
         var operations: [SeaReaderCloudOperation] = []
         if let resolution, let progress = remote.progress[resolution.book], let book = remote.books[resolution.book],
@@ -1232,6 +1444,7 @@ final class MacCloudSync: ObservableObject {
             .merging(ledger.observed.filter { captures[$0.key]?.unavailable == true || evictedIDs.contains($0.key) }) { current, _ in current }
         ledger.pending = operations
         try save(ledger, account: account)
+        for operation in operations { putTask(operationTask(operation, ledger: ledger, status: .queued)) }
         try await sendPending(&ledger, account: account, declined: &declined)
         if !operations.isEmpty { remote = try await refresh(ledger) }
 
@@ -1264,11 +1477,31 @@ final class MacCloudSync: ObservableObject {
         readingSyncFailed = false
         try save(ledger, account: account)
         show(remote)
+        recordRemoteChanges(previous: previous, remote: pulled, captures: captures,
+                            deferred: deferred, unavailable: unavailable, ledger: ledger)
         deferredBookIDs = deferred
         unavailableBookIDs = unavailable
         deferredReaders = deferred.count
         self.unavailable = unavailable.compactMap { remote.books[$0]?.title ?? localBooks[$0]?.title }.sorted()
         bookmarkReviews = reviews(ledger, account: account)
+        for candidate in conflicts {
+            let id = "conflict:" + candidate.id
+            putTask(.init(id: id, bookID: candidate.bookId, category: .progress,
+                          title: remote.books[candidate.bookId]?.title ?? candidate.bookId,
+                          action: "阅读进度冲突", details: [candidate.deviceName + " · " + taskLocation(candidate.anchor, candidate.percent)],
+                          status: .blocked, reason: "保留冲突版本，待处理"))
+        }
+        for review in bookmarkReviews {
+            putTask(.init(id: "review:" + review.id, bookID: review.bookID, category: .bookmark,
+                          title: review.title, action: "书签冲突", details: [taskLocation(review.anchor),
+                          (review.localLabel ?? "—") + " → " + (review.cloudLabel ?? "已删除")],
+                          status: .blocked, reason: "保留冲突版本，待处理"))
+        }
+        let openConflicts = Set(conflicts.map { "conflict:" + $0.id } + bookmarkReviews.map { "review:" + $0.id })
+        for task in syncTasks where (task.id.hasPrefix("conflict:") || task.id.hasPrefix("review:"))
+            && task.status == .blocked && !openConflicts.contains(task.id) {
+            updateTask(task.id, status: .done)
+        }
         if let choice, declined.contains(choice.review.id) || ledger.declinedBookmarks.contains(choice.review.id) {
             message = .bookmarkChanged
             return
@@ -1277,10 +1510,149 @@ final class MacCloudSync: ObservableObject {
             && conflicts.isEmpty ? .complete : .attention
     }
 
+    private func taskLocation(_ anchor: SeaReaderCloudAnchor?, _ percent: Double? = nil) -> String {
+        guard let anchor else { return "—" }
+        return macCloudLocation(anchor, percent: percent, locale: .current)
+    }
+
+    private func operationTask(_ operation: SeaReaderCloudOperation, ledger: MacCloudLedger,
+                               status: MacSyncTask.Status) -> MacSyncTask {
+        let remote = ledger.remote
+        let value = operation.value
+        let bookID = operation.type.entityKind == .bookmark
+            ? value?.bookId ?? remote?.bookmarks[operation.id]?.bookId
+                ?? observedBook(for: operation.id, in: ledger.observed) ?? operation.id
+            : operation.id
+        let title = store.books.first { $0.cloudID == bookID && $0.visibleToCloudAccount(identity?.accountId ?? "") }?.title
+            ?? remote?.books[bookID]?.title ?? value?.title ?? bookID
+        var details: [String] = []
+        let category: MacSyncTask.Category
+        let action: String
+        switch operation.type {
+        case .bookUpsert, .bookDelete, .bookRestore:
+            category = .catalog
+            let old = remote?.books[bookID]
+            action = operation.type == .bookDelete ? "删除书目" : old == nil ? "新增书目" : "更新书目"
+            if let name = value?.title, old?.title != name { details.append("\(old?.title ?? "—") → \(name)") }
+            if let author = value?.author, old?.author != author { details.append("\(old?.author ?? "—") → \(author)") }
+        case .progressSet, .progressResolve:
+            category = .progress
+            action = operation.type == .progressResolve ? "处理冲突" : "更新阅读位置"
+            let old = remote?.progress[bookID]
+            let candidate = value?.candidateId.flatMap { remote?.conflicts[$0] }
+            let anchor = operation.type == .progressResolve ? candidate?.anchor ?? old?.anchor : value?.anchor
+            let percent = operation.type == .progressResolve ? candidate?.percent ?? old?.percent : value?.percent
+            details = [taskLocation(old?.anchor, old?.percent) + " → " + taskLocation(anchor, percent)]
+        case .bookmarkUpsert, .bookmarkDelete:
+            category = .bookmark
+            let old = remote?.bookmarks[operation.id]
+            action = operation.type == .bookmarkDelete ? "删除书签" : old == nil ? "新增书签" : "更新书签"
+            details = [taskLocation(value?.anchor ?? old?.anchor)]
+            if let label = value?.label { details.append(old.map { $0.label + " → " + label } ?? label) }
+            else if let old { details.append(old.label) }
+        }
+        return .init(id: operation.opId, bookID: bookID, category: category, title: title,
+                     action: "本机 → 云端 · " + action, details: details, status: status)
+    }
+
+    private func recordAppliedReading(bookID: String, title: String, before: MacCloudLocal,
+                                      after: MacCloudLocal, remote: MacCloudRemote) {
+        if before.progress != after.progress, let item = remote.progress[bookID] {
+            putTask(.init(id: "apply:progress:" + bookID + ":\(item.rev)", bookID: bookID,
+                          category: .progress, title: title, action: "云端 → 本机 · 更新阅读位置",
+                          details: [taskLocation(before.progress?.anchor, before.progress?.percent) + " → " +
+                                    taskLocation(after.progress?.anchor, after.progress?.percent)], status: .done))
+        }
+        for (id, mark) in after.bookmarks where before.bookmarks[id] != mark {
+            guard let server = remote.bookmarks[id] else { continue }
+            putTask(.init(id: "apply:bookmark:" + id + ":\(server.rev)", bookID: bookID,
+                          category: .bookmark, title: title,
+                          action: before.bookmarks[id] == nil ? "云端 → 本机 · 新增书签" : "云端 → 本机 · 更新书签",
+                          details: [taskLocation(mark.anchor), mark.label], status: .done))
+        }
+        for (id, mark) in before.bookmarks where after.bookmarks[id] == nil {
+            putTask(.init(id: "apply:delete:" + id, bookID: bookID, category: .bookmark, title: title,
+                          action: "云端 → 本机 · 删除书签", details: [taskLocation(mark.anchor), mark.label], status: .done))
+        }
+    }
+
+    private func recordRemoteChanges(previous: MacCloudRemote?, remote: MacCloudRemote,
+                                     captures: [String: Capture], deferred: Set<String>,
+                                     unavailable: Set<String>, ledger: MacCloudLedger) {
+        func record(_ id: String, bookID: String, category: MacSyncTask.Category,
+                    action: String, details: [String], blocked: String? = nil) {
+            let title = remote.books[bookID]?.title ?? previous?.books[bookID]?.title ?? bookID
+            putTask(.init(id: id, bookID: bookID, category: category, title: title,
+                          action: "云端 → 本机 · " + action, details: details,
+                          status: blocked == nil ? .done : .blocked, reason: blocked))
+        }
+        for (id, book) in remote.books {
+            let old = previous?.books[id]
+            if old?.title != book.title || old?.author != book.author {
+                record("pull:book:" + id + ":\(book.rev)", bookID: id, category: .catalog,
+                       action: old == nil ? "新增云端书目" : "更新云端书目",
+                       details: ["\(old?.title ?? "—") → \(book.title)", "\(old?.author ?? "—") → \(book.author)"])
+            }
+            let missing = "missing:" + id
+            if !book.hasOriginal && captures[id] == nil && localBook(for: book) == nil {
+                putTask(.init(id: missing, bookID: id, category: .original, title: book.title,
+                              action: "缺少原书", details: [], status: .blocked,
+                              reason: "请在拥有原书的设备同步"))
+            } else { syncTasks.removeAll { $0.id == missing } }
+        }
+        for (id, item) in remote.progress {
+            let old = previous?.progress[id]
+            let key = "pull:progress:" + id + ":\(item.rev)"
+            guard old?.anchor != item.anchor || old?.percent != item.percent
+                    || syncTasks.contains(where: { $0.id == key && $0.status == .blocked }) else { continue }
+            let isCloudOnly = captures[id] == nil || ledger.remote?.progress[id]?.rev != item.rev
+            let reason = deferred.contains(id) ? "正在阅读，关闭阅读器后应用"
+                : unavailable.contains(id) ? "无法定位阅读位置"
+                : remote.conflicts.values.contains(where: { $0.bookId == id }) ? "阅读进度冲突待处理"
+                : !isCloudOnly && ledger.observed[id]?.progress?.matches(item) != true ? "本机有改动，等待核对" : nil
+            record(key, bookID: id, category: .progress, action: isCloudOnly ? "读取云端阅读位置" : "更新阅读位置",
+                   details: [taskLocation(old?.anchor, old?.percent) + " → " + taskLocation(item.anchor, item.percent)],
+                   blocked: reason)
+        }
+        for (id, mark) in remote.bookmarks {
+            let old = previous?.bookmarks[id]
+            let key = "pull:bookmark:" + id + ":\(mark.rev)"
+            guard old?.anchor != mark.anchor || old?.label != mark.label
+                    || syncTasks.contains(where: { $0.id == key && $0.status == .blocked }) else { continue }
+            let isCloudOnly = captures[mark.bookId] == nil || ledger.remote?.bookmarks[id]?.rev != mark.rev
+            let applied = ledger.observed[mark.bookId]?.bookmarks[id]
+            let reason = ledger.declinedBookmarks.contains(id) ? "书签冲突待处理"
+                : unavailable.contains(mark.bookId) ? "无法定位书签"
+                : !isCloudOnly && (applied?.label != mark.label || applied?.anchor.sameLocation(as: mark.anchor) != true)
+                    ? "本机有改动，等待核对" : nil
+            record(key, bookID: mark.bookId, category: .bookmark,
+                   action: isCloudOnly ? "读取云端书签" : old == nil ? "新增书签" : "更新书签",
+                   details: [taskLocation(mark.anchor), old.map { $0.label + " → " + mark.label } ?? mark.label],
+                   blocked: reason)
+        }
+        for (id, old) in previous?.bookmarks ?? [:] where remote.bookmarkIsDeleted(id, bookID: old.bookId) {
+            record("pull:delete:" + id + ":\(old.rev)", bookID: old.bookId, category: .bookmark,
+                   action: "删除书签", details: [taskLocation(old.anchor), old.label],
+                   blocked: ledger.declinedBookmarks.contains(id) ? "书签冲突待处理"
+                       : captures[old.bookId] != nil && ledger.observed[old.bookId]?.bookmarks[id] != nil
+                           ? "本机有改动，等待核对" : nil)
+        }
+    }
+
     private func sendPending(_ ledger: inout MacCloudLedger, account: String, declined: inout Set<String>) async throws {
         while !ledger.pending.isEmpty {
             let batch = Array(ledger.pending.prefix(20))
-            let receipts = try await client.push(batch)
+            for operation in batch {
+                if syncTasks.contains(where: { $0.id == operation.opId }) {
+                    updateTask(operation.opId, status: .active)
+                } else { putTask(operationTask(operation, ledger: ledger, status: .active)) }
+            }
+            let receipts: [SeaReaderCloudPushResult]
+            do { receipts = try await client.push(batch) }
+            catch {
+                for operation in batch { updateTask(operation.opId, status: .failed, reason: Message.retry.title) }
+                throw error
+            }
             var completed = Set<String>()
             for (receipt, operation) in zip(receipts, batch) {
                 if receipt.code == "retry_later" { continue }
@@ -1300,7 +1672,16 @@ final class MacCloudSync: ObservableObject {
                 }
             }
             ledger.pending.removeAll { completed.contains($0.opId) }
-            try save(ledger, account: account)
+            do { try save(ledger, account: account) }
+            catch {
+                for operation in batch { updateTask(operation.opId, status: .failed, reason: Message.storage.title) }
+                throw error
+            }
+            for (receipt, operation) in zip(receipts, batch) {
+                let status: MacSyncTask.Status = receipt.code == "retry_later" ? .queued
+                    : receipt.status == .rejected || receipt.status == .conflict ? .blocked : .done
+                updateTask(operation.opId, status: status, reason: status == .done ? nil : receipt.code ?? "待处理")
+            }
             guard completed.count == batch.count else { throw SeaReaderCloudError.server(status: 503, code: "retry_later") }
         }
     }

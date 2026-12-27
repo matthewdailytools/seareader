@@ -143,6 +143,7 @@ struct BookWindow: View {
         default: return LibraryTheme(rawValue: libraryTheme)?.scheme
         }
     }
+    @State private var syncQueueVisible = false
     @State private var detailsVisible = false
     @AppStorage private var encoding: ReaderTextEncoding
     @State private var loadedEncoding: ReaderTextEncoding?
@@ -166,8 +167,16 @@ struct BookWindow: View {
                 ProgressView("正在打开书籍…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .accessibilityHidden(syncQueueVisible)
+        .overlay {
+            if syncQueueVisible {
+                MacSyncQueueView(model: cloudSync, back: { syncQueueVisible = false },
+                                 account: { openWindow(id: "cloud-sync") })
+                    .background(.background)
+            }
+        }
         .preferredColorScheme(readerScheme)
-        .navigationTitle(book.title)
+        .navigationTitle(syncQueueVisible ? InterfaceText.value("同步清单", locale: .current) : book.title)
         .frame(minWidth: 380, minHeight: 450)
         .toolbar {
             if book.format == .txt {
@@ -184,7 +193,7 @@ struct BookWindow: View {
             }
             if book.cloudID != nil {
                 ToolbarItem {
-                    Button { openWindow(id: "cloud-sync") } label: { Label("账户与同步", systemImage: "icloud") }
+                    Button { syncQueueVisible = true; cloudSync.requestSynchronization() } label: { Label("同步", systemImage: "icloud") }
                         .help(LocalizedStringKey(cloudSync.cloudReadingLabel(for: book) ?? "账户与同步"))
                         .accessibilityValue(LocalizedStringKey(cloudSync.cloudReadingLabel(for: book) ?? "账户与同步"))
                         .accessibilityIdentifier("reader-cloud-sync")
@@ -381,6 +390,7 @@ struct LibraryView: View {
     private func localized(_ key: String) -> String {
         InterfaceText.value(key, locale: locale)
     }
+    @State private var syncQueueVisible = false
     @State private var shelf: Shelf? = .home
     @State private var query = ""
     @State private var searchVisible = false
@@ -394,7 +404,6 @@ struct LibraryView: View {
     }
     @State private var searchOrigin: MacLibraryShelfEntry.ID?
     @State private var viewportByShelf: [Shelf: MacLibraryShelfEntry.ID] = [:]
-    @State private var cloudFilters: [Shelf: MacLibraryCloudFilter] = [:]
     @State private var shelfNavigationGeneration = UUID()
     @State private var remoteDetail: SeaReaderCloudBook?
     @State private var pendingCloudAction: MacLibraryCloudAction?
@@ -416,8 +425,9 @@ struct LibraryView: View {
     }
 
     private func sidebarItem(_ key: Shelf, _ name: String, _ icon: String) -> some View {
-        let selected = shelf == key
+        let selected = shelf == key && !syncQueueVisible
         return Button {
+            syncQueueVisible = false
             select(key)
             if narrow { columns = .detailOnly }
         } label: {
@@ -470,15 +480,16 @@ struct LibraryView: View {
                 sidebarItem(.sources, localized("订阅"), "dot.radiowaves.left.and.right")
                 sidebarItem(.downloads, localized("下载"), "arrow.down.circle")
                 sidebarItem(.goals, localized("阅读目标"), "clock")
-                Button { openWindow(id: "cloud-sync") } label: {
+                Button { syncQueueVisible = true; if narrow { columns = .detailOnly } } label: {
                     HStack(spacing: 8) {
-                        Label(localized("账户与同步"), systemImage: "icloud")
+                        Label(localized("同步清单"), systemImage: "icloud")
                         Spacer(minLength: 0)
                         if cloudSync.attentionCount > 0 {
                             Text(cloudSync.attentionCount.formatted()).font(.caption).monospacedDigit()
                         }
                     }
                     .padding(.horizontal, 12).frame(minHeight: 35)
+                    .background(syncQueueVisible ? palette.selected : .clear, in: RoundedRectangle(cornerRadius: 7))
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .accessibilityIdentifier("library-sidebar-cloud-sync")
@@ -500,9 +511,17 @@ struct LibraryView: View {
             ReadingNarrationBar(narration: narration)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityHidden(syncQueueVisible)
+        .overlay {
+            if syncQueueVisible {
+                MacSyncQueueView(model: cloudSync, back: { syncQueueVisible = false },
+                                 account: { openWindow(id: "cloud-sync") })
+                    .background(palette.canvas)
+            }
+        }
         .background(palette.canvas.ignoresSafeArea())
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shelfWidth = $0 }
-        .navigationTitle(shelfTitle)
+        .navigationTitle(syncQueueVisible ? localized("同步清单") : shelfTitle)
         .toolbar {
             ToolbarItemGroup {
                 Button { select(.goals) } label: {
@@ -512,6 +531,7 @@ struct LibraryView: View {
             }
             ToolbarItem {
                 Button {
+                    syncQueueVisible = false
                     if shelf == .sources || shelf == .downloads || shelf == .goals { select(.all) }
                     toggleSearch()
                 } label: { Label("搜索书库", systemImage: "magnifyingglass") }
@@ -526,11 +546,11 @@ struct LibraryView: View {
                 }.accessibilityLabel("外观").help("外观")
             }
             ToolbarItem {
-                Button { openWindow(id: "cloud-sync") } label: {
-                    Label(localized(cloudSummaryTitle), systemImage: cloudSummaryIcon)
+                Button { syncQueueVisible = true; cloudSync.requestSynchronization() } label: {
+                    Label("同步", systemImage: cloudSummaryIcon)
                 }
-                .help(localized("账户与同步"))
-                .accessibilityLabel(localized("账户与同步"))
+                .help(localized("同步"))
+                .accessibilityLabel(localized("同步"))
                 .accessibilityValue(localized(cloudSummaryTitle))
                 .accessibilityIdentifier("library-cloud-sync")
             }
@@ -613,7 +633,6 @@ struct LibraryView: View {
         .onChange(of: cloudSync.identity?.accountId) { _, _ in
             remoteDetail = nil
             pendingCloudAction = nil
-            cloudFilters = [:]
         }
         .onReceive(NotificationCenter.default.publisher(for: delegate.openRequest)) { _ in
             handleOpenRequest()
@@ -718,11 +737,6 @@ struct LibraryView: View {
         }
     }
 
-    private var cloudFilter: MacLibraryCloudFilter { cloudFilters[shelf ?? .home] ?? .all }
-    private var cloudFilterSelection: Binding<MacLibraryCloudFilter> {
-        Binding(get: { cloudFilter }, set: { cloudFilters[shelf ?? .home] = $0 })
-    }
-
     private var filteredEntries: [MacLibraryShelfEntry] {
         let native = filteredBooks.map(MacLibraryShelfEntry.local)
         guard supportsCloudShelf, cloudSync.identity != nil else { return native }
@@ -749,7 +763,7 @@ struct LibraryView: View {
             }
         default: break
         }
-        return merged.filter { cloudSync.matches($0, filter: cloudFilter) }
+        return merged
     }
 
     private var nextImportExpiration: Date? {
@@ -1053,56 +1067,16 @@ struct LibraryView: View {
         return "icloud"
     }
 
-    @ViewBuilder private var cloudShelfControls: some View {
-        if cloudSync.identity != nil {
-            VStack(alignment: .leading, spacing: 8) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
-                        cloudInlineSummary
-                        Spacer(minLength: 6)
-                        Button("立即同步") { Task { await cloudSync.synchronize() } }
-                            .disabled(cloudSync.busy || cloudSync.networkReachable == false)
-                            .buttonStyle(.link)
-                            .accessibilityIdentifier("library-cloud-sync-now")
-                        Button("账户与同步") { openWindow(id: "cloud-sync") }.buttonStyle(.link)
-                    }
-                    VStack(alignment: .leading, spacing: 5) {
-                        cloudInlineSummary
-                        HStack {
-                            Button("立即同步") { Task { await cloudSync.synchronize() } }
-                                .disabled(cloudSync.busy || cloudSync.networkReachable == false)
-                                .buttonStyle(.link)
-                                .accessibilityIdentifier("library-cloud-sync-now")
-                            Button("账户与同步") { openWindow(id: "cloud-sync") }.buttonStyle(.link)
-                        }
-                    }
-                }
-                if shelfWidth >= 560 {
-                    Picker("云同步筛选", selection: cloudFilterSelection) {
-                        ForEach(MacLibraryCloudFilter.allCases) { filter in
-                            Text(localized(filter.rawValue)).tag(filter)
-                        }
-                    }.pickerStyle(.segmented).labelsHidden()
-                        .accessibilityIdentifier("library-cloud-filter")
-                } else {
-                    Picker("云同步筛选", selection: cloudFilterSelection) {
-                        ForEach(MacLibraryCloudFilter.allCases) { filter in
-                            Text(localized(filter.rawValue)).tag(filter)
-                        }
-                    }.pickerStyle(.menu)
-                        .accessibilityIdentifier("library-cloud-filter")
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(palette.accent)
-        } else {
-            HStack {
-                Label("登录后可同步书架和阅读记录", systemImage: "icloud")
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Button("账户与同步") { openWindow(id: "cloud-sync") }.buttonStyle(.link)
-            }
+    private var cloudShelfControls: some View {
+        HStack(spacing: 10) {
+            cloudInlineSummary
+            Spacer(minLength: 6)
+            Button("查看同步清单") { syncQueueVisible = true }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("library-cloud-queue")
         }
+        .font(.caption)
+        .foregroundStyle(palette.accent)
     }
 
     private var cloudInlineSummary: some View {
@@ -1136,28 +1110,6 @@ struct LibraryView: View {
            let device = cloudSync.shelfProgress[cloud.id]?.lastReadingDevice {
             Text(InterfaceText.format("最近阅读设备：%@", locale: locale, device))
                 .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-        }
-    }
-
-    @ViewBuilder private func localCloudAction(_ book: LibraryBook) -> some View {
-        if let account = cloudSync.identity?.accountId, book.visibleToCloudAccount(account), let id = book.cloudID {
-            MacCloudTransferRow(model: cloudSync, bookID: id)
-            if cloudSync.transferBookID != id && cloudSync.waitingOriginalBookID != id && cloudSync.cloudBook(for: book)?.hasOriginal != true {
-                Button {
-                    pendingCloudAction = .upload(book, account)
-                } label: {
-                    Label(cloudSync.transferFailures[id] == nil ? "上传原书" : "重试上传", systemImage: "icloud.and.arrow.up")
-                }
-                .buttonStyle(.borderless).font(.caption)
-                .foregroundStyle(palette.accent)
-                .disabled(cloudSync.busy || cloudSync.networkReachable == false)
-                .accessibilityIdentifier("library-cloud-upload")
-            }
-            if cloudSync.conflicts.contains(where: { $0.bookId == id }) ||
-                cloudSync.bookmarkReviews.contains(where: { $0.bookID == id }) {
-                Button("处理同步冲突") { openWindow(id: "cloud-sync") }
-                    .buttonStyle(.link).font(.caption)
-            }
         }
     }
 
@@ -1211,24 +1163,10 @@ struct LibraryView: View {
         .accessibilityIdentifier("library-remote-book-record")
     }
 
-    @ViewBuilder private func remoteCloudAction(_ book: SeaReaderCloudBook, resume: Bool) -> some View {
+    @ViewBuilder private func remoteCloudAction(_ book: SeaReaderCloudBook) -> some View {
         MacCloudTransferRow(model: cloudSync, bookID: book.id)
-        if let account = cloudSync.identity?.accountId, book.hasOriginal && !cloudSync.downloadBlocked(book) && cloudSync.transferBookID != book.id {
-            Button {
-                if resume { downloadAndOpen(book, confirmedAccount: account) }
-                else { cloudSync.startOriginalDownload(book, confirmedAccount: account) }
-            } label: {
-                Label(resume ? "下载并继续阅读" : cloudSync.transferFailures[book.id] == nil ? "下载原书" : "重试下载",
-                      systemImage: "icloud.and.arrow.down")
-            }
-            .buttonStyle(.borderless).foregroundStyle(palette.accent).font(.caption)
-            .disabled(cloudSync.busy || cloudSync.networkReachable == false)
-            .accessibilityIdentifier(resume ? "library-cloud-download-resume" : "library-cloud-download")
-        } else if !book.hasOriginal {
-            Text("请在拥有原书的设备上上传文件。").font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-        }
-        if cloudSync.conflicts.contains(where: { $0.bookId == book.id }) {
-            Button("处理同步冲突") { openWindow(id: "cloud-sync") }.buttonStyle(.link).font(.caption)
+        if !book.hasOriginal {
+            Text("请在拥有原书的设备同步").font(.caption2).foregroundStyle(.secondary)
         }
     }
 
@@ -1246,7 +1184,9 @@ struct LibraryView: View {
     private func remoteShelfCard(_ book: SeaReaderCloudBook) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Button {
-                remoteDetail = book
+                if let account = cloudSync.identity?.accountId, book.hasOriginal, !cloudSync.downloadBlocked(book) {
+                    downloadAndOpen(book, confirmedAccount: account)
+                } else { remoteDetail = book }
             } label: {
                 HStack(spacing: 14) {
                     if !grid { CloudShelfArtwork(book: book).frame(width: 48, height: 72) }
@@ -1257,7 +1197,7 @@ struct LibraryView: View {
                 }.padding(5).contentShape(Rectangle())
             }.buttonStyle(.plain)
                 .accessibilityIdentifier("library-cloud-only-book")
-            remoteCloudAction(book, resume: shelf == .continuing)
+            remoteCloudAction(book)
                 .padding(.horizontal, 5)
         }
         .contextMenu {
@@ -1273,10 +1213,14 @@ struct LibraryView: View {
         HStack(alignment: .top, spacing: compact ? 12 : 18) {
             CloudShelfArtwork(book: book).frame(width: compact ? 62 : 88, height: compact ? 93 : 132)
             VStack(alignment: .leading, spacing: 6) {
-                Button { remoteDetail = book } label: { remoteBookInfo(book) }
+                Button {
+                    if let account = cloudSync.identity?.accountId, book.hasOriginal, !cloudSync.downloadBlocked(book) {
+                        downloadAndOpen(book, confirmedAccount: account)
+                    } else { remoteDetail = book }
+                } label: { remoteBookInfo(book) }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("library-cloud-featured")
-                remoteCloudAction(book, resume: true)
+                remoteCloudAction(book)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1311,7 +1255,7 @@ struct LibraryView: View {
         case .local(let book):
             VStack(alignment: .leading, spacing: 2) {
                 bookCard(book, order: order, seriesPosition: positions[book.id])
-                if supportsCloudShelf { localCloudAction(book) }
+                if supportsCloudShelf { MacCloudTransferRow(model: cloudSync, bookID: book.cloudID ?? "") }
             }
         case .remote(let book):
             remoteShelfCard(book)
@@ -1375,7 +1319,6 @@ struct LibraryView: View {
 
     private func showAllContinuing() {
         formatFilters[.continuing] = nil
-        cloudFilters[.continuing] = .all
         select(.continuing)
     }
 
@@ -1714,6 +1657,7 @@ struct LibraryView: View {
     }
 
     private func select(_ shelf: Shelf) {
+        syncQueueVisible = false
         self.shelf = shelf
     }
 
@@ -1737,7 +1681,9 @@ struct LibraryView: View {
 
     private func open(_ book: LibraryBook, fromFeature: Bool = false) {
         if !store.hasLocalOriginal(book), let remote = cloudSync.cloudBook(for: book) {
-            remoteDetail = remote
+            if let account = cloudSync.identity?.accountId, remote.hasOriginal, !cloudSync.downloadBlocked(remote) {
+                downloadAndOpen(remote, confirmedAccount: account)
+            } else { remoteDetail = remote }
             return
         }
         if fromFeature { openedFromFeature.insert(book.id) } else { openedFromFeature.remove(book.id) }

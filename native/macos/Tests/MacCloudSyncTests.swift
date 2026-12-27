@@ -9,6 +9,8 @@ enum MacCloudSyncTests {
         try await verifyOriginalDownloadCancellation(in: directory.appendingPathComponent("original-cancel"))
         try await verifyMergedCloudShelf(in: directory.appendingPathComponent("merged-cloud-shelf"))
         try await verifyRecentCloudReading(in: directory.appendingPathComponent("recent-cloud-reading"))
+        try await verifySyncQueue(in: directory.appendingPathComponent("sync-queue"))
+        try await verifyAuthorizedBackup(in: directory.appendingPathComponent("authorized-backup"))
         try await verifyAutomaticLibrarySync(in: directory.appendingPathComponent("automatic-cloud"))
         try await verifyUploadEvictAndRestore(in: directory.appendingPathComponent("cloud-eviction"))
         try await verifyConfirmedOriginalWaitsForSync(in: directory.appendingPathComponent("cloud-confirmation-race"))
@@ -215,6 +217,87 @@ enum MacCloudSyncTests {
         try check("automatic retry replays pending reading data successfully", !model.readingSyncFailed)
         await model.signOut()
         try check("automatic synchronization remains signed out after local changes", model.identity == nil)
+    }
+
+    private static func verifySyncQueue(in directory: URL) async throws {
+        let fixture = try await MacBookmarkFixture(directory: directory)
+        let suite = "SeaReaderTest.queue." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = MacCloudSync(store: fixture.store, client: fixture.client, defaults: defaults)
+        let account = fixture.server.identity.accountId
+        let book = fixture.book
+        let mark = fixture.mark(3, "Queue bookmark")
+        fixture.store.saveMark(mark, for: book.id)
+        await model.prepare()
+        await model.synchronize()
+        try check("queue records actual committed catalog and individual bookmark operations",
+                  model.syncTasks.contains { $0.category == .catalog && $0.status == .done } &&
+                  model.syncTasks.contains { $0.category == .bookmark && $0.status == .done })
+        let ids = Set(model.syncTasks.map(\.id))
+        await model.synchronize()
+        try check("unchanged synchronization does not create duplicate tasks", Set(model.syncTasks.map(\.id)) == ids)
+        try check("original backup requires authorization", model.originalBackupEnabled == nil)
+        await fixture.server.setQuotaExceeded(true)
+        let later = fixture.mark(6, "Independent bookmark")
+        fixture.store.saveMark(later, for: book.id)
+        await model.synchronize()
+        await model.uploadOriginal(for: book, confirmedAccount: account)
+        let blocked = model.syncTasks.first { $0.id == "upload:" + book.cloudID! }
+        let independent = await fixture.server.bookmarks[fixture.bookmarkID(later)]
+        try check("quota failure blocks only original while independent bookmark commits",
+                  blocked?.status == .blocked && model.message == .originalQuotaExceeded &&
+                  independent?.label == "Independent bookmark")
+        await fixture.server.setQuotaExceeded(false)
+        await model.uploadOriginal(for: book, confirmedAccount: account)
+        let bytes = try Data(contentsOf: fixture.store.url(for: book)).count
+        try check("original completion uses acknowledged file bytes",
+                  model.syncTasks.contains { $0.category == .original && $0.status == .done && $0.bytes == bytes && $0.total == bytes })
+        try check("file retry reuses one task row", model.syncTasks.filter { $0.id == "upload:" + book.cloudID! }.count == 1)
+        let failedMark = fixture.mark(10, "Retry identity")
+        fixture.store.saveMark(failedMark, for: book.id)
+        await fixture.server.disconnectNextPush()
+        await model.synchronize()
+        guard let failed = model.syncTasks.first(where: { $0.category == .bookmark && $0.status == .failed }) else {
+            throw MacBookmarkFixtureError.missingBookmark
+        }
+        await model.synchronize()
+        try check("durable outbox retries use the same task operation identifier",
+                  model.syncTasks.filter { $0.id == failed.id }.count == 1 &&
+                  model.syncTasks.first { $0.id == failed.id }?.status == .done)
+        try await fixture.server.changeBookmark(fixture.bookmarkID(later), label: nil)
+        await model.synchronize()
+        try check("remote bookmark deletion is displayed as an actual applied task",
+                  model.syncTasks.contains { $0.action.contains("删除书签") && $0.status == .done } &&
+                  fixture.localLabel(later) == nil)
+        await model.removeOriginal(model.cloudBook(for: book)!, confirmedAccount: account)
+        model.setOriginalBackupEnabled(true)
+        try await waitForSignOutTest { !model.busy && model.lastSyncedAt != nil }
+        try await Task.sleep(for: .milliseconds(200))
+        let originals = await fixture.server.originals
+        try check("explicit original removal remains excluded after backup authorization", originals.isEmpty)
+        await model.signOut()
+        try check("queue hides all old-account tasks on sign-out", model.syncTasks.isEmpty)
+    }
+
+    private static func verifyAuthorizedBackup(in directory: URL) async throws {
+        let fixture = try await MacBookmarkFixture(directory: directory)
+        let suite = "SeaReaderTest.backup." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = MacCloudSync(store: fixture.store, client: fixture.client, defaults: defaults)
+        await model.prepare()
+        model.setOriginalBackupEnabled(true)
+        try await waitForSignOutTest {
+            model.cloudBook(for: fixture.book)?.hasOriginal == true && !model.busy
+        }
+        let original = try Data(contentsOf: fixture.store.url(for: fixture.book))
+        let uploaded = await fixture.server.originals[fixture.book.cloudID!]
+        try check("one authorized sync automatically backs up the original after catalog receipt",
+                  uploaded == original && model.syncTasks.contains {
+                      $0.id == "upload:" + fixture.book.cloudID! && $0.status == .done && $0.bytes == original.count
+                  })
+        await model.signOut()
     }
 
     private static func verifyUploadEvictAndRestore(in directory: URL) async throws {
@@ -1009,6 +1092,8 @@ private actor MacBookmarkServer {
         waiter?.resume()
     }
     private(set) var originals: [String: Data] = [:]
+    private var quotaExceeded = false
+    func setQuotaExceeded(_ exceeded: Bool) { quotaExceeded = exceeded }
     private(set) var pushCount = 0
     var currentProgress: SeaReaderCloudProgress? { progress }
     private(set) var bookmarks: [String: SeaReaderCloudBookmark] = [:]
@@ -1159,6 +1244,10 @@ private actor MacBookmarkServer {
                 let existing = try currentBook()
                 guard existing.id == id else { throw MacBookmarkFixtureError.invalidRequest }
                 if request.httpMethod == "PUT" {
+                    if quotaExceeded {
+                        return (try encoder.encode(["error": "quota_exceeded"]),
+                                HTTPURLResponse(url: url, statusCode: 409, httpVersion: nil, headerFields: headers)!)
+                    }
                     guard let bytes = request.httpBody else { throw MacBookmarkFixtureError.invalidRequest }
                     originals[id] = bytes
                 } else if request.httpMethod == "DELETE" { originals.removeValue(forKey: id) }

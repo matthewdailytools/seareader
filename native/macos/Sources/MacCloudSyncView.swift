@@ -155,7 +155,9 @@ struct MacCloudSyncView: View {
                 Toggle("自动同步阅读数据", isOn: Binding(get: { model.automaticSyncEnabled },
                                                         set: { model.setAutomaticSyncEnabled($0) }))
                     .accessibilityIdentifier("cloud-automatic-sync")
-                Text(t("书目、进度和书签可自动同步，原书由你单独上传。"))
+                Toggle("自动备份原书", isOn: Binding(get: { model.originalBackupEnabled == true },
+                                                       set: { model.setOriginalBackupEnabled($0) }))
+                Text(t("书目、进度和书签可自动同步。原书备份须经一次授权。"))
                     .foregroundStyle(.secondary)
                 Button {
                     showingDevices = true
@@ -637,5 +639,195 @@ struct MacLocalBookCloudSection: View {
         // A sheet in the library and the reader share the same confirmation path.
         Color.clear.frame(height: 0)
             .alert(item: $action) { $0.alert(locale: locale, model: model) }
+    }
+}
+
+// The same queue is embedded in the library and reader. It observes the actual
+// coordinator, and returning to the previous screen does not cancel its work.
+struct MacSyncQueueView: View {
+    @ObservedObject var model: MacCloudSync
+    let back: () -> Void
+    let account: () -> Void
+    @Environment(\.locale) private var locale
+    @State private var filter: MacSyncTask.Category?
+
+    private func t(_ key: String) -> String { InterfaceText.value(key, locale: locale) }
+    private var tasks: [MacSyncTask] { model.syncTasks }
+    private func count(_ state: MacSyncTask.Status) -> Int { tasks.filter { $0.status == state }.count }
+    private var pending: Int { count(.blocked) + count(.failed) }
+    private var finished: Int { count(.done) }
+    private var title: String {
+        if model.identity == nil { return "登录后查看同步清单" }
+        if model.networkReachable == false { return "离线 · 待同步" }
+        if model.syncingReadingData || model.busy || count(.active) > 0 { return "正在同步" }
+        if model.readingSyncFailed { return "同步需要重试" }
+        if pending > 0 { return "同步结束 · 部分待处理" }
+        return model.lastSyncedAt == nil ? "等待同步" : "已同步"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack {
+                    Button(action: back) { Label("返回", systemImage: "chevron.left") }
+                        .buttonStyle(.link).accessibilityIdentifier("sync-queue-back")
+                    Spacer()
+                    Button("账户与同步", action: account).buttonStyle(.link)
+                }
+                overview
+                if model.identity == nil { signedOut }
+                else {
+                    if model.originalBackupEnabled == nil { consent }
+                    if let message = model.message, model.readingSyncFailed {
+                        Text(t(message.title)).foregroundStyle(.secondary).font(.callout)
+                    }
+                    categoryPicker
+                    if tasks.isEmpty {
+                        ContentUnavailableView("暂无同步任务", systemImage: "checkmark.icloud")
+                    } else {
+                        ForEach(MacSyncTask.Category.allCases) { category in
+                            if filter == nil || filter == category {
+                                let rows = tasks.filter { $0.category == category }
+                                if !rows.isEmpty { group(category, rows: rows) }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 1000, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .accessibilityIdentifier("sync-queue-page")
+    }
+
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(t(title)).font(.title3.bold())
+                    Text("\(finished) / \(tasks.count) \(t("已完成"))")
+                        .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                }
+                Spacer()
+                if !tasks.isEmpty {
+                    Text("\(Int((Double(finished) / Double(tasks.count) * 100).rounded()))%")
+                        .font(.title.bold()).foregroundStyle(.tint).monospacedDigit()
+                }
+            }
+            if !tasks.isEmpty {
+                ProgressView(value: Double(finished), total: Double(tasks.count))
+                    .accessibilityLabel("已完成任务比例")
+            } else if model.syncingReadingData || model.busy {
+                ProgressView().controlSize(.small)
+            }
+            HStack(spacing: 16) {
+                metric(count(.active), "进行中")
+                metric(count(.queued), "等待")
+                metric(finished, "已完成")
+                metric(pending, "待处理")
+            }
+        }
+        .padding(16)
+        .background(.tint.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func metric(_ n: Int, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(n.formatted()).font(.headline).monospacedDigit()
+            Text(t(label)).font(.caption).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var signedOut: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("登录后可以同步 TXT、EPUB 与 PDF 的书架、阅读进度和书签。")
+            if model.signingIn {
+                Text("请在系统浏览器内完成登录，然后返回 SeaReader。")
+                Button("重新打开浏览器") { model.reopenSignIn() }
+                Button("取消") { model.cancelWorkOS() }
+            } else if model.canRecoverSession {
+                Button("重试恢复登录") { Task { await model.prepare() } }
+            } else {
+                Button("使用 WorkOS 继续") {
+                    model.startWorkOS(locale: locale.language.languageCode?.identifier ?? "zh-Hans")
+                }.buttonStyle(.borderedProminent).disabled(model.busy)
+            }
+        }
+    }
+
+    private var consent: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("开启原书备份").font(.headline)
+                Text("将支持的本机原书备份至当前账号的私有云空间，其他设备打开时自动下载。")
+                    .foregroundStyle(.secondary)
+                ViewThatFits(in: .horizontal) {
+                    HStack { consentButtons }
+                    VStack(alignment: .leading) { consentButtons }
+                }
+            }.padding(6).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder private var consentButtons: some View {
+        Button("开启备份") { model.setOriginalBackupEnabled(true) }.buttonStyle(.borderedProminent)
+        Button("仅同步阅读记录") { model.setOriginalBackupEnabled(false) }
+    }
+
+    private var categoryPicker: some View {
+        Picker("同步任务", selection: $filter) {
+            Text("\(t("全部")) \(tasks.count)").tag(MacSyncTask.Category?.none)
+            ForEach(MacSyncTask.Category.allCases) { category in
+                Text("\(t(category.rawValue)) \(tasks.filter { $0.category == category }.count)")
+                    .tag(Optional(category))
+            }
+        }.pickerStyle(.segmented).labelsHidden()
+            .accessibilityIdentifier("sync-queue-filter")
+    }
+
+    private func group(_ category: MacSyncTask.Category, rows: [MacSyncTask]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(t(category.rawValue)).font(.headline)
+                Spacer()
+                Text("\(rows.filter { $0.status == .done }.count) / \(rows.count) \(t("已完成"))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            VStack(spacing: 0) {
+                ForEach(rows) { task in
+                    row(task).padding(12)
+                    if task.id != rows.last?.id { Divider().padding(.leading, 12) }
+                }
+            }.background(.background, in: RoundedRectangle(cornerRadius: 9))
+        }
+    }
+
+    private func row(_ task: MacSyncTask) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .top) {
+                Text(task.title).font(.headline).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Text(t(task.status.rawValue)).font(.caption)
+                    .foregroundStyle(task.status == .done ? Color.green : Color.secondary)
+            }
+            Text(task.action.components(separatedBy: " · ").map(t).joined(separator: " · "))
+                .font(.callout).foregroundStyle(.secondary)
+            ForEach(Array(task.details.enumerated()), id: \.offset) { _, detail in
+                Text(detail).font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+            if let total = task.total, total > 0, let bytes = task.bytes {
+                ProgressView(value: Double(min(bytes, total)), total: Double(total))
+                Text("\(bytes.formatted()) / \(total.formatted()) B" +
+                     (task.status == .active && bytes >= total ? " · " + t("正在校验") : ""))
+                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            } else if task.status == .active {
+                ProgressView().controlSize(.small)
+            }
+            if let reason = task.reason {
+                Text(t(reason)).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityIdentifier("sync-queue-task-" + task.id)
     }
 }
