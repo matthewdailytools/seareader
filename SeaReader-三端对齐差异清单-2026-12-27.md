@@ -409,3 +409,18 @@ Mac 账户云端书架与本机书籍详情加入「同步历史」，逐条显�
 使用仓库固定 Wrangler 4.172.0 的现有 OAuth 登录确认目标为 `seareader-sync-staging`，且该 D1 仅剩 `0005_conflict_history.sql`。部署前活动 Worker 版本 `4d24b681-e8a1-4d2a-a89d-b2b6329fab8f`（部署 `edeff70d-bf5e-456c-ba86-4f571804e136`）为 100% 流量，可用于回退。`scripts/with-scratch.sh node website/workflow.mjs deploy-staging --reuse-secrets` 退出 0，远端仅新增历史表迁移成功，复用既有认证绑定；新 Worker 版本 `e7cd890e-e03b-4dcc-962f-251f80fb27f9`、部署 `10adff13-c766-4280-b03e-b5fc645cf924`，再次使用远端 CLI 读取确认 100% 流量、无待应用迁移。域名及 Cron 保持项目配置。
 
 部署后实际 HTTPS 请求：首页及账户页均 HTTP 200，认证可用性确认开放注册且 WorkOS 可用；未登录 `/me`、`/sync/snapshot`、`/sync/conflict-history` 均 HTTP 401 `unauthenticated`。这些为线上基础检查，真实账户鉴权、原书/读记和历史归档还需使用各端实装候选完成。macOS 当前系统钥匙串仍等待新签名授权。
+
+### macOS 新服务真实账号双向原书、读记和冲突验收
+
+用户系统授权后，候选主程序 SHA-256 `82edd3a1235de8b066f19e05ee619aefd2a3d139082c0797e77d3609cd6d412d` 实际恢复 `dailyonetools@outlook.com`；B 的独立安装路径再次触发系统授权，随后使用同一已获系统许可的安装程序启动第二个进程，并以全新 `CFFIXED_USER_HOME` 保证两个实际应用进程的 SQLite 及原书目录独立。B 未授权原书备份时仍实际下载 A 的原书。两个进程为同一真实账号会话，操作只涉及本轮两本合成书。
+
+| 线上原书往返 | 文件校验 | 读记往返 |
+|---|---|---|
+| A 上传 → B 点续读自动下载 `SeaReader QA History A to B 20261228` | 38,633 B；`d08a93748a43a5c72b59d67d95f426419cc2df5c0fe43f73e04025f7fff45951`；两套实际文件摘要一致 | A 正文 452（第 3–4 页）与书签，B 实际读回后删除旧书签并在正文 883（第 5–6 页）新增书签，A 再读回；云端 rev 3，旧书签墓碑均存在 |
+| B 上传 → A 点续读自动下载 `SeaReader QA History B to A 20261228` | 38,633 B；`d0a5a5132d610aaf5ca82a42500ceeaae3063e022109f4d71f9077db0181d2e5`；两套实际文件摘要一致 | B 正文 452 和书签，A 实际读回并删除旧书签、增加正文 883 书签，B 再读回；云端 rev 3，旧书签墓碑均存在 |
+
+两端各有且仅有这两本本机原书，双方位置和书签一致、待发均 0；账号已有的 23 项无云原书书目继续按真实状态显示。同步任务对账实际通过两次上行明细：B 上报进度与书签时，账本 `progress.set`、`bookmark.upsert` 待发共 2 条，界面同一操作 ID 的两条行均进行中；A 上报进度、新增与删除书签时，待发 3 条且对应三行均进行中。服务器回执后同 ID 行变为完成且待发归零，随后云端阅读位置及书签刷新一致。上传、下载任务均实际显示 38,633 / 38,633 B、100%，与两套原文件校验一致。
+
+进一步让两个实际阅读器从同一 rev 3 几乎同时翻到不同位置（B 第 7–8 页、A 第 9–10 页），真实 Staging 自动保留正文 1,315 并归档正文 1,747，最终双方 rev 5 且候选清空；真实同步历史页面正确显示两版本，A 实际点击候选「恢复阅读位置」，B 同步读回正文 1,747、rev 6，双方待发 0 且历史保留。实装截图 [无冲突历史](release/device-acceptance/macos-history-live-20261228/history-empty-live.png) 和 [真实冲突历史](release/device-acceptance/macos-history-live-20261228/conflict-history-live.png)。
+
+**发现发布清单缺陷**：双方竞争归档时，A 的原冲突 `75dff5c8-ad4d-444a-917d-659b9c314068` 回执为 `progress_conflict`，归档 `48b19208-15d7-40f4-8107-2707f26eee83` 回执为 `stale_revision`，虽然另一同步任务已成功实际归档，A 清单仍将两行列为待处理。功能往返、历史归档与恢复已通过，该清单状态缺陷需修复后重新安装验证，不能将冲突清单最终验收判定为通过。
