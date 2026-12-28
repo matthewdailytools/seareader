@@ -403,3 +403,9 @@ Mac 账户云端书架与本机书籍详情加入「同步历史」，逐条显�
 ### macOS 冲突历史候选打包及实际安装
 
 `native/macos/build-macos.sh package` 退出 0，生成通用 `release/macos/SeaReader-macOS.dmg`，SHA-256 `8784ae3abc38c137ad0bb5cd04489c1acf8a80ad7a5f8df87ff6999f53315bc2`。从只读挂载的 DMG 复制 A/B 两份独立实际应用，分别执行 `codesign --verify --deep --strict` 成功，主程序 SHA-256 均为 `82edd3a1235de8b066f19e05ee619aefd2a3d139082c0797e77d3609cd6d412d`。A 在独立书库启动，原生首页及非弹窗同步清单均已打开。新增签名触发系统钥匙串授权，实际窗口显示请求读取 `com.matthewdailytools.seareader.cloud.staging.v1` 且等待系统密码；此时清单仍为登录后查看，尚未获得真实账号会话。待用户在系统窗口授权后继续 A/B 原件、进度、书签及后台清单复验。上一修复版 `d836fb2c` 的真实账号双向和对账结果仍对应 `b2a698c7` 的验收记录及原包摘要。新增冲突历史服务尚未线上部署。
+
+### Staging 共享冲突历史部署
+
+使用仓库固定 Wrangler 4.172.0 的现有 OAuth 登录确认目标为 `seareader-sync-staging`，且该 D1 仅剩 `0005_conflict_history.sql`。部署前活动 Worker 版本 `4d24b681-e8a1-4d2a-a89d-b2b6329fab8f`（部署 `edeff70d-bf5e-456c-ba86-4f571804e136`）为 100% 流量，可用于回退。`scripts/with-scratch.sh node website/workflow.mjs deploy-staging --reuse-secrets` 退出 0，远端仅新增历史表迁移成功，复用既有认证绑定；新 Worker 版本 `e7cd890e-e03b-4dcc-962f-251f80fb27f9`、部署 `10adff13-c766-4280-b03e-b5fc645cf924`，再次使用远端 CLI 读取确认 100% 流量、无待应用迁移。域名及 Cron 保持项目配置。
+
+部署后实际 HTTPS 请求：首页及账户页均 HTTP 200，认证可用性确认开放注册且 WorkOS 可用；未登录 `/me`、`/sync/snapshot`、`/sync/conflict-history` 均 HTTP 401 `unauthenticated`。这些为线上基础检查，真实账户鉴权、原书/读记和历史归档还需使用各端实装候选完成。macOS 当前系统钥匙串仍等待新签名授权。
