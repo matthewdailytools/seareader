@@ -399,3 +399,7 @@ Mac 账户云端书架与本机书籍详情加入「同步历史」，逐条显�
 云书架和本机书籍详情提供原生 SwiftUI 同步历史入口，读取归档的已接受位置、候选位置、设备及书签版本，可显式恢复位置或以新 ID 恢复书签。新服务能力确认后自动归档进度冲突；旧服务保留原冲突处理。归档及恢复沿用持久化待发操作和同步清单。新增中英日界面字符串。
 
 使用隔离 iPhone SE 第三代（iOS 18.1）执行 `native/ios/check.sh -destination 'platform=iOS Simulator,id=<本次设备>' -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileCloudSyncTests -quiet`，退出 0。新增测试覆盖旧服务保留候选、新服务自动归档、历史原位置及候选、恢复后云端回读和历史保留。此次为模拟器 XCTest，历史页面手机/平板实际截图及线上新服务验收仍待执行。临时模拟器已由验收脚本删除。
+
+### macOS 冲突历史候选打包及实际安装
+
+`native/macos/build-macos.sh package` 退出 0，生成通用 `release/macos/SeaReader-macOS.dmg`，SHA-256 `8784ae3abc38c137ad0bb5cd04489c1acf8a80ad7a5f8df87ff6999f53315bc2`。从只读挂载的 DMG 复制 A/B 两份独立实际应用，分别执行 `codesign --verify --deep --strict` 成功，主程序 SHA-256 均为 `82edd3a1235de8b066f19e05ee619aefd2a3d139082c0797e77d3609cd6d412d`。A 在独立书库启动，原生首页及非弹窗同步清单均已打开。新增签名触发系统钥匙串授权，实际窗口显示请求读取 `com.matthewdailytools.seareader.cloud.staging.v1` 且等待系统密码；此时清单仍为登录后查看，尚未获得真实账号会话。待用户在系统窗口授权后继续 A/B 原件、进度、书签及后台清单复验。上一修复版 `d836fb2c` 的真实账号双向和对账结果仍对应 `b2a698c7` 的验收记录及原包摘要。新增冲突历史服务尚未线上部署。
