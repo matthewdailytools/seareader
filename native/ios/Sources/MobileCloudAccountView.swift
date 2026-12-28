@@ -1,5 +1,22 @@
 import SwiftUI
 
+private struct MobileCloudPageAppearance: ViewModifier {
+    @AppStorage("libraryTheme") private var theme = ShelfTheme.system
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let palette = theme.resolved(colorScheme)
+        content
+            .scrollContentBackground(.hidden)
+            .background(palette.background)
+            .tint(palette.accent(for: contrast))
+            .toolbarBackground(palette.background, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .environment(\.colorScheme, palette == .night ? .dark : .light)
+    }
+}
+
 extension MobileCloudSync {
     enum AccountAction: Hashable {
         case signIn, cancel, reopen, retry, signOut, sync
@@ -271,6 +288,7 @@ struct MobileCloudAccountView: View {
                     .background(.regularMaterial)
             }
         }
+        .modifier(MobileCloudPageAppearance())
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)
         .task { await cloud.prepare() }
@@ -818,7 +836,7 @@ struct MobileSyncQueueView: View {
             .frame(maxWidth: 780)
             .frame(maxWidth: .infinity)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .modifier(MobileCloudPageAppearance())
         .navigationTitle("同步清单")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("sync-queue-page")
@@ -1056,6 +1074,7 @@ struct MobileCloudHistoryView: View {
                 Text(verbatim: identical ? book.title + " · " + String(book.sha256.prefix(8)) : book.title).textCase(nil)
             }
         }
+        .modifier(MobileCloudPageAppearance())
         .navigationTitle(Text("同步历史", tableName: "MobileCloud"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

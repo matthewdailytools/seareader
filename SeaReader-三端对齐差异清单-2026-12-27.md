@@ -533,3 +533,9 @@ Android 最终候选原生本地文件交换自身通过，Apple 最新源码完
 [手机首页](native/ios/验收/2026-12-28/逐页主题修复前/iphone-se-home.png) 使用暖纸与绿色强调色，[平板阅读器同步清单](native/ios/验收/2026-12-28/逐页主题修复前/ipad-reader-sync-queue.png) 仍使用系统蓝色及灰色底，与 macOS 当前主题视觉不一致。已登记为本轮待修复差异，后续重新实装截图验证。
 
 macOS 修复候选两个真实账户验收实例仍处于系统钥匙串等待，未恢复登录；本轮未执行新的原书或读记传输。
+
+### Apple 云页面视觉修订及设备归档（2026-12-28）
+
+同步清单、云账户及同步历史均复用书库 `ShelfTheme`，统一页面背景、强调色和导航栏，继续保留 SwiftUI 原生表单、分组、动态字号及无障碍语义。使用 `native/ios/build-ios.sh` 实际 Release 设备打包，退出 0；主应用和分享扩展均为 arm64、iOS 18.0，App Group 校验通过，20 个归档文件一致。IPA SHA-256 `0dcf21527ac2826dac87b94c3ebc7e2987b1a17bbdd1f843cc9a5be641ef7368`，应用 ZIP SHA-256 `f4b870f9049e8f2e9b7a82dbfe7ed85d5f7f292d2a194f25ee5651f5375c0037`。更新当前候选表后，`scripts/with-scratch.sh python3 -B native/tests/verify_mobile_handoff.py` 退出 0，四份移动归档、20 个 Apple 文件与两组重新生成的样书一致。此阶段仅完成主题代码和设备归档验证；新主题手机、平板实装及亮暗色、大字截图仍待复验。
+
+macOS 实装修复候选的 B 实例正常退出并以原独立测试书库、新进程启动。首页和同步清单可访问，仍显示「登录后查看同步清单」，点按正常 WorkOS 入口后仍未恢复。新进程线程采样再次定位 `SeaReaderCloudKeychain.load()` → `activeAccount()` → `SecItemCopyMatching` 等待，排除仅为原 B 进程未响应。A 独立实例仍保留，未修改账号凭据、正式安装或用户书库。本轮无新的真实线上传输结果。
