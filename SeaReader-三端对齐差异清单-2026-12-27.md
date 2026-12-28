@@ -563,3 +563,9 @@ macOS 实装修复候选的 B 实例正常退出并以原独立测试书库、�
 ### Apple 云清单文字对比度修订（2026-12-28）
 
 上述暗色截图中，金色填充的备份授权按钮原先为白字，已改为深色字；亮色高亮按钮仍为白字。完成状态在亮色采用暖纸主题深绿色，暗色保留亮绿色，并复用书库的增强对比度设置，任务语义、无障碍标识及同步业务逻辑未变。`native/ios/build-ios.sh` 退出 0，两个 arm64 iOS 18.0 目标、App Group 和 20 个归档文件检查通过，最新 IPA `3a3646e4b781b6fd685b17516f835f823bf90da6f9dd6514b912a1dd25143227`、ZIP `9a22f5156d1d4c9274cf3846cca4d4a636c4f3a40954fe56415ee5e84cad5207`，更新两份当前候选表后 `verify_mobile_handoff.py` 退出 0。实装视觉及专项复验待完成。
+
+### Apple 最终文字对比度与云专项复验（2026-12-28）
+
+来源 `ab4f0d4d` 的 `verify_apple_workos.py --integrated-shelf --integrated-device both --integrated-appearance both --integrated-large-text` 再次完整退出 0。手机、平板标准亮/暗色及最大字号暗色均通过，四个标准场景分别核对同名两版本、云清单、冲突历史及单次精确下载 SHA-256 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`，实际原书 3,383 B；两个最大字号场景确认只读筛选及历史读取，不产生原书请求。下载前清单 5/5（2 条目录、1 条进度、2 条书签），下载后 6/6（新增唯一原书任务），实际请求、原始字节、版本摘要及展示进度一致。
+
+32 个截图标签经摘要去重保留 [最终云同步主题](native/ios/验收/2026-12-28/最终云同步主题/)。实际目检 [手机暗色备份授权](native/ios/验收/2026-12-28/最终云同步主题/iphone-se-dark-sync-queue.png)、[手机亮色任务](native/ios/验收/2026-12-28/最终云同步主题/iphone-se-light-file-task.png)、[平板暗色备份授权](native/ios/验收/2026-12-28/最终云同步主题/ipad-dark-sync-queue.png)、[平板亮色任务](native/ios/验收/2026-12-28/最终云同步主题/ipad-light-file-task.png)，暗色金色按钮黑字、亮色完成状态深绿色已生效，清单数量、数据、交互和原书字节均未受损。此为隔离服务实际模拟器验收，真实线上账号仍待授权。最新 Release 逐页复验正在继续。
