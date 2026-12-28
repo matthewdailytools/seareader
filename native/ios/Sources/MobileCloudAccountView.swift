@@ -783,6 +783,9 @@ struct MobileSyncQueueView: View {
     let openBook: (MobileBook) -> Void
     var canOpenBooks = true
     @EnvironmentObject private var cloud: MobileCloudSync
+    @AppStorage("libraryTheme") private var theme = ShelfTheme.system
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var filter: MobileSyncTask.Category?
     @Environment(\.scenePhase) private var scenePhase
     @AccessibilityFocusState(for: .voiceOver) private var focusedAction: MobileCloudSync.AccountAction?
@@ -793,6 +796,9 @@ struct MobileSyncQueueView: View {
     }
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    private var palette: ShelfTheme { theme.resolved(colorScheme) }
+    private var primaryActionInk: Color { palette == .night ? .black : .white }
+    private var completedInk: Color { palette == .night ? .green : ShelfTheme.warm.accent(for: contrast) }
     private var tasks: [MobileSyncTask] { cloud.identity == nil ? [] : cloud.syncTasks }
     private func count(_ status: MobileSyncTask.Status) -> Int { tasks.filter { $0.status == status }.count }
     private var title: String {
@@ -895,11 +901,13 @@ struct MobileSyncQueueView: View {
             } else if cloud.canRecoverSession {
                 Button { Task { await cloud.prepare() } } label: {
                     Text("重试恢复登录", tableName: "MobileCloud")
+                        .foregroundStyle(primaryActionInk)
                 }.buttonStyle(.borderedProminent).disabled(cloud.busy)
                     .accessibilityFocused($focusedAction, equals: .retry)
             } else {
                 Button { cloud.signIn() } label: {
                     Text("使用 WorkOS 登录或注册", tableName: "MobileCloud")
+                        .foregroundStyle(primaryActionInk)
                 }.buttonStyle(.borderedProminent).disabled(cloud.busy)
                     .accessibilityIdentifier("cloud-workos-sign-in")
                     .accessibilityFocused($focusedAction, equals: .signIn)
@@ -962,7 +970,9 @@ struct MobileSyncQueueView: View {
             Text("开启原书备份").font(.headline)
             if let identity = cloud.identity { Text(identity.email).font(.callout).foregroundStyle(.secondary) }
             Text("将支持的本机原书备份至当前账号的私有云空间，其他设备打开时自动下载。").font(.callout)
-            Button("开启备份") { cloud.setOriginalBackupEnabled(true) }.buttonStyle(.borderedProminent)
+            Button { cloud.setOriginalBackupEnabled(true) } label: {
+                Text("开启备份").foregroundStyle(primaryActionInk)
+            }.buttonStyle(.borderedProminent)
             Button("仅同步阅读记录") { cloud.setOriginalBackupEnabled(false) }
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
@@ -994,7 +1004,7 @@ struct MobileSyncQueueView: View {
                         let title = (editions[task.title]?.count ?? 0) > 1 ? "\u{2068}\(task.title)\u{2069} · \u{2066}\(digest)\u{2069}" : task.title
                         Text(title).font(.headline).fixedSize(horizontal: false, vertical: true)
                         Text(LocalizedStringKey(task.status.rawValue)).font(.caption)
-                            .foregroundStyle(task.status == .done ? Color.green : Color.secondary)
+                            .foregroundStyle(task.status == .done ? completedInk : Color.secondary)
                         Text(task.action.components(separatedBy: " · ").map {
                             NSLocalizedString($0, tableName: "MobileCloud", comment: "")
                         }.joined(separator: " · ")).font(.callout).foregroundStyle(.secondary)

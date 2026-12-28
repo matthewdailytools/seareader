@@ -347,8 +347,8 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 | 文件 | SHA-256 |
 |---|---|
 | [macOS DMG](release/macos/SeaReader-macOS.dmg) | `6e7bff84c1ed99494a5a292f5ffc71c5f99eef108d8070430e3820477ab6a205` |
-| [iOS IPA](release/ios/SeaReader-unsigned.ipa) | `74c133184f415a378535189f9c750c5479b54f3826d4807e83946b0eb07b1d79` |
-| [iOS 应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) | `fcaace4469ab6a570c060886fa50b1103d5d8330c5add8356ed82ae9d9fe772c` |
+| [iOS IPA](release/ios/SeaReader-unsigned.ipa) | `3a3646e4b781b6fd685b17516f835f823bf90da6f9dd6514b912a1dd25143227` |
+| [iOS 应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) | `9a22f5156d1d4c9274cf3846cca4d4a636c4f3a40954fe56415ee5e84cad5207` |
 | [Android APK](release/android/cdd3cdfdf9d1-ec17b3a9f030/SeaReader-Android-unsigned.apk) | `cdd3cdfdf9d18dd3d4c291ca6cd5c503ab121ed8d6eb7133943075feca3e0186` |
 | [Android AAB](release/android/cdd3cdfdf9d1-ec17b3a9f030/SeaReader-Android-unsigned.aab) | `ec17b3a9f030b2aa07e952ef0b71220d6c985227901c49c93cbc4f70b3a2b818` |
 
@@ -559,3 +559,7 @@ macOS 实装修复候选的 B 实例正常退出并以原独立测试书库、�
 `verify_apple_workos.py --integrated-shelf --integrated-device both --integrated-appearance both --integrated-large-text` 完整退出 0。iPhone SE、iPad Pro 11 英寸（M4）各通过标准亮色、标准暗色、最大辅助字号暗色，共六组实际安装。4 组标准字号通过同名不同 SHA-256 版本区分、书架合并、独立任务清单、进度和书签条目、冲突历史读取、确认下载只发出 1 次原书 GET 及实际 3,383 B 文件字节匹配（选中 SHA-256 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`），其余请求均只读；2 组最大字号通过同名区别与只读筛选、历史 GET 200，无下载或写请求。独立测试服务账号为合成身份，此结果不属于真实 WorkOS 账号线上验收。
 
 32 个截图标签对应 30 张不同 SHA-256 的 PNG，保留 [云主题对比度修复前](native/ios/验收/2026-12-28/云主题对比度修复前/)。`ipad-large-dark-large-catalog.png` 与 `ipad-large-dark-large-catalog-header.png`、`ipad-large-dark-large-history-candidate.png` 与 `ipad-large-dark-large-history-accepted.png` 各自字节一致，仅保留后者。目检 [平板暗色清单](native/ios/验收/2026-12-28/云主题对比度修复前/ipad-dark-sync-queue.png)、[平板原书明细](native/ios/验收/2026-12-28/云主题对比度修复前/ipad-light-file-task.png)、[手机暗色历史](native/ios/验收/2026-12-28/云主题对比度修复前/iphone-se-dark-history.png) 和 [手机最大字号概览](native/ios/验收/2026-12-28/云主题对比度修复前/iphone-se-large-dark-large-overview.png)。主题背景、数据、操作可达性及清单回执一致；进一步目检发现暗色金色填充按钮白字对比度偏低，亮色完成状态绿色文字也偏浅，已登记并进入文字对比度修正复验。临时构建和模拟器已清理。
+
+### Apple 云清单文字对比度修订（2026-12-28）
+
+上述暗色截图中，金色填充的备份授权按钮原先为白字，已改为深色字；亮色高亮按钮仍为白字。完成状态在亮色采用暖纸主题深绿色，暗色保留亮绿色，并复用书库的增强对比度设置，任务语义、无障碍标识及同步业务逻辑未变。`native/ios/build-ios.sh` 退出 0，两个 arm64 iOS 18.0 目标、App Group 和 20 个归档文件检查通过，最新 IPA `3a3646e4b781b6fd685b17516f835f823bf90da6f9dd6514b912a1dd25143227`、ZIP `9a22f5156d1d4c9274cf3846cca4d4a636c4f3a40954fe56415ee5e84cad5207`，更新两份当前候选表后 `verify_mobile_handoff.py` 退出 0。实装视觉及专项复验待完成。
