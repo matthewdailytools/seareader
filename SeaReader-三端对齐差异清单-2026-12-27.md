@@ -513,3 +513,15 @@ Mac 账户云端书架与本机书籍详情加入「同步历史」，逐条显�
 - 翻译双设备均取得 5 项实际结果：`uncached`、`download`、`japanese-download`、`cached`、`japanese-cached`。验证中、日文模型实际下载及关闭网络后的缓存翻译，`No active default network` 后两个离线阶段通过，instrumentation 成功。
 
 产品源码、APK/AAB 摘要未改变；两端模拟器及临时构建已退出和清理。上述为最终 APK 的原生安装专项，真实线上跨端账号、正式签名及实体设备仍独立待验。
+
+
+### Android 最终 APK → 当前 Apple 阅读数据接力复验（2026-12-28，f3ce0eb3）
+
+使用同一 scratch 串行执行 `verify_android_multilingual.py --apk release/android/cdd3cdfdf9d1-ec17b3a9f030/SeaReader-Android-unsigned.apk --device phone --epub-system-exchange-only --epub-exchange-output <scratch JSON>`，再执行 `verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --epub-exchange-only --epub-exchange-input <同一 JSON>`。Android 最终 APK 两轮均实际通过系统导入/导出、纯文本与二进制 JSON、截断与超限拒绝、本机笔记保护、冲突预览/取消、重复合并、连续版式及第 7 页正文 339 偏移冷恢复；实际导出 Windows v1 JSON SHA-256 分别 `6d9105ad7375d25d657003adab370fa728074080efc5d51ebe934fe5e5bbf844`、`03be14a57455a0d750777c95a735eba62343e4d6ae05100f05ad86e8780e6bc6`。
+
+Apple 当前源码的原生实装首先在系统 Files 的 `StaticText` 查询发生现代/旧版可访问性类型不一致。改用文件名稳定单元格标识、首次本机文件服务索引等待，随后改为系统原生列表视图，并以真实、可点击的合并预览作为完成门槛，避免弹层消失时滞后的系统单元格快照触发额外点按。全部数据内容、冲突、取消、导出、重复合并及冷恢复断言保留。
+
+- 列表复跑真实通过 `APPLE_EPUB_CONFLICT_CANCELLED`、本机合并与再次导出，继续执行笔记合并；冷重开后 XCTest 中断。主程序 SHA-256 `bce03bc24a365e7f26797883226624ee5944c13ecb2123fad85b18ed09e91f45`，崩溃记录 `SeaReader-2026-12-28-125830.ips` 的主线程为 `_platform_strcmp`、`runtime_issue_os_log_fault_callback`、`__LIBTRACE_CLIENT_QUARANTINED_DUE_TO_HIGH_LOGGING_VOLUME__`、`XCElementSnapshot elementType`，`EXC_BAD_ACCESS` 空地址。保留诊断摘要 `release/device-acceptance/ios-final-exchange-picker-diagnostic/list-exchange-crash-summary.txt`。
+- 最后一次使用同一 Android 实际导出 JSON 的复跑，iPhone 实装主程序 SHA-256 `f1d1f4213c2d07489fa959130f8fb74f1b59fa196bb05a601efb66e58b5c67b7`，实际冲突取消和导入进入合并阶段；再次打开系统 Files 时 Browse 可访问性快照失效，退出 1。完整最终接力尚未通过，前一候选的完整通过证据仍保留其对应版本。未修改产品源码、未重新打包现行安装候选。
+
+Android 最终候选原生本地文件交换自身通过，Apple 最新源码完整接力仍需稳定系统文件选择及真实设备补验。上述轮次均使用独立合成样书，未触及用户账号或书库；临时模拟器、交换 JSON 和构建目录已清理。
