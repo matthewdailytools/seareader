@@ -2,7 +2,7 @@
 
 ## 对照版本与验收判据
 
-以本机当前 `release/macos/SeaReader-macOS.dmg` 0.1.6（11）为产品基准，SHA-256 `53e02c8dfe1af09b5c8047610c7a69ed95f6d140075f43f41c9f523b030fae81`，对应应用源码 `4efa7509`。本轮工作分支起点为 `628e414b`。直接读取 `native/macos/Sources/SeaReaderApp.swift`、`ReaderView.swift`、`SourceViews.swift`、`ReaderSettings.swift`、`LibraryAppearance.swift`、`MacCloudSync.swift`，以及目标平台分支同位置的实际实现。
+当前产品基准为本机已打包且实际安装的 `release/macos/SeaReader-macOS.dmg` 0.1.6（11），源码 `c9fc8dc5`，SHA-256 `6e7bff84c1ed99494a5a292f5ffc71c5f99eef108d8070430e3820477ab6a205`，包含一键同步、独立同步清单、冲突历史和竞争归档回执对账。初始差异登记使用源码 `4efa7509` 的历史 DMG（SHA-256 `53e02c8dfe1af09b5c8047610c7a69ed95f6d140075f43f41c9f523b030fae81`），工作分支起点 `628e414b`。后续基线变更及实现、真实安装和验收状态见[当前候选验收汇总](#当前候选验收汇总2026-12-28)。直接读取 `native/macos/Sources/SeaReaderApp.swift`、`ReaderView.swift`、`SourceViews.swift`、`ReaderSettings.swift`、`LibraryAppearance.swift`、`MacCloudSync.swift`，以及目标平台分支同位置的实际实现。
 
 设计材料以 [当前设计](SeaReader-发布版设计.md)、[四端交互原型](SeaReader-四端原型.html)、[云同步原型](SeaReader-云同步交互原型.html) 和 [云同步交互规范](SeaReader-云同步原型调研与设计.md) 为准。[迁移指南](SeaReader-跨端迁移指南.md) 中引用历史 Windows 基准的视觉部分仅用于理解已有平台架构，遇到冲突采用当前 Mac 行为。对照 [功能验收](SeaReader-跨端功能验收.md)、[历史发布验收](SeaReader-四端发布验收-2026-12-26.md)、[Mac 验收](native/macos/验收记录.md)、[Windows 专项](Windows-四端回读与专项验收.md)、`native/ios/验收/` 和 `native/android/验收/`；历史证据只证明对应版本与条件。
 
@@ -338,7 +338,7 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 | 平台 | 功能与 UI 已完成 | 原生系统/模拟器实际验证 | 自动化或隔离验证 | 剩余差异与发布阻塞 |
 |---|---|---|---|---|
 | macOS | 一键同步、独立四类清单、实际后台任务、原书、进度、书签、账户内备份授权、冲突历史与竞争归档回执对账 | 前一真实候选两个独立书库双向原书、读记和实际任务 ID 对账通过，真实竞争归档及显式恢复通过；最终修复 DMG 已实际安装和启动 | 最新源码完整冒烟通过，竞争回执准确完成 | 最新真实账号重新授权后须复验原书双向、读记及竞争清单；正式 Developer ID 签名和公证 |
-| iOS/iPadOS | 首页/书架、继续阅读、书源/导入、工具、目录、搜索、标注、设定、单同步入口、原书自动打开、独立清单与回执、冲突历史；手机/平板适配及最大字号 | 先前 Release iPhone SE/iPad 各 12 本阅读冷恢复及逐页截图；三种设备照片 OCR、取消后保留结果及剪贴板通过；iPhone 16 Pro 文件 OCR 有通过证据，小屏及 iPad 的 Files 选择器专项多轮未通过；最新历史 UI 六个实际模拟器档案、30 张独立现版截图 | 最新 `MobileCloudSyncTests` 退出 0；隔离服务实装下载、分类、回执验收；设备 IPA/ZIP 结构与哈希交接通过 | 最新 WorkOS 原账户须恢复授权、线上双向原件与读记；Apple 系统翻译真实输出、正式签名、实体 iPhone/iPad、VoiceOver/分屏及实机升级待验 |
+| iOS/iPadOS | 首页/书架、继续阅读、书源/导入、工具、目录、搜索、标注、设定、单同步入口、原书自动打开、独立清单与回执、冲突历史；手机/平板适配及最大字号 | 先前 Release iPhone SE/iPad 各 12 本阅读冷恢复及逐页截图；三种设备照片 OCR、取消后保留结果及剪贴板通过；iPhone 16 Pro 既有完整文件 OCR 通过，最新三种设备正常图识别与复制操作实测通过，重复打开 Files 选择空白图仍未通过；最新历史 UI 六个实际模拟器档案、30 张独立现版截图 | 最新 `MobileCloudSyncTests` 退出 0；隔离服务实装下载、分类、回执验收；设备 IPA/ZIP 结构与哈希交接通过 | 最新 WorkOS 原账户须恢复授权、线上双向原件与读记；Apple 系统翻译真实输出、正式签名、实体 iPhone/iPad、VoiceOver/分屏及实机升级待验 |
 | Android | 同上范围，单同步入口、独立任务分类、实际云书原件下载、账号/库隔离、混排摘要、冲突历史与验证回执对账 | 先前候选手机/平板分别 12 本全文冷恢复、48 张截图，OCR 和翻译双设备实装通过；当前 APK 手机/平板云清单及历史页面 18 张独立截图，200% 暗色及中英日韩 RTL 书名实测 | 当前 APK/AAB 63 项发布构建、Lint、16 KiB 检查；最终实装手机/平板各 23 条隔离云专项 PASS；包交接摘要一致 | 最新 APK 同真实账号线上往返；正式 Android 分发签名、AAB 升级、实体设备/TalkBack |
 | Windows | 旧独立实施及原生回归具备证据 | 独立 Windows 11 本机旧候选 18 项；Windows CI 301 原生 37 项 | 主控已审计 CI 301 实际日志及工件哈希 | 远端 `4bf4b6ba` 尚无当前一键同步 WPF 阶段、真实账号及最新候选，待独立 Windows Codex 提交与审核；未合并 |
 
@@ -467,3 +467,23 @@ Mac 账户云端书架与本机书籍详情加入「同步历史」，逐条显�
 - Android 串行启动此前保留的 `SeaReader_WorkOS_Android_Chain` 与 `seareader-workos-phone`，读取已有安装 APK 的公开签名证书摘要，分别为 `b5877a81…`、`a79ee995…`，均与当前可用临时测试签名 `1f8942ba…` 不同。覆盖安装会因不同签名失败，故保留原测试数据与登录状态，没有卸载旧包；最新 APK 的手机/平板隔离实装专项已独立通过，真实账号需在匹配签名环境或新安装后授权。两个模拟器先后退出。
 - 独立 Windows `codex/windows-native-acceptance` 仍为 `4bf4b6ba655b62abae3b4b93c70d5603d9b50d33`，本轮无新待审核阶段。主控未执行 Windows 当前 WPF 验收。
 - 所有现行候选摘要重新校验一致，移动端交接通过；按仓库清理入口移除两个被取代的旧 Android 候选，保留现行、回退及两份显式固定候选。已清理三组中间 Android 截图目录及重复截图，保留修复前后必要证据。Mac 活跃待授权验收安装和两个合成书库继续保留用于复测。
+
+
+### 当前 Apple Files 图片 OCR 补验（2026-12-28，ab69578b）
+
+根据最新安装候选源码的实际 iPad Files 网格截图与系统可访问性坐标，文件单元格同时包含缩略图、标题、日期和大小，原 `cell.tap()` 中心坐标可能落入标题区域。验收改为实际缩略图中心点按；同时补齐手机 Files 的直接浏览按钮、首次本机文件服务加载等待、独立图片夹具、原生列表视图复查和成功/失败截图导出。测试串行遍历各机型，单设备失败后仍执行其他设备，最终任何失败保留退出 1。增加识别区实际文字断言，原有正常图剪贴板、空白与损坏图错误及无复制入口断言保留。
+
+| 实装环境 | 正常图片 | 空白图/损坏图 | 完整用例 |
+|---|---|---|---|
+| iPhone 16 Pro / iOS 18.1 | 列表视图实际出现 `SILVER LIGHTHOUSE`，原生复制按钮已点击 | 第二次 Files 选择空白图未回传，损坏图未走到 | 失败 |
+| iPhone SE 第三代 / iOS 18.1 | 网格、列表视图实际识别文字且点击复制 | 两种视图均在空白图选择处失败，损坏图未走到 | 失败 |
+| iPad Pro 11 英寸 M4 / iPadOS 18.1 | 网格、列表视图实际识别文字且点击复制 | 两种视图均在空白图选择处失败，损坏图未走到 | 失败 |
+| iPad Pro 11 英寸 M4 / iPadOS 26.4 | 原先默认单元格点击后未完成选择 | 未执行 | 失败 |
+
+命令 `python3 -B native/tests/verify_apple_ocr_files.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 与 `--files-list-view`、iPad 列表独立复跑均使用真实原生系统 UI 和合成图片，Release 测试构建成功。完整运行退出 1，未到独立系统剪贴板回读，因此上述最新正常图的识别和复制操作有直接截图及 UI 断言证据，完整剪贴板与错误路径仍保留待验。此前 iPhone 完整文件 OCR 通过以及三台模拟器照片 OCR 和系统剪贴板回读通过仍保留其独立证据。
+
+- [iPhone 正常图](native/ios/验收/2026-12-28/文件OCR/iphone-normal-list.png)、[iPhone 列表空白图失败](native/ios/验收/2026-12-28/文件OCR/iphone-blank-list-failure.png)
+- [小屏正常图](native/ios/验收/2026-12-28/文件OCR/iphone-se-normal-grid.png)、[小屏网格空白图失败](native/ios/验收/2026-12-28/文件OCR/iphone-se-blank-grid-failure.png)
+- [iPad 网格正常图](native/ios/验收/2026-12-28/文件OCR/ipad-normal-grid.png)、[iPad 列表正常图](native/ios/验收/2026-12-28/文件OCR/ipad-normal-list.png)、[网格空白图失败](native/ios/验收/2026-12-28/文件OCR/ipad-blank-grid-failure.png)、[列表空白图失败](native/ios/验收/2026-12-28/文件OCR/ipad-blank-list-failure.png)
+
+实际系统 Files 选取失败有在文件夹索引等待、系统网格和列表点按等不同步骤的证据，不能确认是 SeaReader 产品 OCR 实现故障，需实体设备验证连续选图。当前产品源码及 Apple 设备 IPA/ZIP 未改动，继续使用现行包交接表。仅验收代码和 8 张独立截图版本化；临时模拟器及构建已清理，保留诊断日志与代表截图。听书保持冻结。
