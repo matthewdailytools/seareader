@@ -1,0 +1,29 @@
+{
+  "books": [
+    {
+      "sha256": "12c33620276f0c7adc320cb2d1e53498dfa71c9054eca2d556f5479985295f8b",
+      "bytes": 24280,
+      "remote_revision": 5,
+      "local_offset": 1223,
+      "remote_offset": 1223,
+      "bookmarks": [
+        865,
+        873,
+        1223
+      ],
+      "pending_operations": 0
+    },
+    {
+      "sha256": "1d567c41ed5a941a7a2633d0caf6acc4c53f3c3ba78243fb1ae0cfbed377446a",
+      "bytes": 29629,
+      "remote_revision": 1,
+      "local_offset": 239,
+      "remote_offset": 239,
+      "bookmarks": [
+        239
+      ],
+      "pending_operations": 0
+    }
+  ],
+  "local_tombstone_observed": true
+}
