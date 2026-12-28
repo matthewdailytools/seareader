@@ -339,7 +339,7 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 |---|---|---|---|---|
 | macOS | 一键同步、独立四类清单、实际后台任务、原书、进度、书签、账户内备份授权、冲突历史与竞争归档回执对账 | 前一真实候选两个独立书库双向原书、读记和实际任务 ID 对账通过，真实竞争归档及显式恢复通过；最终修复 DMG 已实际安装和启动 | 最新源码完整冒烟通过，竞争回执准确完成 | 最新真实账号重新授权后须复验原书双向、读记及竞争清单；正式 Developer ID 签名和公证 |
 | iOS/iPadOS | 首页/书架、继续阅读、书源/导入、工具、目录、搜索、标注、设定、单同步入口、原书自动打开、独立清单与回执、冲突历史；手机/平板适配及最大字号 | 先前 Release iPhone SE/iPad 各 12 本阅读冷恢复及逐页截图；三种设备照片 OCR、取消后保留结果及剪贴板通过；iPhone 16 Pro 既有完整文件 OCR 通过，最新三种设备正常图识别与复制操作实测通过，重复打开 Files 选择空白图仍未通过；最新历史 UI 六个实际模拟器档案、30 张独立现版截图 | 最新 `MobileCloudSyncTests` 退出 0；隔离服务实装下载、分类、回执验收；设备 IPA/ZIP 结构与哈希交接通过 | 最新 WorkOS 原账户须恢复授权、线上双向原件与读记；Apple 系统翻译真实输出、正式签名、实体 iPhone/iPad、VoiceOver/分屏及实机升级待验 |
-| Android | 同上范围，单同步入口、独立任务分类、实际云书原件下载、账号/库隔离、混排摘要、冲突历史与验证回执对账 | 先前候选手机/平板分别 12 本全文冷恢复、48 张截图，OCR 和翻译双设备实装通过；当前 APK 手机/平板逐页 44 张及云清单和历史 18 张独立截图，200% 暗色及中英日韩 RTL 书名实测 | 当前 APK/AAB 63 项发布构建、Lint、16 KiB 检查；最终实装手机/平板各 23 条隔离云专项 PASS；包交接摘要一致 | 最新 APK 同真实账号线上往返；正式 Android 分发签名、AAB 升级、实体设备/TalkBack |
+| Android | 同上范围，单同步入口、独立任务分类、实际云书原件下载、账号/库隔离、混排摘要、冲突历史与验证回执对账 | 当前 APK 手机/平板分别 12 本全文冷恢复、48 张截图，先前 OCR 和翻译双设备实装通过；当前 APK 手机/平板逐页 44 张及云清单和历史 18 张独立截图，200% 暗色及中英日韩 RTL 书名实测 | 当前 APK/AAB 63 项发布构建、Lint、16 KiB 检查；最终实装手机/平板各 23 条隔离云专项 PASS；包交接摘要一致 | 最新 APK 同真实账号线上往返；正式 Android 分发签名、AAB 升级、实体设备/TalkBack |
 | Windows | 旧独立实施及原生回归具备证据 | 独立 Windows 11 本机旧候选 18 项；Windows CI 301 原生 37 项 | 主控已审计 CI 301 实际日志及工件哈希 | 远端 `4bf4b6ba` 尚无当前一键同步 WPF 阶段、真实账号及最新候选，待独立 Windows Codex 提交与审核；未合并 |
 
 ### 当前候选归档复核
@@ -496,3 +496,10 @@ Mac 账户云端书架与本机书籍详情加入「同步历史」，逐条显�
 44 张原生截图已按摘要去重核对，均为独立截图，保留在 [最终逐页](native/android/验收/2026-12-28/最终逐页/)。主要对照：[手机首页](native/android/验收/2026-12-28/最终逐页/phone-home.png)、[手机大字列表](native/android/验收/2026-12-28/最终逐页/phone-warm-paper-list-large.png)、[手机同步清单](native/android/验收/2026-12-28/最终逐页/phone-reader-sync-queue-signed-out.png)、[平板首页](native/android/验收/2026-12-28/最终逐页/tablet-home.png)、[平板双页阅读](native/android/验收/2026-12-28/最终逐页/tablet-reader.png)、[平板深色大字](native/android/验收/2026-12-28/最终逐页/tablet-ink-dark-large.png)、[平板同步清单](native/android/验收/2026-12-28/最终逐页/tablet-reader-sync-queue-signed-out.png)。
 
 实际目检发现手机初始标准字号截图的系统状态栏时钟和系统图标一度被截断（[初始截图](native/android/验收/2026-12-28/最终逐页/phone-warm-paper-standard.png)），切换 200% 后再恢复标准字号，同一书架和同一最终 APK 的系统栏正常（[书架重拍](native/android/验收/2026-12-28/最终逐页/phone-mixed-rtl-cover.png)）。实际窗口转储显示 `com.android.systemui` 的 StatusBar 独立窗口及系统提供的高度，平板 200% 系统时钟也在固定灰色系统栏内部分裁切，应用的书架、工具及底栏无重叠。该系统栏现象记录为模拟器/真实设备复查项，保留前后原生截图。本轮应用源码未改动，云历史和任务回执已由同一 APK 的隔离专项另行通过，真实账号、实体设备与正式签名仍待验。
+
+
+### Android 最终 APK 六语种冷启动阅读（2026-12-28，06a3da3d）
+
+使用共享 scratch 执行 `verify_android_multilingual.py --apk release/android/cdd3cdfdf9d1-ec17b3a9f030/SeaReader-Android-unsigned.apk --device both --cold-only --reader-evidence-dir <本次scratch>/reading`，实际退出 0；临时签名 APK 16 KiB ZIP 对齐通过。Android 15 手机与 Android 14 平板串行实装同一最新 APK，简中、英文、韩文、Big5 繁体、日文竖排及阿拉伯文 RTL 的 TXT 和 EPUB 分别通过 12/12，合计 24 次实际末页及冷重开恢复。运行出现短暂系统 UIAutomation 空根节点，已有等待恢复，所有原断言通过。手机日文 EPUB 页 14/14、阿拉伯文 EPUB 页 14/14、Big5 TXT 页 15/15；平板日文 EPUB 页 10/10、阿拉伯文 EPUB 页 9–10/10、Big5 TXT 页 13–14/14，与各自实际原文终点一致。
+
+最终原生截图 48 张 SHA-256 全部独立，已从 scratch 发布到 [最终多语冷恢复](native/android/验收/2026-12-28/最终多语冷恢复/)，[手机日文竖排](native/android/验收/2026-12-28/最终多语冷恢复/phone/ja-vertical.epub-restored.png)、[手机阿拉伯文](native/android/验收/2026-12-28/最终多语冷恢复/phone/ar-rtl.epub-restored.png)、[平板日文竖排](native/android/验收/2026-12-28/最终多语冷恢复/tablet/ja-vertical.epub-restored.png)、[平板阿拉伯文双页](native/android/验收/2026-12-28/最终多语冷恢复/tablet/ar-rtl.epub-restored.png)、[平板 Big5](native/android/验收/2026-12-28/最终多语冷恢复/tablet/zh-hant-big5.txt-restored.png)已目检。两台模拟器退出，运行临时目录清理。真实线上账号与实体设备继续独立待验。
