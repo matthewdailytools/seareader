@@ -944,6 +944,33 @@ final class MacCloudSync: ObservableObject {
         }
     }
 
+    func conflictHistory(for book: SeaReaderCloudBook, account: String) async throws -> [SeaReaderCloudHistoryEntry]? {
+        guard identity?.accountId == account, shelfByID[book.id]?.restoredAtRev == book.restoredAtRev,
+              shelfByID[book.id] != nil else { throw SeaReaderCloudError.sessionChanged }
+        let entries = try await client.conflictHistory(bookID: book.id)
+        guard identity?.accountId == account, shelfByID[book.id]?.restoredAtRev == book.restoredAtRev,
+              shelfByID[book.id] != nil else { throw SeaReaderCloudError.sessionChanged }
+        return entries
+    }
+
+    func restoreHistory(for book: SeaReaderCloudBook, account: String, anchor: SeaReaderCloudAnchor,
+                        percent: Double? = nil, bookmarkLabel: String? = nil) async {
+        guard identity?.accountId == account, !busy, confirmedOriginalAction == nil,
+              networkReachable != false, let current = shelfByID[book.id],
+              current.restoredAtRev == book.restoredAtRev else { return }
+        let operation: SeaReaderCloudOperation
+        if let bookmarkLabel {
+            operation = .init(type: .bookmarkUpsert, id: UUID().uuidString.lowercased(), baseRev: 0,
+                              value: .init(bookId: book.id, anchor: anchor, label: bookmarkLabel), restoredAtRev: current.restoredAtRev)
+        } else {
+            operation = .init(type: .progressSet, id: book.id, baseRev: shelfProgress[book.id]?.rev ?? 0,
+                              value: .init(bookId: book.id, anchor: anchor, percent: percent), restoredAtRev: current.restoredAtRev)
+        }
+        automaticTask?.cancel()
+        automaticTask = nil
+        await perform { try await synchronize(account, historyRestore: operation) }
+    }
+
     func resolveBookmark(_ review: BookmarkReview, keepCloud: Bool) async {
         guard let account = identity?.accountId, account == review.accountID,
               keepCloud ? review.canKeepCloud : review.canKeepLocal else { return }
@@ -1348,7 +1375,8 @@ final class MacCloudSync: ObservableObject {
     }
 
     private func synchronize(_ account: String, resolving resolution: Resolution? = nil,
-                             bookmark choice: BookmarkResolution? = nil) async throws {
+                             bookmark choice: BookmarkResolution? = nil,
+                             historyRestore: SeaReaderCloudOperation? = nil) async throws {
         let localRevision = store.cloudLocalRevision
         var ledger = try readLedger(account)
         var declined = Set<String>()
@@ -1380,7 +1408,13 @@ final class MacCloudSync: ObservableObject {
         if let resolution, let progress = remote.progress[resolution.book], let book = remote.books[resolution.book],
            remote.conflicts.values.contains(where: { $0.bookId == resolution.book && (resolution.candidate == nil || $0.id == resolution.candidate) }) {
             operations.append(.init(type: .progressResolve, id: book.id, baseRev: progress.rev,
-                                    value: .init(candidateId: resolution.candidate), restoredAtRev: book.restoredAtRev))
+                                    value: .init(candidateId: resolution.candidate, candidateCount: remote.conflicts.values.filter { $0.bookId == book.id }.count),
+                                    restoredAtRev: book.restoredAtRev))
+        }
+        if let operation = historyRestore {
+            guard let id = operation.value?.bookId, let book = remote.books[id],
+                  book.restoredAtRev == operation.restoredAtRev else { throw SeaReaderCloudError.invalidResponse }
+            operations.append(operation)
         }
         var acceptedCloud: BookmarkReview?
         if let choice {
@@ -1424,7 +1458,8 @@ final class MacCloudSync: ObservableObject {
             if let restoredAt = networkBook?.restoredAtRev, previous?.books[id]?.restoredAtRev != restoredAt {
                 continue
             }
-            if id != resolution?.book, let progress = local.progress, progress != old?.progress,
+            if id != resolution?.book, !(historyRestore?.type == .progressSet && historyRestore?.id == id),
+               let progress = local.progress, progress != old?.progress,
                !progress.matches(remote.progress[id]) {
                 operations.append(.init(type: .progressSet, id: id, baseRev: previous?.progress[id]?.rev ?? 0,
                                         value: .init(bookId: id, anchor: progress.anchor, percent: progress.percent),
@@ -1467,6 +1502,32 @@ final class MacCloudSync: ObservableObject {
         for operation in operations { putTask(operationTask(operation, ledger: ledger, status: .queued)) }
         try await sendPending(&ledger, account: account, declined: &declined)
         if !operations.isEmpty { remote = try await refresh(ledger) }
+
+        // Archive only after local changes have been submitted and the actual candidates re-read.
+        // A 404 or transient failure of the history endpoint leaves conflicts for manual review.
+        if resolution == nil && historyRestore == nil {
+            var archives: [SeaReaderCloudOperation] = []
+            let groups = Dictionary(grouping: remote.conflicts.values, by: \.bookId)
+            for (id, candidates) in groups {
+                guard let book = remote.books[id], let current = remote.progress[id] else { continue }
+                do {
+                    guard try await client.conflictHistoryPage(bookID: id) != nil else { continue }
+                } catch SeaReaderCloudError.unauthenticated { throw SeaReaderCloudError.unauthenticated }
+                catch SeaReaderCloudError.sessionChanged { throw SeaReaderCloudError.sessionChanged }
+                catch { continue }
+                guard identity?.accountId == account else { throw SeaReaderCloudError.sessionChanged }
+                archives.append(.init(type: .progressArchive, id: id, baseRev: current.rev,
+                                      value: .init(candidateCount: candidates.count), restoredAtRev: book.restoredAtRev))
+            }
+            if !archives.isEmpty {
+                ledger.remote = remote
+                ledger.pending = archives
+                try save(ledger, account: account)
+                for operation in archives { putTask(operationTask(operation, ledger: ledger, status: .queued)) }
+                try await sendPending(&ledger, account: account, declined: &declined)
+                remote = try await refresh(ledger)
+            }
+        }
 
         var deferred = Set<String>()
         for id in captures.keys.sorted() {
@@ -1558,13 +1619,13 @@ final class MacCloudSync: ObservableObject {
             if let author = value?.author, oldAuthor != author {
                 details.append("作者 · \(oldAuthor.isEmpty ? "—" : oldAuthor) → \(author.isEmpty ? "—" : author)")
             }
-        case .progressSet, .progressResolve:
+        case .progressSet, .progressResolve, .progressArchive:
             category = .progress
-            action = operation.type == .progressResolve ? "处理冲突" : "更新阅读位置"
+            action = operation.type.isProgressResolution ? "处理冲突" : "更新阅读位置"
             let old = remote?.progress[bookID]
             let candidate = value?.candidateId.flatMap { remote?.conflicts[$0] }
-            let anchor = operation.type == .progressResolve ? candidate?.anchor ?? old?.anchor : value?.anchor
-            let percent = operation.type == .progressResolve ? candidate?.percent ?? old?.percent : value?.percent
+            let anchor = operation.type.isProgressResolution ? candidate?.anchor ?? old?.anchor : value?.anchor
+            let percent = operation.type.isProgressResolution ? candidate?.percent ?? old?.percent : value?.percent
             details = [taskLocation(old?.anchor, old?.percent) + " → " + taskLocation(anchor, percent)]
         case .bookmarkUpsert, .bookmarkDelete:
             category = .bookmark

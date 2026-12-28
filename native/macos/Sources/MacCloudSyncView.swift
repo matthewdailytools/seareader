@@ -330,6 +330,10 @@ struct MacCloudSyncView: View {
                             Label(location(progress.anchor, percent: progress.percent), systemImage: "book")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
+                        if let account = model.identity?.accountId {
+                            MacCloudHistorySection(book: book, account: account, model: model)
+                                .id(account + book.id + String(book.restoredAtRev ?? 0))
+                        }
                         if !bookmarks.isEmpty {
                             DisclosureGroup(t("书签")) {
                                 ForEach(bookmarks) { mark in
@@ -608,6 +612,8 @@ struct MacLocalBookCloudSection: View {
                 MacCloudReadingOrigin(progress: progress)
             }
             if let remote {
+                MacCloudHistorySection(book: remote, account: account, model: model)
+                    .id(account + remote.id + String(remote.restoredAtRev ?? 0))
                 let marks = model.shelfBookmarks[remote.id] ?? []
                 if !marks.isEmpty {
                     DisclosureGroup("书签") {
@@ -639,6 +645,93 @@ struct MacLocalBookCloudSection: View {
         // A sheet in the library and the reader share the same confirmation path.
         Color.clear.frame(height: 0)
             .alert(item: $action) { $0.alert(locale: locale, model: model) }
+    }
+}
+
+private struct MacCloudHistorySection: View {
+    let book: SeaReaderCloudBook
+    let account: String
+    @ObservedObject var model: MacCloudSync
+    @Environment(\.locale) private var locale
+    @State private var expanded = false
+    @State private var loading = false
+    @State private var entries: [SeaReaderCloudHistoryEntry] = []
+    @State private var state: LoadState = .loading
+
+    private enum LoadState { case loading, ready, unsupported, failed }
+    private func t(_ key: String) -> String { InterfaceText.value(key, locale: locale) }
+
+    var body: some View {
+        DisclosureGroup(t("同步历史"), isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 10) {
+                switch state {
+                case .loading: ProgressView(t("正在读取"))
+                case .unsupported: Text(t("当前服务暂不支持同步历史")).foregroundStyle(.secondary)
+                case .failed: Text(t("同步历史读取失败")).foregroundStyle(.secondary)
+                case .ready:
+                    if entries.isEmpty { Text(t("暂无同步历史")).foregroundStyle(.secondary) }
+                    ForEach(entries) { entry in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(entry.kind == .progress ? t("阅读进度冲突") : t("书签冲突")).fontWeight(.medium)
+                            Text(Date(timeIntervalSince1970: Double(entry.archivedAt) / 1000).formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption).foregroundStyle(.secondary)
+                            if let anchor = entry.accepted.anchor {
+                                historyRow(t("已接受版本"), anchor: anchor, percent: entry.accepted.percent,
+                                           label: entry.kind == .bookmark ? entry.accepted.label ?? "" : nil,
+                                           device: entry.accepted.lastReadingDevice)
+                            } else if entry.accepted.deleted == true {
+                                Text(t("已删除")).foregroundStyle(.secondary)
+                            }
+                            ForEach(entry.candidates ?? []) { candidate in
+                                historyRow(t("冲突版本"), anchor: candidate.anchor, percent: candidate.percent,
+                                           label: nil, device: candidate.deviceName)
+                            }
+                            if let incoming = entry.incoming {
+                                if let anchor = incoming.anchor, let label = incoming.label {
+                                    historyRow(t("冲突版本"), anchor: anchor, percent: nil, label: label, device: incoming.deviceName)
+                                } else {
+                                    Text(t("删除书签") + " · " + incoming.deviceName).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        Divider()
+                    }
+                }
+                Button(t("重新读取")) { Task { await load() } }.disabled(loading)
+            }
+        }
+        .task(id: expanded) { if expanded { await load() } }
+    }
+
+    private func historyRow(_ title: String, anchor: SeaReaderCloudAnchor, percent: Double?, label: String?, device: String?) -> some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text([title, device].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption)
+                Text(macCloudLocation(anchor, percent: percent, locale: locale)).font(.caption).foregroundStyle(.secondary)
+                if let label, !label.isEmpty { Text(label).font(.caption).textSelection(.enabled) }
+            }
+            Spacer()
+            Button(t(label == nil ? "恢复阅读位置" : "恢复为新书签")) {
+                Task {
+                    await model.restoreHistory(for: book, account: account, anchor: anchor, percent: percent, bookmarkLabel: label)
+                    await load()
+                }
+            }.disabled(model.busy || model.identity?.accountId != account || model.networkReachable == false)
+        }
+    }
+
+    private func load() async {
+        guard !loading else { return }
+        loading = true
+        state = .loading
+        defer { loading = false }
+        do {
+            guard let result = try await model.conflictHistory(for: book, account: account) else {
+                entries = []; state = .unsupported; return
+            }
+            entries = result
+            state = .ready
+        } catch { entries = []; state = .failed }
     }
 }
 

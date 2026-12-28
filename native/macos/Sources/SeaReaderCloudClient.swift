@@ -184,6 +184,61 @@ struct SeaReaderCloudConflict: Codable, Equatable, Identifiable, Sendable {
     let createdAt: Int64
 }
 
+struct SeaReaderCloudHistoryEntry: Codable, Equatable, Identifiable, Sendable {
+    enum Kind: String, Codable, Sendable { case progress, bookmark }
+
+    struct Version: Codable, Equatable, Sendable {
+        let id: String
+        let bookId: String
+        let rev: Int64
+        let anchor: SeaReaderCloudAnchor?
+        let percent: Double?
+        let label: String?
+        let deleted: Bool?
+        let lastReadingDevice: String?
+        let lastReadingAt: Int64?
+    }
+
+    struct IncomingBookmark: Codable, Equatable, Sendable {
+        let id: String
+        let bookId: String
+        let baseRev: Int64
+        let action: String
+        let anchor: SeaReaderCloudAnchor?
+        let label: String?
+        let deviceName: String
+    }
+
+    let id: String
+    let kind: Kind
+    let accepted: Version
+    let candidates: [SeaReaderCloudConflict]?
+    let incoming: IncomingBookmark?
+    let selectedCandidateId: String?
+    let archivedAt: Int64
+
+    func belongs(to bookID: String) -> Bool {
+        guard accepted.bookId == bookID, accepted.rev > 0, archivedAt > 0 else { return false }
+        switch kind {
+        case .progress:
+            guard accepted.id == bookID, accepted.anchor != nil, let candidates, !candidates.isEmpty,
+                  candidates.allSatisfy({ $0.bookId == bookID }), incoming == nil else { return false }
+            return selectedCandidateId.map { selected in candidates.contains { $0.id == selected } } ?? true
+        case .bookmark:
+            guard let incoming, incoming.bookId == bookID, incoming.id == accepted.id,
+                  incoming.baseRev >= 0, candidates == nil else { return false }
+            return (incoming.action == "delete" || (incoming.action == "upsert" && incoming.anchor != nil && incoming.label != nil))
+                && (accepted.deleted == true || (accepted.anchor != nil && accepted.label != nil))
+        }
+    }
+}
+
+struct SeaReaderCloudHistoryPage: Codable, Equatable, Sendable {
+    let entries: [SeaReaderCloudHistoryEntry]
+    let cursor: String
+    let hasMore: Bool
+}
+
 struct SeaReaderCloudSnapshot: Codable, Equatable, Sendable {
     let books: [SeaReaderCloudBook]
     let progress: [SeaReaderCloudProgress]
@@ -257,13 +312,16 @@ struct SeaReaderCloudOperation: Codable, Equatable, Sendable {
         case bookRestore = "book.restore"
         case progressSet = "progress.set"
         case progressResolve = "progress.resolve"
+        case progressArchive = "progress.archive"
         case bookmarkUpsert = "bookmark.upsert"
         case bookmarkDelete = "bookmark.delete"
+
+        var isProgressResolution: Bool { self == .progressResolve || self == .progressArchive }
 
         var entityKind: SeaReaderCloudEntity.Kind {
             switch self {
             case .bookUpsert, .bookDelete, .bookRestore: return .book
-            case .progressSet, .progressResolve: return .progress
+            case .progressSet, .progressResolve, .progressArchive: return .progress
             case .bookmarkUpsert, .bookmarkDelete: return .bookmark
             }
         }
@@ -309,7 +367,7 @@ struct SeaReaderCloudOperation: Codable, Equatable, Sendable {
         try fields.encode(id, forKey: .id)
         try fields.encode(baseRev, forKey: .baseRev)
         try fields.encodeIfPresent(restoredAtRev, forKey: .restoredAtRev)
-        if type == .progressResolve {
+        if type.isProgressResolution {
             struct Resolution: Encodable {
                 let candidateId: String?
                 let candidateCount: Int?
@@ -711,6 +769,41 @@ actor SeaReaderCloudClient {
                   change.entity.map { $0.id == change.id && $0.kind == change.kind } ?? true
               }) else { throw SeaReaderCloudError.invalidResponse }
         return delta
+    }
+
+    // A missing route is the old-service capability response. Other failures
+    // must leave the existing conflict candidates available for retry.
+    func conflictHistoryPage(bookID: String, after cursor: String = "") async throws -> SeaReaderCloudHistoryPage? {
+        let query = [URLQueryItem(name: "bookId", value: bookID), URLQueryItem(name: "after", value: cursor)]
+        let body: Data
+        do {
+            (body, _) = try await authorized("GET", path: ["sync", "conflict-history"], query: query)
+        } catch SeaReaderCloudError.server(status: 404, code: "not_found") { return nil }
+        let page = try decode(SeaReaderCloudHistoryPage.self, body)
+        let ids = page.entries.map(\.id)
+        guard ids.count <= 100, ids == ids.sorted(), Set(ids).count == ids.count,
+              ids.allSatisfy({ $0 > cursor }), page.cursor == (ids.last ?? cursor),
+              !page.hasMore || !ids.isEmpty, page.entries.allSatisfy({ $0.belongs(to: bookID) }) else {
+            throw SeaReaderCloudError.invalidResponse
+        }
+        return page
+    }
+
+    func conflictHistory(bookID: String) async throws -> [SeaReaderCloudHistoryEntry]? {
+        let owner = generation
+        var entries: [SeaReaderCloudHistoryEntry] = []
+        var cursor = ""
+        while true {
+            try checkGeneration(owner)
+            guard let page = try await conflictHistoryPage(bookID: bookID, after: cursor) else {
+                guard entries.isEmpty else { throw SeaReaderCloudError.invalidResponse }
+                return nil
+            }
+            try checkGeneration(owner)
+            entries.append(contentsOf: page.entries)
+            if !page.hasMore { return entries.sorted { $0.archivedAt == $1.archivedAt ? $0.id < $1.id : $0.archivedAt > $1.archivedAt } }
+            cursor = page.cursor
+        }
     }
 
     func push(_ operations: [SeaReaderCloudOperation]) async throws -> [SeaReaderCloudPushResult] {
