@@ -333,30 +333,30 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 
 ## 当前候选验收汇总（2026-12-28）
 
-此表以当日实际复核的归档和各自验收阶段为准。产品基线仍为 macOS `d836fb2c`，听书保持冻结。
+此表以当日实际复核的归档和各自验收阶段为准。产品基线为 macOS `c9fc8dc5`（一键同步、真实归档历史及任务回执对账），听书保持冻结。
 
 | 平台 | 功能与 UI 已完成 | 原生系统/模拟器实际验证 | 自动化或隔离验证 | 剩余差异与发布阻塞 |
 |---|---|---|---|---|
-| macOS | 一键同步、独立四类清单、实际后台任务、原书、进度、书签、账户内备份授权 | 当前 DMG 两套隔离本机安装，真实 `dailyonetools@outlook.com` 双向原书、读记与清单对账通过；宽窄窗口正常 | arm64/Rosetta x86_64 各 264 项 | 正式 Developer ID 签名和公证；共享冲突历史功能 |
-| iOS/iPadOS | 首页/书架、继续阅读、书源/导入、工具、目录、搜索、标注、设定、单同步入口、原书自动打开、独立清单与回执；原生手机/平板适配及最大字号修复 | 当前源代码 Release iPhone SE/iPad 各 12 本阅读冷恢复；两端共 32 张逐页截图及亮暗、最大字号任务清单截图；三种设备照片 OCR、取消后保留结果及剪贴板通过；iPhone 16 Pro 文件 OCR 有通过证据，小屏及 iPad 的 Files 选择器专项多轮未通过；最新 Android→iPhone 原生阅读数据接力及重导通过 | `MobileCloudSyncTests` 全组退出 0；隔离服务实际下载、分类、回执和同账号不同库授权通过；设备 IPA/ZIP 结构与哈希交接通过 | 最新候选 WorkOS 原账户需重新授权（既有账号回读守卫实测未通过），线上双向原件和读记未补齐；Apple 系统翻译真实输出、正式签名、实体 iPhone/iPad、VoiceOver/分屏及实机升级待验 |
-| Android | 同上范围，单同步入口、独立任务分类、实际云书原件下载、账号/库隔离、混排摘要文字产品化修复 | 当前 APK 手机/平板分别 12 本全文冷恢复、48 张截图；OCR 文件与剪贴板、翻译下载与离线缓存双设备通过；当前云清单 14 张截图，上一候选 44 张全页面截图（最新变更限清单摘要混排）；当前 APK 实际阅读数据导入、导出及 iPhone 回读通过 | 当前 APK/AAB 63 项发布构建、Lint、16 KiB 检查；当前原生手机/平板各 22 组隔离云专项；包交接摘要一致 | 最新 APK 同真实账号线上往返待重新授权或稳定实体设备；正式 Android 分发签名、AAB 升级、实体设备/TalkBack |
+| macOS | 一键同步、独立四类清单、实际后台任务、原书、进度、书签、账户内备份授权、冲突历史与竞争归档回执对账 | 前一真实候选两个独立书库双向原书、读记和实际任务 ID 对账通过，真实竞争归档及显式恢复通过；最终修复 DMG 已实际安装和启动 | 最新源码完整冒烟通过，竞争回执准确完成 | 最新真实账号重新授权后须复验原书双向、读记及竞争清单；正式 Developer ID 签名和公证 |
+| iOS/iPadOS | 首页/书架、继续阅读、书源/导入、工具、目录、搜索、标注、设定、单同步入口、原书自动打开、独立清单与回执、冲突历史；手机/平板适配及最大字号 | 先前 Release iPhone SE/iPad 各 12 本阅读冷恢复及逐页截图；三种设备照片 OCR、取消后保留结果及剪贴板通过；iPhone 16 Pro 文件 OCR 有通过证据，小屏及 iPad 的 Files 选择器专项多轮未通过；最新历史 UI 六个实际模拟器档案、30 张独立现版截图 | 最新 `MobileCloudSyncTests` 退出 0；隔离服务实装下载、分类、回执验收；设备 IPA/ZIP 结构与哈希交接通过 | 最新 WorkOS 原账户须恢复授权、线上双向原件与读记；Apple 系统翻译真实输出、正式签名、实体 iPhone/iPad、VoiceOver/分屏及实机升级待验 |
+| Android | 同上范围，单同步入口、独立任务分类、实际云书原件下载、账号/库隔离、混排摘要、冲突历史与验证回执对账 | 先前候选手机/平板分别 12 本全文冷恢复、48 张截图，OCR 和翻译双设备实装通过；当前 APK 手机/平板云清单及历史页面 18 张独立截图，200% 暗色及中英日韩 RTL 书名实测 | 当前 APK/AAB 63 项发布构建、Lint、16 KiB 检查；最终实装手机/平板各 23 条隔离云专项 PASS；包交接摘要一致 | 最新 APK 同真实账号线上往返；正式 Android 分发签名、AAB 升级、实体设备/TalkBack |
 | Windows | 旧独立实施及原生回归具备证据 | 独立 Windows 11 本机旧候选 18 项；Windows CI 301 原生 37 项 | 主控已审计 CI 301 实际日志及工件哈希 | 远端 `4bf4b6ba` 尚无当前一键同步 WPF 阶段、真实账号及最新候选，待独立 Windows Codex 提交与审核；未合并 |
 
 ### 当前候选归档复核
 
 | 文件 | SHA-256 |
 |---|---|
-| [macOS DMG](release/macos/SeaReader-macOS.dmg) | `b71a0e1866ef0e4a7c08160469130fb0f18f3265fcb863da6110eb82b999b84a` |
-| [iOS IPA](release/ios/SeaReader-unsigned.ipa) | `f43aabc8278f43ff448602daca126155a629091954770c8e64345b2b3b6d0d53` |
-| [iOS 应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) | `725909cb65f3a724d4ad6e66b7d1f9ccf4a81ac500836c88b779bb5eb02c82c7` |
-| [Android APK](release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.apk) | `0ddb84efadfb11f0e3f5650f7ecc301dc8765abf0fa611bb9e1d811539c01f12` |
-| [Android AAB](release/android/0ddb84efadfb-4a57a2e52f24/SeaReader-Android-unsigned.aab) | `4a57a2e52f24993d803e45436ae8b67e89562f1c49ebabb52734c97245924750` |
+| [macOS DMG](release/macos/SeaReader-macOS.dmg) | `6e7bff84c1ed99494a5a292f5ffc71c5f99eef108d8070430e3820477ab6a205` |
+| [iOS IPA](release/ios/SeaReader-unsigned.ipa) | `74c133184f415a378535189f9c750c5479b54f3826d4807e83946b0eb07b1d79` |
+| [iOS 应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) | `fcaace4469ab6a570c060886fa50b1103d5d8330c5add8356ed82ae9d9fe772c` |
+| [Android APK](release/android/cdd3cdfdf9d1-ec17b3a9f030/SeaReader-Android-unsigned.apk) | `cdd3cdfdf9d18dd3d4c291ca6cd5c503ab121ed8d6eb7133943075feca3e0186` |
+| [Android AAB](release/android/cdd3cdfdf9d1-ec17b3a9f030/SeaReader-Android-unsigned.aab) | `ec17b3a9f030b2aa07e952ef0b71220d6c985227901c49c93cbc4f70b3a2b818` |
 
-以上五份归档均于 12 月 28 日重新执行 SHA-256，匹配最新交接表。Windows 独立候选 CI 301 采用前文已审计的哈希及工件 ID，不作为当前 UI 基线候选。正式发布仍需上述缺口收口；原型中冲突历史持久恢复是共享协议及产品能力缺口，当前四端必须继续保留安全的待处理候选。历史真实三端接力证据保留对应旧包身份，当前真实 macOS 双安装完成全链路。
+以上五份归档均于 12 月 28 日重新核对，移动端包交接验证退出 0。Windows 独立候选 CI 301 采用前文已审计的哈希及工件 ID。当前 Staging 已部署冲突历史协议，Mac、Apple、Android 已实现相应功能；Windows 独立阶段待提交。真实 macOS 双安装既有记录保留其原包身份，最新修复版线上复验仍待授权。
 
 ### 需用户或独立 Windows 端协作
 
-- iPhone 最新候选已有安装记录，恢复 WorkOS 域账号需要用户浏览器授权。Android 最新候选在稳定设备上按同一账号重新授权，分别验证 macOS→移动端和移动端→macOS 的原书、位置、书签及清单实际任务。线上测试只使用合成样书。
+- macOS 修复版新签名等待系统钥匙串授权。iPhone 最新候选已有安装记录，恢复 WorkOS 域账号需要用户浏览器授权。Android 最新候选在稳定设备上按同一账号重新授权，分别验证 macOS→移动端和移动端→macOS 的原书、位置、书签及清单实际任务。线上测试只使用合成样书。
 - 本机 `security find-identity -v -p codesigning` 实际 0 个有效签名身份，`xcrun devicectl list devices` 无连接设备并报告 CoreDevice provider 未找到。需要 Apple 签名身份及实体 iPhone/iPad，Android 正式签名及实体设备。
 - Windows Codex 提交当前 Mac 一键同步版本的 WPF 修复、候选哈希与本机证据。主控在远端更新后审核差异和结果，再决定正常合并。
 
@@ -439,10 +439,22 @@ Mac 账户云端书架与本机书籍详情加入「同步历史」，逐条显�
 
 ### macOS 清单修复候选安装
 
-源码 `c9fc8dc5` 的通用 Release DMG 打包退出 0，SHA-256 `6e7bff84c1ed99494a5a292f5ffc71c5f99eef108d8070430e3820477ab6a205`，主程序 SHA-256 `9da539c306cc9cddc471ce8090a24ce46d01f4c9e64699c420037c1e5947ff20`。从只读挂载的 DMG 复制安装，并执行严格深度签名校验通过。使用同一修复版安装程序实际先后启动 A/B 两个进程，分别打开先前真实验收书库，首页及同步清单已可访问。新签名又触发系统钥匙串访问，当前两个进程的真实会话尚待授权；合成原书和实际往返脚本准备完毕。上一候选的真实数据通过记录以及竞态缺陷保留原版本归属，修复候选的线上复验仍待完成。
+源码 `c9fc8dc5` 的通用 Release DMG 打包退出 0，SHA-256 `6e7bff84c1ed99494a5a292f5ffc71c5f99eef108d8070430e3820477ab6a205`，主程序 SHA-256 `9da539c306cc9cddc471ce8090a24ce46d01f4c9e64699c420037c1e5947ff20`。从只读挂载的 DMG 复制安装，并执行严格深度签名校验通过。使用同一修复版安装程序实际先后启动 A/B 两个进程，分别打开先前真实验收书库，首页及同步清单已可访问。新签名又触发系统钥匙串访问，当前两个进程的真实会话尚待授权；合成原书和实际往返脚本准备完毕。上一候选的真实数据通过记录以及竞态缺陷保留原版本归属，修复候选的线上复验仍待完成。 2026-12-28 10:08 再次核查，两个实装进程仍显示「登录后查看同步清单」；30 分钟的账号等待脚本以授权超时退出，线程采样定位到 `SeaReaderCloudKeychain.activeAccount()` 的 `SecItemCopyMatching` 调用等待。尚未进入新候选的线上原书或读记操作，测试实例保持可继续授权。
 
 ### iOS/iPadOS 历史界面最终候选
 
 实际 iPhone SE 和 iPad Pro 11 英寸（iOS/iPadOS 18.1）核对发现历史页面同名版本只有书名，现补显示对应书目摘要，保留原生导航和动态字号。[修复前手机历史页](native/ios/验收/2026-12-28/云同步历史/iphone-se-light-history-before-edition.png)与[修复后手机历史页](native/ios/验收/2026-12-28/云同步历史/iphone-se-light-history.png)。隔离服务注入受控的已归档阅读历史，实际操作账户入口、书目摘要、不同版本记录及恢复入口。`python3 -B native/tests/verify_apple_workos.py --integrated-shelf --integrated-device both --integrated-appearance both --integrated-large-text` 退出 0，iPhone SE/iPad 各亮色、暗色和最大辅助字号暗色共六个实装档案，核实历史 GET，普通字号档案每次原件实际下载恰好一次且逐字节一致，最大字号档案无读记写入或原书下载。[iPad 暗色](native/ios/验收/2026-12-28/云同步历史/ipad-dark-history.png)、[手机最大字号候选](native/ios/验收/2026-12-28/云同步历史/iphone-se-large-dark-large-history-candidate.png)、[iPad 最大字号已接受及候选](native/ios/验收/2026-12-28/云同步历史/ipad-large-dark-large-history-accepted.png)；iPad 大字的两个历史截图及两个分类截图各字节一致，按规定保留一份分别链接，最终 30 张独立截图版本化留档。
 
 `native/ios/build-ios.sh` 完整退出 0，校验主应用和分享扩展 Release arm64 iOS 18.0、同一 App Group、十种文档类型和三种界面语言、iPhone/iPad 支持，两份归档 20 个文件一致；当前 `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` SHA-256 `fcaace4469ab6a570c060886fa50b1103d5d8330c5add8356ed82ae9d9fe772c`，`release/ios/SeaReader-unsigned.ipa` SHA-256 `74c133184f415a378535189f9c750c5479b54f3826d4807e83946b0eb07b1d79`。以上为最新源码的模拟器实际安装/UI 和设备未签名归档检查，真实 WorkOS 线上接力、正式签名及实体设备仍未补验。
+
+
+### Android 同步历史与清单最终候选（219131ff）
+
+接入共享历史能力检测、进度与书签冲突自动归档、历史版本查看和恢复；竞争归档根据真实历史中的候选 ID 及原归档任务完整候选集合核实完成，重启及丢失回执保留必要账本信息。缺少证据的旧服务、历史请求失败和未处理冲突仍显示待处理。通过实际安装截图依次修复冗余历史入口、同名版本摘要、手机系统栏遮挡、平板历史正文过宽、API 34 安全边距重复计算；增加实际原生视图区域断言。历史正文居中限宽，阅读位置恢复入口可访问。
+
+`python3 -B native/android/check.py --package-release` 退出 0，63 项、Release lint、分享入口、4 个原生库 16 KiB 检查通过。最终 APK `cdd3cdfdf9d18dd3d4c291ca6cd5c503ab121ed8d6eb7133943075feca3e0186`，AAB `ec17b3a9f030b2aa07e952ef0b71220d6c985227901c49c93cbc4f70b3a2b818`。`python3 -B native/tests/verify_android_multilingual.py --apk release/android/cdd3cdfdf9d1-ec17b3a9f030/SeaReader-Android-unsigned.apk --device both --cloud-account-switch-only --cloud-shelf-evidence-dir release/device-acceptance/android-conflict-history-final-verified` 退出 0，串行实装 Android 15 手机与 Android 14 平板，各 23 条 PASS、`INSTRUMENTATION_CODE: -1`，含隔离原书实际下载、冲突历史恢复、重复/丢失回执、并发候选归档、后台与清单分类和 200% 暗色。两台设备清单及历史页面安全区域断言均通过。按实际截图对照后确认手机状态栏无遮挡、平板没有底层书架露出。20 张终版原生截图两对字节一致，保留 18 张及 6 张修复前证据。
+
+- [手机历史终版](native/android/验收/2026-12-28/云同步历史/phone-history.png)、[手机清单终版](native/android/验收/2026-12-28/云同步历史/phone-sync-queue.png)、[手机大字历史](native/android/验收/2026-12-28/云同步历史/phone-large-history-accepted.png)
+- [平板修复前](native/android/验收/2026-12-28/云同步历史/tablet-history-before-safe-area.png)、[平板历史终版](native/android/验收/2026-12-28/云同步历史/tablet-history.png)、[平板大字历史](native/android/验收/2026-12-28/云同步历史/tablet-large-history-accepted.png)、[平板清单终版](native/android/验收/2026-12-28/云同步历史/tablet-sync-queue.png)
+
+`verify_mobile_handoff.py` 退出 0，20 个 Apple 文件、Android 两归档与重新生成的两份跨端样书内容及清单均匹配。上述 Android 最新安装证据使用隔离服务和临时签名模拟器，真实 WorkOS 账号与正式签名实体设备专项尚待补验。ADB 无测试设备运行，阶段截图重复项与三处中间证据目录已按本次留档范围清理。

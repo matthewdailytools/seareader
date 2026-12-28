@@ -2754,8 +2754,8 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `74c133184f415a378535189f9c750c5479b54f3826d4807e83946b0eb07b1d79` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `fcaace4469ab6a570c060886fa50b1103d5d8330c5add8356ed82ae9d9fe772c` |
-| Android 直接安装候选 | `release/android/c36d44eb6dfb-4d304cda4721/SeaReader-Android-unsigned.apk` | `c36d44eb6dfbfa34f54a492054f24ffdbe22044ca72ac6806433ebba04f9334f` |
-| Android 分发候选 | `release/android/c36d44eb6dfb-4d304cda4721/SeaReader-Android-unsigned.aab` | `4d304cda47214d517e8e43ee145f3cd8fdf7407b06928ce10e49e49d8eadf3ff` |
+| Android 直接安装候选 | `release/android/cdd3cdfdf9d1-ec17b3a9f030/SeaReader-Android-unsigned.apk` | `cdd3cdfdf9d18dd3d4c291ca6cd5c503ab121ed8d6eb7133943075feca3e0186` |
+| Android 分发候选 | `release/android/cdd3cdfdf9d1-ec17b3a9f030/SeaReader-Android-unsigned.aab` | `ec17b3a9f030b2aa07e952ef0b71220d6c985227901c49c93cbc4f70b3a2b818` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。设备侧留证同时记录实际安装的签名包 SHA-256 和应用版本，方便与本表的未签名候选对应。
 
@@ -11251,3 +11251,8 @@ Android 原生源码阶段 `14409f38` 按当前 macOS 清单和原型实现单�
 #### 2026-12-28 macOS 真实账号冲突历史与清单竞争复验
 
 当前 Staging 已应用 `0005_conflict_history.sql`，Worker 活动版本 `e7cd890e-e03b-4dcc-962f-251f80fb27f9`。前一候选 `82edd3a1…` 两个独立书库通过实际真实账号原书双向传输和阅读进度、书签增删往返，原件两份均为 38,633 B 且分别校验 SHA-256 一致；清单实际观测到 2/3 条后台待发操作与同 ID 进行中行相符，回执后完成，最终读回与服务器账本一致。真实竞争翻页产生的正文 1,747 冲突版本已归档，恢复后两套书库复读 rev 6。竞争归档后的过期待处理清单行已定位，修复源码 `c9fc8dc5` 的完整冒烟通过。当前本地 DMG SHA-256 `6e7bff84c1ed99494a5a292f5ffc71c5f99eef108d8070430e3820477ab6a205`，主程序 `9da539c306cc9cddc471ce8090a24ce46d01f4c9e64699c420037c1e5947ff20`，已从镜像安装且严格签名校验通过；新签名等待系统钥匙串授权，真实账号复验待完成。详见[逐项证据和任务清单修复记录](SeaReader-三端对齐差异清单-2026-12-27.md#macos-新服务真实账号双向原书读记和冲突验收)。
+
+
+#### 2026-12-28 Android 同步历史、实际任务对账与最终安装包
+
+`219131ff` 完成 Android 原生同步历史、进度和书签归档、竞争回执准确对账及安全区域修复。最终 `cdd3cdfdf9d1-ec17b3a9f030` APK/AAB 构建、Lint、16 KiB 与归档摘要通过，Android 15 手机、Android 14 平板使用同一候选临时签名后串行实际安装，各 23 条隔离云专项 PASS，退出 0；手机/平板实际亮色和 200% 暗色历史、清单及混合语言版次正常。两端几何断言及服务回执检查通过，保留 18 张终版与 6 张修复前独立截图。移动端归档和样书交接检查退出 0。最新真实账号线上、签名和实体设备待验。[差异记录及实际截图](SeaReader-三端对齐差异清单-2026-12-27.md#android-同步历史与清单最终候选219131ff)。
