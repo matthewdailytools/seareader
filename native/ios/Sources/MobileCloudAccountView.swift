@@ -1051,7 +1051,10 @@ struct MobileCloudHistoryView: View {
                         .padding(.vertical, 4)
                     }
                 }
-            } header: { Text(verbatim: book.title).textCase(nil) }
+            } header: {
+                let identical = cloud.shelf.filter { $0.title == book.title && $0.format == book.format }.count > 1
+                Text(verbatim: identical ? book.title + " · " + String(book.sha256.prefix(8)) : book.title).textCase(nil)
+            }
         }
         .navigationTitle(Text("同步历史", tableName: "MobileCloud"))
         .navigationBarTitleDisplayMode(.inline)

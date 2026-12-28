@@ -237,7 +237,7 @@ def main():
                 subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", str(work / f"{key}.xcresult"),
                                 "--output-path", str(attachments)], check=True, capture_output=True)
                 manifest = json.loads((attachments / "manifest.json").read_text())
-                names = ("large-home", "large-overview", "large-catalog-header", "large-catalog") if large_text else ("all", "sync-queue", "downloaded", "file-task")
+                names = ("large-home", "large-overview", "large-catalog-header", "large-catalog", "large-history-accepted", "large-history-candidate") if large_text else ("all", "sync-queue", "downloaded", "file-task", "history")
                 screenshots = {}
                 for name in names:
                     files = [attachments / item["exportedFileName"] for test in manifest for item in test["attachments"]

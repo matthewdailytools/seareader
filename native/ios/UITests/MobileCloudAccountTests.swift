@@ -432,6 +432,23 @@ final class MobileCloudAccountTests: XCTestCase {
         XCTAssertTrue(readingOnly.waitForExistence(timeout: 10))
         readingOnly.tap()
         XCTAssertTrue(readingOnly.waitForNonExistence(timeout: 10))
+        let accountSettings = app.buttons["sync-queue-account"].firstMatch
+        XCTAssertTrue(accountSettings.waitForExistence(timeout: 10))
+        accountSettings.tap()
+        let history = app.descendants(matching: .any)["cloud-history-" + other].firstMatch
+        XCTAssertTrue(app.navigationBars["Account and Cloud Sync"].firstMatch.waitForExistence(timeout: 15))
+        for _ in 0..<8 where !history.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(history.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(history.isHittable, app.debugDescription)
+        history.tap()
+        XCTAssertTrue(app.navigationBars["Sync History"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", String(other.prefix(8)))).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Accepted version"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Conflicting version"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["Restore reading position"].firstMatch.exists)
+        capture("history")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
         app.buttons["sync-queue-back"].firstMatch.tap()
         if !target.isHittable { app.swipeUp() }
         XCTAssertTrue(target.isHittable, app.debugDescription)
@@ -620,6 +637,22 @@ final class MobileCloudAccountTests: XCTestCase {
             reveal(title)
         }
         capture("large-catalog")
+        let account = app.buttons["sync-queue-account"].firstMatch
+        reveal(account)
+        account.tap()
+        let history = app.descendants(matching: .any)["cloud-history-" + other].firstMatch
+        reveal(history)
+        history.tap()
+        let accepted = app.staticTexts["Accepted version"].firstMatch
+        reveal(accepted)
+        capture("large-history-accepted")
+        let candidate = app.staticTexts["Conflicting version"].firstMatch
+        reveal(candidate)
+        XCTAssertTrue(app.staticTexts["Other phone"].firstMatch.exists)
+        reveal(app.buttons.matching(NSPredicate(format: "label == %@", "Restore reading position")).element(boundBy: 1))
+        capture("large-history-candidate")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
         app.buttons["sync-queue-back"].firstMatch.tap()
         XCTAssertTrue(sync.waitForExistence(timeout: 10), app.debugDescription)
         print("APPLE_INTEGRATED_LARGE_QUEUE_PASS")

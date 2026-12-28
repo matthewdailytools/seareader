@@ -440,3 +440,9 @@ Mac 账户云端书架与本机书籍详情加入「同步历史」，逐条显�
 ### macOS 清单修复候选安装
 
 源码 `c9fc8dc5` 的通用 Release DMG 打包退出 0，SHA-256 `6e7bff84c1ed99494a5a292f5ffc71c5f99eef108d8070430e3820477ab6a205`，主程序 SHA-256 `9da539c306cc9cddc471ce8090a24ce46d01f4c9e64699c420037c1e5947ff20`。从只读挂载的 DMG 复制安装，并执行严格深度签名校验通过。使用同一修复版安装程序实际先后启动 A/B 两个进程，分别打开先前真实验收书库，首页及同步清单已可访问。新签名又触发系统钥匙串访问，当前两个进程的真实会话尚待授权；合成原书和实际往返脚本准备完毕。上一候选的真实数据通过记录以及竞态缺陷保留原版本归属，修复候选的线上复验仍待完成。
+
+### iOS/iPadOS 历史界面最终候选
+
+实际 iPhone SE 和 iPad Pro 11 英寸（iOS/iPadOS 18.1）核对发现历史页面同名版本只有书名，现补显示对应书目摘要，保留原生导航和动态字号。[修复前手机历史页](native/ios/验收/2026-12-28/云同步历史/iphone-se-light-history-before-edition.png)与[修复后手机历史页](native/ios/验收/2026-12-28/云同步历史/iphone-se-light-history.png)。隔离服务注入受控的已归档阅读历史，实际操作账户入口、书目摘要、不同版本记录及恢复入口。`python3 -B native/tests/verify_apple_workos.py --integrated-shelf --integrated-device both --integrated-appearance both --integrated-large-text` 退出 0，iPhone SE/iPad 各亮色、暗色和最大辅助字号暗色共六个实装档案，核实历史 GET，普通字号档案每次原件实际下载恰好一次且逐字节一致，最大字号档案无读记写入或原书下载。[iPad 暗色](native/ios/验收/2026-12-28/云同步历史/ipad-dark-history.png)、[手机最大字号候选](native/ios/验收/2026-12-28/云同步历史/iphone-se-large-dark-large-history-candidate.png)、[iPad 最大字号已接受及候选](native/ios/验收/2026-12-28/云同步历史/ipad-large-dark-large-history-accepted.png)；iPad 大字的两个历史截图及两个分类截图各字节一致，按规定保留一份分别链接，最终 30 张独立截图版本化留档。
+
+`native/ios/build-ios.sh` 完整退出 0，校验主应用和分享扩展 Release arm64 iOS 18.0、同一 App Group、十种文档类型和三种界面语言、iPhone/iPad 支持，两份归档 20 个文件一致；当前 `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` SHA-256 `fcaace4469ab6a570c060886fa50b1103d5d8330c5add8356ed82ae9d9fe772c`，`release/ios/SeaReader-unsigned.ipa` SHA-256 `74c133184f415a378535189f9c750c5479b54f3826d4807e83946b0eb07b1d79`。以上为最新源码的模拟器实际安装/UI 和设备未签名归档检查，真实 WorkOS 线上接力、正式签名及实体设备仍未补验。

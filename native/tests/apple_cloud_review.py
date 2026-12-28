@@ -171,6 +171,17 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
             elif url.path == "/api/v1/sync/pull" and parse_qs(url.query).get("cursor") == ["1"]:
                 changes = [dict(kind="book", id=books[1]["id"], entity=books[1])] if books[1]["rev"] > 1 else []
                 data = dict(changes=changes, cursor=books[1]["rev"], hasMore=False)
+            elif integrated and url.path == "/api/v1/sync/conflict-history":
+                query = parse_qs(url.query)
+                if query.get("bookId") != [earlier]:
+                    return self.respond(dict(entries=[], cursor="", hasMore=False))
+                archived = time.time_ns() // 1_000_000
+                candidate = dict(id="history-peer", bookId=earlier, rev=1,
+                                 anchor=dict(type="txt", offset=83, encoding="utf-8"),
+                                 percent=52.5, deviceName="Other phone", createdAt=archived)
+                entry = dict(id="fixture-history", kind="progress", accepted=position,
+                             candidates=[candidate], selectedCandidateId=None, archivedAt=archived)
+                data = dict(entries=[entry], cursor=entry["id"], hasMore=False)
             elif url.path == path and books[1]["hasOriginal"]:
                 data = original
             else:
@@ -222,12 +233,16 @@ def verify_original_download(device, key, app, plan, sample, work, *, browse=Fal
         if large_text:
             if transfer_requests or any(method != "GET" for method, _, _ in requests) or "APPLE_INTEGRATED_LARGE_QUEUE_PASS" not in log.read_text():
                 raise RuntimeError(f"{key} large-text queue must remain read-only: {requests}")
+            if ("GET", "/api/v1/sync/conflict-history", 200) not in requests:
+                raise RuntimeError(f"{key} large-text history did not read the archived record: {requests}")
             print(f"{key} large-text queue verified version labels and read-only filtering", flush=True)
             return
         if transfer_requests != [("GET", path, 200)] or "APPLE_INTEGRATED_CLOUD_SHELF_PASS" not in log.read_text():
             raise RuntimeError(f"{key} integrated shelf did not transfer precisely the confirmed edition: {requests}")
         if any(method != "GET" for method, _, _ in requests):
             raise RuntimeError(f"{key} read-only shelf sent unexpected writes: {requests}")
+        if ("GET", "/api/v1/sync/conflict-history", 200) not in requests:
+            raise RuntimeError(f"{key} history page did not read the archived record: {requests}")
         shelf = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         book, = json.loads((shelf / "library.json").read_text())["books"]
         if book["id"] != selected or (shelf / book["filename"]).read_bytes() != original:
