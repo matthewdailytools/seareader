@@ -352,7 +352,7 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 | [Android APK](release/android/cdd3cdfdf9d1-ec17b3a9f030/SeaReader-Android-unsigned.apk) | `cdd3cdfdf9d18dd3d4c291ca6cd5c503ab121ed8d6eb7133943075feca3e0186` |
 | [Android AAB](release/android/cdd3cdfdf9d1-ec17b3a9f030/SeaReader-Android-unsigned.aab) | `ec17b3a9f030b2aa07e952ef0b71220d6c985227901c49c93cbc4f70b3a2b818` |
 
-以上五份归档均于 12 月 28 日重新核对，移动端包交接验证退出 0。Windows 独立候选 CI 301 采用前文已审计的哈希及工件 ID。当前 Staging 已部署冲突历史协议，Mac、Apple、Android 已实现相应功能；Windows 独立阶段待提交。历史通过记录按原包保留；最新 Mac 修复版真实双向和任务 ID 对账、最新 iPhone 双向接力已实际通过，特定竞争归档回执及 Android 最新真实账号接力仍待补验。
+以上五份归档均于 12 月 28 日重新核对，移动端包交接验证退出 0。Windows 独立候选 CI 301 采用前文已审计的哈希及工件 ID。当前 Staging 已部署冲突历史协议，Mac、Apple、Android 已实现相应功能；Windows 独立阶段待提交。历史通过记录按原包保留；最新 Mac 修复版真实双向和任务 ID 对账、最新 iPhone 及 Android 双向真实账号接力已实际通过，特定竞争归档回执线上专项仍待复现。
 
 ### 当前逐页差异状态（以 macOS `c9fc8dc5` 为基线）
 
@@ -670,3 +670,11 @@ Mac 合成书 A→B（24,280 B，SHA-256 `12c33620276f0c7adc320cb2d1e53498dfa71c
 使用同一 macOS 已安装候选和独立验收书库重新启动应用，核实真实账号并发起原生同步，账户界面返回「同步完成」。逐项提取原生同步清单的 `missing:<bookID>` 标识及状态，与同步后持久化的服务端逻辑账本核对：41 条云书目中恰有 25 条 `hasOriginal=false`（17 TXT、4 PDF、4 EPUB），原生清单 25 个标识与账本集合完全相同，每条均为「待处理 / 缺少原书 / 请在拥有原书的设备同步」。出站操作 0、冲突 0。服务端 `book.upsert` 默认保留既有原书标记或置 false，原书上传须通过内容校验并完成对象及数据库提交才置 true。因此这 25 条是原书可用性缺口，现有证据未显示读记同步失败。
 
 只读检查当前机器的 SeaReader 本地书库、下载目录、Debug 书库及系统 Downloads 下 TXT/PDF/EPUB 文件，按实际文件 SHA-256 确认 11 条（7 TXT、3 EPUB、1 PDF）有完全匹配的本机原书，余 14 条未找到匹配源文件。日常使用书库的自动原书备份授权未设置，当前账本不能还原每条书目具体历史设备的未上传原因；未自动更改用户设置或读记。含私人书名与完整摘要的逐项明细保留在本地发布验收目录，不进入版本库。下一步仅在用户明确授权后补传匹配的原书，再从真实账号独立书库读回核对。
+
+### 正式应用目录更新及候选包复核（2026-12-28）
+
+重新核对 `/Applications/SeaReader.app` 的主程序，发现仍是旧构建 `618830dd464859f99fd0ce93697721b04fb2abceebd71917e3f1ceb6170afcea`。此前的真实账号端到端验收使用当前 DMG 的独立安装副本。本轮从当前 DMG 只读挂载、复制应用，通过严格深度签名及主程序摘要核对后，更新 `/Applications/SeaReader.app`，以隔离空书库实际启动并通过原生书架同步入口可访问性断言（`NATIVE_LIBRARY_LAUNCH_PASS`）。正式应用目录主程序 SHA-256 `9da539c306cc9cddc471ce8090a24ce46d01f4c9e64699c420037c1e5947ff20` 与上述已实装真实账号验收候选一致。未打开或改写日常使用书库、未变更账号及其备份授权；旧应用副本和临时安装书库在通过后由 scratch 回收。
+
+本轮五份候选归档 SHA-256 与当前汇总表完全一致，`scripts/with-scratch.sh python3 -B native/tests/verify_mobile_handoff.py` 实际退出 0（20 个 Apple 文件、两份 Android 包、重新生成的多语言和混合共享真机样书清单完全匹配）。独立清理预览没有过期 scratch 或可移除的候选归档，两份已固定 Android 候选保留。
+
+远端 `origin/codex/windows-native-acceptance` 经 fetch 仍为 `4bf4b6ba`，尚无可审核的新一键同步阶段。本机复查签名身份仍为 0、Apple 和 ADB 均无实体设备连接；继续等待对应独立阶段及实体设备条件。25 项原书缺失明细已核对，11 项原书补传等待用户独立授权，余 14 项须找回匹配文件。
