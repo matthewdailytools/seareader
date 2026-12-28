@@ -627,6 +627,22 @@
     <string name="cloud_original_in_cloud_short">云端已有原书</string>
     <string name="cloud_local_only">仅本机原书</string>
 
+    <string name="cloud_history_archive_action">归档冲突版本</string>
+    <string name="cloud_history_archived_action">阅读位置已归档</string>
+    <string name="cloud_history_archived_reason">冲突版本已保存至同步历史</string>
+    <string name="cloud_history_peer_archived_reason">另一同步任务已完成冲突归档</string>
+    <string name="cloud_history">同步历史</string>
+    <string name="cloud_history_reload">重新加载</string>
+    <string name="cloud_history_failed">读取同步历史失败</string>
+    <string name="cloud_history_unsupported">当前服务暂不支持同步历史</string>
+    <string name="cloud_history_empty">暂无同步历史</string>
+    <string name="cloud_history_progress">阅读进度冲突</string>
+    <string name="cloud_history_bookmark">书签冲突</string>
+    <string name="cloud_history_accepted">已接受版本</string>
+    <string name="cloud_history_candidate">候选版本</string>
+    <string name="cloud_history_deleted">已删除</string>
+    <string name="cloud_history_restore_position">恢复此位置</string>
+    <string name="cloud_history_restore_bookmark">恢复为新书签</string>
     <string name="cloud_queue_title">同步清单</string>
     <string name="cloud_queue_sign_in_required">登录后查看同步清单</string>
     <string name="cloud_queue_view">查看同步清单</string>

@@ -628,6 +628,22 @@
     <string name="cloud_original_in_cloud_short">Original in the cloud</string>
     <string name="cloud_local_only">Local original only</string>
 
+    <string name="cloud_history_archive_action">Archive conflict versions</string>
+    <string name="cloud_history_archived_action">Reading position archived</string>
+    <string name="cloud_history_archived_reason">Conflicting version saved to sync history</string>
+    <string name="cloud_history_peer_archived_reason">Another sync task completed conflict archival</string>
+    <string name="cloud_history">Sync History</string>
+    <string name="cloud_history_reload">Reload</string>
+    <string name="cloud_history_failed">Could not load sync history</string>
+    <string name="cloud_history_unsupported">Sync history is unavailable on the current service</string>
+    <string name="cloud_history_empty">No sync history</string>
+    <string name="cloud_history_progress">Reading position conflict</string>
+    <string name="cloud_history_bookmark">Bookmark conflict</string>
+    <string name="cloud_history_accepted">Accepted version</string>
+    <string name="cloud_history_candidate">Candidate version</string>
+    <string name="cloud_history_deleted">Deleted</string>
+    <string name="cloud_history_restore_position">Restore this position</string>
+    <string name="cloud_history_restore_bookmark">Restore as a new bookmark</string>
     <string name="cloud_queue_title">Sync Tasks</string>
     <string name="cloud_queue_sign_in_required">Sign in to view sync tasks</string>
     <string name="cloud_queue_view">View Sync Tasks</string>

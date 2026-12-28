@@ -3361,7 +3361,7 @@ def run_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_as
                 if "PASS: Android integrated sync queue at 200% dark theme distinguishes mixed RTL editions and filters real catalog tasks" not in output:
                     raise RuntimeError(f"{key} did not verify the accessibility-size sync queue")
                 if cloud_shelf_evidence is not None:
-                    for name in ("all", "sync-queue", "file-task", "downloaded", "downloaded-list", "large-queue", "large-catalog"):
+                    for name in ("all", "history", "sync-queue", "file-task", "downloaded", "downloaded-list", "large-queue", "large-catalog", "large-history-accepted", "large-history-candidate"):
                         screenshot = subprocess.check_output([*adb, "exec-out", "cat", f"/sdcard/Download/seareader-cloud-shelf-{name}.png"])
                         if not screenshot.startswith(b"\x89PNG\r\n\x1a\n"):
                             raise RuntimeError(f"Missing {key} cloud shelf screenshot: {name}")

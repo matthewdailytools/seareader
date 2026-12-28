@@ -621,6 +621,22 @@
     <string name="cloud_original_in_cloud_short">クラウドに原本あり</string>
     <string name="cloud_local_only">端末の原本のみ</string>
 
+    <string name="cloud_history_archive_action">競合バージョンを保存</string>
+    <string name="cloud_history_archived_action">読書位置を保存済み</string>
+    <string name="cloud_history_archived_reason">競合バージョンを同期履歴に保存しました</string>
+    <string name="cloud_history_peer_archived_reason">別の同期タスクで競合バージョンを保存しました</string>
+    <string name="cloud_history">同期履歴</string>
+    <string name="cloud_history_reload">再読み込み</string>
+    <string name="cloud_history_failed">同期履歴を読み込めませんでした</string>
+    <string name="cloud_history_unsupported">現在のサービスは同期履歴に対応していません</string>
+    <string name="cloud_history_empty">同期履歴はありません</string>
+    <string name="cloud_history_progress">読書位置の競合</string>
+    <string name="cloud_history_bookmark">しおりの競合</string>
+    <string name="cloud_history_accepted">採用されたバージョン</string>
+    <string name="cloud_history_candidate">候補バージョン</string>
+    <string name="cloud_history_deleted">削除済み</string>
+    <string name="cloud_history_restore_position">この位置を復元</string>
+    <string name="cloud_history_restore_bookmark">新しいしおりとして復元</string>
     <string name="cloud_queue_title">同期タスク</string>
     <string name="cloud_queue_sign_in_required">ログインして同期タスクを確認</string>
     <string name="cloud_queue_view">同期タスクを表示</string>

@@ -1584,7 +1584,37 @@ class MainActivity : Activity() {
         for (index in 0 until content.childCount) {
             content.getChildAt(index).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
-        content.addView(page, FrameLayout.LayoutParams(-1, -1))
+        // Leave the system bar area to the underlying activity instead of painting
+        // a sibling page over it. Legacy windows may already exclude those bars.
+        fun applyInsets(bounds: FrameLayout.LayoutParams, insets: WindowInsets?) {
+            val contentOrigin = IntArray(2)
+            val decor = window.decorView
+            val decorOrigin = IntArray(2)
+            content.getLocationInWindow(contentOrigin)
+            decor.getLocationInWindow(decorOrigin)
+            val left = (contentOrigin[0] - decorOrigin[0]).coerceAtLeast(0)
+            val top = (contentOrigin[1] - decorOrigin[1]).coerceAtLeast(0)
+            val right = (decor.width - content.width - left).coerceAtLeast(0)
+            val bottom = (decor.height - content.height - top).coerceAtLeast(0)
+            @Suppress("DEPRECATION")
+            bounds.setMargins(((insets?.systemWindowInsetLeft ?: 0) - left).coerceAtLeast(0),
+                ((insets?.systemWindowInsetTop ?: 0) - top).coerceAtLeast(0),
+                ((insets?.systemWindowInsetRight ?: 0) - right).coerceAtLeast(0),
+                ((insets?.systemWindowInsetBottom ?: 0) - bottom).coerceAtLeast(0))
+        }
+        val bounds = FrameLayout.LayoutParams(-1, -1)
+        applyInsets(bounds, content.rootWindowInsets)
+        content.addView(page, bounds)
+        page.setOnApplyWindowInsetsListener { view, insets ->
+            val next = FrameLayout.LayoutParams(-1, -1)
+            applyInsets(next, content.rootWindowInsets)
+            val current = view.layoutParams as FrameLayout.LayoutParams
+            if (current.leftMargin != next.leftMargin || current.topMargin != next.topMargin ||
+                current.rightMargin != next.rightMargin || current.bottomMargin != next.bottomMargin) {
+                view.layoutParams = next
+            }
+            insets
+        }
         page.requestApplyInsets()
     }
 
@@ -1599,6 +1629,120 @@ class MainActivity : Activity() {
         updateSystemBack()
     }
 
+    private fun showCloudHistory(book: CloudOriginal) {
+        if (cloudQueue != null) return
+        val panel = cloudAccountPanel.value
+        val page = column().apply {
+            setBackgroundColor(palette.canvas)
+            isClickable = true
+            tag = "sync-history-page"
+        }
+        page.addView(row().apply {
+            addView(button(getString(R.string.back)) { closeCloudQueue() })
+            addView(label(getString(R.string.cloud_history), 20, true), LinearLayout.LayoutParams(0, -2, 1f))
+        })
+        val body = column().apply { setPadding(dp(16), dp(8), dp(16), dp(24)) }
+        page.addView(ScrollView(this).apply {
+            val width = if (resources.configuration.screenWidthDp >= 840) dp(760) else -1
+            addView(body, FrameLayout.LayoutParams(width, -2, Gravity.CENTER_HORIZONTAL))
+            addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+                if (right - left == oldRight - oldLeft) return@addOnLayoutChangeListener
+                val targetWidth = if (right - left >= dp(840)) dp(760) else -1
+                val params = body.layoutParams as FrameLayout.LayoutParams
+                if (params.width != targetWidth) {
+                    params.width = targetWidth
+                    body.layoutParams = params
+                }
+            }
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        cloudQueue = page
+        attachCloudQueue(page)
+        updateSystemBack()
+
+        fun heading() {
+            body.removeAllViews()
+            val identical = panel.integratedShelf?.books.orEmpty().count {
+                it.book.title == book.title && it.book.id.substringBefore(':') == book.id.substringBefore(':')
+            } > 1
+            val title = if (identical) book.title + " · " + book.id.substringAfter(':').take(8) else book.title
+            body.addView(label(title, 20, true))
+        }
+        fun displayPosition(anchor: CloudReadingAnchor, percent: Double?): String {
+            val location = when (anchor) {
+                is CloudReadingAnchor.Txt -> getString(R.string.cloud_queue_text_position, anchor.offset)
+                is CloudReadingAnchor.Chapter -> getString(R.string.cloud_queue_chapter_position, anchor.chapter + 1, anchor.offset)
+                is CloudReadingAnchor.Pdf -> getString(R.string.cloud_queue_page_position, anchor.page)
+            }
+            return if (percent == null) location else "$location · ${java.text.NumberFormat.getPercentInstance().format(percent / 100)}"
+        }
+        fun load(message: Int? = null) {
+            if (cloudQueue !== page) return
+            heading()
+            body.addView(label(getString(R.string.cloud_loading), 15))
+            panel.loadHistory(book) { result ->
+                if (cloudQueue !== page) return@loadHistory
+                heading()
+                if (message != null) body.addView(label(getString(message), 15))
+                body.addView(button(getString(R.string.cloud_history_reload)) { load() })
+                if (result.isFailure) {
+                    body.addView(label(getString(R.string.cloud_history_failed), 15))
+                    return@loadHistory
+                }
+                val entries = result.getOrThrow()
+                if (entries == null || entries.isEmpty()) {
+                    body.addView(label(getString(if (entries == null) R.string.cloud_history_unsupported else R.string.cloud_history_empty), 15))
+                    return@loadHistory
+                }
+                for (entry in entries) {
+                    val progress = entry.getString("kind") == "progress"
+                    val card = column().apply {
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        background = rounded(palette.paper, 12)
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+                    }
+                    card.addView(label(getString(if (progress) R.string.cloud_history_progress else R.string.cloud_history_bookmark), 17, true))
+                    card.addView(label(android.text.format.DateFormat.getDateFormat(this).format(java.util.Date(entry.cloudLong("archivedAt"))), 13))
+                    fun version(row: JSONObject, name: Int, device: String) {
+                        card.addView(label(listOf(getString(name), device).filter(String::isNotBlank).joinToString(" · "), 15, true))
+                        val anchor = row.optJSONObject("anchor")?.let(CloudReadingAnchor::parse)
+                        val deleted = row.optBoolean("deleted") || row.optString("action") == "delete"
+                        if (deleted || anchor == null) {
+                            card.addView(label(getString(R.string.cloud_history_deleted), 14))
+                            return
+                        }
+                        val percent = row.optDouble("percent").takeIf { it in 0.0..100.0 }
+                        card.addView(label(displayPosition(anchor, percent), 14))
+                        val mark = if (progress) null else row.optString("label")
+                        if (!mark.isNullOrBlank()) card.addView(label(mark, 14))
+                        card.addView(button(getString(if (progress) R.string.cloud_history_restore_position else R.string.cloud_history_restore_bookmark)) {
+                            heading()
+                            body.addView(label(getString(R.string.cloud_sync_running), 15))
+                            panel.restoreHistory(CloudHistoryRestore(book, anchor, percent, mark)) { outcome ->
+                                val status = outcome.getOrNull()
+                                load(if (status != null && status.rejected == 0 && status.pending == 0 && status.conflicts.isEmpty())
+                                    R.string.cloud_sync_complete_summary else R.string.cloud_sync_failed_summary)
+                            }
+                        })
+                    }
+                    val accepted = entry.getJSONObject("accepted")
+                    version(accepted, R.string.cloud_history_accepted, accepted.optString("lastReadingDevice"))
+                    if (progress) {
+                        val candidates = entry.getJSONArray("candidates")
+                        for (index in 0 until candidates.length()) {
+                            val row = candidates.getJSONObject(index)
+                            version(row, R.string.cloud_history_candidate, row.optString("deviceName"))
+                        }
+                    } else {
+                        val row = entry.getJSONObject("incoming")
+                        version(row, R.string.cloud_history_candidate, row.optString("deviceName"))
+                    }
+                    body.addView(card)
+                }
+            }
+        }
+        load()
+    }
+
     private fun showCloudQueue(start: Boolean) {
         if (cloudQueue != null) return
         val panel = cloudAccountPanel.value
@@ -1607,12 +1751,6 @@ class MainActivity : Activity() {
             setBackgroundColor(palette.canvas)
             isClickable = true
             tag = "sync-queue-page"
-            setOnApplyWindowInsetsListener { view, insets ->
-                @Suppress("DEPRECATION")
-                view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
-                    insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
-                insets
-            }
         }
         page.addView(row().apply {
             addView(button(getString(R.string.back)) { closeCloudQueue() })
@@ -1760,6 +1898,8 @@ class MainActivity : Activity() {
                             "reading_open" -> R.string.cloud_queue_reading_open
                             "position_unavailable" -> R.string.cloud_queue_position_unavailable
                             "progress_conflict" -> R.string.cloud_queue_resolve
+                            "history_archived" -> R.string.cloud_history_archived_reason
+                            "archive_completed_elsewhere" -> R.string.cloud_history_peer_archived_reason
                             "bookmark_conflict" -> R.string.cloud_bookmark_conflicts
                             "quota_exceeded" -> R.string.cloud_original_quota
                             "file_too_large" -> R.string.cloud_original_too_large
@@ -1813,6 +1953,8 @@ class MainActivity : Activity() {
         CloudSyncTask.Action.DELETE_BOOKMARK -> R.string.cloud_queue_delete_bookmark
         CloudSyncTask.Action.READ_BOOKMARK -> R.string.cloud_queue_read_bookmark
         CloudSyncTask.Action.RESOLVE -> R.string.cloud_queue_resolve
+        CloudSyncTask.Action.ARCHIVE -> R.string.cloud_history_archive_action
+        CloudSyncTask.Action.ARCHIVED_POSITION -> R.string.cloud_history_archived_action
     })
 
     private fun syncStatusLabel(status: CloudSyncTask.Status): String = getString(when (status) {
@@ -1931,6 +2073,17 @@ class MainActivity : Activity() {
         if (reading.isNotEmpty()) labels.addView(label(reading, 14))
         if (item.bookmarks.isNotEmpty()) labels.addView(label(getString(R.string.cloud_bookmark_count, item.bookmarks.size), 12))
         val snapshot = cloudAccountPanel.value.integratedShelf
+        if (snapshot != null && isShelf) labels.addView(label(getString(R.string.cloud_history), 13).apply {
+            minimumHeight = dp(48)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setTextColor(palette.accent)
+            isFocusable = true
+            contentDescription = "$title · ${getString(R.string.cloud_history)}"
+            setOnClickListener {
+                beforeAction()
+                showCloudHistory(item.book)
+            }
+        })
         if (item.book.original && snapshot != null && item.book.id !in snapshot.originals.foreign) {
             val panel = cloudAccountPanel.value
             if (panel.integratedTransferId == item.book.id) {
@@ -4319,6 +4472,10 @@ class MainActivity : Activity() {
         val remote = cloud?.books?.firstOrNull { it.book.id == book.cloudId }
         if (cloud != null && remote != null && remote.book.id in cloud.originals.available) {
             fact(getString(R.string.cloud_local_available))
+            details.addView(button(getString(R.string.cloud_history)) {
+                dialog.dismiss()
+                showCloudHistory(remote.book)
+            })
             details.addView(button(getString(if (remote.book.original) R.string.cloud_evict_local else R.string.cloud_upload_original)) {
                 dialog.dismiss()
                 cloudAccountPanel.value.transferIntegratedOriginal(remote, evict = remote.book.original)

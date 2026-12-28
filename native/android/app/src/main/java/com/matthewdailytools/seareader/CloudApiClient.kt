@@ -50,6 +50,8 @@ internal class CloudSession(
 internal data class CloudDevice(val id: String, val name: String, val createdAt: Long,
                                 val lastSeenAt: Long, val isCurrent: Boolean)
 
+internal data class CloudHistoryPage(val entries: List<JSONObject>, val cursor: String, val hasMore: Boolean)
+
 internal class CloudWorkOsFlow(val browserUrl: String, val expiresAt: Long, internal val id: String,
                                internal val verifier: String)
 
@@ -156,6 +158,52 @@ internal class CloudApiClient(
     }
 
     fun snapshot(session: CloudSession): JSONObject = get("sync/snapshot", session)
+
+    fun conflictHistoryPage(session: CloudSession, bookId: String, cursor: String = ""): CloudHistoryPage? {
+        require(bookIdentifier.matches(bookId) && (cursor.isEmpty() || cloudIdentifier.matches(cursor)))
+        val response = try {
+            get("sync/conflict-history?bookId=${Uri.encode(bookId)}&after=${Uri.encode(cursor)}", session)
+        } catch (failure: CloudApiFailure) {
+            if (failure.status == 404 && failure.code == "not_found") return null
+            throw failure
+        }
+        val rows = response.cloudArray("entries")
+        val entries = List(rows.length()) { index -> rows.optJSONObject(index) ?: throw CloudApiFailure("invalid_response") }
+        val ids = entries.map { it.optString("id") }
+        val next = response.opt("cursor") as? String ?: throw CloudApiFailure("invalid_response")
+        val hasMore = response.opt("hasMore") as? Boolean ?: throw CloudApiFailure("invalid_response")
+        if (entries.size > 100 || ids.any { !cloudIdentifier.matches(it) || it <= cursor } ||
+            ids != ids.distinct().sorted() || next != (ids.lastOrNull() ?: cursor) || (hasMore && entries.isEmpty()) ||
+            entries.any { !validHistoryEntry(it, bookId) }) throw CloudApiFailure("invalid_response")
+        return CloudHistoryPage(entries, next, hasMore)
+    }
+
+    private fun validHistoryEntry(entry: JSONObject, bookId: String): Boolean {
+        val accepted = entry.optJSONObject("accepted") ?: return false
+        if (accepted.optString("bookId") != bookId || accepted.cloudLong("rev") <= 0 || entry.cloudLong("archivedAt") <= 0) return false
+        fun hasAnchor(row: JSONObject) = row.optJSONObject("anchor")?.let(CloudReadingAnchor::parse) != null
+        return when (entry.optString("kind")) {
+            "progress" -> {
+                val candidates = entry.optJSONArray("candidates") ?: return false
+                if (accepted.optString("id") != bookId || !hasAnchor(accepted) || candidates.length() == 0 || !entry.isNull("incoming")) return false
+                val rows = List(candidates.length()) { candidates.optJSONObject(it) ?: return false }
+                val selected = entry.opt("selectedCandidateId") as? String
+                (entry.isNull("selectedCandidateId") || selected != null) &&
+                    rows.map { it.optString("id") }.distinct().size == rows.size &&
+                    rows.all { it.optString("bookId") == bookId && cloudIdentifier.matches(it.optString("id")) && hasAnchor(it) } &&
+                    (selected == null || rows.any { it.optString("id") == selected })
+            }
+            "bookmark" -> {
+                val incoming = entry.optJSONObject("incoming") ?: return false
+                incoming.optString("bookId") == bookId && incoming.optString("id") == accepted.optString("id") &&
+                    cloudIdentifier.matches(accepted.optString("id")) && incoming.cloudLong("baseRev") >= 0 &&
+                    entry.isNull("candidates") && (incoming.optString("action") == "delete" ||
+                    (incoming.optString("action") == "upsert" && hasAnchor(incoming) && incoming.opt("label") is String)) &&
+                    (accepted.optBoolean("deleted") || (hasAnchor(accepted) && accepted.opt("label") is String))
+            }
+            else -> false
+        }
+    }
 
     fun pull(session: CloudSession, cursor: Long): JSONObject {
         require(cursor in 0..9_007_199_254_740_991)

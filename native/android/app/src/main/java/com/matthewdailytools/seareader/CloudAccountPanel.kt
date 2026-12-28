@@ -17,6 +17,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import org.json.JSONObject
 import java.io.IOException
 import java.text.NumberFormat
 import java.util.concurrent.Executors
@@ -145,6 +146,40 @@ internal class CloudAccountPanel(
         if (worker.isShutdown || activity.isFinishing || activity.isDestroyed || queueAccount == null) return
         if (integratedBusy) handler.postDelayed(queuedSync, 300)
         else refreshIntegratedShelf(forceSync = true)
+    }
+
+    fun loadHistory(book: CloudOriginal, complete: (Result<List<JSONObject>?>) -> Unit) {
+        val current = queueAccount ?: return complete(Result.failure(CloudApiFailure("unauthenticated", 401)))
+        if (worker.isShutdown) return complete(Result.failure(CloudApiFailure("retry")))
+        worker.execute {
+            val result = runCatching { sync.conflictHistory(current, book) }
+            handler.post {
+                if (!activity.isDestroyed && !activity.isFinishing) {
+                    complete(if (queueAccount?.token == current.token) result else Result.failure(CloudApiFailure("session_changed", 409)))
+                }
+            }
+        }
+    }
+
+    fun restoreHistory(choice: CloudHistoryRestore, complete: (Result<CloudSyncResult>) -> Unit) {
+        val current = queueAccount ?: return complete(Result.failure(CloudApiFailure("unauthenticated", 401)))
+        if (worker.isShutdown) return complete(Result.failure(CloudApiFailure("retry")))
+        worker.execute {
+            val result = runCatching { sync.synchronize(current, history = choice) }
+            handler.post {
+                if (activity.isDestroyed || activity.isFinishing) return@post
+                if (queueAccount?.token != current.token) {
+                    complete(Result.failure(CloudApiFailure("session_changed", 409)))
+                    return@post
+                }
+                queueChanged?.invoke()
+                if (result.isSuccess) {
+                    libraryChanged()
+                    refreshIntegratedShelf()
+                }
+                complete(result)
+            }
+        }
     }
 
     private var automaticSyncEnabled: Boolean

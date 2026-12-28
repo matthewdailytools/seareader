@@ -697,6 +697,8 @@ internal fun verifyIntegratedCloudQueueLarge(context: Context,
         sessions.save(owner)
         server.accountA.seed(first, original = true)
         server.accountA.seed(second, original = true, progress = 4)
+        server.accountA.historyEnabled = true
+        server.accountA.seedHistory(second, 18)
         Library(scratch, name, File(directory, "books")).use { library ->
             exercise(scratch, library, CloudApiClient(server::connect), first.sha256.take(8), second.sha256.take(8))
             check(library.books().isEmpty())
@@ -732,6 +734,8 @@ internal fun verifyIntegratedCloudShelf(context: Context,
         server.accountA.seed(selected, original = true)
         server.accountA.seed(cancelled, original = true, progress = 4,
             lastReadingAt = System.currentTimeMillis() + 3_600_000)
+        server.accountA.historyEnabled = true
+        server.accountA.seedHistory(cancelled, 18)
         Library(scratch, name, File(directory, "books")).use { library ->
             exercise(scratch, library, CloudApiClient(server::connect), selected.sha256.take(8), cancelled.sha256.take(8))
             val imported = library.books().single()
@@ -1332,8 +1336,51 @@ internal fun verifyCloudProgressChoices(context: Context,
             cloud.restoreBook(book, 3)
             cloud.restartPullAtSnapshot()
             check(resumeAfterCommit().progressReviewChanged && library.books().single().sourceOffset == 51)
+
+            val historyBook = SwitchBook("Archived history", "A different reading history. ".repeat(40))
+            cloud.seed(historyBook, original = true, progress = 3)
+            check(sync.transferOriginal(session, sync.originals(session).single { it.id == historyBook.id }) == 0)
+            cloud.addCandidate(historyBook, "archive-candidate", 12)
+            check(sync.synchronize(session).conflicts.any { it.bookId == historyBook.id })
+            val original = sync.originals(session).single { it.id == historyBook.id }
+            check(sync.conflictHistory(session, original) == null)
+            cloud.historyEnabled = true
+            val archive = sync.synchronize(session)
+            check(archive.conflicts.none { it.bookId == historyBook.id } && archive.pending == 0)
+            val entry = checkNotNull(sync.conflictHistory(session, original)).single()
+            val candidate = entry.getJSONArray("candidates").getJSONObject(0)
+            val anchor = checkNotNull(CloudReadingAnchor.parse(candidate.getJSONObject("anchor")))
+            check(anchor == CloudReadingAnchor.Txt(12, "utf-8"))
+            check(CloudReadingAnchor.parse(entry.getJSONObject("accepted").getJSONObject("anchor")) == CloudReadingAnchor.Txt(3, "utf-8"))
+            check(cloud.writes.any { it.getString("type") == "progress.archive" && it.getString("id") == historyBook.id })
+            val restored = sync.synchronize(session, history = CloudHistoryRestore(original, anchor))
+            check(restored.pending == 0 && restored.rejected == 0)
+            check(library.books().single { it.id == historyBook.sha256 }.sourceOffset == 12)
+            check(sync.conflictHistory(session, original)?.single()?.toString() == entry.toString())
+            cloud.addCandidate(historyBook, "peer-archive-candidate", 15)
+            cloud.peerArchivesNextConflict = true
+            val peerArchive = sync.synchronize(session)
+            check(peerArchive.rejected == 0 && peerArchive.conflicts.none { it.bookId == historyBook.id })
+            check(sync.tasks(session).any { it.bookId == historyBook.id && it.status == CloudSyncTask.Status.DONE &&
+                it.reason == "archive_completed_elsewhere" })
+            check(sync.tasks(session).none { it.bookId == historyBook.id && it.status == CloudSyncTask.Status.BLOCKED })
+            check(sync.conflictHistory(session, original)?.any { row ->
+                (0 until row.getJSONArray("candidates").length()).any { row.getJSONArray("candidates").getJSONObject(it).getString("id") == "peer-archive-candidate" }
+            } == true)
+            cloud.addCandidate(historyBook, "lost-archive-receipt", 18)
+            cloud.peerArchivesNextConflict = true
+            cloud.afterResolution = {
+                cloud.afterResolution = null
+                throw java.io.IOException("Archive reply lost after commit")
+            }
+            check(runCatching { sync.synchronize(session) }.exceptionOrNull() is java.io.IOException)
+            val reopened = CloudLibrarySync(scratch, library, api)
+            val recoveredArchive = reopened.synchronize(session)
+            check(recoveredArchive.pending == 0 && recoveredArchive.rejected == 0)
+            check(reopened.tasks(session).any { it.bookId == historyBook.id && it.status == CloudSyncTask.Status.DONE &&
+                it.reason == "archive_completed_elsewhere" })
         }
-        return "PASS: Android saved progress UI, same-name candidates, choose and keep cloud, account isolation, stale, legacy, offline, lost replies and concurrent choices"
+        return "PASS: Android saved progress UI, same-name candidates, choose and keep cloud, account isolation, stale, legacy, offline, lost replies and concurrent choices; history capability, archive and restore"
     } finally {
         store.clear(session)
         scratch.deleteDatabase(name)
@@ -1899,6 +1946,7 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
         private val marks = mutableMapOf<String, JSONObject>()
         private val removedMarks = mutableMapOf<String, Long>()
         private val receipts = mutableMapOf<String, JSONObject>()
+        private val history = mutableListOf<JSONObject>()
         private val originals = mutableMapOf<String, ByteArray>()
         private val changes = mutableListOf<JSONObject>()
         val originalRequests = mutableListOf<Pair<String, String>>()
@@ -1907,6 +1955,8 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
         var requestCount = 0
             private set
         var retryBookmarks = false
+        var historyEnabled = false
+        var peerArchivesNextConflict = false
         var competingChoice: String? = null
         var beforeResolution: (() -> Unit)? = null
         var afterResolution: ((JSONObject) -> Unit)? = null
@@ -1928,6 +1978,15 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
 
         fun addCandidate(book: SwitchBook, id: String, offset: Int, percent: Double? = null) =
             addCandidate(book, id, CloudReadingAnchor.Txt(offset, "utf-8"), percent)
+
+        fun seedHistory(book: SwitchBook, offset: Int) {
+            val candidate = anchoredRow("prior-device", book.id, CloudReadingAnchor.Txt(offset, "utf-8"), 1)
+                .put("deviceName", "Other phone")
+            history.add(JSONObject().put("id", "fixture-history").put("kind", "progress")
+                .put("accepted", JSONObject(positions.getValue(book.id).toString()))
+                .put("candidates", JSONArray().put(candidate)).put("selectedCandidateId", JSONObject.NULL)
+                .put("archivedAt", System.currentTimeMillis()))
+        }
 
         fun addCandidate(book: SwitchBook, id: String, anchor: CloudReadingAnchor, percent: Double? = null) {
             val row = anchoredRow(id, book.id, anchor, 1).put("deviceName", "Other phone").put("percent", percent)
@@ -1989,6 +2048,15 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
             requestCount++
             val route = url.path.removePrefix("/api/v1/")
             return when (route) {
+                "sync/conflict-history" -> {
+                    if (!historyEnabled) return reply(JSONObject().put("error", "not_found")).copy(status = 404)
+                    val query = Uri.parse(url.toString())
+                    val bookId = query.getQueryParameter("bookId")
+                    val cursor = query.getQueryParameter("after").orEmpty()
+                    val rows = history.filter { it.getJSONObject("accepted").getString("bookId") == bookId && it.getString("id") > cursor }
+                        .sortedBy { it.getString("id") }
+                    reply(JSONObject().put("entries", JSONArray(rows)).put("cursor", rows.lastOrNull()?.getString("id") ?: cursor).put("hasMore", false))
+                }
                 "sync/snapshot" -> reply(JSONObject().put("books", JSONArray(books.values))
                     .put("progress", JSONArray(positions.values)).put("bookmarks", JSONArray(marks.values))
                     .put("conflicts", JSONArray(candidates.values)).put("cursor", changes.size))
@@ -2040,7 +2108,7 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
                     continue
                 }
                 val result = JSONObject().put("opId", opId)
-                if (type == "progress.resolve") {
+                if (type == "progress.resolve" || type == "progress.archive") {
                     beforeResolution?.invoke()
                     beforeResolution = null
                     val current = positions.getValue(id)
@@ -2064,6 +2132,11 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
                         else -> candidates.getValue(value.getString("candidateId"))
                     }
                     val rev = current.getLong("rev") + 1
+                    val archivedByPeer = peerArchivesNextConflict && type == "progress.archive"
+                    peerArchivesNextConflict = false
+                    if (historyEnabled) history.add(JSONObject().put("id", if (archivedByPeer) UUID.randomUUID().toString() else opId).put("kind", "progress")
+                        .put("accepted", JSONObject(current.toString())).put("candidates", JSONArray(rows))
+                        .put("selectedCandidateId", value.opt("candidateId")).put("archivedAt", System.currentTimeMillis()))
                     val updated = JSONObject(current.toString()).put("anchor", selected.getJSONObject("anchor"))
                         .put("percent", selected.opt("percent")).put("rev", rev)
                     positions[id] = updated
@@ -2073,7 +2146,7 @@ private class SwitchServer(a: CloudSession, b: CloudSession) {
                         candidates.remove(key)
                         changes.add(JSONObject().put("kind", "conflict").put("id", key).put("entity", JSONObject.NULL))
                     }
-                    if (peer != null) result.put("status", "conflict").put("code", "stale_revision")
+                    if (peer != null || archivedByPeer) result.put("status", "conflict").put("code", "stale_revision")
                     else result.put("status", "applied")
                     result.put("rev", rev).put("entity", updated)
                     receipts[opId] = result

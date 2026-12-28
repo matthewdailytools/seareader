@@ -2655,6 +2655,7 @@ class LibraryTestRunner : Instrumentation() {
                     waitForReaderView(activity, "large dark queue real catalog tasks") { view ->
                         view.takeIf { panel.queueTasks().count { it.category == CloudSyncTask.Category.CATALOG && it.status == CloudSyncTask.Status.DONE } == 2 }
                     }
+                    verifyCloudOverlayBounds(activity, "sync-queue-page")
                     waitForIdleSync()
                     fun capture(name: String) {
                         android.os.ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(
@@ -2665,7 +2666,7 @@ class LibraryTestRunner : Instrumentation() {
                     fun reveal(label: String, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
                         fun scroll(node: AccessibilityNodeInfo?, direction: Int): Boolean {
                             if (node == null) return false
-                            if (node.isScrollable && node.className == "android.widget.ScrollView" && node.performAction(direction)) return true
+                            if (node.isScrollable && node.className in listOf("android.widget.ScrollView", "android.widget.ListView") && node.performAction(direction)) return true
                             return (0 until node.childCount).any { scroll(node.getChild(it), direction) }
                         }
                         repeat(30) { attempt ->
@@ -2691,6 +2692,14 @@ class LibraryTestRunner : Instrumentation() {
                     }
                     capture("large-catalog")
                     clickAccessibilityNode(activity.getString(R.string.back))
+                    val history = activity.getString(R.string.cloud_history)
+                    check(reveal("$second · $history") { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    reveal(activity.getString(R.string.cloud_history_accepted)) { true }
+                    verifyCloudOverlayBounds(activity, "sync-history-page")
+                    capture("large-history-accepted")
+                    reveal(activity.getString(R.string.cloud_history_candidate)) { true }
+                    capture("large-history-candidate")
+                    clickAccessibilityNode(activity.getString(R.string.back))
                 } finally {
                     runOnMainSync { field.set(activity, original); panel.close() }
                 }
@@ -2702,6 +2711,27 @@ class LibraryTestRunner : Instrumentation() {
             }.commit()
             if (previousScale == null) settings("delete system font_scale") else settings("put system font_scale $previousScale")
             awaitScale(originalScale)
+        }
+    }
+
+    private fun verifyCloudOverlayBounds(activity: Activity, tag: String) {
+        waitForReaderView(activity, "cloud page uses exactly the system safe content bounds: $tag") { view ->
+            if (view.tag != tag || view.width <= 0 || view.height <= 0) return@waitForReaderView null
+            val content = activity.findViewById<FrameLayout>(android.R.id.content)
+            val decor = activity.window.decorView
+            val insets = content.rootWindowInsets ?: return@waitForReaderView null
+            val contentOrigin = IntArray(2)
+            val decorOrigin = IntArray(2)
+            val actual = IntArray(2)
+            content.getLocationInWindow(contentOrigin)
+            decor.getLocationInWindow(decorOrigin)
+            view.getLocationInWindow(actual)
+            @Suppress("DEPRECATION")
+            val expected = Rect(maxOf(contentOrigin[0], decorOrigin[0] + insets.systemWindowInsetLeft),
+                maxOf(contentOrigin[1], decorOrigin[1] + insets.systemWindowInsetTop),
+                minOf(contentOrigin[0] + content.width, decorOrigin[0] + decor.width - insets.systemWindowInsetRight),
+                minOf(contentOrigin[1] + content.height, decorOrigin[1] + decor.height - insets.systemWindowInsetBottom))
+            view.takeIf { Rect(actual[0], actual[1], actual[0] + view.width, actual[1] + view.height) == expected }
         }
     }
 
@@ -2750,6 +2780,16 @@ class LibraryTestRunner : Instrumentation() {
             reveal(selectedTitle) { true }
             capture("all")
             reveal(cancelledTitle) { true }
+            val history = activity.getString(R.string.cloud_history)
+            check(reveal("$cancelledTitle · $history") { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            reveal(cancelledTitle) { true }
+            reveal(activity.getString(R.string.cloud_history_progress)) { true }
+            reveal(activity.getString(R.string.cloud_history_accepted)) { true }
+            reveal(activity.getString(R.string.cloud_history_candidate)) { true }
+            reveal(activity.getString(R.string.cloud_history_restore_position)) { it.isClickable }
+            verifyCloudOverlayBounds(activity, "sync-history-page")
+            capture("history")
+            clickAccessibilityNode(activity.getString(R.string.back))
             check(reveal(activity.getString(R.string.cloud_queue_view)) { it.isClickable }
                 .performAction(AccessibilityNodeInfo.ACTION_CLICK))
             reveal(activity.getString(R.string.cloud_queue_title)) { true }
@@ -2759,6 +2799,7 @@ class LibraryTestRunner : Instrumentation() {
             waitForReaderView(activity, "real catalog tasks") { view ->
                 view.takeIf { panel.queueTasks().count { it.category == CloudSyncTask.Category.CATALOG && it.status == CloudSyncTask.Status.DONE } == 2 }
             }
+            verifyCloudOverlayBounds(activity, "sync-queue-page")
             reveal(selected) { it.text?.toString()?.contains("Shared edition") == true }
             reveal(cancelled) { it.text?.toString()?.contains("Shared edition") == true }
             capture("sync-queue")

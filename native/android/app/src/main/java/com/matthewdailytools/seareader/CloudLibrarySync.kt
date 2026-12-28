@@ -64,6 +64,9 @@ internal data class CloudBookmarkReview(
 
 internal data class CloudBookmarkResolution(val review: CloudBookmarkReview, val keepCloud: Boolean)
 
+internal data class CloudHistoryRestore(val book: CloudOriginal, val anchor: CloudReadingAnchor,
+                                        val percent: Double? = null, val bookmarkLabel: String? = null)
+
 internal data class CloudSyncResult(
     val sent: Int, val received: Int, val pending: Int, val rejected: Int, val unavailable: Int,
     val conflicts: List<CloudProgressConflict>, val originals: List<CloudOriginal>,
@@ -75,11 +78,12 @@ internal data class CloudSyncTask(
     val id: String, val bookId: String, val title: String, val category: Category, val action: Action,
     val details: List<String> = emptyList(), val status: Status = Status.QUEUED,
     val reason: String? = null, val bytes: Long? = null, val total: Long? = null,
+    val archiveCandidateIDs: Set<String> = emptySet(),
 ) {
     enum class Category { CATALOG, ORIGINAL, POSITION, BOOKMARK }
     enum class Status { QUEUED, ACTIVE, DONE, BLOCKED, FAILED }
     enum class Action { ADD_BOOK, UPDATE_BOOK, UPLOAD, DOWNLOAD, MISSING, SET_POSITION, READ_POSITION,
-        ADD_BOOKMARK, UPDATE_BOOKMARK, DELETE_BOOKMARK, READ_BOOKMARK, RESOLVE }
+        ADD_BOOKMARK, UPDATE_BOOKMARK, DELETE_BOOKMARK, READ_BOOKMARK, RESOLVE, ARCHIVE, ARCHIVED_POSITION }
 }
 
 internal class CloudSyncStorageFailure(cause: Exception) : IOException(cause)
@@ -163,9 +167,14 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             type.startsWith("progress.") -> {
                 category = CloudSyncTask.Category.POSITION
                 val old = remote.progress[id]
-                action = if (type == "progress.resolve") CloudSyncTask.Action.RESOLVE else CloudSyncTask.Action.SET_POSITION
+                val resolution = type == "progress.resolve" || type == "progress.archive"
+                action = when (type) {
+                    "progress.archive" -> CloudSyncTask.Action.ARCHIVE
+                    "progress.resolve" -> CloudSyncTask.Action.RESOLVE
+                    else -> CloudSyncTask.Action.SET_POSITION
+                }
                 val candidate = value?.optString("candidateId")?.let(remote.conflicts::get)
-                val next = if (type == "progress.resolve") candidate ?: old else value
+                val next = if (resolution) candidate ?: old else value
                 details.add(location(old?.anchor(), old?.percent()) + " → " + location(next?.anchor(), next?.percent()))
             }
             else -> {
@@ -181,7 +190,10 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 if (!label.isNullOrBlank()) details.add(label)
             }
         }
-        return CloudSyncTask(operation.getString("opId"), bookID, title, category, action, details)
+        val archivedCandidates = if (type == "progress.archive") remote.conflicts.values
+            .filter { it.optString("bookId") == bookID }.mapTo(mutableSetOf()) { it.getString("id") } else emptySet()
+        return CloudSyncTask(operation.getString("opId"), bookID, title, category, action, details,
+            archiveCandidateIDs = archivedCandidates)
     }
 
     private fun recordPull(session: CloudSession, previous: Remote?, pulled: Remote, local: Map<String, Local>,
@@ -248,7 +260,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     }
 
     fun synchronize(session: CloudSession, resolution: CloudProgressConflict? = null, useCandidate: Boolean = false,
-                    bookmark: CloudBookmarkResolution? = null): CloudSyncResult =
+                    bookmark: CloudBookmarkResolution? = null, history: CloudHistoryRestore? = null): CloudSyncResult =
         synchronized(syncLock) {
             beginTasks(session)
             val account = session.accountKey
@@ -272,6 +284,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             val pulled = remote.copyForPull()
             var sent = 0
             var rejected = 0
+            val rejectedArchives = mutableSetOf<String>()
             val changedPositions = mutableSetOf<String>()
             val repeatsChoice = resolution != null && journal.pending.any { operation ->
                 operation.optString("type") == "progress.resolve" &&
@@ -282,6 +295,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 val drained = drain(path, journal, session, remote)
                 sent += drained.accepted
                 rejected += drained.rejected
+                rejectedArchives.addAll(drained.rejectedArchives)
                 changedPositions.addAll(drained.changedPositions)
                 remote = refresh(session, remote, journal)
             }
@@ -299,6 +313,11 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                     bookmarkReviews(journal, remote, reviewed, account), progressReviewChanged = true)
             }
             val before = readLocal(account, journal)
+            if (history != null) {
+                requireTransferSession(session)
+                val current = remote.books[history.book.id]
+                if (current == null || current.restoration() != history.book.restoredAt) throw CloudApiFailure("history_changed", 409)
+            }
             val chosenId = bookmark?.review?.id
             var reviewChanged = false
             var received = 0
@@ -323,6 +342,20 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 }
             }
             val operations = localOperations(before.books, journal, remote, chosenId, knownDeletions).toMutableList()
+            if (history != null) {
+                val id = history.book.id
+                if (history.bookmarkLabel == null) {
+                    operations.removeAll { it.optString("type") == "progress.set" && it.optString("id") == id }
+                    operations.add(operation("progress.set", id, remote.progress[id]?.cloudLong("rev") ?: 0,
+                        JSONObject().put("bookId", id).put("anchor", history.anchor.json()).apply {
+                            history.percent?.let { put("percent", it) }
+                        }, history.book.restoredAt))
+                } else {
+                    operations.add(operation("bookmark.upsert", UUID.randomUUID().toString(), 0,
+                        JSONObject().put("bookId", id).put("anchor", history.anchor.json()).put("label", history.bookmarkLabel),
+                        history.book.restoredAt))
+                }
+            }
             if (resolution != null && !repeatsChoice) {
                 // A position saved since the review was opened must be synced before resolving this book.
                 if (operations.any { it.optString("type") == "progress.set" && it.optString("id") == resolution.bookId }) {
@@ -354,8 +387,46 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                 if (choice != null && chosenId != null && chosenId in journal.bookmarkReviews) reviewChanged = true
             }
 
-            val sentPositions = operations.filter { it.optString("type") == "progress.set" }.map { it.getString("id") }.toSet()
-            val applied = applyRemote(remote, journal.remote, before.books, sentPositions + changedPositions, account, journal)
+            if (resolution == null && bookmark == null && history == null && journal.pending.isEmpty()) {
+                val archives = remote.conflicts.values.groupBy { it.getString("bookId") }.mapNotNull { (id, candidates) ->
+                    val book = remote.books[id] ?: return@mapNotNull null
+                    val progress = remote.progress[id] ?: return@mapNotNull null
+                    val supportsHistory = try {
+                        api.conflictHistoryPage(session, id) != null
+                    } catch (failure: CloudApiFailure) {
+                        if (failure.status == 401 || failure.code == "session_changed") throw failure
+                        false
+                    } catch (failure: IOException) {
+                        if (failure is InterruptedIOException) throw failure
+                        false
+                    }
+                    checkInterrupted()
+                    if (!supportsHistory) return@mapNotNull null
+                    requireTransferSession(session)
+                    operation("progress.archive", id, progress.cloudLong("rev"), JSONObject()
+                        .put("candidateId", JSONObject.NULL).put("candidateCount", candidates.size), book.restoration())
+                }
+                if (archives.isNotEmpty()) {
+                    // Retain the exact candidate snapshot alongside the durable operation IDs.
+                    // A later process can prove which versions a competing archive covered.
+                    journal.remote = remote.copyForPull()
+                    journal.pending.addAll(archives)
+                    save(path, journal)
+                    archives.forEach { putTask(session, operationTask(it, remote)) }
+                    drainPending()
+                    // Update the conflict state used to label the actual earlier pull.
+                    pulled.conflicts.clear()
+                    pulled.conflicts.putAll(remote.conflicts)
+                    if (journal.pending.isNotEmpty()) {
+                        return@synchronized remote.result(account, sent, received, journal.pending.size, rejected, before.unavailable,
+                            bookmarkReviews(journal, remote, before.books, account), reviewChanged, changedPositions.isNotEmpty())
+                    }
+                }
+            }
+
+            val sentPositions = operations.filter { it.optString("type") == "progress.set" &&
+                !(history?.bookmarkLabel == null && history?.book?.id == it.optString("id")) }.map { it.getString("id") }.toSet()
+            val applied = applyRemote(remote, previous, before.books, sentPositions + changedPositions, account, journal)
             val next = before.books.mapValues { (_, local) ->
                 if (local.readable) local.baseline() else journal.local[local.id] ?: local.baseline()
             }
@@ -371,6 +442,8 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                     local.markAt(reference.anchor) == null && remote.bookmarks[id] == null
             }
             save(path, journal)
+            val reconciled = reconcileArchivedTasks(session, remote)
+            rejected -= rejectedArchives.count { it in reconciled }
             for ((id, old) in previous?.books.orEmpty()) {
                 if (old.optBoolean("hasOriginal") && pulled.books[id]?.opt("hasOriginal") == false) {
                     excludeOriginal(session, id)
@@ -478,6 +551,62 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
         val rows = shelfRows(remote)
         requireTransferSession(session)
         return rows
+    }
+
+    fun conflictHistory(session: CloudSession, book: CloudOriginal): List<JSONObject>? = synchronized(syncLock) {
+        requireTransferSession(session)
+        val remote = Remote.from(api.snapshot(session))
+        val current = remote.books[book.id]
+        if (current == null || current.restoration() != book.restoredAt) throw CloudApiFailure("history_changed", 409)
+        readHistory(session, book.id)
+    }
+
+    private fun readHistory(session: CloudSession, bookId: String): List<JSONObject>? {
+        val entries = mutableListOf<JSONObject>()
+        var cursor = ""
+        while (true) {
+            checkInterrupted()
+            val page = api.conflictHistoryPage(session, bookId, cursor)
+            if (page == null) {
+                if (entries.isNotEmpty()) throw CloudApiFailure("invalid_response")
+                return null
+            }
+            entries.addAll(page.entries)
+            if (!page.hasMore) break
+            cursor = page.cursor
+        }
+        requireTransferSession(session)
+        return entries.sortedWith(compareByDescending<JSONObject> { it.cloudLong("archivedAt") }.thenBy { it.getString("id") })
+    }
+
+    private fun reconcileArchivedTasks(session: CloudSession, remote: Remote): Set<String> {
+        val waiting = tasks(session).filter { task -> task.status == CloudSyncTask.Status.BLOCKED &&
+            task.category == CloudSyncTask.Category.POSITION && (task.reason == "progress_conflict" ||
+            task.archiveCandidateIDs.isNotEmpty() && task.reason.orEmpty() in setOf("stale_revision", "candidate_missing", "candidates_changed")) }
+        val reconciled = mutableSetOf<String>()
+        for ((bookId, tasks) in waiting.groupBy(CloudSyncTask::bookId)) {
+            if (bookId !in remote.books) continue
+            val history = try {
+                readHistory(session, bookId)
+            } catch (failure: CloudApiFailure) {
+                if (failure.status == 401 || failure.code == "session_changed") throw failure
+                null
+            } catch (failure: IOException) {
+                if (failure is InterruptedIOException) throw failure
+                null
+            } ?: continue
+            val archived = history.flatMap { it.optJSONArray("candidates")?.objects().orEmpty() }.mapTo(mutableSetOf()) { it.getString("id") }
+            for (task in tasks) {
+                val position = task.reason == "progress_conflict"
+                val ids = if (position) setOf(task.id) else task.archiveCandidateIDs
+                if (ids.isEmpty() || !archived.containsAll(ids)) continue
+                putTask(session, task.copy(status = CloudSyncTask.Status.DONE,
+                    action = if (position) CloudSyncTask.Action.ARCHIVED_POSITION else CloudSyncTask.Action.ARCHIVE,
+                    reason = if (position) "history_archived" else "archive_completed_elsewhere"))
+                reconciled.add(task.id)
+            }
+        }
+        return reconciled
     }
 
     fun cachedShelf(session: CloudSession): List<CloudShelfBook>? = synchronized(syncLock) {
@@ -1081,13 +1210,15 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             current.anchor() ?: return false, current.percent(), localPositions(account, setOf(id))[id])
     }
 
-    private data class DrainResult(val accepted: Int, val rejected: Int, val changedPositions: Set<String>)
+    private data class DrainResult(val accepted: Int, val rejected: Int, val changedPositions: Set<String>,
+                                   val rejectedArchives: Set<String>)
 
     private fun drain(path: AtomicFile, journal: Journal, session: CloudSession, remote: Remote): DrainResult {
         var accepted = 0
         var rejected = 0
         // Never send an old decision without its review context, or after the book or positions change.
         val changedPositions = mutableSetOf<String>()
+        val rejectedArchives = mutableSetOf<String>()
         val droppedChoices = mutableListOf<Pair<String, Boolean>>()
         val removedChoice = journal.pending.removeAll { operation ->
             if (operation.optString("type") != "progress.resolve") return@removeAll false
@@ -1144,6 +1275,10 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
                     journal.clearProgressChoice()
                     if (status == "conflict" || status == "rejected") changedPositions.add(operation.getString("id"))
                 }
+                if (operation.optString("type") == "progress.archive" && status in setOf("conflict", "rejected") &&
+                    row.optString("code") in setOf("stale_revision", "candidate_missing", "candidates_changed")) {
+                    rejectedArchives.add(id)
+                }
                 if (operation.optString("type").startsWith("bookmark.")) {
                     recordBookmarkReceipt(journal, remote, operation, row, status)
                 }
@@ -1165,7 +1300,7 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
             }
             if (done.size != batch.size) break
         }
-        return DrainResult(accepted, rejected, changedPositions)
+        return DrainResult(accepted, rejected, changedPositions, rejectedArchives)
     }
 
     private fun recordBookmarkReceipt(journal: Journal, remote: Remote, operation: JSONObject, receipt: JSONObject, status: String) {
