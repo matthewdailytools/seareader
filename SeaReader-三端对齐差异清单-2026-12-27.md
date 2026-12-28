@@ -624,3 +624,9 @@ macOS 实装修复候选的 B 实例正常退出并以原独立测试书库、�
 | A 回写进度、新增、删除书签 | `1308ab79-0ba0-441a-879b-012bf2b951b7` / `d2ab394a-5cc1-45e0-b2f6-c12e462bf80f` / `57ad0f15-ab49-494c-92c3-c90adef0662b` |
 
 真实双向原书及读记脚本输出 `LATEST BIDIRECTIONAL ORIGINAL AND READ MARKS PASS`。随后原生阅读器三次从同一修订实际产生不同位置（1705/1285、2545/2125、3385/2965），观察到归档候选已完成与「冲突版本已保存至同步历史」实际任务；最终两 SQLite 账本待发均 0，远端 rev 8、正文位置 3385 一致。专项脚本要求同时看到「另一同步任务已完成冲突归档」特定竞争回执，三次未复现该时序、退出 1。该竞争回执线上专项仍需精确复验；普通双向传输、读记及任务对账已在修复包实际通过。
+
+### iPhone 最新版真实 WorkOS 授权与 Mac→iPhone 读回（2026-12-28）
+
+在持续验收 iPhone SE（iOS 18.1、SeaReader Release Verification）实际覆盖安装当前产品源 `ab4f0d4d` 的 Release 应用，主程序 SHA-256 `07de0d95dd9f8f0e7637453e9b735947e5b92278961d80873b2b3bcdae2c2022`。`verify_apple_existing_account.py --interactive-auth` 仅在原会话不可恢复时打开真实 WorkOS 浏览器并等待用户授权，仍严格核对实际账户邮箱。实际身份确认、系统读回及测试执行均通过，输出 `APPLE_EXISTING_ACCOUNT_READBACK_PASS`，退出 0。
+
+Mac 合成书 A→B（24,280 B，SHA-256 `12c33620276f0c7adc320cb2d1e53498dfa71c9054eca2d556f5479985295f8b`）从云端实际自动下载，原始字节摘要与 Mac 一致。iPhone 实际阅读器从正文 865 前进至 873，在当前位置新增书签；远端修订 3、本机与远端位置 873、书签 2、该书待发操作 0。原生清单按「阅读进度」「书签」分别核对本机→云端完成行。证据 [实际阅读器](native/ios/验收/2026-12-28/真实Mac样书读回/reader.png)、[只含合成书的验证结果](native/ios/验收/2026-12-28/真实Mac样书读回/result.json)。本轮已关闭 iPhone 模拟器保留真实会话；iPhone 本机新原书上传及 Mac 读回此次进度/书签继续验收。

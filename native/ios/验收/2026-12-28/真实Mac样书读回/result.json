@@ -1,0 +1,11 @@
+{
+  "original_sha256": "12c33620276f0c7adc320cb2d1e53498dfa71c9054eca2d556f5479985295f8b",
+  "original_bytes": 24280,
+  "local_offset": 873,
+  "remote_offset": 873,
+  "remote_revision": 3,
+  "remote_bookmarks": 2,
+  "pending_book_operations": 0,
+  "installed_executable_sha256": "07de0d95dd9f8f0e7637453e9b735947e5b92278961d80873b2b3bcdae2c2022",
+  "simulator": "SeaReader Release Verification"
+}

@@ -68,6 +68,8 @@ def main():
     parser.add_argument("--previous-offset", type=int, required=True)
     parser.add_argument("--previous-bookmarks", type=int, required=True)
     parser.add_argument("--evidence-dir", type=Path, required=True)
+    parser.add_argument("--interactive-auth", action="store_true",
+                        help="Open the real login page and wait for operator authorization if the retained account is unavailable")
     args = parser.parse_args()
     if (not re.fullmatch(r"[0-9a-f]{64}", args.sha256) or args.size <= 0 or
             args.previous_offset < 0 or args.previous_bookmarks < 0 or args.evidence_dir.exists()):
@@ -84,6 +86,8 @@ def main():
         if started_here:
             qa.sim("boot", args.device)
         qa.sim("bootstatus", args.device, "-b")
+        if args.interactive_auth:
+            subprocess.run(["open", "-a", "Simulator"], check=True)
         shelf = library_root(args.device)
         if any(row["id"] == args.sha256 for row in book_index(shelf)):
             raise RuntimeError("The selected synthetic book is already on this simulator; choose a cloud-only test original")
@@ -94,6 +98,7 @@ def main():
             "SEAREADER_EXISTING_ACCOUNT_EMAIL": args.account,
             "SEAREADER_EXISTING_ACCOUNT_BOOK_SHA256": args.sha256,
             "SEAREADER_EXISTING_ACCOUNT_BOOK_TITLE": args.title,
+            "SEAREADER_EXISTING_ACCOUNT_INTERACTIVE_AUTH": "1" if args.interactive_auth else "0",
         })
         result = work / "online.xcresult"
         log = work / "online.log"

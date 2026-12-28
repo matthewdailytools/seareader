@@ -510,7 +510,22 @@ final class MobileCloudAccountTests: XCTestCase {
         let accountEntry = app.buttons["Account and Cloud Sync"].firstMatch
         for _ in 0..<5 where !accountEntry.isHittable { app.swipeUp(velocity: .slow) }
         tap(accountEntry)
-        guard app.staticTexts.matching(NSPredicate(format: "label == %@", email)).firstMatch.waitForExistence(timeout: 30) else {
+        let accountEmail = app.staticTexts.matching(NSPredicate(format: "label == %@", email)).firstMatch
+        if !accountEmail.waitForExistence(timeout: 30), env["SEAREADER_EXISTING_ACCOUNT_INTERACTIVE_AUTH"] == "1" {
+            tap(app.buttons["cloud-workos-sign-in"].firstMatch)
+            let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+            XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 45), "Actual WorkOS sign-in did not open Safari")
+            print("APPLE_EXISTING_ACCOUNT_AUTH_WAITING")
+            let success = safari.staticTexts.matching(NSPredicate(format: "label IN %@",
+                ["SeaReader sign-in complete", "SeaReader 登录已授权"])).firstMatch
+            let completed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                (safari.state == .runningForeground && success.exists) ||
+                    (app.state == .runningForeground && accountEmail.exists)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [completed], timeout: 300), .completed, "Waiting for real account authorization")
+            app.activate()
+        }
+        guard accountEmail.waitForExistence(timeout: 30) else {
             print("APPLE_EXISTING_ACCOUNT_AUTH_REQUIRED")
             throw XCTSkip("The retained QA session is unavailable or does not match the authorized account")
         }
