@@ -11243,3 +11243,9 @@ Android 原生源码阶段 `14409f38` 按当前 macOS 清单和原型实现单�
 #### Android 未登录状态与最终全页面复验（2026-12-27）
 
 `cddfdcfe` 对齐 macOS 未登录同步清单语义，新 APK `c51ee3afe6dd85311defc5b0fe976320d7e894d22797e7b8298bf2c760e1f1b6`、AAB `be883a7602fe6b9b281bc7ad71f977fe229f44fbb97e7d9aedc0e2689866d038` 打包 63 项、Release lint、系统分享、16 KiB 原生库及哈希通过。实际按新 APK 串行安装 Android 15 手机、Android 14 平板执行 `--shelf-layout-only --device both --shelf-evidence-dir release/device-acceptance/android-one-button-sync-parity-final` 退出 0。共 44 张原生截图，两端三主题标准/200%、混合 RTL、收藏及导入、主要页面、阅读器同期登录入口和云账户回退；平板缩窄及侧栏适配。目检修复前后未登录截图后确认新页面标题正确、无未登录分类。最新候选云读记及大字号深色实际任务过滤复验仍单列运行，线上 WorkOS 真实账号往返及签名真机待验。
+
+<a id="macos-conflict-history-20261228"></a>
+
+#### 2026-12-28 macOS 真实账号冲突历史与清单竞争复验
+
+当前 Staging 已应用 `0005_conflict_history.sql`，Worker 活动版本 `e7cd890e-e03b-4dcc-962f-251f80fb27f9`。前一候选 `82edd3a1…` 两个独立书库通过实际真实账号原书双向传输和阅读进度、书签增删往返，原件两份均为 38,633 B 且分别校验 SHA-256 一致；清单实际观测到 2/3 条后台待发操作与同 ID 进行中行相符，回执后完成，最终读回与服务器账本一致。真实竞争翻页产生的正文 1,747 冲突版本已归档，恢复后两套书库复读 rev 6。竞争归档后的过期待处理清单行已定位，修复源码 `c9fc8dc5` 的完整冒烟通过。当前本地 DMG SHA-256 `6e7bff84c1ed99494a5a292f5ffc71c5f99eef108d8070430e3820477ab6a205`，主程序 `9da539c306cc9cddc471ce8090a24ce46d01f4c9e64699c420037c1e5947ff20`，已从镜像安装且严格签名校验通过；新签名等待系统钥匙串授权，真实账号复验待完成。详见[逐项证据和任务清单修复记录](SeaReader-三端对齐差异清单-2026-12-27.md#macos-新服务真实账号双向原书读记和冲突验收)。
