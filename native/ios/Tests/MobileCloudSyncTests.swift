@@ -73,6 +73,15 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(snapshot.progress.first?.anchor, candidate.anchor)
         let preserved = try await mobile.conflictHistory(for: book, account: credential.identity.accountId)
         XCTAssertEqual(history, preserved)
+        await relay.addCandidate(bookID: book.id, key: "competing-archive", offset: 16)
+        await relay.archiveNextConflictOnPeer()
+        await mobile.synchronize()
+        XCTAssertTrue(mobile.conflicts.isEmpty)
+        let archive = mobile.syncTasks.first { $0.reason == "另一同步任务已完成冲突归档" }
+        XCTAssertEqual(archive?.status, .done)
+        XCTAssertFalse(mobile.syncTasks.contains { $0.bookID == book.id && $0.status == .blocked })
+        let peerHistory = try await mobile.conflictHistory(for: book, account: credential.identity.accountId)
+        XCTAssertTrue(peerHistory?.contains { $0.candidates?.contains { $0.id == "competing-archive" } == true } == true)
     }
 
     func testReadingPositionChoicesOnlyApplyToTheVersionsShown() async throws {
@@ -2881,7 +2890,9 @@ private actor MockMobileCloud {
     private var candidates: [String: SeaReaderCloudConflict] = [:]
     private var historyEnabled = false
     private var history: [SeaReaderCloudHistoryEntry] = []
+    private var peerArchivesNextConflict = false
     func enableHistory() { historyEnabled = true }
+    func archiveNextConflictOnPeer() { peerArchivesNextConflict = true }
     private(set) var choices: [SeaReaderCloudOperation] = []
     private var competingChoice: String?
     private var addsCandidateDuringChoice = false
@@ -3161,11 +3172,14 @@ private actor MockMobileCloud {
                 return .init(opId: operation.opId, status: .conflict, code: "candidates_changed",
                              rev: current.rev, entity: .progress(current))
             }
+            let archivedByPeer = peerArchivesNextConflict && operation.type == .progressArchive
+            peerArchivesNextConflict = false
             if historyEnabled {
                 let version = SeaReaderCloudHistoryEntry.Version(id: current.id, bookId: current.bookId,
                     rev: current.rev, anchor: current.anchor, percent: current.percent, label: nil, deleted: nil,
                     lastReadingDevice: current.lastReadingDevice, lastReadingAt: current.lastReadingAt)
-                history.append(.init(id: operation.opId, kind: .progress, accepted: version, candidates: rows,
+                history.append(.init(id: archivedByPeer ? UUID().uuidString.lowercased() : operation.opId,
+                                     kind: .progress, accepted: version, candidates: rows,
                                      incoming: nil, selectedCandidateId: operation.value?.candidateId, archivedAt: 20))
             }
             if let selected = operation.value?.candidateId {
@@ -3182,7 +3196,8 @@ private actor MockMobileCloud {
                 losesNextChoiceReceipt = false
                 throw URLError(.networkConnectionLost)
             }
-            return .init(opId: operation.opId, status: .applied, code: nil, rev: current.rev + 1,
+            return .init(opId: operation.opId, status: archivedByPeer ? .conflict : .applied,
+                         code: archivedByPeer ? "stale_revision" : nil, rev: current.rev + 1,
                          entity: .progress(try XCTUnwrap(progress[id])))
         }
         let prior = bookmarks[operation.id]

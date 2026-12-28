@@ -227,12 +227,13 @@ struct MobileSyncTask: Identifiable {
     let bookID: String
     let category: Category
     let title: String
-    let action: String
+    var action: String
     let details: [String]
     var status: Status
     var reason: String? = nil
     var bytes: Int? = nil
     var total: Int? = nil
+    var archiveCandidateIDs: Set<String> = []
 }
 
 @MainActor
@@ -1339,7 +1340,7 @@ final class MobileCloudSync: ObservableObject {
             if let author = op.value?.author, let change = taskFieldChange("作者", from: old?.author, to: author) { details.append(change) }
         case .progress:
             category = .progress
-            action = op.type.isProgressResolution ? "处理冲突" : "更新阅读位置"
+            action = op.type == .progressArchive ? "归档冲突版本" : op.type.isProgressResolution ? "处理冲突" : "更新阅读位置"
             let old = remote?.progress[id]
             let candidate = op.value?.candidateId.flatMap { remote?.conflicts[$0] }
             let target = op.type.isProgressResolution ? candidate?.anchor ?? old?.anchor : op.value?.anchor
@@ -1354,8 +1355,38 @@ final class MobileCloudSync: ObservableObject {
             category = .progress
             action = "处理冲突"
         }
-        return .init(id: op.opId, bookID: id, category: category, title: title,
-                     action: "本机 → 云端 · " + action, details: details.filter { !$0.isEmpty }, status: status)
+        var task = MobileSyncTask(id: op.opId, bookID: id, category: category, title: title,
+                                  action: "本机 → 云端 · " + action, details: details.filter { !$0.isEmpty }, status: status)
+        if op.type == .progressArchive {
+            task.archiveCandidateIDs = Set(remote?.conflicts.values.filter { $0.bookId == id }.map(\.id) ?? [])
+        }
+        return task
+    }
+
+    private func reconcileArchivedTasks(account: String, remote: MobileCloudRemote) async throws {
+        let pending = syncTasks.filter {
+            $0.status == .blocked && $0.category == .progress &&
+            ($0.reason == "progress_conflict" || (!$0.archiveCandidateIDs.isEmpty &&
+                ["stale_revision", "candidate_missing", "candidates_changed"].contains($0.reason ?? "")))
+        }
+        for (id, tasks) in Dictionary(grouping: pending, by: \.bookID) where remote.books[id] != nil {
+            let history: [SeaReaderCloudHistoryEntry]?
+            do { history = try await client.conflictHistory(bookID: id) }
+            catch SeaReaderCloudError.unauthenticated { throw SeaReaderCloudError.unauthenticated }
+            catch SeaReaderCloudError.sessionChanged { throw SeaReaderCloudError.sessionChanged }
+            catch { continue }
+            try Task.checkCancellation()
+            guard identity?.accountId == account else { throw SeaReaderCloudError.sessionChanged }
+            let archived = Set((history ?? []).flatMap { $0.candidates ?? [] }.map(\.id))
+            for var task in tasks {
+                let candidateIDs = task.reason == "progress_conflict" ? Set([task.id]) : task.archiveCandidateIDs
+                guard !candidateIDs.isEmpty, candidateIDs.isSubset(of: archived) else { continue }
+                task.status = .done
+                task.reason = task.reason == "progress_conflict" ? "冲突版本已保存至同步历史" : "另一同步任务已完成冲突归档"
+                task.action += " · 已归档"
+                putTask(task)
+            }
+        }
     }
 
     private func recordPull(previous: MobileCloudRemote?, pulled: MobileCloudRemote, ledger: MobileCloudLedger,
@@ -1385,7 +1416,7 @@ final class MobileCloudSync: ObservableObject {
             let taskID = "pull:progress:" + id + ":\(value.rev)"
             guard old?.anchor != value.anchor || old?.percent != value.percent ||
                   syncTasks.contains(where: { $0.id == taskID && $0.status == .blocked }) else { continue }
-            let cloudOnly = pulled.books[id].flatMap { localBook(for: $0) } == nil
+            let cloudOnly = pulled.books[id].flatMap { localBook(for: $0) } == nil || ledger.remote?.progress[id]?.rev != value.rev
             let landed = ledger.observed[id]?.progress?.anchor
             let matches: Bool
             if case .epub(let chapter, let offset, _) = value.anchor,
@@ -1395,7 +1426,7 @@ final class MobileCloudSync: ObservableObject {
                 matches = landed == value.anchor
             }
             let blocked = deferred.contains(id) ? "正在阅读，关闭阅读器后应用" : unavailable.contains(id) ? "无法定位阅读位置"
-                : pulled.conflicts.values.contains(where: { $0.bookId == id }) ? "阅读进度冲突待处理"
+                : (ledger.remote?.conflicts.values.contains(where: { $0.bookId == id }) ?? false) ? "阅读进度冲突待处理"
                 : !cloudOnly && !matches ? "本机有改动，等待核对" : nil
             record(taskID, bookID: id, category: .progress,
                    action: cloudOnly ? "读取云端阅读位置" : "更新阅读位置",
@@ -1456,7 +1487,8 @@ final class MobileCloudSync: ObservableObject {
                 if operation.type == .progressResolve { ledger.pendingChoice = nil }
                 guard receipt.status == .rejected || receipt.status == .conflict else { continue }
                 if operation.type == .progressResolve { report.changedChoices.insert(operation.id) }
-                if receipt.code != "progress_conflict" { report.attention = true }
+                if receipt.code != "progress_conflict" && !(operation.type == .progressArchive &&
+                    ["stale_revision", "candidate_missing", "candidates_changed"].contains(receipt.code ?? "")) { report.attention = true }
                 if operation.type == .bookUpsert, receipt.code == "record_deleted" {
                     ledger.deletedBooks.insert(operation.id)
                 }
@@ -1802,6 +1834,7 @@ final class MobileCloudSync: ObservableObject {
         unresolvedReadingBookIDs = unavailableIDs.union(deferredIDs)
         show(remote)
         recordPull(previous: previous, pulled: pulled, ledger: ledger, unavailable: unavailableIDs, deferred: deferredIDs)
+        try await reconcileArchivedTasks(account: account, remote: remote)
         bookmarkReviews = reviews(ledger.declinedBookmarks, remote: remote, local: ledger.observed)
         for review in conflicts {
             putTask(.init(id: "conflict:" + review.id, bookID: review.id, category: .progress,
@@ -1827,7 +1860,8 @@ final class MobileCloudSync: ObservableObject {
             message = .bookmarkChanged
             return
         }
-        message = attention || report.attention || !unavailable.isEmpty || !conflicts.isEmpty || !ledger.declinedBookmarks.isEmpty
+        let unresolvedArchives = syncTasks.contains { $0.status == .blocked && !$0.archiveCandidateIDs.isEmpty }
+        message = attention || report.attention || unresolvedArchives || !unavailable.isEmpty || !conflicts.isEmpty || !ledger.declinedBookmarks.isEmpty
             ? .attention : .complete
     }
 
