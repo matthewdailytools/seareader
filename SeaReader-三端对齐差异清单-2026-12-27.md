@@ -539,3 +539,9 @@ macOS 修复候选两个真实账户验收实例仍处于系统钥匙串等待�
 同步清单、云账户及同步历史均复用书库 `ShelfTheme`，统一页面背景、强调色和导航栏，继续保留 SwiftUI 原生表单、分组、动态字号及无障碍语义。使用 `native/ios/build-ios.sh` 实际 Release 设备打包，退出 0；主应用和分享扩展均为 arm64、iOS 18.0，App Group 校验通过，20 个归档文件一致。IPA SHA-256 `0dcf21527ac2826dac87b94c3ebc7e2987b1a17bbdd1f843cc9a5be641ef7368`，应用 ZIP SHA-256 `f4b870f9049e8f2e9b7a82dbfe7ed85d5f7f292d2a194f25ee5651f5375c0037`。更新当前候选表后，`scripts/with-scratch.sh python3 -B native/tests/verify_mobile_handoff.py` 退出 0，四份移动归档、20 个 Apple 文件与两组重新生成的样书一致。此阶段仅完成主题代码和设备归档验证；新主题手机、平板实装及亮暗色、大字截图仍待复验。
 
 macOS 实装修复候选的 B 实例正常退出并以原独立测试书库、新进程启动。首页和同步清单可访问，仍显示「登录后查看同步清单」，点按正常 WorkOS 入口后仍未恢复。新进程线程采样再次定位 `SeaReaderCloudKeychain.load()` → `activeAccount()` → `SecItemCopyMatching` 等待，排除仅为原 B 进程未响应。A 独立实例仍保留，未修改账号凭据、正式安装或用户书库。本轮无新的真实线上传输结果。
+
+### Apple iPhone SE 六语种冷恢复（2026-12-28）
+
+`verify_apple_parity_pages.py --device both --reading` 的 iPhone SE（第三代、iOS 18.1）阅读子阶段已实际完成 12/12，安装 Release 主程序 SHA-256 `128a9a4f1438916b47e4d032274f3be859c55bd9374c0c4b7966f507d2463fe8`，与逐页主题修复前的实装构建一致。12 份合成 TXT/EPUB 导入原件 SHA-256 均匹配；简中、英文、韩文、Big5 繁中、日文竖排、阿拉伯文 RTL 各两格式均实际完成目录、末页及冷重开原位置验证。24 张独立截图保留 [手机多语冷恢复](native/ios/验收/2026-12-28/最终多语冷恢复/iphone-se/)，其中 [日文 EPUB](native/ios/验收/2026-12-28/最终多语冷恢复/iphone-se/ja-vertical.epub-restored.png) 16/16、[阿拉伯文 EPUB](native/ios/验收/2026-12-28/最终多语冷恢复/iphone-se/ar-rtl.epub-restored.png) 20/20、[Big5 TXT](native/ios/验收/2026-12-28/最终多语冷恢复/iphone-se/zh-hant-big5.txt-restored.png) 20/20 已目检。iPad 阅读子阶段及主题修订后专项仍继续串行运行。
+
+另以系统窗口枚举及单窗口实际截图核实，macOS 当前 SecurityAgent 存在待输入「登录」钥匙串密码的高层授权窗口，明确请求 SeaReader 云 Staging 服务。窗口未获许可，最新修复候选仍未开始真实线上同步复验，已通知用户直接在系统窗口处理。
