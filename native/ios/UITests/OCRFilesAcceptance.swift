@@ -62,6 +62,17 @@ final class OCRFilesAcceptance: XCTestCase {
             add(screenshot)
         }
 
+        func tapDocument(_ cell: XCUIElement) {
+            let files = app.collectionViews["File View"].firstMatch
+            let thumbnail = cell.images.firstMatch
+            if (files.value as? String)?.contains("Icon Mode") == true,
+               thumbnail.exists, !thumbnail.frame.isEmpty {
+                thumbnail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            } else {
+                cell.tap()
+            }
+        }
+
         func choose(_ name: String) {
             tap(app.buttons["选择图片"].firstMatch)
             let cell = app.cells.matching(
@@ -78,7 +89,11 @@ final class OCRFilesAcceptance: XCTestCase {
                     if !folder.exists { tap(location) }
                 }
                 // A fresh simulator's local Files provider may still be indexing the fixture app.
-                tap(folder, timeout: 60)
+                XCTAssertTrue(folder.waitForExistence(timeout: 60), app.debugDescription)
+                tapDocument(folder)
+                if !cell.waitForExistence(timeout: 3), folder.exists {
+                    tapDocument(folder)
+                }
             }
             XCTAssertTrue(cell.waitForExistence(timeout: 15), app.debugDescription)
             if ProcessInfo.processInfo.environment["SEAREADER_OCR_FILES_LIST"] == "1" {
@@ -94,16 +109,11 @@ final class OCRFilesAcceptance: XCTestCase {
                 XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: listMode, object: nil)],
                                               timeout: 10), .completed, app.debugDescription)
                 XCTAssertTrue(cell.waitForExistence(timeout: 15), app.debugDescription)
-                cell.tap()
-            } else {
-                // In Files grid view a cell also includes its caption, date and size.
-                // Its center can land on the caption instead of opening the document.
-                let thumbnail = cell.images.firstMatch
-                if thumbnail.exists, !thumbnail.frame.isEmpty {
-                    thumbnail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-                } else {
-                    cell.tap()
-                }
+            }
+            // Grid captions can occupy the center of both folder and file cells.
+            tapDocument(cell)
+            if !cell.waitForNonExistence(timeout: 3), cell.exists {
+                tapDocument(cell)
             }
             if !cell.waitForNonExistence(timeout: 10) {
                 capture("Files-selection-\(name)")

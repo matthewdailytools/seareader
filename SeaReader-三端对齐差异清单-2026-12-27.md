@@ -678,3 +678,9 @@ Mac 合成书 A→B（24,280 B，SHA-256 `12c33620276f0c7adc320cb2d1e53498dfa71c
 本轮五份候选归档 SHA-256 与当前汇总表完全一致，`scripts/with-scratch.sh python3 -B native/tests/verify_mobile_handoff.py` 实际退出 0（20 个 Apple 文件、两份 Android 包、重新生成的多语言和混合共享真机样书清单完全匹配）。独立清理预览没有过期 scratch 或可移除的候选归档，两份已固定 Android 候选保留。
 
 远端 `origin/codex/windows-native-acceptance` 经 fetch 仍为 `4bf4b6ba`，尚无可审核的新一键同步阶段。本机复查签名身份仍为 0、Apple 和 ADB 均无实体设备连接；继续等待对应独立阶段及实体设备条件。25 项原书缺失明细已核对，11 项原书补传等待用户独立授权，余 14 项须找回匹配文件。
+
+### Apple 小屏连续文件 OCR 再诊断（2026-12-28）
+
+本轮首先尝试把 OCR 的 SwiftUI 文件选择器临时替换为书籍导入使用的 UIKit 文档选择器（只读访问图片），iPhone SE/iOS 18.1 Release 构建成功，但实际系统选择在第一次图片选择之前失败：文件夹单元格已显示，点按其中心后仍停留「我的 iPhone」，未进入 OCR。该试验产品改动已完整撤回，当前发布包不变。
+
+随后依据失败树中真实目录图标及图片缩略图坐标调整验收驱动：网格点按图标中心，文件夹仍在原位置时有限重试，文件选取仍要求系统单元格消失及原有实际识别、错误、复制、独立剪贴板断言。使用当前产品源码执行 `python3 -B native/tests/verify_apple_ocr_files.py --device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`，Release 构建成功，实际点按目录图标打开夹具，第一张图识别和点击复制通过（`APPLE_MULTILINGUAL_OCR_TEXT_COPIED`）；第二次选择空白图时系统 Files 仍未返回。两次实际点按对应同一缩略图中心，最终截图仍显示三项原生文件，测试退出 1，未执行损坏图及独立剪贴板读回。这进一步明确当前失败发生在系统图片选择环节，尚不能确认产品 OCR 回调或识别故障；需实体小屏系统或稳定的系统选择环境重验连续操作。两次独立测试设备及 scratch 均已清理，失败代表截图与日志留在 `release/device-acceptance/ios-ocr-folder-thumbnail-diagnostic-20261228/` 和 `release/device-acceptance/ios-ocr-native-picker-diagnostic-20261228/`。Windows 独立远端再次核对仍为 `4bf4b6ba`。听书保持冻结。
