@@ -642,3 +642,7 @@ Mac 合成书 A→B（24,280 B，SHA-256 `12c33620276f0c7adc320cb2d1e53498dfa71c
 在同一 Mac 修复包与独立 A 书库重开实际应用，确认真实账号窗口，使用首页同步按钮读取 iPhone 回写的第一本样书位置 873、新旧两个书签，本机与云端一致且待发 0；输出 `MAC READBACK IPHONE POSITION 873 BOOKMARKS 2 PASS`。随后首页实际打开 iPhone 新上传的云端书目，自动下载 29,208 B，核对 SHA-256 `be24aedaa2c65a94434bbcfb1f63f7d5a32f9d7d436635901510e85195b5042a`，原生阅读器打开第 1–2 页，SQLite 本机位置 181、一个书签位置 181，输出 `MAC IPHONE ORIGINAL READBACK PASS 29208 B OFFSET 181 BOOKMARK 1`。Mac 与 iPhone 的双向原书和读记真实接力已实际闭环。
 
 使用同一 Mac 实装再次打开竞争归档合成样书，书籍详情的原生同步历史实际显示阅读进度冲突与冲突版本，输出 `MAC ACTUAL ARCHIVED HISTORY VISIBLE`，读回脚本退出 0。修复包普通归档历史可访问、远端两份账本已一致；特定竞争同一归档回执专项仍未复现，不把其标为真实线上通过。Mac 实例正常退出，继续串行 Android 安装验收。
+
+### Android 最新 APK 真实账号授权准备（2026-12-28）
+
+完成 Mac 与 iPhone 后，单独启动 Android 14 Google APIs arm64 手机 `SeaReader_Real_Online_20261228:5584`。最新未签名 APK SHA-256 `cdd3cdfdf9d18dd3d4c291ca6cd5c503ab121ed8d6eb7133943075feca3e0186`，以一次性 QA 签名安装，实际从模拟器取回安装包 SHA-256 `64cff837092dc753238245487fa1675f59391512ccb4333860f4a005e4101410` 与本次签名文件一致，候选 APK payload 和 16 KiB ZIP 对齐校验通过。实体键盘启用。实际启动首页→同步清单→账户→WorkOS 浏览器，完成 Chrome 首次启动引导，确认真实登录页可访问且显示 Email/GitHub 等授权入口。已通知用户以与 Mac/iPhone 相同真实账号授权。至本记录时浏览器仍显示登录页，尚未执行 Android 原书、读记或清单线上数据操作；该专项保持待验，模拟器保留用于当前授权。
