@@ -27,7 +27,7 @@ def book_index(shelf):
     return json.loads((shelf / "library.json").read_text())["books"]
 
 
-def readback(shelf, digest, size, previous_offset, previous_bookmarks):
+def readback(shelf, digest, size, previous_offset, previous_bookmarks, *, published=False):
     book, = [row for row in book_index(shelf) if row["id"] == digest]
     filename = book["filename"]
     if filename != Path(filename).name:
@@ -35,10 +35,27 @@ def readback(shelf, digest, size, previous_offset, previous_bookmarks):
     original = shelf / filename
     if original.is_symlink() or original.stat().st_size != size or hashlib.sha256(original.read_bytes()).hexdigest() != digest:
         raise RuntimeError("Actual downloaded synthetic original differs from the expected bytes")
-    ownership = json.loads((shelf / "CloudReading/ownership-v1.json").read_text())
-    account = str(uuid.UUID(ownership["originals"][digest]))
-    ledger = json.loads((shelf / "CloudReading" / f"{account}-v1.json").read_text())
     book_id = "txt:" + digest
+    if published:
+        # A locally imported original stays local provenance even after upload.
+        # The UI has already verified the real account; require exactly one
+        # matching account journal for this fresh, unique synthetic book.
+        ledgers = []
+        for path in (shelf / "CloudReading").glob("*-v1.json"):
+            try:
+                uuid.UUID(path.name.removesuffix("-v1.json"))
+            except ValueError:
+                continue
+            candidate = json.loads(path.read_text())
+            if book_id in candidate.get("remote", {}).get("books", {}):
+                ledgers.append(candidate)
+        if len(ledgers) != 1:
+            raise RuntimeError("The uploaded synthetic book must belong to exactly one acknowledged account journal")
+        ledger = ledgers[0]
+    else:
+        ownership = json.loads((shelf / "CloudReading/ownership-v1.json").read_text())
+        account = str(uuid.UUID(ownership["originals"][digest]))
+        ledger = json.loads((shelf / "CloudReading" / f"{account}-v1.json").read_text())
     remote = ledger["remote"]
     item = remote["books"][book_id]
     progress = remote["progress"][book_id]
@@ -70,10 +87,18 @@ def main():
     parser.add_argument("--evidence-dir", type=Path, required=True)
     parser.add_argument("--interactive-auth", action="store_true",
                         help="Open the real login page and wait for operator authorization if the retained account is unavailable")
+    parser.add_argument("--publish-source", type=Path,
+                        help="Import this new synthetic TXT through the installed app and verify it is uploaded")
     args = parser.parse_args()
     if (not re.fullmatch(r"[0-9a-f]{64}", args.sha256) or args.size <= 0 or
             args.previous_offset < 0 or args.previous_bookmarks < 0 or args.evidence_dir.exists()):
         parser.error("Use a valid synthetic sample baseline and a new evidence directory")
+    if args.publish_source is not None:
+        source = args.publish_source.resolve()
+        if (not source.is_file() or source.suffix.lower() != ".txt" or source.stem != args.title or
+                source.stat().st_size != args.size or hashlib.sha256(source.read_bytes()).hexdigest() != args.sha256 or
+                args.previous_offset != 0 or args.previous_bookmarks != 0):
+            parser.error("Publish only a newly generated synthetic TXT matching its declared title and bytes")
     record = simulator_record(args.device)
     if record is None:
         parser.error("The explicitly selected simulator does not exist")
@@ -89,16 +114,31 @@ def main():
         if args.interactive_auth:
             subprocess.run(["open", "-a", "Simulator"], check=True)
         shelf = library_root(args.device)
-        if any(row["id"] == args.sha256 for row in book_index(shelf)):
-            raise RuntimeError("The selected synthetic book is already on this simulator; choose a cloud-only test original")
+        existing = next((row for row in book_index(shelf) if row["id"] == args.sha256), None)
+        if existing is not None:
+            if args.publish_source is None:
+                raise RuntimeError("The selected download sample is already on this simulator; choose a new test original")
+            filename = existing["filename"]
+            original = shelf / filename
+            if (filename != Path(filename).name or original.is_symlink() or
+                    hashlib.sha256(original.read_bytes()).hexdigest() != args.sha256 or
+                    (existing.get("sourcePosition") or {}).get("offset", 0) != 0 or existing.get("marks")):
+                raise RuntimeError("The existing synthetic import is not an untouched, verified original")
+            print("Resuming an already imported synthetic original with unchanged bytes and no reading edits", flush=True)
         qa.sim("install", args.device, str(app))
         executable = qa.installed_executable_hash(args.device, app)
         print(f"Installed Release executable SHA-256 {executable}", flush=True)
+        if args.publish_source is not None and existing is None:
+            qa.sim("launch", args.device, qa.BUNDLE_ID, "-AppleLanguages", "(en)", "-resumeOnLaunch", "NO",
+                   "-cloudAutomaticReadingSync", "NO")
+            qa.open_sample(args.device, shelf, source)
+            qa.sim("terminate", args.device, qa.BUNDLE_ID)
         plan = qa.test_plan_with_environment(plan, "existing-account", {
             "SEAREADER_EXISTING_ACCOUNT_EMAIL": args.account,
             "SEAREADER_EXISTING_ACCOUNT_BOOK_SHA256": args.sha256,
             "SEAREADER_EXISTING_ACCOUNT_BOOK_TITLE": args.title,
             "SEAREADER_EXISTING_ACCOUNT_INTERACTIVE_AUTH": "1" if args.interactive_auth else "0",
+            "SEAREADER_EXISTING_ACCOUNT_PUBLISH": "1" if args.publish_source is not None else "0",
         })
         result = work / "online.xcresult"
         log = work / "online.log"
@@ -113,7 +153,8 @@ def main():
             raise SystemExit("APPLE_EXISTING_ACCOUNT_AUTH_REQUIRED: existing QA sign-in needs operator authorization")
         if run.returncode or f"APPLE_EXISTING_ACCOUNT_SYNTHETIC_BOOK_SYNC_PASS {args.sha256}" not in output:
             raise RuntimeError("Existing-account native UI verification did not complete; the synthetic book may need a fresh baseline")
-        verified = readback(library_root(args.device), args.sha256, args.size, args.previous_offset, args.previous_bookmarks)
+        verified = readback(library_root(args.device), args.sha256, args.size, args.previous_offset, args.previous_bookmarks,
+                            published=args.publish_source is not None)
         verified["installed_executable_sha256"] = qa.installed_executable_hash(args.device, app)
         if verified["installed_executable_sha256"] != executable:
             raise RuntimeError("The installed executable changed during the verification")

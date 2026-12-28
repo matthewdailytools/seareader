@@ -495,6 +495,7 @@ final class MobileCloudAccountTests: XCTestCase {
         }
         continueAfterFailure = false
         let app = XCUIApplication()
+        let publishOriginal = env["SEAREADER_EXISTING_ACCOUNT_PUBLISH"] == "1"
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-resumeOnLaunch", "NO",
                                "-mobileReaderLayout", "单页", "-cloudAutomaticReadingSync", "NO"]
         defer { app.terminate() }
@@ -540,9 +541,9 @@ final class MobileCloudAccountTests: XCTestCase {
         if !search.isHittable { app.swipeDown(velocity: .slow) }
         tap(search)
         search.typeText(title + "\n")
-        let remote = app.buttons["shelf-cloud-" + digest].firstMatch
-        XCTAssertTrue(remote.waitForExistence(timeout: 30), "The specified synthetic cloud-only original was not available")
-        tap(remote)
+        let book = app.buttons[(publishOriginal ? "shelf-local-" : "shelf-cloud-") + digest].firstMatch
+        XCTAssertTrue(book.waitForExistence(timeout: 30), "The specified synthetic original was not available")
+        tap(book)
         XCTAssertTrue(app.buttons["reader-cloud-sync"].firstMatch.waitForExistence(timeout: 60), app.debugDescription)
         let next = app.buttons["Next Page"].firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 35) && next.isEnabled, app.debugDescription)
@@ -575,6 +576,27 @@ final class MobileCloudAccountTests: XCTestCase {
                 app.swipeUp(velocity: .slow)
             }
             XCTAssertTrue(task.waitForExistence(timeout: 60), app.debugDescription)
+        }
+        if publishOriginal {
+            for _ in 0..<5 where !filter.isHittable { app.swipeDown(velocity: .slow) }
+            tap(filter)
+            tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Originals")).firstMatch)
+            let uploadTask = app.descendants(matching: .any)["sync-queue-task-upload:txt:" + digest].firstMatch
+            let completed = uploadTask.staticTexts["Completed"].firstMatch
+            if !completed.waitForExistence(timeout: 30) {
+                tap(app.buttons["sync-queue-account"].firstMatch)
+                let upload = app.descendants(matching: .any)["cloud-upload-original-" + digest].firstMatch
+                for _ in 0..<24 where !upload.isHittable { app.swipeUp(velocity: .slow) }
+                tap(upload)
+                let confirmation = app.alerts["Upload Original"].firstMatch
+                XCTAssertTrue(confirmation.waitForExistence(timeout: 10))
+                XCTAssertTrue(confirmation.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, email)).firstMatch.exists)
+                tap(confirmation.buttons["Upload Original"].firstMatch)
+                XCTAssertTrue(upload.waitForNonExistence(timeout: 45))
+                tap(app.navigationBars.buttons.firstMatch)
+                for _ in 0..<8 where !uploadTask.isHittable { app.swipeUp(velocity: .slow) }
+                XCTAssertTrue(completed.waitForExistence(timeout: 60), "The synthetic original upload has no completed task")
+            }
         }
         print("APPLE_EXISTING_ACCOUNT_SYNTHETIC_BOOK_SYNC_PASS " + digest)
     }

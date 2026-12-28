@@ -630,3 +630,9 @@ macOS 实装修复候选的 B 实例正常退出并以原独立测试书库、�
 在持续验收 iPhone SE（iOS 18.1、SeaReader Release Verification）实际覆盖安装当前产品源 `ab4f0d4d` 的 Release 应用，主程序 SHA-256 `07de0d95dd9f8f0e7637453e9b735947e5b92278961d80873b2b3bcdae2c2022`。`verify_apple_existing_account.py --interactive-auth` 仅在原会话不可恢复时打开真实 WorkOS 浏览器并等待用户授权，仍严格核对实际账户邮箱。实际身份确认、系统读回及测试执行均通过，输出 `APPLE_EXISTING_ACCOUNT_READBACK_PASS`，退出 0。
 
 Mac 合成书 A→B（24,280 B，SHA-256 `12c33620276f0c7adc320cb2d1e53498dfa71c9054eca2d556f5479985295f8b`）从云端实际自动下载，原始字节摘要与 Mac 一致。iPhone 实际阅读器从正文 865 前进至 873，在当前位置新增书签；远端修订 3、本机与远端位置 873、书签 2、该书待发操作 0。原生清单按「阅读进度」「书签」分别核对本机→云端完成行。证据 [实际阅读器](native/ios/验收/2026-12-28/真实Mac样书读回/reader.png)、[只含合成书的验证结果](native/ios/验收/2026-12-28/真实Mac样书读回/result.json)。本轮已关闭 iPhone 模拟器保留真实会话；iPhone 本机新原书上传及 Mac 读回此次进度/书签继续验收。
+
+### iPhone 本机 TXT 原书实际上传（2026-12-28）
+
+新增独立合成书 `SeaReader QA iPhone to Mac 20261228`（29,208 B，SHA-256 `be24aedaa2c65a94434bbcfb1f63f7d5a32f9d7d436635901510e85195b5042a`）。启用实际 app 文件交接导入，系统 `simctl openurl` 首轮等待超时；关机后只读核对独立库，唯一正确文件已实际导入、位置 0、无书签且云端尚不存在该样本。以同一原文件验证可恢复导入并继续，实际 Release 主程序 SHA-256 `28fbd68082084685de007e2565a7821ba7497d527e31d129ccccfb8fbb35335e`。
+
+原生 XCTest 确实恢复指定真实账号，实际打开本机书、翻至正文 181 新增书签，清单验证进度、书签和 `upload:txt:be24aedaa2c65a94434bbcfb1f63f7d5a32f9d7d436635901510e85195b5042a` 原书上传完成，并输出 `APPLE_EXISTING_ACCOUNT_SYNTHETIC_BOOK_SYNC_PASS`。后置验证脚本原先错误要求本机导入源具有云下载归属，因而退出 1；该后置断言已修正为要求唯一真实确认该合成书的账号账本。对实际保留的书库重新执行修正后的 `readback`，文件字节与 SHA-256 完全匹配，云原书存在、实际位置 181、远端 rev 2、书签 1、待发 0。证据 [实际账本核对](native/ios/验收/2026-12-28/真实iPhone原书上传/result.json)。原生上传与读记已实际通过，首次后置脚本失败及修正如实保留；接下来使用 Mac 独立应用读回新原书与读记。

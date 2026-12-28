@@ -1,0 +1,12 @@
+{
+  "original_sha256": "be24aedaa2c65a94434bbcfb1f63f7d5a32f9d7d436635901510e85195b5042a",
+  "original_bytes": 29208,
+  "local_offset": 181,
+  "remote_offset": 181,
+  "remote_revision": 2,
+  "remote_bookmarks": 1,
+  "pending_book_operations": 0,
+  "installed_executable_sha256": "28fbd68082084685de007e2565a7821ba7497d527e31d129ccccfb8fbb35335e",
+  "simulator": "SeaReader Release Verification",
+  "ui_marker": "APPLE_EXISTING_ACCOUNT_SYNTHETIC_BOOK_SYNC_PASS"
+}
