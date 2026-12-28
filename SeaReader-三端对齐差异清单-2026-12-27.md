@@ -525,3 +525,11 @@ Apple 当前源码的原生实装首先在系统 Files 的 `StaticText` 查询�
 - 最后一次使用同一 Android 实际导出 JSON 的复跑，iPhone 实装主程序 SHA-256 `f1d1f4213c2d07489fa959130f8fb74f1b59fa196bb05a601efb66e58b5c67b7`，实际冲突取消和导入进入合并阶段；再次打开系统 Files 时 Browse 可访问性快照失效，退出 1。完整最终接力尚未通过，前一候选的完整通过证据仍保留其对应版本。未修改产品源码、未重新打包现行安装候选。
 
 Android 最终候选原生本地文件交换自身通过，Apple 最新源码完整接力仍需稳定系统文件选择及真实设备补验。上述轮次均使用独立合成样书，未触及用户账号或书库；临时模拟器、交换 JSON 和构建目录已清理。
+
+### Apple 最新源逐页实装与视觉复查（2026-12-28）
+
+`verify_apple_parity_pages.py --device both --reading` 的逐页阶段已在 iOS 18.1 iPhone SE 与 iPad Pro 11 英寸 M4 串行实际安装 Release 应用（主程序 SHA-256 `128a9a4f1438916b47e4d032274f3be859c55bd9374c0c4b7966f507d2463fe8`），各导入三本并逐一核对原文件 SHA-256。`ParityPageTests/testNativePageEvidence` 两端各 1/1 通过，分别耗时 92.499 秒及 90.724 秒。保留 32 张不同 SHA-256 的原生截图：[逐页主题修复前](native/ios/验收/2026-12-28/逐页主题修复前/)。多语种阶段仍在进行。
+
+[手机首页](native/ios/验收/2026-12-28/逐页主题修复前/iphone-se-home.png) 使用暖纸与绿色强调色，[平板阅读器同步清单](native/ios/验收/2026-12-28/逐页主题修复前/ipad-reader-sync-queue.png) 仍使用系统蓝色及灰色底，与 macOS 当前主题视觉不一致。已登记为本轮待修复差异，后续重新实装截图验证。
+
+macOS 修复候选两个真实账户验收实例仍处于系统钥匙串等待，未恢复登录；本轮未执行新的原书或读记传输。
