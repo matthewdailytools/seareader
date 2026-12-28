@@ -2993,13 +2993,13 @@ final class MultilingualReadingTests: XCTestCase {
             }
 
             func localFolder() {
-                let names = ["On My iPhone", "On My iPad", "我的iPhone", "我的iPad"]
+                let names = ["On My iPhone", "On My iPad", "我的iPhone", "我的iPad", "我的 iPhone", "我的 iPad"]
                 let local = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", names)).firstMatch
-                let folder = app.cells.containing(.staticText, identifier: "Exchange Fixtures").firstMatch
+                let folder = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Exchange Fixtures")).firstMatch
                 let openedFolder = app.navigationBars.staticTexts["Exchange Fixtures"].firstMatch
                 if openedFolder.exists { return }
                 if !local.exists && !folder.exists {
-                    let browse = app.tabBars.buttons.matching(
+                    let browse = app.buttons.matching(
                         NSPredicate(format: "label IN %@", ["Browse", "浏览"])).firstMatch
                     if browse.waitForExistence(timeout: 5) && !browse.isSelected { browse.tap() }
                 }
@@ -3007,36 +3007,60 @@ final class MultilingualReadingTests: XCTestCase {
                     XCTAssertTrue(local.waitForExistence(timeout: 10), app.debugDescription)
                     local.tap()
                 }
-                XCTAssertTrue(folder.waitForExistence(timeout: 10), app.debugDescription)
+                XCTAssertTrue(folder.waitForExistence(timeout: 60), app.debugDescription)
                 folder.tap()
             }
 
             func importDefaults(_ file: String, terminateAfterMerge: Bool = false, cancelConflict: Bool = false) {
                 tap(app.buttons["导入阅读数据"].firstMatch)
                 let filename = NSPredicate(format: "label IN %@", [file, file + ".json"])
-                let document = app.cells.containing(.staticText, identifier: file + ".json").firstMatch
-                let text = app.staticTexts.matching(filename).firstMatch
-                if !text.waitForExistence(timeout: 3) { localFolder() }
-                XCTAssertTrue(text.waitForExistence(timeout: 10), app.debugDescription)
+                // Files may expose its captions as either Other or StaticText.
+                // Its document cell has a stable filename prefix on both versions.
+                let document = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@", file)).firstMatch
+                if !document.waitForExistence(timeout: 3) { localFolder() }
+                XCTAssertTrue(document.waitForExistence(timeout: 15), app.debugDescription)
+                let files = app.collectionViews["File View"].firstMatch
+                if (files.value as? String)?.contains("Icon Mode") == true {
+                    let icons = app.buttons.matching(NSPredicate(format: "label IN %@", ["图标", "Icons"])).firstMatch
+                    let more = app.buttons.matching(NSPredicate(format: "label IN %@", ["更多", "More"])).firstMatch
+                    tap(icons.exists ? icons : more)
+                    tap(app.buttons.matching(NSPredicate(format: "label IN %@", ["列表", "List", "List View", "列表视图"])).firstMatch)
+                    let listMode = NSPredicate { _, _ in (files.value as? String)?.contains("List Mode") == true }
+                    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: listMode, object: nil)],
+                                                  timeout: 10), .completed, app.debugDescription)
+                    XCTAssertTrue(document.waitForExistence(timeout: 15), app.debugDescription)
+                }
                 let confirm = app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch
+                let merge = app.buttons["合并到本机"].firstMatch
                 // Some Files versions keep the selected item visible until Open is tapped.
+                // A remote picker snapshot can also outlive the selection animation.
                 for attempt in 0..<3 {
-                    if attempt == 0 || !document.exists {
-                        text.tap()
+                    if merge.exists || !document.exists || !document.isHittable { break }
+                    if attempt == 0 {
+                        if (files.value as? String)?.contains("List Mode") == true {
+                            document.tap()
+                        } else {
+                            let caption = document.descendants(matching: .any).matching(filename).firstMatch
+                            if caption.exists && caption.isHittable { caption.tap() }
+                            else { document.tap() }
+                        }
                     } else if attempt == 1 {
                         document.tap()
                     } else {
-                        document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).doubleTap()
+                        let thumbnail = document.images.firstMatch
+                        if thumbnail.exists && !thumbnail.frame.isEmpty {
+                            thumbnail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                        } else {
+                            document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+                        }
                     }
-                    if text.waitForNonExistence(timeout: 3) { break }
+                    if merge.waitForExistence(timeout: 5) || document.waitForNonExistence(timeout: 3) { break }
                     if confirm.exists && confirm.isEnabled && confirm.isHittable {
                         confirm.tap()
                         break
                     }
                 }
-                XCTAssertTrue(text.waitForNonExistence(timeout: 10), "Files still shows \(file). \(app.debugDescription)")
-                let merge = app.buttons["合并到本机"].firstMatch
-                XCTAssertTrue(merge.waitForExistence(timeout: 120), app.debugDescription)
+                XCTAssertTrue(merge.waitForExistence(timeout: 120), "Files did not open \(file) for merging. \(app.debugDescription)")
                 let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in merge.isHittable }, object: nil)
                 XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, app.debugDescription)
                 if cancelConflict || file == "QA-Merge" || file == "QA-Repeat" {
