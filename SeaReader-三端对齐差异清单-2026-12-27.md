@@ -646,3 +646,9 @@ Mac 合成书 A→B（24,280 B，SHA-256 `12c33620276f0c7adc320cb2d1e53498dfa71c
 ### Android 最新 APK 真实账号授权准备（2026-12-28）
 
 完成 Mac 与 iPhone 后，单独启动 Android 14 Google APIs arm64 手机 `SeaReader_Real_Online_20261228:5584`。最新未签名 APK SHA-256 `cdd3cdfdf9d18dd3d4c291ca6cd5c503ab121ed8d6eb7133943075feca3e0186`，以一次性 QA 签名安装，实际从模拟器取回安装包 SHA-256 `64cff837092dc753238245487fa1675f59391512ccb4333860f4a005e4101410` 与本次签名文件一致，候选 APK payload 和 16 KiB ZIP 对齐校验通过。实体键盘启用。实际启动首页→同步清单→账户→WorkOS 浏览器，完成 Chrome 首次启动引导，确认真实登录页可访问且显示 Email/GitHub 等授权入口。已通知用户以与 Mac/iPhone 相同真实账号授权。至本记录时浏览器仍显示登录页，尚未执行 Android 原书、读记或清单线上数据操作；该专项保持待验，模拟器保留用于当前授权。
+
+### Android 最新 APK 真实授权与 Mac→Android 读回（2026-12-28）
+
+上一登录请求实际已过期，重新打开真实 WorkOS 授权页后浏览器显示成功，立即返回 SeaReader，实际原生账户窗口和同步清单确认同一指定账号。当前 API 34 独立手机实装 APK 摘要 `64cff837092dc753238245487fa1675f59391512ccb4333860f4a005e4101410`，实际安装 payload 与当前未签名候选完全一致。使用真实同步按钮后，Android 实际账本读回 Mac/iPhone 合成书 SHA-256 `12c33620276f0c7adc320cb2d1e53498dfa71c9054eca2d556f5479985295f8b`，远端正文 873、书签 2；首页点按 Download and read 后实际下载 24,280 字节，同一 SHA-256，SQLite 原文锚点 873、书签 865 与 873。原生阅读器翻至第 5/38 页、正文位置 978，新增书签。
+
+后台持久待发实际捕获 `16258b27-604c-4edd-b718-56e190b93ae8`（progress.set）、`3ccf7da1-b829-4399-8ca4-fd065f26414a`（bookmark.upsert），随后已认证实际账本显示远端 rev 4、正文 978、书签位置 865/873/978、待发 0。原生清单总数实际为 102/127 完成、25 条待处理（包含账户原有项目），没有将所有真实账户历史问题宣称通过。系统 UI 反复 ANR，原生清单细项定位自动化超时；已确认 ANR 窗口属于 `System UI isn't responding`，非应用异常退出。保留 [Android 实际阅读器](native/android/验收/2026-12-28/真实Mac样书读回/reader.png)，清单逐行及 Android 新样书上传继续复验。
