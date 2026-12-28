@@ -636,3 +636,9 @@ Mac 合成书 A→B（24,280 B，SHA-256 `12c33620276f0c7adc320cb2d1e53498dfa71c
 新增独立合成书 `SeaReader QA iPhone to Mac 20261228`（29,208 B，SHA-256 `be24aedaa2c65a94434bbcfb1f63f7d5a32f9d7d436635901510e85195b5042a`）。启用实际 app 文件交接导入，系统 `simctl openurl` 首轮等待超时；关机后只读核对独立库，唯一正确文件已实际导入、位置 0、无书签且云端尚不存在该样本。以同一原文件验证可恢复导入并继续，实际 Release 主程序 SHA-256 `28fbd68082084685de007e2565a7821ba7497d527e31d129ccccfb8fbb35335e`。
 
 原生 XCTest 确实恢复指定真实账号，实际打开本机书、翻至正文 181 新增书签，清单验证进度、书签和 `upload:txt:be24aedaa2c65a94434bbcfb1f63f7d5a32f9d7d436635901510e85195b5042a` 原书上传完成，并输出 `APPLE_EXISTING_ACCOUNT_SYNTHETIC_BOOK_SYNC_PASS`。后置验证脚本原先错误要求本机导入源具有云下载归属，因而退出 1；该后置断言已修正为要求唯一真实确认该合成书的账号账本。对实际保留的书库重新执行修正后的 `readback`，文件字节与 SHA-256 完全匹配，云原书存在、实际位置 181、远端 rev 2、书签 1、待发 0。证据 [实际账本核对](native/ios/验收/2026-12-28/真实iPhone原书上传/result.json)。原生上传与读记已实际通过，首次后置脚本失败及修正如实保留；接下来使用 Mac 独立应用读回新原书与读记。
+
+### Mac 实装读回 iPhone 原书及读记（2026-12-28）
+
+在同一 Mac 修复包与独立 A 书库重开实际应用，确认真实账号窗口，使用首页同步按钮读取 iPhone 回写的第一本样书位置 873、新旧两个书签，本机与云端一致且待发 0；输出 `MAC READBACK IPHONE POSITION 873 BOOKMARKS 2 PASS`。随后首页实际打开 iPhone 新上传的云端书目，自动下载 29,208 B，核对 SHA-256 `be24aedaa2c65a94434bbcfb1f63f7d5a32f9d7d436635901510e85195b5042a`，原生阅读器打开第 1–2 页，SQLite 本机位置 181、一个书签位置 181，输出 `MAC IPHONE ORIGINAL READBACK PASS 29208 B OFFSET 181 BOOKMARK 1`。Mac 与 iPhone 的双向原书和读记真实接力已实际闭环。
+
+使用同一 Mac 实装再次打开竞争归档合成样书，书籍详情的原生同步历史实际显示阅读进度冲突与冲突版本，输出 `MAC ACTUAL ARCHIVED HISTORY VISIBLE`，读回脚本退出 0。修复包普通归档历史可访问、远端两份账本已一致；特定竞争同一归档回执专项仍未复现，不把其标为真实线上通过。Mac 实例正常退出，继续串行 Android 安装验收。
