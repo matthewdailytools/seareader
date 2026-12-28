@@ -57,6 +57,21 @@ enum MacCloudSyncTests {
         try check("explicit history restoration sends a new progress revision", restored?.anchor == position && restored?.rev == 3)
         let retained = try await model.conflictHistory(for: book, account: fixture.server.identity.accountId)
         try check("restoration preserves the archived entry", retained == history)
+
+        // Another device archives our stale position while our archive request is in flight.
+        try await fixture.server.setProgress(.txt(offset: 15, encoding: "utf-8"))
+        await fixture.server.archiveNextConflictOnPeer()
+        fixture.store.saveProgress(ReadingPosition(offset: 20), for: fixture.book.id)
+        await model.synchronize()
+        let peerHistory = try await model.conflictHistory(for: book, account: fixture.server.identity.accountId)
+        let saved = peerHistory?.first { $0.candidates?.contains(where: { $0.anchor == .txt(offset: 20, encoding: "utf-8") }) == true }
+        try check("peer archives the exact rejected progress candidate", saved?.accepted.anchor == .txt(offset: 15, encoding: "utf-8"))
+        try check("competing archive and archived progress are completed accurately in the queue", model.conflicts.isEmpty &&
+                  model.syncTasks.contains(where: { $0.reason == "冲突版本已保存至同步历史" && $0.status == .done }) &&
+                  model.syncTasks.contains(where: { $0.reason == "另一同步任务已完成冲突归档" && $0.status == .done }) &&
+                  !model.syncTasks.contains(where: { $0.bookID == book.id && $0.status == .blocked }))
+        let peerAccepted = await fixture.server.currentProgress
+        try check("peer archive leaves accepted position intact", peerAccepted?.anchor == .txt(offset: 15, encoding: "utf-8"))
     }
 
     private static func verifyOriginalDownloadStream(in directory: URL, server: URL) async throws {
@@ -1123,7 +1138,9 @@ private actor MacBookmarkServer {
     private var historyEnabled = false
     private var conflicts: [SeaReaderCloudConflict] = []
     private var history: [SeaReaderCloudHistoryEntry] = []
+    private var peerArchivesNextConflict = false
     func enableConflictHistory() { historyEnabled = true }
+    func archiveNextConflictOnPeer() { peerArchivesNextConflict = true }
     func addProgressConflict(_ anchor: SeaReaderCloudAnchor) throws {
         let book = try currentBook()
         let candidate = SeaReaderCloudConflict(id: UUID().uuidString.lowercased(), bookId: book.id,
@@ -1364,7 +1381,10 @@ private actor MacBookmarkServer {
             let version = SeaReaderCloudHistoryEntry.Version(id: current.id, bookId: current.bookId,
                 rev: current.rev, anchor: current.anchor, percent: current.percent, label: nil, deleted: nil,
                 lastReadingDevice: current.lastReadingDevice, lastReadingAt: current.lastReadingAt)
-            history.append(.init(id: operation.opId, kind: .progress, accepted: version, candidates: conflicts,
+            let archivedByPeer = peerArchivesNextConflict
+            peerArchivesNextConflict = false
+            history.append(.init(id: archivedByPeer ? UUID().uuidString.lowercased() : operation.opId,
+                                 kind: .progress, accepted: version, candidates: conflicts,
                                  incoming: nil, selectedCandidateId: nil, archivedAt: 20))
             let accepted = SeaReaderCloudProgress(id: book.id, bookId: book.id, rev: current.rev + 1,
                 anchor: current.anchor, percent: current.percent, lastReadingDevice: current.lastReadingDevice,
@@ -1373,11 +1393,19 @@ private actor MacBookmarkServer {
             events.append(.init(kind: .progress, id: book.id, entity: .progress(accepted)))
             for candidate in conflicts { events.append(.init(kind: .conflict, id: candidate.id, entity: nil)) }
             conflicts = []
-            return receipt(.applied, nil, accepted.rev, .progress(accepted))
+            return receipt(archivedByPeer ? .conflict : .applied, archivedByPeer ? "stale_revision" : nil,
+                           accepted.rev, .progress(accepted))
         }
         if operation.type == .progressSet {
             guard let anchor = value?.anchor, value?.bookId == book.id else {
                 throw MacBookmarkFixtureError.invalidRequest
+            }
+            if historyEnabled, let current = progress, operation.baseRev < current.rev {
+                let candidate = SeaReaderCloudConflict(id: operation.opId, bookId: book.id, rev: 1,
+                    anchor: anchor, percent: value?.percent, deviceName: "This device", createdAt: 20)
+                conflicts.append(candidate)
+                events.append(.init(kind: .conflict, id: candidate.id, entity: .conflict(candidate)))
+                return receipt(.conflict, "progress_conflict", current.rev, .progress(current))
             }
             let updated = SeaReaderCloudProgress(id: book.id, bookId: book.id, rev: (progress?.rev ?? 0) + 1,
                                                anchor: anchor, percent: value?.percent)

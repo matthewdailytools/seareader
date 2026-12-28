@@ -614,6 +614,10 @@
 "书签冲突待处理" = "Bookmark conflict needs attention";
 "阅读进度冲突待处理" = "Reading position conflict needs attention";
 "保留冲突版本，待处理" = "Conflict versions retained for review";
+"归档冲突版本" = "Archive conflict versions";
+"已归档" = "Archived";
+"冲突版本已保存至同步历史" = "Conflicting version saved to sync history";
+"另一同步任务已完成冲突归档" = "Another sync task completed conflict archival";
 
 "同步历史" = "Sync History";
 "当前服务暂不支持同步历史" = "Sync history is unavailable on this server";

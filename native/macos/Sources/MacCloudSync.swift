@@ -297,12 +297,13 @@ struct MacSyncTask: Identifiable {
     let bookID: String
     let category: Category
     let title: String
-    let action: String
+    var action: String
     let details: [String]
     var status: Status
     var reason: String? = nil
     var bytes: Int? = nil
     var total: Int? = nil
+    var archiveCandidateIDs: Set<String> = []
 }
 
 @MainActor
@@ -1560,6 +1561,10 @@ final class MacCloudSync: ObservableObject {
         show(remote)
         recordRemoteChanges(previous: previous, remote: pulled, captures: captures,
                             deferred: deferred, unavailable: unavailable, ledger: ledger)
+        let reconciled = try await reconcileArchivedTasks(account: account, remote: remote)
+        for id in reconciled where !syncTasks.contains(where: { $0.bookID == id && $0.status == .blocked }) {
+            declined.remove(id)
+        }
         deferredBookIDs = deferred
         unavailableBookIDs = unavailable
         deferredReaders = deferred.count
@@ -1621,7 +1626,7 @@ final class MacCloudSync: ObservableObject {
             }
         case .progressSet, .progressResolve, .progressArchive:
             category = .progress
-            action = operation.type.isProgressResolution ? "处理冲突" : "更新阅读位置"
+            action = operation.type == .progressArchive ? "归档冲突版本" : operation.type.isProgressResolution ? "处理冲突" : "更新阅读位置"
             let old = remote?.progress[bookID]
             let candidate = value?.candidateId.flatMap { remote?.conflicts[$0] }
             let anchor = operation.type.isProgressResolution ? candidate?.anchor ?? old?.anchor : value?.anchor
@@ -1635,8 +1640,40 @@ final class MacCloudSync: ObservableObject {
             if let label = value?.label { details.append(old.map { $0.label + " → " + label } ?? label) }
             else if let old { details.append(old.label) }
         }
-        return .init(id: operation.opId, bookID: bookID, category: category, title: title,
-                     action: "本机 → 云端 · " + action, details: details, status: status)
+        var task = MacSyncTask(id: operation.opId, bookID: bookID, category: category, title: title,
+                               action: "本机 → 云端 · " + action, details: details, status: status)
+        if operation.type == .progressArchive {
+            task.archiveCandidateIDs = Set(remote?.conflicts.values.filter { $0.bookId == bookID }.map(\.id) ?? [])
+        }
+        return task
+    }
+
+    private func reconcileArchivedTasks(account: String, remote: MacCloudRemote) async throws -> Set<String> {
+        let pending = syncTasks.filter {
+            $0.status == .blocked && $0.category == .progress &&
+            ($0.reason == "progress_conflict" || (!$0.archiveCandidateIDs.isEmpty &&
+                ["stale_revision", "candidate_missing", "candidates_changed"].contains($0.reason ?? "")))
+        }
+        var reconciled = Set<String>()
+        for (bookID, tasks) in Dictionary(grouping: pending, by: \.bookID) where remote.books[bookID] != nil {
+            let history: [SeaReaderCloudHistoryEntry]?
+            do { history = try await client.conflictHistory(bookID: bookID) }
+            catch SeaReaderCloudError.unauthenticated { throw SeaReaderCloudError.unauthenticated }
+            catch SeaReaderCloudError.sessionChanged { throw SeaReaderCloudError.sessionChanged }
+            catch { continue }
+            guard identity?.accountId == account else { throw SeaReaderCloudError.sessionChanged }
+            let archived = Set((history ?? []).flatMap { $0.candidates ?? [] }.map(\.id))
+            for var task in tasks {
+                let candidateIDs = task.reason == "progress_conflict" ? Set([task.id]) : task.archiveCandidateIDs
+                guard !candidateIDs.isEmpty, candidateIDs.isSubset(of: archived) else { continue }
+                task.status = .done
+                task.reason = task.reason == "progress_conflict" ? "冲突版本已保存至同步历史" : "另一同步任务已完成冲突归档"
+                task.action += " · 已归档"
+                putTask(task)
+                reconciled.insert(bookID)
+            }
+        }
+        return reconciled
     }
 
     private func recordAppliedReading(bookID: String, title: String, before: MacCloudLocal,
@@ -1697,7 +1734,7 @@ final class MacCloudSync: ObservableObject {
             let isCloudOnly = captures[id] == nil || ledger.remote?.progress[id]?.rev != item.rev
             let reason = deferred.contains(id) ? "正在阅读，关闭阅读器后应用"
                 : unavailable.contains(id) ? "无法定位阅读位置"
-                : remote.conflicts.values.contains(where: { $0.bookId == id }) ? "阅读进度冲突待处理"
+                : (ledger.remote?.conflicts.values.contains(where: { $0.bookId == id }) ?? false) ? "阅读进度冲突待处理"
                 : !isCloudOnly && ledger.observed[id]?.progress?.matches(item) != true ? "本机有改动，等待核对" : nil
             record(key, bookID: id, category: .progress, action: isCloudOnly ? "读取云端阅读位置" : "更新阅读位置",
                    details: [taskLocation(old?.anchor, old?.percent) + " → " + taskLocation(item.anchor, item.percent)],
