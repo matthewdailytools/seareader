@@ -2,6 +2,7 @@
 
 import argparse
 import filecmp
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -53,12 +54,32 @@ try Data([0x89, 0x50, 0x4e, 0x47]).write(to: folder.appendingPathComponent("QA-O
     return sorted(work.glob("QA-OCR-*.jpg" if photos else "QA-OCR-*.png"))
 
 
+def export_evidence(result, log, evidence, work):
+    evidence.mkdir(parents=True)
+    shutil.copy2(log, evidence / "test.log")
+    attachments = work / f"attachments-{result.stem}"
+    completed = subprocess.run(["xcrun", "xcresulttool", "export", "attachments",
+                                "--path", str(result), "--output-path", str(attachments)], check=False)
+    if completed.returncode != 0:
+        return
+    manifest = json.loads((attachments / "manifest.json").read_text())
+    for test in manifest:
+        for item in test["attachments"]:
+            name = item["suggestedHumanReadableName"]
+            if name.startswith(("Files-selection-", "OCR-result-")):
+                shutil.copy2(attachments / item["exportedFileName"], evidence / name)
+            elif item["isAssociatedWithFailure"]:
+                shutil.copy2(attachments / item["exportedFileName"], evidence / item["exportedFileName"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", choices=("both", *qa.DEVICES), default="both")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
     parser.add_argument("--photos-only", action="store_true", help="Exercise the native Photos picker with a large JPEG")
+    parser.add_argument("--files-list-view", action="store_true", help="Select the system Files list layout instead of its icon grid")
     parser.add_argument("--failure-evidence-dir", type=Path, help="Retain test failure attachments and log")
+    parser.add_argument("--evidence-dir", type=Path, help="Retain explicit OCR result screenshots and test log")
     args = parser.parse_args()
     devices = qa.DEVICES if args.device == "both" else (args.device,)
     with TemporaryDirectory(prefix="seareader-apple-ocr-files-") as directory:
@@ -72,7 +93,10 @@ def main():
         settings = plistlib.loads(plan.read_bytes())
         environment = settings["SeaReaderMultilingualUITests"].setdefault("EnvironmentVariables", {})
         environment["SEAREADER_OCR_PHOTOS_QA" if args.photos_only else "SEAREADER_OCR_FILES_QA"] = "1"
+        if args.files_list_view:
+            environment["SEAREADER_OCR_FILES_LIST"] = "1"
         plan.write_bytes(plistlib.dumps(settings))
+        failures = []
         for profile in devices:
             label, model = qa.DEVICES[profile]
             with qa.booted_simulator(f"SeaReader OCR Files QA {label}", model, args.runtime) as device:
@@ -82,6 +106,10 @@ def main():
                     qa.sim("install", device, str(work / "ExchangeFixtures.app"))
                     qa.sim("launch", device, qa.FIXTURE_BUNDLE_ID)
                     data = Path(qa.sim("get_app_container", device, qa.FIXTURE_BUNDLE_ID, "data"))
+                    # This isolated fixture provider is shared with reading-data tests.
+                    # Retain only the image inputs needed by this picker acceptance run.
+                    for fixture in (data / "Documents").glob("QA-*.json"):
+                        fixture.unlink()
                     for fixture in images:
                         shutil.copy2(fixture, data / "Documents" / fixture.name)
                 subprocess.run(["xcrun", "simctl", "pbcopy", device], input=b"clipboard fixture", check=True)
@@ -95,14 +123,13 @@ def main():
                         "-resultBundlePath", str(result),
                         f"-only-testing:SeaReaderMultilingualUITests/OCRFilesAcceptance/{test}",
                     ], log, label=label)
-                except RuntimeError:
+                except RuntimeError as error:
                     if args.failure_evidence_dir is not None:
                         evidence = args.failure_evidence_dir / f"{profile}-{device}"
-                        evidence.mkdir(parents=True)
-                        shutil.copy2(log, evidence / "test.log")
-                        subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--only-failures",
-                                        "--path", str(result), "--output-path", str(evidence)], check=False)
-                    raise
+                        export_evidence(result, log, evidence, work)
+                    failures.append(f"{label}: {error}")
+                    print(f"{label} Files/Photos UI test failed; continuing independent devices", flush=True)
+                    continue
                 output = log.read_text()
                 markers = ("FILES_CANCELLED", "PHOTO_COPIED") if args.photos_only else (
                     "TEXT_COPIED", "BLANK_REJECTED", "BROKEN_REJECTED",
@@ -113,12 +140,16 @@ def main():
                 if qa.sim("pbpaste", device) != "SILVER LIGHTHOUSE":
                     raise RuntimeError(f"{label} clipboard did not match the recognized text")
                 print(f"{label} clipboard matches SILVER LIGHTHOUSE", flush=True)
+                if args.evidence_dir is not None:
+                    export_evidence(result, log, args.evidence_dir / f"{profile}-{device}", work)
                 if args.photos_only:
                     data = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data"))
                     photo, = images
                     if any(path.is_file() and filecmp.cmp(path, photo, shallow=False) for path in data.rglob("*")):
                         raise RuntimeError(f"{label} retained a byte-identical copy of the source photo")
                     print(f"{label} data container has no byte-identical copy of the source photo", flush=True)
+        if failures:
+            raise RuntimeError("\n".join(failures))
 
 
 if __name__ == "__main__":
