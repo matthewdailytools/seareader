@@ -11261,3 +11261,8 @@ Android 原生源码阶段 `14409f38` 按当前 macOS 清单和原型实现单�
 #### 2026-12-28 Apple Files 图片 OCR 多设备补验
 
 `ab69578b` 更新实际系统 Files 选择自动化及截图留证。iPhone 16 Pro（列表）、iPhone SE 第三代（网格和列表）、iPad Pro M4（网格和列表）iOS/iPadOS 18.1 最新源码 Release 实装均实际识别 `SILVER LIGHTHOUSE` 并点击复制；重复选择空白图片时系统 Files 未返回，完整用例退出 1，未到后续损坏图或独立剪贴板复核，未标记全部通过。iPadOS 26.4 默认点击变体也未完成图像选择。产品源码和候选归档保持同一身份。详见[实际截图及失败条件](SeaReader-三端对齐差异清单-2026-12-27.md#当前-apple-files-图片-ocr-补验2026-12-28ab69578b)。
+
+
+#### 2026-12-28 Android 最终候选全页面对照
+
+`69572955` 对实际最终 APK `cdd3cdfdf9d1-ec17b3a9f030` 串行安装 Android 15 手机、Android 14 平板执行 `--shelf-layout-only --device both`，退出 0，两端 `PARITY PAGE EVIDENCE PASS`。三主题、两种字号、书架过滤及收藏、混合语言标题、平板窄窗、主要页面与阅读器同步入口通过。保留 44 张独立实际截图及系统状态栏初始裁切、字号恢复后正常的诊断，真实账号和实体设备待验。[实际逐页截图及范围](SeaReader-三端对齐差异清单-2026-12-27.md#android-最终-apk-逐页安装回归2026-12-2869572955)。
