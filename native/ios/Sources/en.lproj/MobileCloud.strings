@@ -133,3 +133,14 @@
 "保留冲突版本，待处理" = "Keep conflict versions for review";
 "请在拥有原书的设备同步" = "Sync from the device with the original";
 "阅读进度冲突" = "Reading Position Conflict";
+
+"同步历史" = "Sync History";
+"正在读取" = "Loading";
+"当前服务暂不支持同步历史" = "Sync history is unavailable on this server";
+"同步历史读取失败" = "Could not load sync history";
+"暂无同步历史" = "No sync history yet";
+"已接受版本" = "Accepted version";
+"冲突版本" = "Conflicting version";
+"重新读取" = "Reload";
+"恢复阅读位置" = "Restore reading position";
+"恢复为新书签" = "Restore as a new bookmark";

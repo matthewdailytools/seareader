@@ -39,6 +39,42 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertTrue(removed.details[0].contains("Harbor QA\u{2069} → \u{2068}—"))
     }
 
+    func testHistoryCapabilityArchivesAndRestoresProgressAcrossDevices() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.History." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let credential = await relay.savedCredential
+        try credentials.save(credential)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: MobileLibrary(directory: directory), client: client)
+        await relay.seedOriginal(Data("A shared reading history sample.".utf8))
+        let initial = await relay.snapshot
+        let book = try XCTUnwrap(initial.books.first)
+        await relay.setProgress(bookID: book.id, anchor: .txt(offset: 3, encoding: "utf-8"))
+        await relay.addCandidate(bookID: book.id, key: "late", offset: 12)
+        await mobile.prepare()
+        await mobile.synchronize()
+        XCTAssertEqual(mobile.conflicts.count, 1)
+        await relay.enableHistory()
+        await mobile.synchronize()
+        XCTAssertTrue(mobile.conflicts.isEmpty)
+        let history = try await mobile.conflictHistory(for: book, account: credential.identity.accountId)
+        let entry = try XCTUnwrap(history?.first)
+        let candidate = try XCTUnwrap(entry.candidates?.first)
+        XCTAssertEqual(entry.accepted.anchor, .txt(offset: 3, encoding: "utf-8"))
+        XCTAssertEqual(candidate.anchor, .txt(offset: 12, encoding: "utf-8"))
+        await mobile.restoreHistory(for: book, account: credential.identity.accountId, anchor: candidate.anchor)
+        let snapshot = await relay.snapshot
+        XCTAssertEqual(snapshot.progress.first?.anchor, candidate.anchor)
+        let preserved = try await mobile.conflictHistory(for: book, account: credential.identity.accountId)
+        XCTAssertEqual(history, preserved)
+    }
+
     func testReadingPositionChoicesOnlyApplyToTheVersionsShown() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -2843,6 +2879,9 @@ private actor MockMobileCloud {
     private(set) var originalRemovals = 0
     private var progress: [String: SeaReaderCloudProgress] = [:]
     private var candidates: [String: SeaReaderCloudConflict] = [:]
+    private var historyEnabled = false
+    private var history: [SeaReaderCloudHistoryEntry] = []
+    func enableHistory() { historyEnabled = true }
     private(set) var choices: [SeaReaderCloudOperation] = []
     private var competingChoice: String?
     private var addsCandidateDuringChoice = false
@@ -3029,6 +3068,13 @@ private actor MockMobileCloud {
             return try reply([:], request)
         case "/api/v1/sync/snapshot":
             return try encoded(snapshot, request)
+        case "/api/v1/sync/conflict-history":
+            guard historyEnabled else { return try reply(["error": "not_found"], request, status: 404) }
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let bookID = query.first { $0.name == "bookId" }?.value
+            let cursor = query.first { $0.name == "after" }?.value ?? ""
+            let entries = history.filter { $0.accepted.bookId == bookID && $0.id > cursor }.sorted { $0.id < $1.id }
+            return try encoded(SeaReaderCloudHistoryPage(entries: entries, cursor: entries.last?.id ?? cursor, hasMore: false), request)
         case let path where request.httpMethod == "DELETE" && path.contains("/original/revisions/"):
             originalRemovals += 1
             let prior = try XCTUnwrap(books.values.first { path == "/api/v1/books/\($0.id)/original/revisions/\($0.rev)" })
@@ -3082,7 +3128,7 @@ private actor MockMobileCloud {
     }
 
     private func apply(_ operation: SeaReaderCloudOperation) throws -> SeaReaderCloudPushResult {
-        if operation.type == .progressResolve {
+        if operation.type.isProgressResolution {
             if disconnectsNextChoice {
                 disconnectsNextChoice = false
                 throw URLError(.notConnectedToInternet)
@@ -3114,6 +3160,13 @@ private actor MockMobileCloud {
             guard count == rows.count else {
                 return .init(opId: operation.opId, status: .conflict, code: "candidates_changed",
                              rev: current.rev, entity: .progress(current))
+            }
+            if historyEnabled {
+                let version = SeaReaderCloudHistoryEntry.Version(id: current.id, bookId: current.bookId,
+                    rev: current.rev, anchor: current.anchor, percent: current.percent, label: nil, deleted: nil,
+                    lastReadingDevice: current.lastReadingDevice, lastReadingAt: current.lastReadingAt)
+                history.append(.init(id: operation.opId, kind: .progress, accepted: version, candidates: rows,
+                                     incoming: nil, selectedCandidateId: operation.value?.candidateId, archivedAt: 20))
             }
             if let selected = operation.value?.candidateId {
                 let target = try XCTUnwrap(rows.first { $0.id == selected })

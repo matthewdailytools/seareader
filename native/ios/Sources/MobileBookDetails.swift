@@ -71,6 +71,12 @@ struct MobileBookDetails<Cover: View>: View {
                 if let account = cloud.identity, current.cloudID != nil {
                     Section {
                         Label(LocalizedStringKey(library.isOriginalAvailable(current) ? "本机可读" : "仅云端"), systemImage: "icloud")
+                        if let remote = cloud.shelf.first(where: { $0.id == current.cloudID }) {
+                            NavigationLink {
+                                MobileCloudHistoryView(book: remote, account: account.accountId)
+                            } label: { Text("同步历史", tableName: "MobileCloud") }
+                                .accessibilityIdentifier("book-details-cloud-history-\(current.id)")
+                        }
                         if let remote = cloud.shelf.first(where: { $0.id == current.cloudID }),
                            cloud.isLocalOriginal(current, for: remote) {
                             if let progress = cloud.shelfProgress[remote.id] {

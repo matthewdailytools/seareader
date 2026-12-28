@@ -497,6 +497,15 @@ struct MobileCloudAccountView: View {
                         .accessibilityLabel(label + Text(verbatim: " · " + title))
                         .accessibilityIdentifier("cloud-bookmarks-\(book.sha256)")
                     }
+                    if let account = cloud.identity?.accountId {
+                        NavigationLink {
+                            MobileCloudHistoryView(book: book, account: account)
+                        } label: {
+                            Label { Text("同步历史", tableName: "MobileCloud") } icon: { Image(systemName: "clock.arrow.circlepath") }
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityIdentifier("cloud-history-\(book.sha256)")
+                    }
                     if cloud.damagedOriginal(localBooks[book.sha256], for: book) {
                         if book.hasOriginal {
                             Text("校验失败，重新下载会保留记录。", tableName: "MobileCloud")
@@ -993,5 +1002,109 @@ struct MobileSyncQueueView: View {
             }
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
         }
+    }
+}
+
+
+struct MobileCloudHistoryView: View {
+    let book: SeaReaderCloudBook
+    let account: String
+    @EnvironmentObject private var cloud: MobileCloudSync
+    @State private var state: LoadState = .loading
+    @State private var entries: [SeaReaderCloudHistoryEntry] = []
+    @State private var loading = false
+    private enum LoadState { case loading, ready, unsupported, failed }
+
+    var body: some View {
+        List {
+            Section {
+                switch state {
+                case .loading: ProgressView { Text("正在读取", tableName: "MobileCloud") }
+                case .unsupported: Text("当前服务暂不支持同步历史", tableName: "MobileCloud").foregroundStyle(.secondary)
+                case .failed: Text("同步历史读取失败", tableName: "MobileCloud").foregroundStyle(.secondary)
+                case .ready:
+                    if entries.isEmpty { Text("暂无同步历史", tableName: "MobileCloud").foregroundStyle(.secondary) }
+                    ForEach(entries) { entry in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(entry.kind == .progress ? "阅读进度冲突" : "书签冲突", tableName: "MobileCloud").font(.headline)
+                            Text(Date(timeIntervalSince1970: Double(entry.archivedAt) / 1000), style: .date)
+                                .font(.caption).foregroundStyle(.secondary)
+                            if let anchor = entry.accepted.anchor {
+                                historyRow("已接受版本", anchor: anchor, percent: entry.accepted.percent,
+                                           label: entry.kind == .bookmark ? entry.accepted.label ?? "" : nil,
+                                           device: entry.accepted.lastReadingDevice)
+                            } else if entry.accepted.deleted == true {
+                                Text("已删除", tableName: "MobileCloud").foregroundStyle(.secondary)
+                            }
+                            ForEach(entry.candidates ?? []) { candidate in
+                                historyRow("冲突版本", anchor: candidate.anchor, percent: candidate.percent,
+                                           label: nil, device: candidate.deviceName)
+                            }
+                            if let incoming = entry.incoming {
+                                if let anchor = incoming.anchor, let label = incoming.label {
+                                    historyRow("冲突版本", anchor: anchor, percent: nil, label: label, device: incoming.deviceName)
+                                } else {
+                                    Text("删除书签", tableName: "MobileCloud") + Text(verbatim: " · " + incoming.deviceName)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            } header: { Text(verbatim: book.title).textCase(nil) }
+        }
+        .navigationTitle(Text("同步历史", tableName: "MobileCloud"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { Task { await load() } } label: { Text("重新读取", tableName: "MobileCloud") }
+                    .disabled(loading)
+            }
+        }
+        .task { await load() }
+    }
+
+    private func location(_ anchor: SeaReaderCloudAnchor) -> Text {
+        switch anchor {
+        case .txt(let offset, _): Text("正文位置 \(offset)", tableName: "MobileCloud")
+        case .epub(let chapter, let offset, _): Text("第 \(chapter + 1) 章，章内位置 \(offset)", tableName: "MobileCloud")
+        case .pdf(let page): Text("第 \(page) 页", tableName: "MobileCloud")
+        }
+    }
+
+    private func historyRow(_ title: LocalizedStringKey, anchor: SeaReaderCloudAnchor,
+                            percent: Double?, label: String?, device: String?) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title, tableName: "MobileCloud").font(.subheadline)
+            if let device, !device.isEmpty { Text(verbatim: device).font(.caption).foregroundStyle(.secondary) }
+            location(anchor).foregroundStyle(.secondary)
+            if let percent { Text(percent / 100, format: .percent.precision(.fractionLength(0...1))).foregroundStyle(.secondary) }
+            if let label, !label.isEmpty { Text(verbatim: label) }
+            Button {
+                Task {
+                    await cloud.restoreHistory(for: book, account: account, anchor: anchor, percent: percent, bookmarkLabel: label)
+                    await load()
+                }
+            } label: {
+                Text(label == nil ? "恢复阅读位置" : "恢复为新书签", tableName: "MobileCloud")
+                    .frame(minHeight: 44, alignment: .leading)
+            }
+            .buttonStyle(.borderless)
+            .disabled(cloud.busy || cloud.identity?.accountId != account)
+        }
+    }
+
+    private func load() async {
+        guard !loading else { return }
+        loading = true
+        state = .loading
+        defer { loading = false }
+        do {
+            guard let result = try await cloud.conflictHistory(for: book, account: account) else {
+                entries = []; state = .unsupported; return
+            }
+            entries = result
+            state = .ready
+        } catch { entries = []; state = .failed }
     }
 }
