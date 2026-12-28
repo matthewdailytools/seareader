@@ -337,8 +337,8 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 
 | 平台 | 功能与 UI 已完成 | 原生系统/模拟器实际验证 | 自动化或隔离验证 | 剩余差异与发布阻塞 |
 |---|---|---|---|---|
-| macOS | 一键同步、独立四类清单、实际后台任务、原书、进度、书签、账户内备份授权、冲突历史与竞争归档回执对账 | 前一真实候选两个独立书库双向原书、读记和实际任务 ID 对账通过，真实竞争归档及显式恢复通过；最终修复 DMG 已实际安装和启动 | 最新源码完整冒烟通过，竞争回执准确完成 | 最新真实账号重新授权后须复验原书双向、读记及竞争清单；正式 Developer ID 签名和公证 |
-| iOS/iPadOS | 首页/书架、继续阅读、书源/导入、工具、目录、搜索、标注、设定、单同步入口、原书自动打开、独立清单与回执、冲突历史；书库主题及按钮对比度统一、手机/平板适配及最大字号 | `ab4f0d4d` Release 手机/平板逐页通过（32 张截图）及六组隔离云专项通过（30 张独立截图）；此前同一阅读引擎源码手机/平板各 12 本阅读冷恢复通过（48 张）；三种设备照片 OCR、取消后保留结果及剪贴板通过；最新三种设备文件正常图识别与复制操作实测通过，重复打开 Files 选择空白图仍未通过 | 最新源码 `MobileCloudSyncTests`、`MobileExchangeTests`、`MobileLibraryTests` 同轮退出 0；实际隔离服务下载、分类、历史读取及任务回执验证；最新设备 IPA/ZIP 结构与哈希交接通过 | 最新 WorkOS 原账户须恢复授权、线上双向原件与读记；Android→Apple 最新完整原生文件交换、重复 Files 图片 OCR、Apple 系统翻译真实输出、正式签名、实体 iPhone/iPad、VoiceOver/分屏及实机升级待验 |
+| macOS | 一键同步、独立四类清单、实际后台任务、原书、进度、书签、账户内备份授权、冲突历史与竞争归档回执对账 | 最新修复 DMG 两个独立书库同真实账号双向原书、进度及新增/删除书签通过，12 个后台操作 ID 与清单一致；实际冲突历史可见，Mac 与 iPhone 双向原书/读记接力通过 | 最新源码完整冒烟通过，竞争回执准确完成 | 特定同一候选的竞争归档回执线上专项三次未复现；正式 Developer ID 签名和公证 |
+| iOS/iPadOS | 首页/书架、继续阅读、书源/导入、工具、目录、搜索、标注、设定、单同步入口、原书自动打开、独立清单与回执、冲突历史；书库主题及按钮对比度统一、手机/平板适配及最大字号 | `ab4f0d4d` Release 手机/平板逐页通过（32 张截图）及六组隔离云专项通过（30 张独立截图）；此前同一阅读引擎源码手机/平板各 12 本阅读冷恢复通过（48 张）；最新 iPhone 真实账号已完成 Mac→iPhone 原书和读记回写、iPhone→Mac 新原书上传及读记读回；三种设备照片 OCR、取消后保留结果及剪贴板通过，重复打开 Files 选择空白图仍未通过 | 最新源码 `MobileCloudSyncTests`、`MobileExchangeTests`、`MobileLibraryTests` 同轮退出 0；实际隔离服务下载、分类、历史读取及任务回执验证；最新设备 IPA/ZIP 结构与哈希交接通过 | iPad 真机真实账号验收；Android→Apple 最新完整原生文件交换、重复 Files 图片 OCR、Apple 系统翻译真实输出、正式签名、实体 iPhone/iPad、VoiceOver/分屏及实机升级待验 |
 | Android | 同上范围，单同步入口、独立任务分类、实际云书原件下载、账号/库隔离、混排摘要、冲突历史与验证回执对账 | 当前 APK 手机/平板分别 12 本全文冷恢复、48 张截图，当前 OCR 和翻译双设备实装通过；当前 APK 手机/平板逐页 44 张及云清单和历史 18 张独立截图，200% 暗色及中英日韩 RTL 书名实测 | 当前 APK/AAB 63 项发布构建、Lint、16 KiB 检查；最终实装手机/平板各 23 条隔离云专项 PASS；包交接摘要一致 | 最新 APK 同真实账号线上往返；正式 Android 分发签名、AAB 升级、实体设备/TalkBack |
 | Windows | 旧独立实施及原生回归具备证据 | 独立 Windows 11 本机旧候选 18 项；Windows CI 301 原生 37 项 | 主控已审计 CI 301 实际日志及工件哈希 | 远端 `4bf4b6ba` 尚无当前一键同步 WPF 阶段、真实账号及最新候选，待独立 Windows Codex 提交与审核；未合并 |
 
@@ -352,7 +352,7 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 | [Android APK](release/android/cdd3cdfdf9d1-ec17b3a9f030/SeaReader-Android-unsigned.apk) | `cdd3cdfdf9d18dd3d4c291ca6cd5c503ab121ed8d6eb7133943075feca3e0186` |
 | [Android AAB](release/android/cdd3cdfdf9d1-ec17b3a9f030/SeaReader-Android-unsigned.aab) | `ec17b3a9f030b2aa07e952ef0b71220d6c985227901c49c93cbc4f70b3a2b818` |
 
-以上五份归档均于 12 月 28 日重新核对，移动端包交接验证退出 0。Windows 独立候选 CI 301 采用前文已审计的哈希及工件 ID。当前 Staging 已部署冲突历史协议，Mac、Apple、Android 已实现相应功能；Windows 独立阶段待提交。真实 macOS 双安装既有记录保留其原包身份，最新修复版线上复验仍待授权。
+以上五份归档均于 12 月 28 日重新核对，移动端包交接验证退出 0。Windows 独立候选 CI 301 采用前文已审计的哈希及工件 ID。当前 Staging 已部署冲突历史协议，Mac、Apple、Android 已实现相应功能；Windows 独立阶段待提交。历史通过记录按原包保留；最新 Mac 修复版真实双向和任务 ID 对账、最新 iPhone 双向接力已实际通过，特定竞争归档回执及 Android 最新真实账号接力仍待补验。
 
 ### 当前逐页差异状态（以 macOS `c9fc8dc5` 为基线）
 
@@ -372,7 +372,7 @@ Apple、Android 已按 Mac 当前设计完成已登记的本机产品实现与�
 
 ### 需用户或独立 Windows 端协作
 
-- macOS 修复版新签名等待系统钥匙串授权。iPhone 最新候选已有安装记录，恢复 WorkOS 域账号需要用户浏览器授权。Android 最新候选在稳定设备上按同一账号重新授权，分别验证 macOS→移动端和移动端→macOS 的原书、位置、书签及清单实际任务。线上测试只使用合成样书。
+- macOS 和 iPhone 最新候选的指定账号已恢复并实际完成双向原书及读记闭环。Android 最新候选已在独立稳定 Android 14 模拟器实际安装，真实 WorkOS 登录页已打开，待用户完成同账号授权后验证双向原书、位置、书签及清单任务。线上测试只使用合成样书。
 - 本机 `security find-identity -v -p codesigning` 实际 0 个有效签名身份，`xcrun devicectl list devices` 无连接设备并报告 CoreDevice provider 未找到。需要 Apple 签名身份及实体 iPhone/iPad，Android 正式签名及实体设备。
 - Windows Codex 提交当前 Mac 一键同步版本的 WPF 修复、候选哈希与本机证据。主控在远端更新后审核差异和结果，再决定正常合并。
 
