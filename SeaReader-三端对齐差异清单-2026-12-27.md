@@ -458,3 +458,12 @@ Mac 账户云端书架与本机书籍详情加入「同步历史」，逐条显�
 - [平板修复前](native/android/验收/2026-12-28/云同步历史/tablet-history-before-safe-area.png)、[平板历史终版](native/android/验收/2026-12-28/云同步历史/tablet-history.png)、[平板大字历史](native/android/验收/2026-12-28/云同步历史/tablet-large-history-accepted.png)、[平板清单终版](native/android/验收/2026-12-28/云同步历史/tablet-sync-queue.png)
 
 `verify_mobile_handoff.py` 退出 0，20 个 Apple 文件、Android 两归档与重新生成的两份跨端样书内容及清单均匹配。上述 Android 最新安装证据使用隔离服务和临时签名模拟器，真实 WorkOS 账号与正式签名实体设备专项尚待补验。ADB 无测试设备运行，阶段截图重复项与三处中间证据目录已按本次留档范围清理。
+
+
+### 最新实装真实账号接力补验（2026-12-28 10:27）
+
+- macOS 修复 DMG 两个已启动的独立书库仍未恢复线上账户，原生同步清单仍显示登录入口。点击正常 WorkOS 登录入口后未获得账号会话；系统钥匙串查询仍等待。此前真实双向原书和读记及历史恢复的通过证据继续对应前一候选。本轮最新修复版线上待重授权。
+- iPhone 已在保留的验收模拟器 `04D8ABD1-8123-4C1F-9C2B-8FFB6A84B3C0` 实际覆盖安装最新源码的 Release（主程序 SHA-256 `e947d2b5d872b29e4da07cc1a000772ca27f283a1bd68003bf4683b9b65ce9a9`），以 `verify_apple_existing_account.py` 启动真实账号守卫，实际退出 1，`APPLE_EXISTING_ACCOUNT_AUTH_REQUIRED`。未执行合成原书或读记写入；模拟器已关机保留原数据。
+- Android 串行启动此前保留的 `SeaReader_WorkOS_Android_Chain` 与 `seareader-workos-phone`，读取已有安装 APK 的公开签名证书摘要，分别为 `b5877a81…`、`a79ee995…`，均与当前可用临时测试签名 `1f8942ba…` 不同。覆盖安装会因不同签名失败，故保留原测试数据与登录状态，没有卸载旧包；最新 APK 的手机/平板隔离实装专项已独立通过，真实账号需在匹配签名环境或新安装后授权。两个模拟器先后退出。
+- 独立 Windows `codex/windows-native-acceptance` 仍为 `4bf4b6ba655b62abae3b4b93c70d5603d9b50d33`，本轮无新待审核阶段。主控未执行 Windows 当前 WPF 验收。
+- 所有现行候选摘要重新校验一致，移动端交接通过；按仓库清理入口移除两个被取代的旧 Android 候选，保留现行、回退及两份显式固定候选。已清理三组中间 Android 截图目录及重复截图，保留修复前后必要证据。Mac 活跃待授权验收安装和两个合成书库继续保留用于复测。
