@@ -553,3 +553,9 @@ macOS 实装修复候选的 B 实例正常退出并以原独立测试书库、�
 ### Apple 主题修订后逐页实装（2026-12-28）
 
 `verify_apple_parity_pages.py --device both` 实际退出 0；iPhone SE 与 iPad Pro 11 英寸（M4）各实装 `01d6278a` Release 主程序 SHA-256 `120f43c36409bb13304a6237c07c6dbb124e5b12a9dfe7b90bfde54634896776`，各三份原文件摘要匹配，`ParityPageTests/testNativePageEvidence` 两端通过。32 张新截图已按 SHA-256 核对留档 [最终逐页](native/ios/验收/2026-12-28/最终逐页/)。实际目检 [手机同步清单](native/ios/验收/2026-12-28/最终逐页/iphone-se-reader-sync-queue.png)、[手机账户](native/ios/验收/2026-12-28/最终逐页/iphone-se-reader-cloud-account.png)、[平板同步清单](native/ios/验收/2026-12-28/最终逐页/ipad-reader-sync-queue.png)、[平板账户](native/ios/验收/2026-12-28/最终逐页/ipad-reader-cloud-account.png)，纸色页面、绿色业务按钮和清单概览已与书架视觉统一。导航栏的系统蓝色返回和普通导航链接保留 iOS 原生视觉，信息架构、表单和任务清单位置保持一致。登录后队列、历史、亮暗色及大字的隔离专项正在继续串行复验，真实账号仍待授权。
+
+### Apple 主题修订后的六组实际安装云专项（2026-12-28）
+
+`verify_apple_workos.py --integrated-shelf --integrated-device both --integrated-appearance both --integrated-large-text` 完整退出 0。iPhone SE、iPad Pro 11 英寸（M4）各通过标准亮色、标准暗色、最大辅助字号暗色，共六组实际安装。4 组标准字号通过同名不同 SHA-256 版本区分、书架合并、独立任务清单、进度和书签条目、冲突历史读取、确认下载只发出 1 次原书 GET 及实际 3,383 B 文件字节匹配（选中 SHA-256 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`），其余请求均只读；2 组最大字号通过同名区别与只读筛选、历史 GET 200，无下载或写请求。独立测试服务账号为合成身份，此结果不属于真实 WorkOS 账号线上验收。
+
+32 个截图标签对应 30 张不同 SHA-256 的 PNG，保留 [云主题对比度修复前](native/ios/验收/2026-12-28/云主题对比度修复前/)。`ipad-large-dark-large-catalog.png` 与 `ipad-large-dark-large-catalog-header.png`、`ipad-large-dark-large-history-candidate.png` 与 `ipad-large-dark-large-history-accepted.png` 各自字节一致，仅保留后者。目检 [平板暗色清单](native/ios/验收/2026-12-28/云主题对比度修复前/ipad-dark-sync-queue.png)、[平板原书明细](native/ios/验收/2026-12-28/云主题对比度修复前/ipad-light-file-task.png)、[手机暗色历史](native/ios/验收/2026-12-28/云主题对比度修复前/iphone-se-dark-history.png) 和 [手机最大字号概览](native/ios/验收/2026-12-28/云主题对比度修复前/iphone-se-large-dark-large-overview.png)。主题背景、数据、操作可达性及清单回执一致；进一步目检发现暗色金色填充按钮白字对比度偏低，亮色完成状态绿色文字也偏浅，已登记并进入文字对比度修正复验。临时构建和模拟器已清理。
