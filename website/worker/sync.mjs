@@ -149,11 +149,15 @@ function planOperation(op, { row, book, deviceName, conflicts }) {
     return { result: done("rejected", "book_replaced") };
   }
   if (op.action === "restore" && !row?.deleted) return { result: done("rejected", row ? "record_exists" : "book_missing") };
+  if (row && row.book_id !== bookId) return { result: done("rejected", "book_mismatch") };
+  const bookmarkHistory = () => ({ kind: "bookmark", accepted: current ?? { id: row.id, bookId, rev, deleted: true },
+    incoming: { id: op.id, bookId, baseRev: op.baseRev, action: op.action, ...(op.payload ?? {}),
+      deviceName: deviceName ?? "" }, archivedAt: Date.now() });
   if (row?.deleted && op.action !== "restore") {
-    return { result: done(op.action === "delete" ? "unchanged" : "rejected", "record_deleted") };
+    const history = op.kind === "bookmark" && op.action === "upsert" && op.baseRev < rev ? bookmarkHistory() : undefined;
+    return { result: done(op.action === "delete" ? "unchanged" : "rejected", "record_deleted"), history };
   }
   if (op.action === "delete" && !row) return { result: done("unchanged") };
-  if (row && row.book_id !== bookId) return { result: done("rejected", "book_mismatch") };
 
   let payload = op.payload;
   if (op.kind === "book" && payload) {
@@ -168,7 +172,8 @@ function planOperation(op, { row, book, deviceName, conflicts }) {
 
   if (rev !== op.baseRev) {
     if (op.kind !== "progress" || op.action !== "set" || !current || op.baseRev > rev) {
-      return { result: done("conflict", "stale_revision") };
+      const history = op.kind === "bookmark" && current && op.baseRev < rev ? bookmarkHistory() : undefined;
+      return { result: done("conflict", "stale_revision"), history };
     }
     const candidate = { ...payload, deviceName: deviceName ?? "", createdAt: Date.now() };
     return {
@@ -192,7 +197,7 @@ function planOperation(op, { row, book, deviceName, conflicts }) {
     payload = { ...progressContent(source), ...progressOrigin(
       selected ? source.deviceName : source.lastReadingDevice,
       selected ? source.createdAt : source.lastReadingAt) };
-    history = { accepted: current, candidates: conflicts.map(entity), selectedCandidateId: op.payload.candidateId,
+    history = { kind: "progress", accepted: current, candidates: conflicts.map(entity), selectedCandidateId: op.payload.candidateId,
       archivedAt: Date.now() };
     writes = conflicts.map((candidate) => ({ kind: "conflict", id: candidate.id, bookId,
       rev: candidate.rev + 1, payload: {}, deleted: true }));
@@ -232,7 +237,7 @@ function commitOperation(db, who, op, requestHash, context, plan) {
   if (plan.history) {
     statements.push(db.prepare(`INSERT INTO sync_conflict_history (account_id, book_id, op_id, archived_at, payload)
       SELECT ?, ?, ?, ?, ? WHERE ${guard}`)
-      .bind(accountId, op.bookId, op.opId, plan.history.archivedAt, JSON.stringify(plan.history), ...gate));
+      .bind(accountId, op.bookId ?? context.row.book_id, op.opId, plan.history.archivedAt, JSON.stringify(plan.history), ...gate));
   }
   for (const write of plan.writes ?? []) {
     const { kind, id, bookId, rev, payload, deleted } = write;

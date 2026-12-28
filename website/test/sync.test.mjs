@@ -411,6 +411,41 @@ test("archive keeps accepted progress and durable account-scoped conflict histor
   assert.deepEqual((await (await laptop.call(historyPath)).json()).entries, []);
 });
 
+test("bookmark deletion and stale rename are archived without reviving the removed ID", async (t) => {
+  const { laptop, tablet, other } = await fixture(t);
+  await laptop.push(book("bookmark-history-book"), bookmark("bookmark-history-first"));
+  const [removed] = await tablet.push(operation("bookmark.delete", "chapter-mark", "bookmark-history-delete", 1));
+  assert.equal(removed.status, "applied");
+  const late = bookmark("bookmark-history-late", 1);
+  late.value.label = "Offline renamed bookmark";
+  const [receipt] = await laptop.push(late);
+  assert.equal(receipt.code, "record_deleted");
+  assert.deepEqual(await laptop.push(late), [receipt]);
+  const path = `/api/v1/sync/conflict-history?bookId=${encodeURIComponent(bookId)}`;
+  const history = await (await tablet.call(path)).json();
+  const [entry] = history.entries;
+  assert.equal(history.entries.length, 1);
+  assert.equal(entry.kind, "bookmark");
+  assert.deepEqual(entry.accepted, { id: "chapter-mark", bookId, rev: removed.rev, deleted: true });
+  assert.equal(entry.incoming.label, late.value.label);
+  assert.equal(entry.incoming.deviceName, "Laptop");
+  assert.deepEqual(entry.incoming.anchor, late.value.anchor);
+  assert.deepEqual((await laptop.snapshot()).bookmarks, []);
+  assert.deepEqual((await (await other.call(path)).json()).entries, []);
+  const [restored] = await tablet.push(operation("bookmark.upsert", "restored-mark", "bookmark-history-restore", 0,
+    { bookId, anchor: entry.incoming.anchor, label: entry.incoming.label }));
+  assert.equal(restored.status, "applied");
+  const renamed = operation("bookmark.upsert", "restored-mark", "bookmark-history-rename", 1,
+    { bookId, anchor: entry.incoming.anchor, label: "Newer name" });
+  await tablet.push(renamed);
+  const [staleDelete] = await laptop.push(operation("bookmark.delete", "restored-mark", "bookmark-history-stale-delete", 1));
+  assert.equal(staleDelete.code, "stale_revision");
+  const second = (await (await tablet.call(path)).json()).entries.find(row => row.id === "bookmark-history-stale-delete");
+  assert.equal(second.incoming.action, "delete");
+  assert.equal(second.accepted.label, "Newer name");
+  assert.equal((await laptop.snapshot()).bookmarks[0].label, "Newer name");
+});
+
 test("four devices retain concurrent positions and converge after competing mobile choices and delayed retries", async (t) => {
   const { device, other } = await fixture(t);
   const clients = await Promise.all(["Windows", "macOS", "iOS", "Android"].map(name => device("reader", name, name)));

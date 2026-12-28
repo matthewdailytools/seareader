@@ -65,8 +65,10 @@ iOS 和 Android 在上次同步已确认某位置的书签删除、本机和云�
 
 `progress.archive` 使用当前进度 `baseRev`、`value.candidateId: null` 和完整 `value.candidateCount`，将已接受位置及全部候选在一个数据库事务中持久归档并清除待处理记录。保留已接受位置的来源设备及时间。新增候选时返回 `candidates_changed`，客户端拉取更新后重试。已有 `progress.resolve` 同样保存归档历史，旧客户端仍可使用原有协议。
 
-历史条目按操作 ID 去重，含 `id`、`accepted`、`candidates`、`selectedCandidateId` 和 `archivedAt`。恢复某个历史位置时，客户端以当前进度修订和当前书目恢复世代发起新的 `progress.set`，历史记录继续保留。账号导出包含 `conflictHistory`，删除云书或账号时清理对应历史。该接口仅返回当前鉴权账号的数据。
+进度历史条目按操作 ID 去重，含 `id`、`kind: "progress"`、`accepted`、`candidates`、`selectedCandidateId` 和 `archivedAt`。恢复某个历史位置时，客户端以当前进度修订和当前书目恢复世代发起新的 `progress.set`，历史记录继续保留。账号导出包含 `conflictHistory`，删除云书或账号时清理对应历史。该接口仅返回当前鉴权账号的数据。
 
+
+书签版本冲突通过相同历史接口读取，条目含 `kind: "bookmark"`、`accepted`、`incoming` 与 `archivedAt`。晚到的改名遇到已删除记录时保留删除版本，`accepted.deleted` 为 true，旧 ID 仍返回 `record_deleted`。`incoming` 保留原书签 ID、基础版本、动作、位置和名称及来源设备。晚到的删除遇到已接受的新名称时保留当前记录并返回 `stale_revision`。恢复历史书签须使用新的 ID 和 `bookmark.upsert`，客户端继续保护本机私有笔记。
 
 ## 私有原书
 
