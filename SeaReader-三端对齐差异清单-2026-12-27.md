@@ -549,3 +549,7 @@ macOS 实装修复候选的 B 实例正常退出并以原独立测试书库、�
 ### Apple iPad 六语种冷恢复及完整逐页命令收口（2026-12-28）
 
 同一次 `verify_apple_parity_pages.py --device both --reading` 完整执行退出 0；iPad Pro 11 英寸（M4、iOS 18.1）安装相同主程序 SHA-256 `128a9a4f1438916b47e4d032274f3be859c55bd9374c0c4b7966f507d2463fe8`，12 份合成原书摘要全部匹配，12/12 个阅读会话的目录、末页及冷重开位置全部通过。手机与平板合计 24/24，48 张独立截图留档，新增 [iPad 多语冷恢复](native/ios/验收/2026-12-28/最终多语冷恢复/ipad/)。目检 [日文竖排双页](native/ios/验收/2026-12-28/最终多语冷恢复/ipad/ja-vertical.epub-restored.png) 7–8/8、[阿拉伯文 RTL 双页](native/ios/验收/2026-12-28/最终多语冷恢复/ipad/ar-rtl.epub-restored.png) 7–8/8、[Big5 TXT](native/ios/验收/2026-12-28/最终多语冷恢复/ipad/zh-hant-big5.txt-restored.png) 9–10/10，与合成原书终点一致。此次构建对应主题修订前 `e1d19872` 读取引擎；修订后 `01d6278a` 只改云页面主题，其独立逐页与云专项实装仍在执行。临时项目、模拟器及编译输出已由该次命令清理。
+
+### Apple 主题修订后逐页实装（2026-12-28）
+
+`verify_apple_parity_pages.py --device both` 实际退出 0；iPhone SE 与 iPad Pro 11 英寸（M4）各实装 `01d6278a` Release 主程序 SHA-256 `120f43c36409bb13304a6237c07c6dbb124e5b12a9dfe7b90bfde54634896776`，各三份原文件摘要匹配，`ParityPageTests/testNativePageEvidence` 两端通过。32 张新截图已按 SHA-256 核对留档 [最终逐页](native/ios/验收/2026-12-28/最终逐页/)。实际目检 [手机同步清单](native/ios/验收/2026-12-28/最终逐页/iphone-se-reader-sync-queue.png)、[手机账户](native/ios/验收/2026-12-28/最终逐页/iphone-se-reader-cloud-account.png)、[平板同步清单](native/ios/验收/2026-12-28/最终逐页/ipad-reader-sync-queue.png)、[平板账户](native/ios/验收/2026-12-28/最终逐页/ipad-reader-cloud-account.png)，纸色页面、绿色业务按钮和清单概览已与书架视觉统一。导航栏的系统蓝色返回和普通导航链接保留 iOS 原生视觉，信息架构、表单和任务清单位置保持一致。登录后队列、历史、亮暗色及大字的隔离专项正在继续串行复验，真实账号仍待授权。
