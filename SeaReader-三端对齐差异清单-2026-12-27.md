@@ -374,3 +374,10 @@ Windows 独立分支刷新到 `4bf4b6ba`（2026-12-27 15:34），与当前主控
 ### Apple 当前源码系统照片 OCR 三设备通过（2026-12-28）
 
 `verify_apple_ocr_files.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --photos-only` 完整退出 0。iPhone 16 Pro、iPhone SE 第三代、iPad Pro 11 英寸（M4）分别安装当前源码 Release，以实际系统照片选择 5000×3000 JPEG，识别 `SILVER LIGHTHOUSE`；打开系统 Files 后取消，实际剪贴板仍读回一致。三端数据容器扫描均无与源照片逐字节一致的副本。测试依次运行并清理隔离模拟器，原始识别、复制与取消断言全部通过。此前小屏/iPad 系统 Files 直接选图的间歇失败仍登记为待稳定系统或实体设备补验，不能用照片入口的通过替代该路径。
+
+
+### 共享协议进度冲突历史第一阶段
+
+本地 Worker 新增 `0005_conflict_history.sql`、`progress.archive` 和按书查询冲突历史的接口。现有 `progress.resolve` 在同一事务中保存原已接受位置及所有候选；新客户端可要求保留已接受位置、归档候选，旧客户端继续使用原同步快照和增量。历史保存失败时整个事务回滚，稳定操作 ID 重试不重复归档；其他设备可读取历史，并使用新 `progress.set` 恢复历史位置。云书删除和账号删除清理对应历史，账号导出包含历史。
+
+`scripts/with-scratch.sh node website/workflow.mjs check` 两次完整退出 0，含五份本地 D1 迁移、全部 Worker 单元测试、HTTP 冒烟与部署 dry-run。新增测试覆盖新候选导致拒绝归档、强制历史写入失败后的事务回滚、重试、跨设备历史读取及恢复、账号隔离和删除。当前仅本地共享协议阶段，线上迁移、书签冲突历史及各端历史 UI 尚待实现与验证。现有真实账号与移动候选仍使用此前已验收服务及包。

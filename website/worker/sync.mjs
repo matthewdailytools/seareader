@@ -4,7 +4,7 @@ const bookIdPattern = /^(txt|epub|pdf):[a-f0-9]{64}$/;
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/;
 const kinds = { book: "books", progress: "progress", bookmark: "bookmarks", conflict: "conflicts" };
 const supported = new Set([
-  "book.upsert", "book.delete", "book.restore", "progress.set", "progress.resolve", "bookmark.upsert", "bookmark.delete",
+  "book.upsert", "book.delete", "book.restore", "progress.set", "progress.resolve", "progress.archive", "bookmark.upsert", "bookmark.delete",
 ]);
 const activeSession = `EXISTS (
   SELECT 1 FROM accounts a JOIN devices d ON d.account_id = a.id
@@ -15,6 +15,7 @@ export const isBookId = (value) => typeof value === "string" && bookIdPattern.te
 const isId = (value) => typeof value === "string" && idPattern.test(value);
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const integer = (value, min = 0) => Number.isSafeInteger(value) && value >= min;
+const isResolution = (action) => action === "resolve" || action === "archive";
 const shortText = (value, max = 240) => typeof value === "string" && value.length <= max;
 
 function anchorFor(format, anchor) {
@@ -51,7 +52,8 @@ function normalize(op) {
     if (value.format !== format || value.sha256 !== sha256 || !shortText(value.title) || !value.title.trim() ||
         (value.author !== undefined && !shortText(value.author))) return null;
     payload = { format, sha256, title: value.title.trim(), author: value.author?.trim() ?? "" };
-  } else if (action === "resolve") {
+  } else if (isResolution(action)) {
+    if (action === "archive" && (value.candidateId !== null || !integer(value.candidateCount, 1))) return null;
     if (value.candidateId !== null && !isId(value.candidateId)) return null;
     payload = { candidateId: value.candidateId };
     if (value.candidateCount !== undefined) {
@@ -117,7 +119,7 @@ async function operationContext(db, who, op) {
     ...(op.kind === "book" ? [] : [db.prepare(`SELECT b.* FROM sync_records b WHERE b.account_id = ? AND b.kind = 'book' AND b.id =
       COALESCE(?, (SELECT book_id FROM sync_records WHERE account_id = ? AND kind = 'bookmark' AND id = ?))`)
       .bind(who.accountId, op.bookId ?? null, who.accountId, op.id)]),
-    ...(op.action === "resolve" ? [db.prepare(`SELECT * FROM sync_records
+    ...(isResolution(op.action) ? [db.prepare(`SELECT * FROM sync_records
       WHERE account_id = ? AND kind = 'conflict' AND book_id = ? AND deleted = 0`).bind(who.accountId, op.bookId)] : []),
   ]);
   return { row: row.results[0], saved: saved.results[0], deviceName: device.results[0]?.name,
@@ -162,7 +164,7 @@ function planOperation(op, { row, book, deviceName, conflicts }) {
   // are still a no-op even when another client retries or reads the record.
   const comparable = op.kind === "progress" && op.action === "set" && current
     ? JSON.stringify(progressContent(current)) : row?.payload;
-  if (op.action !== "resolve" && row && JSON.stringify(payload) === comparable) return { result: done("unchanged") };
+  if (!isResolution(op.action) && row && JSON.stringify(payload) === comparable) return { result: done("unchanged") };
 
   if (rev !== op.baseRev) {
     if (op.kind !== "progress" || op.action !== "set" || !current || op.baseRev > rev) {
@@ -176,7 +178,8 @@ function planOperation(op, { row, book, deviceName, conflicts }) {
   }
 
   let writes = [];
-  if (op.action === "resolve") {
+  let history;
+  if (isResolution(op.action)) {
     const selected = conflicts.find((candidate) => candidate.id === payload.candidateId);
     if (!current || !conflicts.length || (payload.candidateId !== null && !selected)) {
       return { result: done("conflict", "candidate_missing") };
@@ -189,6 +192,8 @@ function planOperation(op, { row, book, deviceName, conflicts }) {
     payload = { ...progressContent(source), ...progressOrigin(
       selected ? source.deviceName : source.lastReadingDevice,
       selected ? source.createdAt : source.lastReadingAt) };
+    history = { accepted: current, candidates: conflicts.map(entity), selectedCandidateId: op.payload.candidateId,
+      archivedAt: Date.now() };
     writes = conflicts.map((candidate) => ({ kind: "conflict", id: candidate.id, bookId,
       rev: candidate.rev + 1, payload: {}, deleted: true }));
   }
@@ -199,7 +204,7 @@ function planOperation(op, { row, book, deviceName, conflicts }) {
   const deleted = op.action === "delete";
   writes.unshift({ kind: op.kind, id: op.id, bookId, rev: rev + 1, payload: deleted ? {} : payload, deleted });
   return { result: { ...result, rev: rev + 1,
-    entity: deleted ? null : { ...payload, id: op.id, bookId, rev: rev + 1 } }, writes };
+    entity: deleted ? null : { ...payload, id: op.id, bookId, rev: rev + 1 } }, writes, history };
 }
 
 function commitOperation(db, who, op, requestHash, context, plan) {
@@ -214,16 +219,21 @@ function commitOperation(db, who, op, requestHash, context, plan) {
     conditions.push(`EXISTS (SELECT 1 FROM sync_records WHERE account_id = ? AND kind = 'book' AND id = ? AND rev = ?)`);
     values.push(accountId, context.book.id, context.book.rev);
   }
-  if (op.action === "resolve" && op.payload.candidateCount !== undefined && plan.writes) {
+  if (isResolution(op.action) && plan.history) {
     // A stale progress.set can add a candidate without advancing progress.rev between the read and this batch.
     conditions.push(`(SELECT COUNT(*) FROM sync_records WHERE account_id = ? AND kind = 'conflict'
       AND book_id = ? AND deleted = 0) = ?`);
-    values.push(accountId, op.bookId, op.payload.candidateCount);
+    values.push(accountId, op.bookId, context.conflicts.length);
   }
   const statements = [db.prepare(`INSERT INTO sync_receipts (account_id, op_id, request_hash, nonce, result)
     SELECT ?, ?, ?, ?, ? WHERE ${conditions.join(" AND ")} ON CONFLICT DO NOTHING`)
     .bind(accountId, op.opId, requestHash, nonce, JSON.stringify(plan.result), ...values)];
 
+  if (plan.history) {
+    statements.push(db.prepare(`INSERT INTO sync_conflict_history (account_id, book_id, op_id, archived_at, payload)
+      SELECT ?, ?, ?, ?, ? WHERE ${guard}`)
+      .bind(accountId, op.bookId, op.opId, plan.history.archivedAt, JSON.stringify(plan.history), ...gate));
+  }
   for (const write of plan.writes ?? []) {
     const { kind, id, bookId, rev, payload, deleted } = write;
     statements.push(db.prepare(`INSERT INTO sync_records (account_id, kind, id, book_id, rev, deleted, payload)
@@ -233,6 +243,8 @@ function commitOperation(db, who, op, requestHash, context, plan) {
     statements.push(nextEvent(db, accountId, kind, id, deleted ? null : { ...payload, id, bookId, rev }, guard, gate));
   }
   if (op.kind === "book" && op.action === "delete" && plan.result.status === "applied") {
+    statements.push(db.prepare(`DELETE FROM sync_conflict_history WHERE account_id = ? AND book_id = ? AND ${guard}`)
+      .bind(accountId, op.id, ...gate));
     statements.push(db.prepare(`UPDATE sync_records SET deleted = 1, rev = rev + 1, payload = '{}'
       WHERE account_id = ? AND book_id = ? AND kind <> 'book' AND deleted = 0 AND ${guard}`).bind(accountId, op.id, ...gate));
     statements.push(db.prepare(`UPDATE sync_originals SET state = 'deleting', started_at = CASE WHEN state = 'ready' THEN 0 ELSE started_at END
@@ -280,11 +292,28 @@ async function push(request, env, who) {
   return { results };
 }
 
+async function conflictHistory(db, accountId, request) {
+  const query = new URL(request.url).searchParams;
+  const bookId = query.get("bookId");
+  const after = query.get("after") ?? "";
+  if (!isBookId(bookId) || (after && !isId(after))) throw error(400, "invalid_history_query");
+  const { results } = await db.prepare(`SELECT h.op_id, h.payload FROM sync_conflict_history h
+    JOIN sync_records b ON b.account_id = h.account_id AND b.kind = 'book' AND b.id = h.book_id AND b.deleted = 0
+    WHERE h.account_id = ? AND h.book_id = ? AND h.op_id > ? ORDER BY h.op_id LIMIT 101`)
+    .bind(accountId, bookId, after).all();
+  const rows = results.slice(0, 100);
+  return { entries: rows.map(row => ({ id: row.op_id, ...JSON.parse(row.payload) })),
+    cursor: rows.at(-1)?.op_id ?? after, hasMore: results.length > 100 };
+}
+
 export async function handleSync(request, env, who, path) {
+  if (path === "/api/v1/sync/conflict-history" && request.method === "GET") {
+    return json(await conflictHistory(env.DB, who.accountId, request));
+  }
   if (path === "/api/v1/sync/snapshot" && request.method === "GET") return json(await snapshot(env.DB, who.accountId));
   if (path === "/api/v1/sync/pull" && request.method === "GET") return json(await pull(env, who.accountId, request));
   if (path === "/api/v1/sync/push" && request.method === "POST") return json(await push(request, env, who));
-  if (["/api/v1/sync/snapshot", "/api/v1/sync/pull", "/api/v1/sync/push"].includes(path)) {
+  if (["/api/v1/sync/snapshot", "/api/v1/sync/pull", "/api/v1/sync/push", "/api/v1/sync/conflict-history"].includes(path)) {
     throw error(405, "method_not_allowed");
   }
   return null;

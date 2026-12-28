@@ -9,7 +9,7 @@ import worker from "../worker/index.mjs";
 import { completeWorkos, workosAuthorization, workosSettings } from "../worker/workos.mjs";
 
 const { Miniflare, convertV4MiniflareOptions } = createRequire(resolve("package.json"))("miniflare");
-const migrations = await Promise.all(["0001_auth.sql", "0002_sync.sql", "0003_workos.sql", "0004_native_workos.sql"].map((name) =>
+const migrations = await Promise.all(["0001_auth.sql", "0002_sync.sql", "0003_workos.sql", "0004_native_workos.sql", "0005_conflict_history.sql"].map((name) =>
   readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8")));
 
 const config = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));

@@ -361,6 +361,56 @@ test("one concurrent progress write wins and the other can be chosen by a differ
   assert.deepEqual((await laptop.snapshot()).conflicts, []);
 });
 
+test("archive keeps accepted progress and durable account-scoped conflict history for recovery", async (t) => {
+  const { DB, laptop, tablet, other } = await fixture(t);
+  await laptop.push(book("history-book"));
+  await laptop.push(progress("history-first", 0, 2));
+  const [accepted] = await tablet.push(progress("history-accepted", 1, 10));
+  await laptop.push(progress("history-late", 1, 30));
+  const before = await tablet.snapshot();
+  const historyPath = `/api/v1/sync/conflict-history?bookId=${encodeURIComponent(bookId)}`;
+  const archive = operation("progress.archive", bookId, "history-archive", 2,
+    { candidateId: null, candidateCount: 1 });
+  const invalid = await laptop.push({ ...archive, opId: "history-incomplete", value: { candidateId: null } });
+  assert.equal(invalid[0].code, "invalid_operation");
+  await laptop.push(progress("history-later", 1, 40));
+  const [changed] = await tablet.push(archive);
+  assert.equal(changed.code, "candidates_changed");
+  assert.equal((await (await tablet.call(historyPath)).json()).entries.length, 0);
+  const actual = { ...archive, opId: "history-archive-all", value: { candidateId: null, candidateCount: 2 } };
+  await DB.prepare(`CREATE TRIGGER reject_history BEFORE INSERT ON sync_conflict_history
+    BEGIN SELECT RAISE(ABORT, 'history_write_unavailable'); END`).run();
+  const failed = await tablet.call("/api/v1/sync/push", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operations: [actual] }),
+  });
+  assert.notEqual(failed.status, 200);
+  const unchanged = await laptop.snapshot();
+  assert.deepEqual(unchanged.progress, [accepted.entity]);
+  assert.equal(unchanged.conflicts.length, 2);
+  await DB.prepare("DROP TRIGGER reject_history").run();
+  const [archived] = await tablet.push(actual);
+  assert.equal(archived.status, "applied");
+  assert.deepEqual(archived.entity.anchor, accepted.entity.anchor);
+  assert.equal(archived.entity.lastReadingDevice, accepted.entity.lastReadingDevice);
+  assert.equal(archived.entity.lastReadingAt, accepted.entity.lastReadingAt);
+  assert.deepEqual(await tablet.push(actual), [archived]);
+  assert.deepEqual((await laptop.snapshot()).conflicts, []);
+  const history = await (await laptop.call(historyPath)).json();
+  assert.equal(history.entries.length, 1);
+  assert.equal(history.entries[0].selectedCandidateId, null);
+  assert.deepEqual(history.entries[0].accepted, accepted.entity);
+  assert.deepEqual(history.entries[0].candidates.map(candidate => candidate.anchor.offset).sort(), [30, 40]);
+  assert.deepEqual((await (await other.call(historyPath)).json()).entries, []);
+  const restore = history.entries[0].candidates.find(candidate => candidate.anchor.offset === 30);
+  const [restored] = await laptop.push(progress("history-restore", archived.rev, restore.anchor.offset));
+  assert.equal(restored.status, "applied");
+  assert.deepEqual(restored.entity.anchor, before.conflicts[0].anchor);
+  assert.deepEqual((await (await tablet.call(historyPath)).json()).entries, history.entries);
+  const [deleted] = await tablet.push(operation("book.delete", bookId, "history-delete", 1));
+  assert.equal(deleted.status, "applied");
+  assert.deepEqual((await (await laptop.call(historyPath)).json()).entries, []);
+});
+
 test("four devices retain concurrent positions and converge after competing mobile choices and delayed retries", async (t) => {
   const { device, other } = await fixture(t);
   const clients = await Promise.all(["Windows", "macOS", "iOS", "Android"].map(name => device("reader", name, name)));

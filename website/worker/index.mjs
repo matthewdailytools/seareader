@@ -21,6 +21,7 @@ async function deleteAccount(env, who, ctx) {
     DB.prepare(`DELETE FROM sync_events WHERE account_id = ? AND ${deleting}`).bind(accountId, accountId),
     DB.prepare(`DELETE FROM sync_receipts WHERE account_id = ? AND ${deleting}`).bind(accountId, accountId),
     DB.prepare(`DELETE FROM sync_records WHERE account_id = ? AND ${deleting}`).bind(accountId, accountId),
+    DB.prepare(`DELETE FROM sync_conflict_history WHERE account_id = ? AND ${deleting}`).bind(accountId, accountId),
     DB.prepare(`DELETE FROM devices WHERE account_id = ? AND ${deleting}`).bind(accountId, accountId),
     DB.prepare(`DELETE FROM auth_challenges WHERE email = ? AND ${deleting}`).bind(email, accountId),
   ]);
@@ -44,7 +45,10 @@ async function api(request, env, ctx, path) {
   }
   if (path === "/api/v1/account/export") {
     if (request.method !== "GET") throw error(405, "method_not_allowed");
-    return json({ schema: "seareader.cloud.export", version: 1, ...await snapshot(env.DB, who.accountId) },
+    const history = await env.DB.prepare(`SELECT book_id, op_id, payload FROM sync_conflict_history
+      WHERE account_id = ? ORDER BY book_id, op_id`).bind(who.accountId).all();
+    return json({ schema: "seareader.cloud.export", version: 1, ...await snapshot(env.DB, who.accountId),
+      conflictHistory: history.results.map(row => ({ bookId: row.book_id, id: row.op_id, ...JSON.parse(row.payload) })) },
       200, { "Content-Disposition": "attachment; filename=seareader-cloud.json" });
   }
   return await handleSync(request, env, who, path) ?? await handleOriginal(request, env, who, path) ??

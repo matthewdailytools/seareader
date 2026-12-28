@@ -58,6 +58,16 @@ iOS 和 Android 在上次同步已确认某位置的书签删除、本机和云�
 
 旧版无法转换的位置应在导入报告标出。现有格式和样本来自 [Windows v1 交换契约](../SeaReader-跨端功能验收.md#数据交换契约) 和 `native/tests/FormatFeed/epub-exchange/`。
 
+
+### 阅读位置冲突历史
+
+支持历史归档的客户端首先访问 `GET /api/v1/sync/conflict-history?bookId=<书目ID>`。成功响应包含 `entries`、`cursor` 和 `hasMore`，以 `after=<cursor>` 继续读取，最多每页 100 条。旧服务返回不支持时继续保留待处理候选。
+
+`progress.archive` 使用当前进度 `baseRev`、`value.candidateId: null` 和完整 `value.candidateCount`，将已接受位置及全部候选在一个数据库事务中持久归档并清除待处理记录。保留已接受位置的来源设备及时间。新增候选时返回 `candidates_changed`，客户端拉取更新后重试。已有 `progress.resolve` 同样保存归档历史，旧客户端仍可使用原有协议。
+
+历史条目按操作 ID 去重，含 `id`、`accepted`、`candidates`、`selectedCandidateId` 和 `archivedAt`。恢复某个历史位置时，客户端以当前进度修订和当前书目恢复世代发起新的 `progress.set`，历史记录继续保留。账号导出包含 `conflictHistory`，删除云书或账号时清理对应历史。该接口仅返回当前鉴权账号的数据。
+
+
 ## 私有原书
 
 `PUT /books/{id}/original` 接受主动选择的原书字节。标明 `Content-Length`，服务端核对单文件 25 MiB、账号 250 MiB 的内测配额及书目的 SHA-256。文件准备完成后通过书目增量通知其他在线设备。`GET` 从同一路径下载授权文件，响应通过 `X-Content-SHA256` 提供原书哈希。`DELETE` 移除原书而保留云书目和阅读记录。
