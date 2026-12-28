@@ -545,3 +545,7 @@ macOS 实装修复候选的 B 实例正常退出并以原独立测试书库、�
 `verify_apple_parity_pages.py --device both --reading` 的 iPhone SE（第三代、iOS 18.1）阅读子阶段已实际完成 12/12，安装 Release 主程序 SHA-256 `128a9a4f1438916b47e4d032274f3be859c55bd9374c0c4b7966f507d2463fe8`，与逐页主题修复前的实装构建一致。12 份合成 TXT/EPUB 导入原件 SHA-256 均匹配；简中、英文、韩文、Big5 繁中、日文竖排、阿拉伯文 RTL 各两格式均实际完成目录、末页及冷重开原位置验证。24 张独立截图保留 [手机多语冷恢复](native/ios/验收/2026-12-28/最终多语冷恢复/iphone-se/)，其中 [日文 EPUB](native/ios/验收/2026-12-28/最终多语冷恢复/iphone-se/ja-vertical.epub-restored.png) 16/16、[阿拉伯文 EPUB](native/ios/验收/2026-12-28/最终多语冷恢复/iphone-se/ar-rtl.epub-restored.png) 20/20、[Big5 TXT](native/ios/验收/2026-12-28/最终多语冷恢复/iphone-se/zh-hant-big5.txt-restored.png) 20/20 已目检。iPad 阅读子阶段及主题修订后专项仍继续串行运行。
 
 另以系统窗口枚举及单窗口实际截图核实，macOS 当前 SecurityAgent 存在待输入「登录」钥匙串密码的高层授权窗口，明确请求 SeaReader 云 Staging 服务。窗口未获许可，最新修复候选仍未开始真实线上同步复验，已通知用户直接在系统窗口处理。
+
+### Apple iPad 六语种冷恢复及完整逐页命令收口（2026-12-28）
+
+同一次 `verify_apple_parity_pages.py --device both --reading` 完整执行退出 0；iPad Pro 11 英寸（M4、iOS 18.1）安装相同主程序 SHA-256 `128a9a4f1438916b47e4d032274f3be859c55bd9374c0c4b7966f507d2463fe8`，12 份合成原书摘要全部匹配，12/12 个阅读会话的目录、末页及冷重开位置全部通过。手机与平板合计 24/24，48 张独立截图留档，新增 [iPad 多语冷恢复](native/ios/验收/2026-12-28/最终多语冷恢复/ipad/)。目检 [日文竖排双页](native/ios/验收/2026-12-28/最终多语冷恢复/ipad/ja-vertical.epub-restored.png) 7–8/8、[阿拉伯文 RTL 双页](native/ios/验收/2026-12-28/最终多语冷恢复/ipad/ar-rtl.epub-restored.png) 7–8/8、[Big5 TXT](native/ios/验收/2026-12-28/最终多语冷恢复/ipad/zh-hant-big5.txt-restored.png) 9–10/10，与合成原书终点一致。此次构建对应主题修订前 `e1d19872` 读取引擎；修订后 `01d6278a` 只改云页面主题，其独立逐页与云专项实装仍在执行。临时项目、模拟器及编译输出已由该次命令清理。
